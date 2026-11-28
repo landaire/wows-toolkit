@@ -30,6 +30,7 @@ use super::ColumnDetailProps;
 use super::DamageDirection;
 use super::ShareRows;
 use super::damage_event_rows;
+use super::damage_interactions;
 use super::group_ribbons;
 use super::has_column_detail;
 use super::interaction_amount;
@@ -164,6 +165,26 @@ fn each_direction_reads_its_own_amount_and_share_and_alt_inverts_the_share() {
     assert!((interaction_percentage(&i, DamageDirection::Received, false) - 38.1).abs() < 1e-9);
     assert!((interaction_percentage(&i, DamageDirection::Dealt, true) - 71.2).abs() < 1e-9);
     assert!((interaction_percentage(&i, DamageDirection::Received, true) - 9.4).abs() < 1e-9);
+}
+
+/// Each ship's line carries that ship's own damage split for the direction shown.
+#[test]
+fn a_damage_line_splits_its_amount_by_type() {
+    let mut row = base_row(1, Relation::new(0), true);
+    let target = base_row(2, Relation::new(2), false);
+    let mut i = interaction(15_638, 10.0, 4_000, 5.0);
+    i.damage_dealt_by_type_full = [("damage_main_ap".to_owned(), 8_910), ("damage_atba_cs".to_owned(), 6_728)].into();
+    i.damage_received_by_type_full = [("damage_main_he".to_owned(), 4_000)].into();
+    row.damage_interactions = Some([(target.db_id, i)].into_iter().collect());
+    let rows = [row.clone(), target];
+
+    let split = |direction| -> Vec<(&'static str, u64)> {
+        let lines = damage_interactions(&row, &rows, direction);
+        assert_eq!(lines.len(), 1);
+        lines[0].by_type.iter().map(|line| (line.label, line.amount)).collect()
+    };
+    assert_eq!(split(DamageDirection::Dealt), [("AP", 8_910), ("SAP Sec", 6_728)]);
+    assert_eq!(split(DamageDirection::Received), [("HE", 4_000)]);
 }
 
 /// Each mode says whose total the share is of, and the hint says how to reach the other mode.

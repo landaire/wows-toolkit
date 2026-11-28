@@ -14,6 +14,7 @@ use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
 use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConsumableResult;
+use wows_replay_insights::battle_report::DAMAGE_DESCRIPTIONS;
 use wows_replay_insights::battle_report::DamageInteraction;
 use wows_replay_insights::battle_report::RibbonResult;
 use wows_replay_insights::battle_report::TranslatedModule;
@@ -1102,6 +1103,8 @@ struct InteractionLine {
     share: f64,
     /// Percent of the other player's total.
     inverse_share: f64,
+    /// The amount split by damage type.
+    by_type: Vec<DamageLine>,
 }
 
 impl InteractionLine {
@@ -1148,11 +1151,20 @@ fn damage_interactions(row: &PlayerRow, rows: &[PlayerRow], direction: DamageDir
                 return None;
             }
             let other = rows.iter().find(|r| r.db_id == *account_id)?;
+            let by_type_full = match direction {
+                DamageDirection::Dealt => &interaction.damage_dealt_by_type_full,
+                DamageDirection::Received => &interaction.damage_received_by_type_full,
+            };
+            // Both maps are keyed by the attacker's `DAMAGE_*` keys and hold only nonzero types,
+            // so an absent key is none.
+            let by_type =
+                DamageLine::from_results(&DAMAGE_DESCRIPTIONS, |key| by_type_full.get(key).copied().unwrap_or(0));
             Some(InteractionLine {
                 other: Party { player: other.display_name.clone(), ship: other.ship_name.clone() },
                 amount,
                 share: interaction_percentage(interaction, direction, false),
                 inverse_share: interaction_percentage(interaction, direction, true),
+                by_type,
             })
         })
         .collect()
@@ -1214,7 +1226,8 @@ fn damage_section(
     Some(AnyView::new(view! { column(class = "wt-xr-col") {{parts}} }))
 }
 
-/// The per-ship lines; each explains its share on hover, and Alt flips every share.
+/// The per-ship lines; each explains its share and lists its damage types on hover, and Alt flips
+/// every share.
 fn interaction_grid(
     lines: Vec<InteractionLine>,
     direction: DamageDirection,
@@ -1233,15 +1246,21 @@ fn interaction_grid(
                 text(attr:data-testid = "replay-damage-share") {{move || value_lines[at].value(alt_held.get())}}
             });
             let tip = move || {
-                let tip_lines = Rc::clone(&tip_lines);
+                let line = &tip_lines[at];
+                let share_lines = Rc::clone(&tip_lines);
                 let this = Rc::clone(&this);
-                AnyView::new(view! {
+                let mut parts = vec![AnyView::new(view! {
                     text(class = "wt-xr-tip__text") {{move || {
-                        let line = &tip_lines[at];
+                        let line = &share_lines[at];
                         let inverted = alt_held.get();
                         share_text(direction, inverted, line.shown_share(inverted), &this.named(), &line.other.named())
                     }}}
-                })
+                })];
+                if !line.by_type.is_empty() {
+                    parts.push(separator());
+                    parts.push(damage_lines_grid(&line.by_type));
+                }
+                AnyView::new(view! { column(class = "wt-xr-col") {{parts}} })
             };
             with_tip(value, tip)
         })
