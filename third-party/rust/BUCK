@@ -34,7 +34,7 @@ git_fetch(
 git_fetch(
     name = "zgui-1e65879cea36d5f4.git",
     repo = "https://github.com/landaire-contrib/zgui",
-    rev = "43996299f8dda1c54012f4a1d61ceb649fc49814",
+    rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308",
     sub_targets = [
         "crates/zgui-css",
         "crates/zgui-render-wgpu",

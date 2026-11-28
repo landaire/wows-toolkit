@@ -88,6 +88,7 @@ All notable changes to this project will be documented in this file.
 
 ### Bug Fixes
 
+- *(toolkit)* Open the window on machines that fall back to OpenGL instead of crashing at startup, and log why each graphics adapter passed over was refused
 - *(toolkit)* List each target's damage by type again when hovering its line under a Replay Inspector damage column
 - *(toolkit)* Prevent crashes when opening an armor viewport menu after its pane's opening menu closes, or seeking replay playback from the armor viewer
 - *(toolkit)* Keep renderer state valid until its view closes, including pending UI updates and popped-out windows
