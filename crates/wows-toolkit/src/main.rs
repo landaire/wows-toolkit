@@ -103,9 +103,11 @@ mod window_shell;
 mod windows;
 mod zoom;
 
+use std::fmt::Write;
 use std::sync::Arc;
 
 use wows_toolkit_replay_data::heap_profile;
+use zgui::runtime::AppError;
 use zgui::view;
 
 use crate::shell::AppRootProps;
@@ -115,6 +117,21 @@ const APPLICATION_ID: &str = "io.github.landaire.WoWsToolkit";
 
 /// The smallest the main window may be dragged to.
 const MIN_WINDOW_SIZE: (f32, f32) = (640.0, 480.0);
+
+/// What the log and the startup dialog say when the window could not be run.
+///
+/// Where no graphics device opened, each adapter that was tried is named with why it was refused,
+/// so a bug report carries the reason.
+fn startup_failure_text(err: &AppError) -> String {
+    let mut text = format!("{err}\n");
+    if let AppError::GpuUnavailable(unavailable) = err {
+        for rejected in &unavailable.candidates {
+            let _ = writeln!(text, "{}: {}", rejected.name, rejected.reason);
+        }
+    }
+
+    text
+}
 
 fn main() {
     // The MCP server's gameparams_query runs jq in a copy of this program; in that copy this
@@ -222,8 +239,9 @@ fn main() {
         view! { AppRoot(runtime = runtime) }
     });
     if let Err(err) = ran {
-        tracing::error!("the window could not be run: {err}");
-        cli::report_startup_message(&title, &format!("{err}\n"), true);
+        let text = startup_failure_text(&err);
+        tracing::error!("the window could not be run: {text}");
+        cli::report_startup_message(&title, &text, true);
     }
 
     // A write still queued at quit is otherwise lost.
