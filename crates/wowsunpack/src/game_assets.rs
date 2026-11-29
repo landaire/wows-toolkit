@@ -90,6 +90,9 @@ pub enum GuiAsset<'a> {
     /// The port's picture of a ship by ship index (e.g. `"PJSB018"`), as the carousel and the
     /// tech tree show it.
     ShipPreview(&'a str),
+    /// The port's larger picture of a ship by ship index, about twice the size of
+    /// [`GuiAsset::ShipPreview`]. A few ships have none.
+    ShipPreviewLarge(&'a str),
     /// Capture-point base flag by team relation.
     CapturePointFlag(Relation),
     /// Captain-skill icon by skill name. Modern clients use a flat snake_case
@@ -136,6 +139,7 @@ impl GuiAsset<'_> {
             GuiAsset::ShipPreview(index) => {
                 vec![format!("gui/ship_previews/{index}.png"), format!("gui/ship_previews_ds/{index}.png")]
             }
+            GuiAsset::ShipPreviewLarge(index) => vec![format!("gui/ship_previews/medium/{index}.png")],
             GuiAsset::CapturePointFlag(rel) => {
                 vec![format!("gui/battle_hud/markers/capture_point/icon_base_{}_flag.png", rel.as_str())]
             }

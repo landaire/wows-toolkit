@@ -37,6 +37,7 @@ use wows_local_api::replay::ResultKeys;
 use wows_local_api::replay::SortOrder;
 use wows_local_api::replay::VehicleKeys;
 use wows_local_api::ship::Png;
+use wows_local_api::ship::PreviewSize;
 use wows_local_api::ship::Ship;
 use wows_local_api::ship::ShipImageKind;
 use wows_local_api::ship::ShipImages;
@@ -208,7 +209,8 @@ impl AppBackend {
             let param = resolve_ship(loaded.provider().as_ref(), &key)?;
             let index = param.index();
             let asset = match kind {
-                ShipImageKind::Preview => GuiAsset::ShipPreview(index),
+                ShipImageKind::Preview(PreviewSize::Small) => GuiAsset::ShipPreview(index),
+                ShipImageKind::Preview(PreviewSize::Large) => GuiAsset::ShipPreviewLarge(index),
                 ShipImageKind::Silhouette => GuiAsset::ShipSilhouette(index),
             };
             let version = loaded.version();

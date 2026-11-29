@@ -22,4 +22,5 @@ series: ~
 replica_of: ~
 images:
   preview: /api/v1/ships/PJSB018/image
+  preview_large: /api/v1/ships/PJSB018/image?size=large
   silhouette: /api/v1/ships/PJSB018/silhouette

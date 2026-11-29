@@ -13,6 +13,7 @@ self_player:
     index: PJSB018
     images:
       preview: /api/v1/ships/PJSB018/image
+      preview_large: /api/v1/ships/PJSB018/image?size=large
       silhouette: /api/v1/ships/PJSB018/silhouette
 started_at: "2026-05-28T20:26:40Z"
 in_progress: true
@@ -43,6 +44,7 @@ friendly:
         index: PJSB018
         images:
           preview: /api/v1/ships/PJSB018/image
+          preview_large: /api/v1/ships/PJSB018/image?size=large
           silhouette: /api/v1/ships/PJSB018/silhouette
         name: Yamato
         name_key: IDS_PJSB018

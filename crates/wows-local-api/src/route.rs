@@ -8,6 +8,7 @@ use crate::current_match::Build;
 use crate::error::ApiError;
 use crate::error::ErrorCode;
 use crate::replay::ReplayQuery;
+use crate::ship::PreviewSize;
 use crate::ship::ShipImageKind;
 use crate::ship::ShipIndex;
 
@@ -60,6 +61,13 @@ struct BuildQuery {
     build: Option<Build>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImageQuery {
+    #[serde(default)]
+    size: Option<PreviewSize>,
+}
+
 /// Which endpoint `method` and `path` name, with `query` read for it.
 pub fn route(method: &Method, path: &str, query: Option<&str>) -> Result<Route, ApiError> {
     let not_found = || ApiError::new(ErrorCode::NotFound, format!("no endpoint at {path}"));
@@ -82,7 +90,10 @@ pub fn route(method: &Method, path: &str, query: Option<&str>) -> Result<Route, 
         }
         ["ships", ship, "image"] if !ship.is_empty() => {
             get_only()?;
-            Ok(Route::ShipImage { ship: ShipIndex::parse(ship)?, kind: ShipImageKind::Preview })
+            let ImageQuery { size } = parse_query(query)?;
+            // The small picture is the one every ship has.
+            let size = size.unwrap_or(PreviewSize::Small);
+            Ok(Route::ShipImage { ship: ShipIndex::parse(ship)?, kind: ShipImageKind::Preview(size) })
         }
         ["ships", ship, "silhouette"] if !ship.is_empty() => {
             get_only()?;
@@ -153,6 +164,18 @@ mod tests {
         );
         assert_eq!(code(get("/api/v1/ships/4179605456", None)), ErrorCode::BadRequest);
         assert_eq!(code(get("/api/v1/ships/PJSB018..", None)), ErrorCode::BadRequest);
+    }
+
+    #[test]
+    fn a_preview_is_small_unless_asked_large() {
+        let preview = |query| match get("/api/v1/ships/PJSB018/image", query) {
+            Ok(Route::ShipImage { kind: ShipImageKind::Preview(size), .. }) => Some(size),
+            _ => None,
+        };
+
+        assert_eq!(preview(None), Some(PreviewSize::Small));
+        assert_eq!(preview(Some("size=large")), Some(PreviewSize::Large));
+        assert_eq!(code(get("/api/v1/ships/PJSB018/image", Some("size=huge"))), ErrorCode::BadRequest);
     }
 
     #[test]

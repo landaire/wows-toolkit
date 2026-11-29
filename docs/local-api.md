@@ -169,6 +169,7 @@ the lookup it asks for is sent.
       "index": "PJSB018",
       "images": {
         "preview": "/api/v1/ships/PJSB018/image",
+        "preview_large": "/api/v1/ships/PJSB018/image?size=large",
         "silhouette": "/api/v1/ships/PJSB018/silhouette"
       }
     }
@@ -202,6 +203,7 @@ the lookup it asks for is sent.
           "index": "PJSB018",
           "images": {
             "preview": "/api/v1/ships/PJSB018/image",
+            "preview_large": "/api/v1/ships/PJSB018/image?size=large",
             "silhouette": "/api/v1/ships/PJSB018/silhouette"
           },
           "name": "Yamato",
@@ -304,6 +306,7 @@ index from the `index` field of any ship object, or follow its `images` paths di
   "replica_of": null,
   "images": {
     "preview": "/api/v1/ships/PJSB018/image",
+    "preview_large": "/api/v1/ships/PJSB018/image?size=large",
     "silhouette": "/api/v1/ships/PJSB018/silhouette"
   }
 }
@@ -321,6 +324,11 @@ index from the `index` field of any ship object, or follow its `images` paths di
 
 PNG pictures from the game files: the picture the port shows, and the side profile drawn in
 battle. `image_not_found` when the build has none.
+
+`/image` takes `size=small` (the default, 214x126) or `size=large` (435x256), such as
+`/api/v1/ships/PJSB018/image?size=large`. A few ships have no large picture. Ships' `images`
+objects list both as `preview` and `preview_large`. Pictures are read from the game install;
+game data cached for an older build has silhouettes but no port pictures.
 
 ### `GET /api/v1/translate?key={key}&lang={language}`
 
@@ -401,13 +409,13 @@ The replays WoWs Toolkit has indexed, newest first, a page at a time. Parameters
         "ship": {
           "id": 4179605456,
           "index": "PJSB018",
-          "images": { "preview": "/api/v1/ships/PJSB018/image", "silhouette": "/api/v1/ships/PJSB018/silhouette" }
+          "images": { "preview": "/api/v1/ships/PJSB018/image", "preview_large": "/api/v1/ships/PJSB018/image?size=large", "silhouette": "/api/v1/ships/PJSB018/silhouette" }
         }
       },
       "ship": {
         "id": 4179605456,
         "index": "PJSB018",
-        "images": { "preview": "/api/v1/ships/PJSB018/image", "silhouette": "/api/v1/ships/PJSB018/silhouette" },
+        "images": { "preview": "/api/v1/ships/PJSB018/image", "preview_large": "/api/v1/ships/PJSB018/image?size=large", "silhouette": "/api/v1/ships/PJSB018/silhouette" },
         "name": "Yamato",
         "name_key": "IDS_PJSB018"
       },
@@ -457,7 +465,7 @@ One indexed replay: its listing entry, what the replay file's header says, and e
       "ship": {
         "id": 4179605456,
         "index": "PJSB018",
-        "images": { "preview": "/api/v1/ships/PJSB018/image", "silhouette": "/api/v1/ships/PJSB018/silhouette" },
+        "images": { "preview": "/api/v1/ships/PJSB018/image", "preview_large": "/api/v1/ships/PJSB018/image?size=large", "silhouette": "/api/v1/ships/PJSB018/silhouette" },
         "name": "Yamato",
         "name_key": "IDS_PJSB018",
         "class": "Battleship",
@@ -518,7 +526,7 @@ one entry per `export.vehicles` entry, in the same order:
       "is_self": true,
       "ship_id": 4179605456,
       "ship_index": "PJSB018",
-      "ship_images": { "preview": "/api/v1/ships/PJSB018/image", "silhouette": "/api/v1/ships/PJSB018/silhouette" },
+      "ship_images": { "preview": "/api/v1/ships/PJSB018/image", "preview_large": "/api/v1/ships/PJSB018/image?size=large", "silhouette": "/api/v1/ships/PJSB018/silhouette" },
       "ship_name_key": "IDS_PJSB018",
       "class": "Battleship",
       "class_key": "IDS_Battleship",

@@ -51,9 +51,19 @@ impl std::fmt::Display for ShipIndex {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShipImageKind {
     /// The picture the port shows in the carousel and the tech tree.
-    Preview,
+    Preview(PreviewSize),
     /// The side profile drawn in battle.
     Silhouette,
+}
+
+/// Which of the port's pictures of a ship `/image` serves, chosen by its `size` parameter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewSize {
+    /// 214x126, which every ship has.
+    Small,
+    /// 435x256, which a few ships lack.
+    Large,
 }
 
 /// A PNG read from the game files.
@@ -103,6 +113,7 @@ pub struct Ship {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShipImages {
     pub preview: String,
+    pub preview_large: String,
     pub silhouette: String,
 }
 
@@ -110,6 +121,7 @@ impl ShipImages {
     pub fn for_ship(index: &ShipIndex) -> Self {
         Self {
             preview: format!("/api/v1/ships/{index}/image"),
+            preview_large: format!("/api/v1/ships/{index}/image?size=large"),
             silhouette: format!("/api/v1/ships/{index}/silhouette"),
         }
     }
