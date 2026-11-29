@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Count only Random and Ranked battles in a replay group header's win rate, colored by its account win rate band, with a listing option to count every game mode instead
 - *(toolkit)* Color each team's average win rate and personal rating in the Player Tracker's Current Match by the band the value falls in, as a player's figures are colored
 - *(toolkit)* Keep the Player Tracker's Current Match visible after returning to port. Use the match picker to revisit battles from this app session
+- *(toolkit)* Label the Player Tracker's Current Match figures as Random battle statistics in every battle type other than Random battles, since those are the statistics it shows there
+- *(toolkit)* Serve the current and last battle, ship details and pictures, game translations and indexed replays to programs on your computer over a local HTTP and WebSocket API, turned on in Settings > Local API. See [docs/local-api.md](docs/local-api.md)
+- *(toolkit)* Generate a stats card from the replays selected in the replay list
+- *(toolkit)* Show the nicknames and notes given to players in the Replay Inspector
+- *(toolkit)* List the replays of every game version in one replays folder, and hide replays of versions that have no game data installed or cached, with a listing option to show them
 - *(wows-query)* Summarize `quantity_values` over every class when its group names no class, with each class's own statistics in `by_class`, so the slowest shells of a tier can be found across classes
 - *(wows-query)* Name the ships that do not defeat the plate in `penetration_search` as `failing`, each with its strongest weapon of that ammo and its penetration
 - *(wows-query)* Run jq filters over JSON values in the sandboxed worker with `jq_worker::evaluate_json`, alongside stored GameParams entries with `jq_worker::evaluate`
@@ -89,6 +94,8 @@ All notable changes to this project will be documented in this file.
 ### Bug Fixes
 
 - *(toolkit)* Open the window on machines that fall back to OpenGL instead of crashing at startup, and log why each graphics adapter passed over was refused
+- *(toolkit)* Read an opened replay again when the game finishes writing it after the replay tab first read it, so a battle that landed while another tab was shown has its results without opening it again
+- *(toolkit)* Read battle results with the result mapping that fits the replay's version rather than an older stored one
 - *(toolkit)* List each target's damage by type again when hovering its line under a Replay Inspector damage column
 - *(toolkit)* Prevent crashes when opening an armor viewport menu after its pane's opening menu closes, or seeking replay playback from the armor viewer
 - *(toolkit)* Keep renderer state valid until its view closes, including pending UI updates and popped-out windows
