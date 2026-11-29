@@ -2,10 +2,12 @@
 //! that feeds it.
 
 mod build;
+mod economics;
 mod resolve;
 mod results;
 
 pub use build::*;
+pub use economics::*;
 pub use resolve::resolve_battle_results;
 pub use results::*;
 
@@ -451,6 +453,10 @@ impl NormalizedPlayer {
 pub struct NormalizedBattleReport {
     pub metadata: MatchMetadata,
     pub players: Vec<NormalizedPlayer>,
+    /// The recording player's credits and experience. `None` when the replay
+    /// carries no private results or the build's constants do not name them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub economics: Option<Economics>,
     /// Kept from the packet stream so match contribution can be rated once the
     /// expected values are loaded, after the `BattleReport` is gone.
     #[serde(skip)]
@@ -491,6 +497,9 @@ impl NormalizedBattleReport {
         attribute_received_damage(&mut players);
         compute_inverse_percentages(&mut players);
 
+        let economics =
+            resolved_results.as_ref().and_then(|r| r.get("privateDataList")).and_then(Economics::from_private_results);
+
         let metadata = MatchMetadata {
             map: report.map_name().to_string(),
             game_mode: report.game_mode().to_string(),
@@ -513,6 +522,7 @@ impl NormalizedBattleReport {
         NormalizedBattleReport {
             metadata,
             players,
+            economics,
             torpedo_detections,
             critical_bursts,
             match_contribution_version: None,

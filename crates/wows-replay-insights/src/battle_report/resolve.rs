@@ -39,6 +39,11 @@ use serde_json::Value;
 /// - `/COMMON_RESULTS` - ordered field names for `commonList`
 /// - `/CLIENT_PUBLIC_RESULTS_INDICES` - `{ "field_name": index, ... }` for per-player arrays
 /// - `/CLIENT_VEH_INTERACTION_DETAILS` - ordered field names for per-victim interaction arrays
+///
+/// The recording player's `privateDataList` is resolved the same way when the
+/// constants carry `/PLAYER_PRIVATE_RESULTS_INDICES`, with its economic
+/// sub-arrays named by `/INIT_ECONOMICS`, `/COMMON_ECONOMICS` and
+/// `/SUBTOTAL_ECONOMICS`.
 pub fn resolve_battle_results(mut results: Value, constants: &Value) -> Value {
     // Resolve commonList: array -> object using COMMON_RESULTS names
     if let Some(common_names) = constants.pointer("/COMMON_RESULTS").and_then(|v| v.as_array())
@@ -81,6 +86,10 @@ pub fn resolve_battle_results(mut results: Value, constants: &Value) -> Value {
         }
     }
 
+    if let Some(private) = results.get_mut("privateDataList") {
+        resolve_private_results(private, constants);
+    }
+
     results
 }
 
@@ -96,6 +105,42 @@ fn resolve_array(names: &[Value], values: &[Value]) -> serde_json::Map<String, V
         }
     }
     map
+}
+
+/// Resolve `privateDataList` in place, as the client's
+/// `unpackPlayerPrivateRes` does. Left as it is when the constants do not
+/// name its fields.
+fn resolve_private_results(private: &mut Value, constants: &Value) {
+    let Some(indices) = constants.pointer("/PLAYER_PRIVATE_RESULTS_INDICES").and_then(|v| v.as_object()) else {
+        return;
+    };
+    let Some(arr) = private.as_array() else {
+        return;
+    };
+
+    let mut obj = serde_json::Map::new();
+    for (name, idx_val) in indices {
+        if let Some(idx) = idx_val.as_u64().map(|i| i as usize)
+            && let Some(value) = arr.get(idx)
+        {
+            obj.insert(name.clone(), value.clone());
+        }
+    }
+
+    for (field, names) in [
+        ("init_economics", "/INIT_ECONOMICS"),
+        ("common_economics", "/COMMON_ECONOMICS"),
+        ("subtotal_economics", "/SUBTOTAL_ECONOMICS"),
+    ] {
+        if let Some(names) = constants.pointer(names).and_then(|v| v.as_array())
+            && let Some(value) = obj.get_mut(field)
+            && let Some(values) = value.as_array()
+        {
+            *value = Value::Object(resolve_array(names, values));
+        }
+    }
+
+    *private = Value::Object(obj);
 }
 
 #[cfg(test)]
@@ -119,5 +164,38 @@ mod tests {
         assert_eq!(out["playersPublicInfo"]["42"]["damage"], 5000);
         assert_eq!(out["playersPublicInfo"]["42"]["interactions"]["7"]["fires"], 2);
         assert_eq!(out["playersPublicInfo"]["42"]["interactions"]["7"]["floods"], 1);
+    }
+
+    #[test]
+    fn resolves_private_results_and_their_economics() {
+        let constants = json!({
+            "PLAYER_PRIVATE_RESULTS_INDICES": {
+                "premium_type": 0, "init_economics": 1, "common_economics": 2, "subtotal_economics": 3
+            },
+            "INIT_ECONOMICS": ["credits", "exp"],
+            "COMMON_ECONOMICS": ["auto_repair_credits", "credits_enabled"],
+            "SUBTOTAL_ECONOMICS": ["free_exp", "credits"]
+        });
+        let raw = json!({
+            "privateDataList": [
+                2,
+                [171398, 1512],
+                [127500, true],
+                [{ "sse": [], "base": [], "mod": [] }, { "sse": [], "base": [], "mod": [[1, 0.1, true, 0]] }]
+            ]
+        });
+        let out = resolve_battle_results(raw, &constants);
+        let private = &out["privateDataList"];
+        assert_eq!(private["premium_type"], 2);
+        assert_eq!(private["init_economics"]["credits"], 171398);
+        assert_eq!(private["common_economics"]["auto_repair_credits"], 127500);
+        assert_eq!(private["subtotal_economics"]["credits"]["mod"][0][1], 0.1);
+    }
+
+    #[test]
+    fn private_results_stay_positional_without_their_indices() {
+        let raw = json!({ "privateDataList": [2, [171398, 1512]] });
+        let out = resolve_battle_results(raw.clone(), &json!({}));
+        assert_eq!(out["privateDataList"], raw["privateDataList"]);
     }
 }
