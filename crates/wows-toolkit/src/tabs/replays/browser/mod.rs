@@ -6,7 +6,7 @@
 //! [`BrowserControl::open_folder`] and `OpenRecentFolder` to [`BrowserControl::open_recent_folder`].
 
 mod actions;
-mod controls;
+pub mod controls;
 pub mod files;
 mod folders;
 mod header;

@@ -23,12 +23,13 @@ pub fn pick_and_open(shell: Shell, model: LauncherModel) {
         if shell.is_unmounted() {
             return;
         }
-        open(shell, model, replay);
+        open(shell, model, replay, || {});
     });
 }
 
-/// Opens `replay` in the game, saying in a message why it could not.
-pub fn open(shell: Shell, model: LauncherModel, replay: PathBuf) {
+/// Opens `replay` in the game, saying in a message why it could not. `opened` runs once the
+/// launcher accepted the launch.
+pub fn open(shell: Shell, model: LauncherModel, replay: PathBuf, opened: impl FnOnce() + 'static) {
     spawn_detached(async move {
         let read = replay.clone();
         let build = long_job(move || replay_build(&read)).await;
@@ -37,13 +38,21 @@ pub fn open(shell: Shell, model: LauncherModel, replay: PathBuf) {
         }
 
         let wows_dir = model.wows_dir_untracked();
-        let opened = model.run(move |launcher, settings, env| {
-            let opened = launcher.open_replay(replay, build, wows_dir.as_deref(), settings, env, |command| {
+        let launched = model.run(move |launcher, settings, env| {
+            let launched = launcher.open_replay(replay, build, wows_dir.as_deref(), settings, env, |command| {
                 wows_toolkit_services::child_process::prepare(command);
             });
-            (opened, false)
+            (launched, false)
         });
-        let Some(Err(err)) = opened else { return };
+        let err = match launched {
+            Some(Ok(())) => {
+                opened();
+                return;
+            }
+            Some(Err(err)) => err,
+            // The launcher was turned off while the header was read, so nothing ran.
+            None => return,
+        };
 
         let message = match &err {
             ReplayLaunchError::NoInstallForBuild { build } => {

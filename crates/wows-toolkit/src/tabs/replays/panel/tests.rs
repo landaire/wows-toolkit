@@ -18,6 +18,7 @@ use wows_replays::analyzer::battle_controller::ChatChannel;
 use wows_replays::types::Relation;
 use wows_replays::types::TeamId;
 use wows_toolkit_config::ReplayExportFormat;
+use wows_toolkit_launcher::NativeReplayError;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::error::ReplayLoadError;
 use wows_toolkit_replay_data::load::GameDataCache;
@@ -31,6 +32,7 @@ use wows_toolkit_replay_data::test_support::FIXTURE_PR_SHIP_ID;
 use wows_toolkit_replay_data::test_support::base_row;
 use wows_toolkit_replay_data::test_support::fixture_empty_battle_report;
 use wows_toolkit_replay_data::test_support::fixture_personal_rating_data;
+use wows_toolkit_services::settings::StartupSettings;
 use wows_toolkit_viewmodel::formatting::relative_age_text;
 use wows_toolkit_viewmodel::listing_row::listed_date_time;
 use wows_toolkit_viewmodel::personal_rating::PersonalRatingData;
@@ -52,6 +54,7 @@ use zgui::reactive::prelude::WithUntracked;
 use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::IntoView;
+use zgui::vocab::Role;
 use zgui_ui::ButtonProps;
 
 use super::ApplyCx;
@@ -77,8 +80,10 @@ use super::timeline::TimelinePanelProps;
 use super::timeline::TimelineSource;
 use super::timeline::TimelineState;
 use super::write_export;
+use crate::shell::DialogHostProps;
 use crate::shell::Shell;
 use crate::shell::ShellHarnessProps;
+use crate::shell::settings::tests::test_settings;
 use crate::tabs::replays::player_table_slot;
 use crate::tabs::replays::table::PlayerDetailCx;
 use crate::tabs::replays::table::tests::sample_match_contribution;
@@ -993,6 +998,78 @@ fn the_actions_menu_opens_the_timeline_beside_the_table() {
         titles.contains(&t!("ui-replay-debug-player_metadata").into_owned()),
         "the table's row opened its metadata: {titles:?}"
     );
+}
+
+/// Takes `wows_dir` as the app's game directory, without saving it.
+#[component]
+fn InstallAt(wows_dir: String) -> impl IntoView {
+    crate::services::Services::current().settings.adopt_unsaved(StartupSettings { wows_dir, ..test_settings() });
+}
+
+/// The shell's dialogs, which [`ShellHarness`] does not host.
+#[component]
+fn ShellDialogs() -> impl IntoView {
+    view! { DialogHost(dialogs = Shell::current().dialogs) }
+}
+
+fn open_actions_menu(window: &mut HeadlessWindow) {
+    let actions = window.by_test_id("replay-actions").expect("the menu is offered");
+    window.click(actions).expect("clickable");
+    window.advance(Duration::from_millis(300));
+}
+
+/// Without a game install the menu offers Open in Game turned off, and says why.
+#[test]
+fn open_in_game_says_why_it_is_off_without_an_install() {
+    let Opened { mut window } =
+        open(Opening { seed: Some(loaded(model_at_expected_values(), true)), ..Opening::default() });
+    open_actions_menu(&mut window);
+
+    let item = window.by_test_id("replay-open-in-game").expect("the menu offers Open in Game");
+    assert!(window.a11y(item).is_some_and(|state| state.disabled), "no install, no launch");
+    assert!(window.by_test_id("replay-open-in-game-unavailable").is_some(), "the menu says why");
+    assert!(window.by_label(&t!("ui-messages-wows_dir_not_set")).is_some());
+}
+
+/// With a game directory Open in Game asks first, then says why the game did not start.
+#[test]
+fn open_in_game_asks_first_and_reports_a_game_that_did_not_start() {
+    let install = tempfile::tempdir().expect("a temporary directory");
+    let wows_dir = install.path().to_string_lossy().into_owned();
+    SEED.with(|slot| *slot.borrow_mut() = Some(loaded(model_at_expected_values(), true)));
+    let options = HeadlessOptions::new(WindowSize { width: 1100.0, height: 700.0 });
+    let mut window = HeadlessWindow::open(options, move || {
+        let setup = PanelSetup {
+            path: PathBuf::from("battle.wowsreplay"),
+            columns: ReplayColumn::ALL.to_vec(),
+            personal_rating: None,
+        };
+        let wows_dir = wows_dir.clone();
+        view! {
+            ShellHarness(theme = ThemeChoice::Dark) {
+                InstallAt(wows_dir = wows_dir)
+                ReplayPanel(setup = setup, table = fake_table())
+                ShellDialogs()
+            }
+        }
+    })
+    .expect("the panel opens");
+    window.advance(Duration::from_millis(600));
+    open_actions_menu(&mut window);
+
+    let item = window.by_test_id("replay-open-in-game").expect("the menu offers Open in Game");
+    assert!(window.a11y(item).is_some_and(|state| !state.disabled), "an install can be asked to play");
+    assert!(window.by_test_id("replay-open-in-game-unavailable").is_none());
+    window.click(item).expect("clickable");
+    window.advance(Duration::from_millis(300));
+    let yes = window.by_role_and_label(Role::Button, &t!("ui-buttons-yes")).expect("Open in Game asks first");
+    window.click(yes).expect("the confirmation has a button");
+    window.advance(Duration::from_millis(300));
+
+    let missing = NativeReplayError::ExeMissing { path: install.path().join("WorldOfWarships.exe") };
+    let toasts = window.texts_by_class("lui-toasts").concat();
+    assert!(toasts.contains(&missing.to_string()), "the failure is said: {toasts:?}");
+    assert!(window.by_test_id("replay-controls").is_none(), "the controls wait for a game that started");
 }
 
 #[test]

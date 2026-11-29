@@ -845,9 +845,7 @@ fn leaf_menu(shell: Shell, listing: Listing, events: BrowserEvents, path: &Path)
     let session = if batch.is_empty() { vec![path.to_path_buf()] } else { batch.clone() };
     let count = session.len();
     let path = path.to_path_buf();
-    let wows_dir =
-        Services::current().settings.read_untracked(|settings| settings.wows_dir.clone()).filter(|dir| !dir.is_empty());
-    let cache = Services::current().game_data.cache_untracked();
+    let has_game_data = Services::current().game_data.cache_untracked().is_some();
 
     let item = {
         let events = events.clone();
@@ -906,38 +904,29 @@ fn leaf_menu(shell: Shell, listing: Listing, events: BrowserEvents, path: &Path)
         UnsyncCallback::new(move |()| events.force_reindex(listing, &paths, Confirm::WhenNotPlain))
     };
     let (copied, listed, revealed) = (path.clone(), path.clone(), path.clone());
-    let controls = cache.map(|cache| {
-        let toasts = shell.toasts();
+    let controls = has_game_data.then(|| {
         view! {
-            MenuItem(inset = true, on_select = UnsyncCallback::new(move |()| {
-                let Some(newest) = cache.newest_loaded() else { return };
-                match wows_toolkit_viewmodel::controls::read_scheme(newest.vfs()) {
-                    Some(groups) => controls::open(shell, groups),
-                    None => {
-                        toasts.warn(t!("ui-replay-controls-unavailable").into_owned());
-                    }
-                }
-            })) {
+            MenuItem(inset = true, on_select = UnsyncCallback::new(move |()| controls::show(shell))) {
                 {t!("ui-replay-context-show_replay_controls").into_owned()}
             }
         }
     });
-    let in_game = wows_dir.map(|dir| {
+    let in_game = {
         let replay = path.clone();
+        let blocked = Signal::derive_local(move || files::in_game_block(shell));
         view! {
-            MenuItem(inset = true, on_select = UnsyncCallback::new(move |()| {
-                let (dir, replay) = (PathBuf::from(&dir), replay.clone());
-                confirm(
-                    shell,
-                    t!("ui-replay-context-open_in_game").into_owned(),
-                    t!("confirm-open_in_game").into_owned(),
-                    move || files::open_replay_in_game(shell, &dir, &replay),
-                );
-            })) {
+            MenuItem(
+                inset = true,
+                disabled = Signal::derive_local(move || blocked.get().is_some()),
+                on_select = UnsyncCallback::new(move |()| files::ask_to_open_in_game(shell, replay.clone()))
+            ) {
                 {t!("ui-replay-context-open_in_game").into_owned()}
             }
+            {move || blocked.get().map(|block| AnyView::new(view! {
+                MenuLabel(attr:data-testid = "replay-open-in-game-unavailable") {{block.reason()}}
+            }))}
         }
-    });
+    };
     let unavailable = session_unavailable();
     let session_off = unavailable.is_some();
     let added = session.clone();
@@ -965,7 +954,7 @@ fn leaf_menu(shell: Shell, listing: Listing, events: BrowserEvents, path: &Path)
             {t!("ui-replay-context-show_in_explorer").into_owned()}
         }
         {controls.map(IntoView::into_view)}
-        {in_game.map(IntoView::into_view)}
+        {in_game}
     })
 }
 
@@ -987,7 +976,7 @@ fn session_unavailable_line(reason: String) -> AnyView {
 }
 
 /// Asks before running `then`, with a Cancel beside it.
-fn confirm(shell: Shell, title: String, description: String, then: impl Fn() + 'static) {
+pub(super) fn confirm(shell: Shell, title: String, description: String, then: impl Fn() + 'static) {
     let then: Rc<dyn Fn()> = Rc::new(then);
     shell.dialogs.open(move |handle| {
         let open = zgui::reactive::RwSignal::new_local(true);

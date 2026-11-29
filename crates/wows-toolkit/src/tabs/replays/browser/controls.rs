@@ -44,8 +44,24 @@ const CSS: &str = css!(
     }"
 );
 
+/// Shows the replay controls of the newest loaded build, or says they are not available.
+pub fn show(shell: Shell) {
+    let cache = shell.services().game_data.cache_untracked();
+    let groups = cache.and_then(|cache| {
+        let newest = cache.newest_loaded()?;
+        wows_toolkit_viewmodel::controls::read_scheme(newest.vfs())
+    });
+
+    match groups {
+        Some(groups) => open(shell, groups),
+        None => {
+            shell.toasts().warn(t!("ui-replay-controls-unavailable").into_owned());
+        }
+    }
+}
+
 /// Shows `groups` over the window.
-pub fn open(shell: Shell, groups: Vec<CommandGroup>) {
+fn open(shell: Shell, groups: Vec<CommandGroup>) {
     let groups = Rc::new(groups);
     shell.dialogs.open(move |handle| {
         install_stylesheet(SHEET, CSS);

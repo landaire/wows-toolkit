@@ -53,6 +53,7 @@ use crate::shell::Shell;
 use self::display::DownloadJob;
 
 pub use self::model::LauncherModel;
+pub use self::model::LauncherState;
 pub use self::play::PlayControlProps;
 
 const SHEET: &str = "wt-launcher";

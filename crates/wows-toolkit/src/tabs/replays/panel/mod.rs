@@ -112,6 +112,8 @@ use crate::long_job::long_job;
 use crate::services::Services;
 use crate::shell::Shell;
 use crate::shell::tabs::ModeHint;
+use crate::tabs::replays::browser::controls;
+use crate::tabs::replays::browser::files;
 use crate::tabs::replays::panel::chat::ChatPanelProps;
 use crate::tabs::replays::panel::expanded::ColumnDetailProps;
 use crate::tabs::replays::panel::expanded::SHARE_MODE;
@@ -1526,7 +1528,8 @@ fn export_match(
 /// Everything that is not flipped back and forth, in sections.
 #[component]
 fn ActionsMenu(header: HeaderCx) -> impl IntoView {
-    let HeaderCx { loaded, side, debug, export_status, alts, add_alt, export, .. } = header;
+    let HeaderCx { loaded, side, debug, export_status, alts, add_alt, export, path, .. } = header;
+    let shell = export.shell;
     let export = StoredValue::new_local(export);
     let is_test_ship = move || {
         loaded.with(|loaded| {
@@ -1574,6 +1577,17 @@ fn ActionsMenu(header: HeaderCx) -> impl IntoView {
     let game_data = Services::current().game_data;
     let open_timeline = UnsyncCallback::new(move |()| side.set(SidePanel::Timeline));
     let no_timeline = Signal::derive_local(move || loaded.with(Option::is_none) || game_data.cache().is_none());
+    let in_game_blocked = Signal::derive_local(move || files::in_game_block(shell));
+    let open_in_game = UnsyncCallback::new(move |()| files::ask_to_open_in_game(shell, path.get_value()));
+    let in_game_reason = move || {
+        in_game_blocked.get().map(|block| {
+            AnyView::new(view! {
+                MenuLabel(attr:data-testid = "replay-open-in-game-unavailable") {{block.reason()}}
+            })
+        })
+    };
+    let no_game_data = Signal::derive_local(move || game_data.cache().is_none());
+    let show_controls = UnsyncCallback::new(move |()| controls::show(shell));
     let debug_items = move || {
         if !debug.get() {
             return None;
@@ -1617,6 +1631,18 @@ fn ActionsMenu(header: HeaderCx) -> impl IntoView {
                 MenuItem(attr:data-testid = "replay-timeline-open", disabled = no_timeline, on_select = open_timeline) {
                     AppIcon(glyph = wows_toolkit_icons::Glyph::Clock) {}
                     {t!("ui-replay-timeline").into_owned()}
+                }
+                MenuItem(
+                    attr:data-testid = "replay-open-in-game",
+                    disabled = Signal::derive_local(move || in_game_blocked.get().is_some()),
+                    on_select = open_in_game
+                ) {
+                    AppIcon(glyph = wows_toolkit_icons::Glyph::Rocket) {}
+                    {t!("ui-replay-context-open_in_game").into_owned()}
+                }
+                {in_game_reason}
+                MenuItem(inset = true, attr:data-testid = "replay-show-controls", disabled = no_game_data, on_select = show_controls) {
+                    {t!("ui-replay-context-show_replay_controls").into_owned()}
                 }
                 Show(when = is_test_ship) {
                     MenuCheckboxItem(
