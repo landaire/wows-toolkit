@@ -467,6 +467,15 @@ impl PanelControl {
         })
     }
 
+    /// Whether the battle as read may lack its results: the read failed, found none in the file,
+    /// or is still under way and may have started before the game finished writing it.
+    pub fn may_lack_results(self) -> bool {
+        self.state.with_untracked(|state| match state {
+            LoadState::Failed(_) | LoadState::Loading => true,
+            LoadState::Loaded(loaded) => loaded.raw_results.is_none(),
+        })
+    }
+
     /// What the panel's tab says about its battle. Reactive.
     pub fn title(self) -> PanelTitle {
         self.state.with(|state| match state {

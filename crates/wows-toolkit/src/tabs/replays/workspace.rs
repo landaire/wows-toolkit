@@ -628,6 +628,20 @@ impl ReplayWorkspace {
         }
     }
 
+    /// Reads `path` again, where a tab is open on it whose battle as read may lack its results.
+    /// A read under way is superseded by this one.
+    pub fn reparse_if_incomplete(self, path: &std::path::Path, cause: ReparseCause) {
+        let control = self.replays.with_untracked(|replays| replays.get(path).copied());
+        if let Some(control) = control.filter(|control| control.may_lack_results()) {
+            control.reparse(cause);
+        }
+    }
+
+    /// Whether a tab is open on `path`.
+    pub fn is_open(self, path: &std::path::Path) -> bool {
+        self.replays.with_untracked(|replays| replays.contains_key(path))
+    }
+
     /// Reads every open replay again.
     pub fn reparse_all(self, cause: ReparseCause) {
         let controls: Vec<PanelControl> = self.replays.with_untracked(|replays| replays.values().copied().collect());

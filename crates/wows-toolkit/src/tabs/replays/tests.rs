@@ -662,6 +662,82 @@ fn a_replay_opened_behind_another_tab_is_read_at_once() {
     assert!(laid_out(&window, "replay-panel-failed"), "the replay shows once its tab is selected");
 }
 
+/// A battle opened while another tab of the window is shown, taking the place of the replay on
+/// show, is what the replays tab shows once it is selected again: its players, not the replay it
+/// replaced.
+#[test]
+fn a_battle_opened_behind_another_tab_is_shown_on_return() {
+    let (mut window, workspace) = open();
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let earlier = dir.path().join("earlier.wowsreplay");
+    std::fs::write(&earlier, b"not a replay").expect("the replay is written");
+    workspace.open(earlier.clone(), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+    assert!(laid_out(&window, "replay-panel-failed"), "the earlier replay shows its failed read");
+
+    workspace.shell.select(crate::shell::tabs::TabKey::App(crate::shell::tabs::AppTab::PlayerTracker));
+    settle_in_real_time(&mut window);
+    super::panel::tests::seed_next_panel(sample_model());
+    let landed = dir.path().join("landed.wowsreplay");
+    workspace.open(landed.clone(), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+    workspace.shell.select(crate::shell::tabs::TabKey::App(crate::shell::tabs::AppTab::ReplayInspector));
+    settle_in_real_time(&mut window);
+
+    let landed_id = Docked::Replay(landed.clone()).panel_id();
+    let group = workspace.dock.group_of(&landed_id).expect("the landed battle is docked");
+    assert_eq!(workspace.dock.active_panel(group), Some(landed_id), "the landed battle's tab is the one shown");
+    assert!(!laid_out(&window, "replay-panel-failed"), "the replaced replay no longer shows");
+    let drawn = window
+        .all_by_class("wt-pt-text")
+        .into_iter()
+        .filter(|cell| window.bounds(*cell).is_some_and(|bounds| bounds.size.height.0 > 0.0))
+        .count();
+    assert!(drawn > 0, "the landed battle's players are drawn");
+}
+
+/// A battle the watch reports again under the path of an open tab, as when the game replaces the
+/// file rather than writing into it, is read again rather than left as first read.
+#[test]
+fn a_battle_reported_again_under_an_open_tab_is_read_again() {
+    let (mut window, workspace) = open();
+    let arrivals = new_arrivals(workspace);
+    let path = PathBuf::from("replaced.wowsreplay");
+    super::panel::tests::seed_next_panel(sample_model());
+    workspace.open(path.clone(), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+    let control = workspace.control_for_test(&path).expect("the battle is open");
+    assert_eq!(control.asked_reparse_for_test(), None);
+
+    arrivals.appeared(workspace, path.clone(), "Shimakaze - Fault Line", true, FolderId::INSTALL);
+
+    assert_eq!(control.asked_reparse_for_test(), Some(ReparseCause::FileRewritten));
+}
+
+/// Only a tab whose read fell short of the battle's results is read again when the landed file
+/// has gone quiet; one that read them is left alone.
+#[test]
+fn a_quiet_landing_rereads_only_a_tab_that_fell_short() {
+    let (mut window, workspace) = open();
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let complete = dir.path().join("complete.wowsreplay");
+    let short = dir.path().join("short.wowsreplay");
+    std::fs::write(&short, b"half written").expect("the replay is written");
+    workspace.open(short.clone(), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+    assert!(workspace.read_failure_for_test(&short).is_some(), "the short read failed");
+    super::panel::tests::seed_next_panel(sample_model());
+    workspace.open(complete.clone(), OpenTarget::NewTab);
+    settle_in_real_time(&mut window);
+
+    workspace.reparse_if_incomplete(&complete, ReparseCause::FileRewritten);
+    workspace.reparse_if_incomplete(&short, ReparseCause::FileRewritten);
+
+    let asked = |path: &Path| workspace.control_for_test(path).and_then(|control| control.asked_reparse_for_test());
+    assert_eq!(asked(&complete), None, "a tab with the results is not read again");
+    assert_eq!(asked(&short), Some(ReparseCause::FileRewritten));
+}
+
 /// A watched battle closes when the host closes its replay, and every one closes when the session
 /// ends: neither has anything more to show.
 #[test]

@@ -187,6 +187,11 @@ impl Arrivals {
     pub fn appeared(self, workspace: ReplayWorkspace, path: PathBuf, battle: &str, followed: bool, folder: FolderId) {
         // Indexed, written and contributed whether or not it is opened.
         self.landed(workspace, &path, folder);
+        // A file replaced under an open tab, which a watch can report as removed and created
+        // again rather than written: opening it again would only bring the stale tab forward.
+        if workspace.is_open(&path) {
+            workspace.reparse(&path, ReparseCause::FileRewritten);
+        }
         if !followed {
             return;
         }
@@ -257,6 +262,9 @@ impl Arrivals {
                     }
                     let err = match read {
                         Ok(Some(read)) => {
+                            // The tab opened as the battle landed may have read the file before
+                            // the game finished writing it, and missed the write that finished it.
+                            workspace.reparse_if_incomplete(&named, ReparseCause::FileRewritten);
                             self.hand_on(workspace, &named, ask, read);
                             return;
                         }
