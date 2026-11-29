@@ -24,7 +24,6 @@ use crate::session::SessionId;
 use crate::session::SessionMarker;
 use crate::view::InstallView;
 use crate::wineserver::PrefixServer;
-use crate::wineserver::PrefixShutdown;
 
 /// WoWs on Steam. Proton and umu select per-game fixes by this id.
 const WOWS_APP_ID: &str = "552990";
@@ -43,18 +42,6 @@ pub struct WindowsProgram {
     /// Host directories the program opens outside the install and `$HOME`,
     /// which a umu container must expose.
     pub shared_dirs: Vec<PathBuf>,
-}
-
-impl WindowsProgram {
-    /// The game stub, which opens `replay` instead of the port.
-    pub fn replay(view: &InstallView, replay: &Path) -> Self {
-        Self {
-            exe: view.game_exe(),
-            args: vec![dos_path(replay)],
-            env: Vec::new(),
-            shared_dirs: replay.parent().map(Path::to_path_buf).into_iter().collect(),
-        }
-    }
 }
 
 /// The Windows path of a host path. Wine maps `Z:` to `/`; every runner
@@ -82,11 +69,13 @@ pub struct LaunchSpec<'a> {
     pub program: WindowsProgram,
     /// `extra` follows `program.args`; `env` applies before `program.env`.
     pub args: &'a LaunchArgs,
-    pub prefix_shutdown: PrefixShutdown,
 }
 
 /// Starts the program through the runner inside the view. `prepare`
-/// decorates the command last, for process hardening.
+/// decorates the command last, for process hardening. The session ends its
+/// prefix's Wine processes once the runner exits and when it is killed, so
+/// the program must exit only after the game and everything it started, as
+/// the WGC relay does.
 pub fn spawn(spec: LaunchSpec<'_>, prepare: impl FnOnce(&mut Command)) -> Result<GameProcess, SpawnError> {
     for dir in spec.runner.owned_dirs() {
         std::fs::create_dir_all(&dir).map_err(|source| SpawnError::CreateDir { path: dir, source })?;
@@ -137,10 +126,7 @@ pub fn spawn(spec: LaunchSpec<'_>, prepare: impl FnOnce(&mut Command)) -> Result
 
     match command.spawn() {
         Ok(child) => {
-            let prefix_server = match spec.prefix_shutdown {
-                PrefixShutdown::WithRunner => PrefixServer::new(spec.runner),
-                PrefixShutdown::Never => None,
-            };
+            let prefix_server = PrefixServer::new(spec.runner);
             Ok(GameProcess::new(child, marker, prefix_server, mount, spec.lock))
         }
         Err(source) => {

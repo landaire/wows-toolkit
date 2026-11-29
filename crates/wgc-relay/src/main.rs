@@ -1,8 +1,8 @@
 //! `wgc-relay.exe <game exe> [args]`: runs inside the Wine prefix in place of
 //! Wargaming.net Game Center. It serves `\\.\pipe\WGC_IPC`, forwards every
 //! message to the launcher's loopback listener, starts the game with the WGC
-//! launch marker, and exits once the game and everything it started have
-//! exited.
+//! launch marker in `WGC_RELAY_GAME_DIR` or the game's own directory, and
+//! exits once the game and everything it started have exited.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

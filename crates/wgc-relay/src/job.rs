@@ -4,10 +4,12 @@ use std::os::windows::io::AsRawHandle;
 use std::os::windows::io::FromRawHandle;
 use std::os::windows::io::OwnedHandle;
 use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 use std::ptr::null;
 use std::ptr::null_mut;
 
+use wgc_relay_protocol::GAME_DIR_ENV;
 use wgc_relay_protocol::LAUNCH_MARKER_ENV;
 use wgc_relay_protocol::RELAY_ADDR_ENV;
 use wgc_relay_protocol::RELAY_TOKEN_ENV;
@@ -35,9 +37,19 @@ pub fn run_game(game: &Path, args: &[OsString]) -> Result<u32, RelayError> {
     let session = Session::new()?;
 
     let mut command = Command::new(game);
-    command.args(args).env(LAUNCH_MARKER_ENV, "1").env_remove(RELAY_ADDR_ENV).env_remove(RELAY_TOKEN_ENV);
-    // The stub resolves bin64 and res relative to its working directory.
-    if let Some(dir) = game.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+    command
+        .args(args)
+        .env(LAUNCH_MARKER_ENV, "1")
+        .env_remove(RELAY_ADDR_ENV)
+        .env_remove(RELAY_TOKEN_ENV)
+        .env_remove(GAME_DIR_ENV);
+    // The stub resolves bin64 and res relative to its working directory, and the client its
+    // preferences and profile.
+    let dir = match std::env::var_os(GAME_DIR_ENV).filter(|dir| !dir.is_empty()) {
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => game.parent().filter(|dir| !dir.as_os_str().is_empty()).map(Path::to_path_buf),
+    };
+    if let Some(dir) = dir {
         command.current_dir(dir);
     }
     let mut child = command.spawn().map_err(|source| RelayError::Spawn { path: game.to_path_buf(), source })?;

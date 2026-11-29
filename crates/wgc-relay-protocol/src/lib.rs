@@ -13,6 +13,7 @@ mod frame;
 mod install;
 mod token;
 
+pub use env::GAME_DIR_ENV;
 pub use env::LAUNCH_MARKER_ENV;
 pub use env::RELAY_ADDR_ENV;
 pub use env::RELAY_TOKEN_ENV;

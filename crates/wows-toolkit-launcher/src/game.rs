@@ -8,6 +8,10 @@ use std::sync::RwLock;
 use std::sync::RwLockReadGuard;
 
 use wgc_launch::GameHandle;
+use wgc_launch::InstallFiles;
+use wgc_launch::RuntimeDirs;
+use wows_game_settings::PrefsDocument;
+use wows_game_settings::PrefsPath;
 
 use crate::accounts::AccountSession;
 use crate::error::LaunchDeltaError;
@@ -24,6 +28,7 @@ use crate::play::Program;
 use crate::play::SignIn;
 use crate::settings::AccountKey;
 use crate::settings::LauncherSettings;
+use crate::settings::SavedAccount;
 use crate::steam::PlayRoute;
 
 /// A game build number: the `bin/<build>` directory of an install, and the build a replay was
@@ -38,6 +43,10 @@ impl GameBuild {
 
     pub fn get(self) -> u32 {
         self.0
+    }
+
+    pub(crate) fn client_exe(self, game_root: &Path) -> PathBuf {
+        game_root.join("bin").join(self.to_string()).join("bin64").join("WorldOfWarships64.exe")
     }
 }
 
@@ -294,9 +303,11 @@ impl Launcher {
         Ok(())
     }
 
-    /// Opens `replay` in the game through the runner, from an install that has `build` when it
-    /// is known, else from the app's game directory. Replay playback is offline and needs no
-    /// account. A failure after this returns is reported through
+    /// Opens `replay` in the game through the runner and the Game Center relay, which answers
+    /// signed out on the install's realm. A replay of a known `build` plays in that build's
+    /// client, from an install that has it complete; a replay of an unknown build plays through
+    /// the stub of the app's game directory. Needs no sign-in, but a realm from the settings or
+    /// the install. A failure after this returns is reported through
     /// [`Launcher::take_launch_failure`].
     pub fn open_replay(
         &mut self,
@@ -322,6 +333,9 @@ impl Launcher {
         let Some(dirs) = env.runtime_dirs.clone() else {
             return Err(ReplayLaunchError::NoDataDir);
         };
+        let realm = configured_realm(settings, wows_dir, &path)
+            .or_else(|| install_realm(&path, &dirs))
+            .ok_or(ReplayLaunchError::NoRealm)?;
         let delta = match self.play_route(&path, settings) {
             PlayRoute::WgcLogin => match self.launch_delta(&path, settings, env) {
                 Ok(delta) => Some(delta),
@@ -346,15 +360,15 @@ impl Launcher {
             install: path,
             delta,
             args: settings.launch_args(false),
-            program: Program::Replay(replay),
+            program: Program::Replay { replay, build, realm },
         };
         self.spawn_launch(plan, prepare, env);
 
         Ok(())
     }
 
-    /// The first install with `build` among the app's game directory, the accounts' installs and
-    /// the discovered ones, in that order.
+    /// The first install with the complete client for `build` among the app's game directory,
+    /// the accounts' installs and the discovered ones, in that order.
     pub fn replay_install(
         &self,
         build: GameBuild,
@@ -524,9 +538,73 @@ fn adoptable_session() -> Option<(GameHandle, PathBuf)> {
     Some((handle, install))
 }
 
-/// Whether the install at `path` keeps `bin/<build>`.
+/// Whether the install at `path` has the client for `build`. A `bin/<build>` left by an
+/// interrupted update may lack it.
 fn has_build(path: &Path, build: GameBuild) -> bool {
-    path.join("bin").join(build.to_string()).is_dir()
+    build.client_exe(path).is_file()
+}
+
+/// The realm of an account playing `install`, the default one first, else the realm of the
+/// account signed in last.
+fn configured_realm(
+    settings: &LauncherSettings,
+    wows_dir: Option<&Path>,
+    install: &Path,
+) -> Option<wgc_auth::AccountRealm> {
+    let plays_install = |account: &&SavedAccount| account.install.resolve(wows_dir).as_deref() == Some(install);
+    let default = settings.default_account().filter(plays_install);
+    let playing = settings.accounts.iter().find(plays_install);
+
+    default.or(playing).map(|account| account.key.realm).or(settings.sign_in_realm)
+}
+
+/// The realm of the server the game last signed in to from `install`, as its `preferences.xml`
+/// keeps it. `None` when the game never signed in there or the file cannot be read.
+fn install_realm(install: &Path, dirs: &RuntimeDirs) -> Option<wgc_auth::AccountRealm> {
+    let files = match InstallFiles::existing(install, dirs) {
+        Ok(files) => files,
+        Err(err) => {
+            tracing::warn!("could not find the files of {}: {err}", install.display());
+            return None;
+        }
+    };
+
+    let read =
+        files.resolve_read(Path::new("preferences.xml")).and_then(|path| path.map(std::fs::read_to_string).transpose());
+    let preferences = match read {
+        Ok(Some(text)) => text,
+        Ok(None) => return None,
+        Err(err) => {
+            tracing::warn!("could not read preferences.xml of {}: {err}", install.display());
+            return None;
+        }
+    };
+
+    active_server_realm(preferences)
+}
+
+/// The realm of `net_credentials/active_server` in `preferences.xml`. The game stores the alias
+/// of the server's host there; its `scripts_config.xml` gives each alias a realm.
+fn active_server_realm(preferences: String) -> Option<wgc_auth::AccountRealm> {
+    const ACTIVE_SERVER: PrefsPath = PrefsPath::new("scriptsPreferences/net_credentials/active_server");
+
+    let document = match PrefsDocument::parse(preferences) {
+        Ok(document) => document,
+        Err(err) => {
+            tracing::warn!("could not parse preferences.xml: {err}");
+            return None;
+        }
+    };
+
+    match document.value(&ACTIVE_SERVER)? {
+        "WOWS EU" => Some(wgc_auth::AccountRealm::Eu),
+        "WOWS NA" => Some(wgc_auth::AccountRealm::Na),
+        "WOWS ASIA" => Some(wgc_auth::AccountRealm::Asia),
+        server => {
+            tracing::warn!("preferences.xml names server {server:?}, which has no known realm");
+            None
+        }
+    }
 }
 
 #[cfg(test)]
@@ -535,9 +613,26 @@ mod tests {
 
     use super::*;
     use crate::launcher::test_env;
+    use crate::settings::InstallChoice;
+
+    const INSTALL: &str = "/games/World_of_Warships";
 
     fn key() -> AccountKey {
         AccountKey { realm: wgc_auth::AccountRealm::Eu, account_id: wgc_auth::AccountId::new(697_769_785) }
+    }
+
+    fn account(realm: wgc_auth::AccountRealm, account_id: u64, install: InstallChoice) -> SavedAccount {
+        SavedAccount {
+            key: AccountKey { realm, account_id: wgc_auth::AccountId::new(account_id) },
+            nickname: wgc_auth::Nickname::new("captain"),
+            install,
+        }
+    }
+
+    fn preferences(server: &str) -> String {
+        format!(
+            "<preferences.xml>\n\t<scriptsPreferences>\n\t\t<net_credentials>\n\t\t\t<active_server>\t{server}\t</active_server>\n\t\t</net_credentials>\n\t</scriptsPreferences>\n</preferences.xml>\n"
+        )
     }
 
     #[test]
@@ -579,5 +674,82 @@ mod tests {
         assert!(launcher.game_gate().hold_stopped().is_some());
         let played = launcher.play(key(), None, false, &settings, &env, |_| {});
         assert!(matches!(played, Err(PlayError::UnknownAccount { .. })));
+    }
+
+    #[test]
+    fn a_replay_takes_the_realm_of_the_default_account_playing_its_install() {
+        let install = Path::new(INSTALL);
+        let na = account(wgc_auth::AccountRealm::Na, 1, InstallChoice::Path(install.to_path_buf()));
+        let eu = account(wgc_auth::AccountRealm::Eu, 2, InstallChoice::Toolkit);
+        let settings = LauncherSettings {
+            default_account: Some(eu.key),
+            sign_in_realm: Some(wgc_auth::AccountRealm::Asia),
+            accounts: vec![na, eu],
+            ..LauncherSettings::default()
+        };
+
+        assert_eq!(configured_realm(&settings, Some(install), install), Some(wgc_auth::AccountRealm::Eu));
+    }
+
+    #[test]
+    fn a_replay_falls_back_to_another_account_playing_its_install_then_the_last_sign_in() {
+        let install = Path::new(INSTALL);
+        let elsewhere = account(wgc_auth::AccountRealm::Asia, 1, InstallChoice::Path(PathBuf::from("/games/other")));
+        let na = account(wgc_auth::AccountRealm::Na, 2, InstallChoice::Path(install.to_path_buf()));
+        let mut settings = LauncherSettings {
+            default_account: Some(elsewhere.key),
+            sign_in_realm: Some(wgc_auth::AccountRealm::Eu),
+            accounts: vec![elsewhere, na],
+            ..LauncherSettings::default()
+        };
+
+        assert_eq!(configured_realm(&settings, None, install), Some(wgc_auth::AccountRealm::Na));
+        settings.accounts.truncate(1);
+        assert_eq!(configured_realm(&settings, None, install), Some(wgc_auth::AccountRealm::Eu));
+        settings.sign_in_realm = None;
+        assert_eq!(configured_realm(&settings, None, install), None);
+    }
+
+    #[test]
+    fn the_install_realm_is_the_last_server_the_game_signed_in_to() {
+        assert_eq!(active_server_realm(preferences("WOWS EU")), Some(wgc_auth::AccountRealm::Eu));
+        assert_eq!(active_server_realm(preferences("WOWS NA")), Some(wgc_auth::AccountRealm::Na));
+        assert_eq!(active_server_realm(preferences("WOWS ASIA")), Some(wgc_auth::AccountRealm::Asia));
+        assert_eq!(active_server_realm(preferences("WOWS RU")), None);
+        assert_eq!(
+            active_server_realm("<preferences.xml>\n\t<scriptsPreferences/>\n</preferences.xml>\n".to_owned()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_replay_without_a_known_realm_is_refused() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let install = tmp.path().join("World_of_Warships");
+        std::fs::create_dir_all(&install).unwrap();
+        let dirs = RuntimeDirs::new(&tmp.path().join("app"));
+        let env = LauncherEnv { runtime_dirs: Some(dirs.clone()), ..test_env(&runtime) };
+        let (mut launcher, _events) = Launcher::new();
+
+        let replay = PathBuf::from("/replays/test.wowsreplay");
+        let opened = launcher.open_replay(replay, None, Some(&install), &LauncherSettings::default(), &env, |_| {});
+
+        assert!(matches!(opened, Err(ReplayLaunchError::NoRealm)));
+        assert!(launcher.game_state().is_idle());
+        std::fs::write(install.join("preferences.xml"), preferences("WOWS NA")).unwrap();
+        assert_eq!(install_realm(&install, &dirs), Some(wgc_auth::AccountRealm::Na));
+    }
+
+    #[test]
+    fn a_build_without_its_client_has_no_install() {
+        let tmp = tempfile::tempdir().unwrap();
+        let build = GameBuild::new(13_533_378);
+        let bin64 = tmp.path().join("bin").join(build.to_string()).join("bin64");
+        std::fs::create_dir_all(&bin64).unwrap();
+
+        assert!(!has_build(tmp.path(), build));
+        std::fs::write(bin64.join("WorldOfWarships64.exe"), "").unwrap();
+        assert!(has_build(tmp.path(), build));
     }
 }

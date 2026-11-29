@@ -10,16 +10,6 @@ use std::sync::Once;
 use crate::error::PrefixShutdownError;
 use crate::runner::ResolvedRunner;
 
-/// Whether a session ends its prefix's Wine processes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrefixShutdown {
-    /// Once the runner exits, and when the session is killed. For a program that exits only
-    /// after the game and everything it started, such as the WGC relay.
-    WithRunner,
-    /// Never. A replay's stub exits while the client it started still runs.
-    Never,
-}
-
 /// `wineserver -k` for one session's prefix, run at most once.
 #[derive(Debug, Clone)]
 pub(crate) struct PrefixServer(Arc<PrefixServerState>);
@@ -124,7 +114,7 @@ mod tests {
             FakeRuntime { _tmp: tmp, runner, install, record }
         }
 
-        fn spawn(&self, prefix_shutdown: PrefixShutdown) -> GameProcess {
+        fn spawn(&self) -> GameProcess {
             let view = InstallView::Direct { root: self.install.clone() };
             let program =
                 WindowsProgram { exe: view.game_exe(), args: Vec::new(), env: Vec::new(), shared_dirs: Vec::new() };
@@ -134,7 +124,6 @@ mod tests {
                 view: &view,
                 program,
                 args: &LaunchArgs::default(),
-                prefix_shutdown,
             };
 
             crate::spawn::spawn(spec, |_| {}).unwrap()
@@ -166,7 +155,7 @@ mod tests {
     fn a_relay_session_ends_its_prefix_once_the_runner_exits() {
         let fake = FakeRuntime::new("exit 0");
 
-        fake.spawn(PrefixShutdown::WithRunner).wait().unwrap();
+        fake.spawn().wait().unwrap();
 
         assert_eq!(fake.wineserver_calls(), [format!("-k WINEPREFIX={}", fake.prefix().display())]);
     }
@@ -174,22 +163,11 @@ mod tests {
     #[test]
     fn killing_a_relay_session_ends_its_prefix_once() {
         let fake = FakeRuntime::new("exec sleep 60");
-        let process = fake.spawn(PrefixShutdown::WithRunner);
+        let process = fake.spawn();
 
         process.handle().kill().unwrap();
         process.wait().unwrap();
 
         assert_eq!(fake.wineserver_calls(), [format!("-k WINEPREFIX={}", fake.prefix().display())]);
-    }
-
-    #[test]
-    fn a_session_that_does_not_end_its_prefix_leaves_wineserver_alone() {
-        let fake = FakeRuntime::new("exec sleep 60");
-        let process = fake.spawn(PrefixShutdown::Never);
-
-        process.handle().kill().unwrap();
-        process.wait().unwrap();
-
-        assert!(fake.wineserver_calls().is_empty());
     }
 }

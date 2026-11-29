@@ -1,6 +1,8 @@
 //! Starting the game off the UI thread: the runner and its Wine prefix, the install view, the
-//! WGC relay that signs the client in as the chosen account, and the session's lifetime.
+//! WGC relay that signs the client in as the chosen account or serves a replay signed out, and
+//! the session's lifetime.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,7 +20,6 @@ use wgc_launch::GameProcess;
 use wgc_launch::InstallView;
 use wgc_launch::LaunchArgs;
 use wgc_launch::LaunchSpec;
-use wgc_launch::PrefixShutdown;
 use wgc_launch::ResolvedRunner;
 use wgc_launch::RunnerChoice;
 use wgc_launch::RuntimeDirs;
@@ -26,6 +27,7 @@ use wgc_launch::SessionLock;
 use wgc_launch::WindowsProgram;
 
 use crate::error::LaunchFailure;
+use crate::game::GameBuild;
 use crate::game::GameEvent;
 use crate::game::GameExit;
 use crate::game::LaunchId;
@@ -52,8 +54,8 @@ pub(crate) struct LaunchPlan {
 pub(crate) enum Program {
     /// The client, signed in through the relay as one account.
     SignIn(SignIn),
-    /// The stub playing a replay; offline, no relay.
-    Replay(PathBuf),
+    /// The client for the replay's build playing it, with the relay serving WGC signed out.
+    Replay { replay: PathBuf, build: Option<GameBuild>, realm: wgc_auth::AccountRealm },
 }
 
 pub(crate) struct SignIn {
@@ -63,14 +65,45 @@ pub(crate) struct SignIn {
     pub(crate) credentials: wgc_auth::CredentialStore,
 }
 
+struct ReplayResponder {
+    realm: wgc_auth::AccountRealm,
+    language: GameLanguage,
+}
+
+impl wgc_ipc::IpcResponder for ReplayResponder {
+    fn client_realm(&self) -> wgc_auth::AccountRealm {
+        self.realm
+    }
+
+    fn login_info(&self) -> Option<wgc_ipc::LoginInfo> {
+        None
+    }
+
+    fn game_language(&self) -> GameLanguage {
+        self.language.clone()
+    }
+
+    fn query_token1(&self) -> wgc_ipc::BoxFuture<'_, Result<wgc_ipc::Token1Grant, wgc_ipc::Token1Failure>> {
+        Box::pin(async { Err(wgc_ipc::Token1Failure::NoUser) })
+    }
+
+    fn load_token2(&self) -> wgc_ipc::BoxFuture<'_, Option<wgc_ipc::Token2Grant>> {
+        Box::pin(async { None })
+    }
+
+    fn save_token2(&self, _spa_id: wgc_auth::AccountId, _token2: wgc_auth::GameToken2) -> wgc_ipc::BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+}
+
 /// The runner, view and prefix work, which blocks for seconds on a first launch, done under the
 /// session lock that the spawned session keeps.
 struct Prepared {
     lock: SessionLock,
     runner: ResolvedRunner,
     view: InstallView,
-    /// The relay's copy inside the prefix, for a sign-in.
-    relay_exe: Option<PathBuf>,
+    /// The relay's copy inside the prefix.
+    relay_exe: PathBuf,
 }
 
 /// Starts the launch and follows the game session to its end, reporting progress as events.
@@ -99,9 +132,7 @@ pub(crate) async fn run(plan: LaunchPlan, prepare: PrepareCommand, sender: Event
     let waiting = spawn_detached("game-session", move || {
         let waited = process.wait();
         // The relay outlives the stub but not the session; nothing connects after this.
-        if let Some(serving) = serving {
-            serving.abort();
-        }
+        serving.abort();
 
         let status = match waited {
             Ok(exit) => Some(exit.runner_status),
@@ -124,30 +155,37 @@ pub(crate) fn spawn_detached(name: &str, work: impl FnOnce() + Send + 'static) -
     std::thread::Builder::new().name(name.to_owned()).spawn(work).map(drop)
 }
 
-/// Spawns the session. The relay listener, for a sign-in, serves until the returned task is
-/// aborted.
+/// Spawns the session. Its relay listener serves until the returned task is aborted.
 async fn start(
     plan: LaunchPlan,
     prepare: PrepareCommand,
     sender: &EventSender,
-) -> Result<(GameProcess, Option<tokio::task::JoinHandle<()>>), LaunchFailure> {
+) -> Result<(GameProcess, tokio::task::JoinHandle<()>), LaunchFailure> {
     let LaunchPlan { launch, runner, dirs, install, delta, args, program } = plan;
     #[cfg(all(debug_assertions, target_os = "linux", target_arch = "x86_64"))]
     let capture_dirs = dirs.clone();
 
+    #[cfg(all(debug_assertions, target_os = "linux", target_arch = "x86_64"))]
     let signs_in = matches!(program, Program::SignIn(_));
     let Prepared { lock, runner, view, relay_exe } =
-        tokio::task::spawn_blocking(move || prepare_launch(&runner, &dirs, &install, delta.as_ref(), signs_in))
-            .await??;
+        tokio::task::spawn_blocking(move || prepare_launch(&runner, &dirs, &install, delta.as_ref())).await??;
     #[cfg(all(debug_assertions, target_os = "linux", target_arch = "x86_64"))]
     let (sign_in_trigger, capture) = crate::diagnostics::prepare(launch, &capture_dirs, view.files());
 
-    let (program, serving, prefix_shutdown) = match program {
-        Program::Replay(replay) => (WindowsProgram::replay(&view, &replay), None, PrefixShutdown::Never),
+    let (program, serving) = match program {
+        Program::Replay { replay, build, realm } => {
+            let language = game_language(&view, realm);
+            let listener = RelayListener::bind().await?;
+            let program = replay_program(&view, relay_exe, &replay, build, listener.relay_env());
+            let responder = ReplayResponder { realm, language };
+            let serving = tokio::spawn(async move {
+                if let Err(err) = listener.serve(Arc::new(responder)).await {
+                    tracing::warn!("the Game Center relay listener stopped: {err}");
+                }
+            });
+            (program, serving)
+        }
         Program::SignIn(sign_in) => {
-            let Some(relay_exe) = relay_exe else {
-                return Err(LaunchFailure::NoWinePrefix);
-            };
             let language = game_language(&view, sign_in.key.realm);
             let listener = RelayListener::bind().await?;
             let env = listener.relay_env();
@@ -166,13 +204,12 @@ async fn start(
                 env,
                 shared_dirs: Vec::new(),
             };
-            // The relay exits once the game and everything it started have exited.
-            (program, Some(serving), PrefixShutdown::WithRunner)
+            (program, serving)
         }
     };
 
     let spawned = tokio::task::spawn_blocking(move || {
-        let spec = LaunchSpec { lock, runner: &runner, view: &view, program, args: &args, prefix_shutdown };
+        let spec = LaunchSpec { lock, runner: &runner, view: &view, program, args: &args };
         wgc_launch::spawn(spec, prepare)
     })
     .await;
@@ -190,11 +227,34 @@ async fn start(
             Ok((process, serving))
         }
         Err(failure) => {
-            if let Some(serving) = serving {
-                serving.abort();
-            }
+            serving.abort();
             Err(failure)
         }
+    }
+}
+
+/// The relay starting the client for `build`, else the stub, on `replay`. The client still asks
+/// WGC over its pipe before it plays a replay, so it needs the relay without a sign-in. It starts
+/// in the install root, where the stub would start it, to keep the player's preferences and
+/// profile.
+fn replay_program(
+    view: &InstallView,
+    relay_exe: PathBuf,
+    replay: &Path,
+    build: Option<GameBuild>,
+    mut env: Vec<(OsString, OsString)>,
+) -> WindowsProgram {
+    let game_exe = match build {
+        Some(build) => build.client_exe(view.game_root()),
+        None => view.game_exe(),
+    };
+    env.push((wgc_ipc::GAME_DIR_ENV.into(), wgc_launch::dos_path(view.game_root())));
+
+    WindowsProgram {
+        exe: relay_exe,
+        args: vec![wgc_launch::dos_path(&game_exe), wgc_launch::dos_path(replay)],
+        env,
+        shared_dirs: replay.parent().map(Path::to_path_buf).into_iter().collect(),
     }
 }
 
@@ -203,7 +263,6 @@ fn prepare_launch(
     dirs: &RuntimeDirs,
     install: &Path,
     delta: Option<&LaunchDelta>,
-    signs_in: bool,
 ) -> Result<Prepared, LaunchFailure> {
     let lock = SessionLock::acquire(dirs)?;
 
@@ -220,13 +279,8 @@ fn prepare_launch(
     InstallView::select_delta(install, dirs, delta.map(LaunchDelta::delta_dir).as_deref())?;
     let view = InstallView::prepare(install, dirs)?;
 
-    let relay_exe = if signs_in {
-        let drive_c = runner.prefix().drive_c().ok_or(LaunchFailure::NoWinePrefix)?;
-        let prepared = wgc_ipc::prepare_prefix(&drive_c, &RelayBinaries::locate()?)?;
-        Some(prepared.relay_exe)
-    } else {
-        None
-    };
+    let drive_c = runner.prefix().drive_c().ok_or(LaunchFailure::NoWinePrefix)?;
+    let relay_exe = wgc_ipc::prepare_prefix(&drive_c, &RelayBinaries::locate()?)?.relay_exe;
 
     Ok(Prepared { lock, runner, view, relay_exe })
 }
@@ -341,5 +395,63 @@ mod tests {
         assert_eq!(language(wgc_auth::AccountRealm::Eu).as_deref(), Some("de"));
         assert_eq!(language(wgc_auth::AccountRealm::Asia).as_deref(), Some("zh_sg"));
         assert!(content_language("<game/>", wgc_auth::AccountRealm::Na).is_none());
+    }
+
+    #[test]
+    fn a_replay_runs_the_client_for_its_build_through_the_relay_from_the_install_root() {
+        let view = InstallView::Direct { root: PathBuf::from("/games/World of Warships") };
+        let relay_exe = PathBuf::from("/prefix/drive_c/wgc-relay.exe");
+        let replay = Path::new("/my replays/test.wowsreplay");
+        let relay_env = (OsString::from("RELAY"), OsString::from("addr"));
+
+        let program =
+            replay_program(&view, relay_exe.clone(), replay, Some(GameBuild::new(13_533_378)), vec![relay_env.clone()]);
+
+        assert_eq!(program.exe, relay_exe);
+        assert_eq!(
+            program.args,
+            vec![
+                OsString::from(r"Z:\games\World of Warships\bin\13533378\bin64\WorldOfWarships64.exe"),
+                OsString::from(r"Z:\my replays\test.wowsreplay"),
+            ]
+        );
+        assert_eq!(
+            program.env,
+            vec![relay_env, (OsString::from(wgc_ipc::GAME_DIR_ENV), OsString::from(r"Z:\games\World of Warships"))]
+        );
+        assert_eq!(program.shared_dirs, vec![PathBuf::from("/my replays")]);
+    }
+
+    #[test]
+    fn a_replay_of_an_unknown_build_runs_the_stub_through_the_relay_from_the_install_root() {
+        let view = InstallView::Direct { root: PathBuf::from("/game") };
+        let relay_exe = PathBuf::from("/prefix/drive_c/wgc-relay.exe");
+        let replay = Path::new("/replays/test.wowsreplay");
+        let relay_env = (OsString::from("RELAY"), OsString::from("addr"));
+
+        let program = replay_program(&view, relay_exe.clone(), replay, None, vec![relay_env.clone()]);
+
+        assert_eq!(program.exe, relay_exe);
+        assert_eq!(
+            program.args,
+            vec![OsString::from(r"Z:\game\WorldOfWarships.exe"), OsString::from(r"Z:\replays\test.wowsreplay")]
+        );
+        assert_eq!(program.env, vec![relay_env, (OsString::from(wgc_ipc::GAME_DIR_ENV), OsString::from(r"Z:\game"))]);
+        assert_eq!(program.shared_dirs, vec![PathBuf::from("/replays")]);
+    }
+
+    #[test]
+    fn a_replay_relay_answers_signed_out() {
+        let responder = ReplayResponder { realm: wgc_auth::AccountRealm::Eu, language: GameLanguage::new("en") };
+        let runtime = tokio::runtime::Builder::new_current_thread().build().expect("runtime");
+
+        assert_eq!(wgc_ipc::IpcResponder::client_realm(&responder), wgc_auth::AccountRealm::Eu);
+        assert!(wgc_ipc::IpcResponder::login_info(&responder).is_none());
+        assert_eq!(wgc_ipc::IpcResponder::game_language(&responder).as_str(), "en");
+        assert!(matches!(
+            runtime.block_on(wgc_ipc::IpcResponder::query_token1(&responder)),
+            Err(wgc_ipc::Token1Failure::NoUser)
+        ));
+        assert!(runtime.block_on(wgc_ipc::IpcResponder::load_token2(&responder)).is_none());
     }
 }

@@ -89,7 +89,7 @@ pub enum LaunchFailure {
     Prefix(#[from] wgc_launch::PrefixInitError),
     #[error("could not prepare the game install: {0}")]
     View(#[from] wgc_launch::ViewError),
-    #[error("signing in through the launcher needs a Wine prefix; this runner has none")]
+    #[error("starting the game through the Game Center relay needs a Wine prefix; this runner has none")]
     NoWinePrefix,
     #[error("could not set up the Game Center relay: {0}")]
     RelayPrefix(#[from] wgc_ipc::PrefixError),
@@ -118,6 +118,8 @@ pub enum ReplayLaunchError {
     NoInstallForBuild { build: GameBuild },
     #[error("no game install is set")]
     NoInstall,
+    #[error("the realm this install plays on is unknown; add an account in the launcher first")]
+    NoRealm,
     #[error("the game settings are being saved; try again in a moment")]
     SavingGameSettings,
     #[error("the app has no data directory to keep the game runtime in")]

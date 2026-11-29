@@ -39,4 +39,5 @@ pub use responder::Token2Grant;
 pub use server::handle_message;
 pub use server::serve_stream;
 pub use wgc_relay_protocol::GAME_CENTER_DIR;
+pub use wgc_relay_protocol::GAME_DIR_ENV;
 pub use wgc_relay_protocol::LAUNCH_MARKER_ENV;
