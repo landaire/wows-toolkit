@@ -31,8 +31,10 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::listing_row::ListedReplay;
+use crate::match_stats::LOOKUP_MODE;
 use crate::match_stats::PlayerStatsOut;
 use crate::match_stats::Region;
+use crate::match_stats::StatsMode;
 use crate::personal_rating::PersonalRatingCategory;
 
 /// The roster of the match currently in progress, captured from the game's
@@ -339,6 +341,15 @@ pub fn row_stats(stats: Option<&PlayerStatsOut>, mode: WinRateMode, rating_scope
     let stats = scope_figures(stats, mode);
 
     RowStats { pr: stats.pr.filter(|_| rating_scope.is_rated()), ..stats }
+}
+
+/// The statistics a roster in a match of `rating_scope` shows that are not the
+/// match's own, for the view to name. `None` where they are its own.
+///
+/// Every lookup asks for the same statistics whatever the match, so outside
+/// the battle type they belong to they are another type's figures.
+pub fn borrowed_stats(rating_scope: RatingScope) -> Option<StatsMode> {
+    (!LOOKUP_MODE.is_of(rating_scope)).then_some(LOOKUP_MODE)
 }
 
 /// One player's figures in `mode`'s scope, whatever the match.
@@ -811,6 +822,35 @@ mod tests {
             "a co-op match hides the ratings and keeps the rest"
         );
         assert_eq!(shown(None, None), (RatingScope::Unrated, None, None, Some(55.0)));
+    }
+
+    /// Every battle is shown its players' Random statistics, and any battle
+    /// but a Random one names them as such: co-op, operations, clan battles
+    /// and events have none of their own, and Ranked keeps the figures it has
+    /// always shown.
+    #[test]
+    fn a_battle_other_than_random_shows_random_statistics_by_name() {
+        let json = meta_json("13, 11, 0, 12668706", &vehicle("Ally", 100, 1));
+        let borrowed = |game_type: &str, match_group: &str| {
+            let mut meta: ReplayMeta = serde_json::from_str(&json).expect("meta parses");
+            meta.gameType = Some(game_type.to_string());
+            meta.matchGroup = Some(match_group.to_string());
+            borrowed_stats(LiveMatch::from_meta(&meta).expect("the fixture carries a date").rating_scope)
+        };
+
+        assert_eq!(LOOKUP_MODE, StatsMode::Random, "every lookup asks for Random statistics");
+        assert_eq!(borrowed("RandomBattle", "pvp"), None, "a Random battle's figures are its own");
+        for (game_type, match_group) in [
+            ("CooperativeBattle", "cooperative"),
+            ("PVEBattle", "pve"),
+            ("ClanBattle", "clan"),
+            ("EventBattle", "event"),
+            ("BrawlBattle", "brawl"),
+            ("TrainingBattle", "training"),
+            ("RankedBattle", "ranked"),
+        ] {
+            assert_eq!(borrowed(game_type, match_group), Some(StatsMode::Random), "{game_type} names them");
+        }
     }
 
     #[test]

@@ -236,7 +236,11 @@ impl TrackerWindow {
     }
 
     fn seed_battle(&mut self) -> LiveMatch {
-        let replay = ReplayFile::from_decrypted_parts(ARENA_INFO.as_bytes().to_vec(), Vec::new())
+        self.seed_battle_from(ARENA_INFO)
+    }
+
+    fn seed_battle_from(&mut self, arena_info: &str) -> LiveMatch {
+        let replay = ReplayFile::from_decrypted_parts(arena_info.as_bytes().to_vec(), Vec::new())
             .expect("the arena info parses");
         let live = LiveMatch::from_meta(&replay.meta).expect("the arena info carries a date");
         self.model.live.seed(live.clone());
@@ -541,6 +545,39 @@ fn a_scanned_identity_joins_its_player_to_the_looked_up_statistics() {
     let mut window = tracker.window;
     assert!(window.by_label("[WTK] Harvey635").is_some(), "the scan's clan tag reaches the name");
     assert!(window.by_test_id("tracker-roster-ally-0-status-0-pr").is_some(), "the rating chip is drawn");
+}
+
+/// A co-op battle shows its players' Random figures, overall and ship, says they are Random
+/// battle statistics, and leaves out only the rating. A Random battle's figures need no caption.
+#[test]
+fn a_co_op_battle_shows_random_statistics_by_name() {
+    let _modes = VIEW_MODES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    tracker.seed_battle_from(
+        &ARENA_INFO
+            .replace(r#""gameType": "RandomBattle""#, r#""gameType": "CooperativeBattle""#)
+            .replace(r#""matchGroup": "pvp""#, r#""matchGroup": "cooperative""#),
+    );
+    tracker.show_current_match();
+    tracker.seed_harvey_stats();
+    tracker.press("tracker-view-mode-Detailed");
+
+    let caption = wt_translations::t!("ui-player_tracker-stats_mode_random").into_owned();
+    assert_eq!(tracker.label("tracker-stats-mode"), caption, "the figures are named");
+    // Battles and damage, overall then ship. The win rate is drawn with both scopes as its hover,
+    // so its band and the team average say it is in.
+    for figure in ["1,234", "48,210", "120", "83,266"] {
+        assert!(tracker.window.by_label(figure).is_some(), "{figure} is shown");
+    }
+    assert!(tracker.band("tracker-roster-ally-0").is_some(), "the win rate bands the row");
+    assert!(tracker.has("tracker-team-ally-avg-wr"), "and makes the team average");
+    assert!(!tracker.has(OVERALL_PR) && !tracker.has(SHIP_PR), "the ratings are not");
+    assert!(tracker.has("tracker-roster-ally-0-status-0-pr-unrated"), "and say why");
+    drop(tracker);
+
+    let mut random = TrackerWindow::open_on_battle();
+    random.press("tracker-view-mode-Detailed");
+    assert!(!random.has("tracker-stats-mode"), "a Random battle's figures are its own");
 }
 
 /// Detailed stacks the ship's figures under the account's on a second line;

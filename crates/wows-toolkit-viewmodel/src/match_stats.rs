@@ -13,6 +13,8 @@ use wows_replays::analyzer::decoder::PlayerStateData;
 use wows_replays::types::AccountId;
 use wows_replays::types::ArenaId;
 use wows_replays::types::GameParamId;
+use wowsunpack::rating_scope::RatedBattle;
+use wowsunpack::rating_scope::RatingScope;
 
 /// A region the stats service covers. The service holds no data for any other
 /// realm, so a roster from one is never sent.
@@ -61,9 +63,48 @@ pub struct PlayerRef {
     pub ship_id: GameParamId,
 }
 
+/// Which battles the service draws a player's figures from.
+///
+/// The service also keeps Ranked figures, which no lookup asks for: a Ranked
+/// battle shows the Random figures it always has, and no other battle type has
+/// statistics of its own, so every battle is shown its players' Random ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StatsMode {
+    Random,
+}
+
+impl StatsMode {
+    /// Whether these are the statistics of battles of `scope`.
+    pub fn is_of(self, scope: RatingScope) -> bool {
+        match self {
+            Self::Random => scope == RatingScope::Rated(RatedBattle::Random),
+        }
+    }
+
+    /// The translation keys of the caption naming these statistics, and of its hover.
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Random => "ui-player_tracker-stats_mode_random",
+        }
+    }
+
+    pub fn hover_key(self) -> &'static str {
+        match self {
+            Self::Random => "ui-player_tracker-stats_mode_random_hover",
+        }
+    }
+}
+
+/// The statistics every lookup asks for.
+pub const LOOKUP_MODE: StatsMode = StatsMode::Random;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MatchStatsRequest {
     pub arena_id: ArenaId,
+    /// Optional on the wire, where an absent mode reads as Random. Sent anyway,
+    /// so the figures do not follow the service's default.
+    pub mode: StatsMode,
     pub players: Vec<PlayerRef>,
 }
 
@@ -174,7 +215,7 @@ pub fn build_request(arena_id: ArenaId, players: &[PlayerStateData]) -> Result<M
         refs.push(PlayerRef { account_id: player.db_id(), region, ship_id });
     }
 
-    let request = MatchStatsRequest { arena_id, players: refs };
+    let request = MatchStatsRequest { arena_id, mode: LOOKUP_MODE, players: refs };
     request.validate()?;
     Ok(request)
 }
@@ -251,6 +292,7 @@ mod tests {
     fn a_request_round_trips_with_integer_ids() {
         let request = MatchStatsRequest {
             arena_id: ArenaId::from(9_876_543_210i64),
+            mode: LOOKUP_MODE,
             players: vec![PlayerRef {
                 account_id: AccountId(1_003_924_023),
                 region: Region::Na,
@@ -268,6 +310,7 @@ mod tests {
         let map = value.as_map().expect("request is a map");
         let arena_id = map_get(map, "arena_id").expect("arena_id present");
         assert_eq!(arena_id.as_integer().and_then(|i| i64::try_from(i).ok()), Some(9_876_543_210));
+        assert_eq!(map_get(map, "mode").and_then(ciborium::Value::as_text), Some("random"));
 
         let players = map_get(map, "players").expect("players present").as_array().expect("players is an array");
         let player = players[0].as_map().expect("a player is a map");
@@ -624,14 +667,14 @@ mod tests {
         let players: Vec<PlayerRef> = (0..25)
             .map(|i| PlayerRef { account_id: AccountId(i), region: Region::Eu, ship_id: GameParamId::from(1u64) })
             .collect();
-        let request = MatchStatsRequest { arena_id: ArenaId::from(1i64), players };
+        let request = MatchStatsRequest { arena_id: ArenaId::from(1i64), mode: LOOKUP_MODE, players };
 
         assert!(matches!(request.validate(), Err(MatchStatsError::TooManyPlayers { count: 25 })));
     }
 
     #[test]
     fn an_empty_roster_is_refused_before_it_is_sent() {
-        let request = MatchStatsRequest { arena_id: ArenaId::from(1i64), players: Vec::new() };
+        let request = MatchStatsRequest { arena_id: ArenaId::from(1i64), mode: LOOKUP_MODE, players: Vec::new() };
 
         assert!(matches!(request.validate(), Err(MatchStatsError::NoEligiblePlayers)));
     }

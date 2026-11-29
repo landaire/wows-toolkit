@@ -31,6 +31,7 @@ use wows_toolkit_viewmodel::player_tracker::live::PlayerTint;
 use wows_toolkit_viewmodel::player_tracker::live::RowStats;
 use wows_toolkit_viewmodel::player_tracker::live::StatsState;
 use wows_toolkit_viewmodel::player_tracker::live::WinRateMode;
+use wows_toolkit_viewmodel::player_tracker::live::borrowed_stats;
 use wows_toolkit_viewmodel::player_tracker::live::debug_replay_choices;
 use wows_toolkit_viewmodel::player_tracker::live::row_stats;
 use wows_toolkit_viewmodel::player_tracker::live::team_average_personal_rating;
@@ -452,6 +453,27 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
         })
     };
 
+    // Outside the battle type the figures belong to, they say whose they are.
+    let borrowed = move || {
+        locale.track();
+        let mode = live.live_match.with(|live| live.as_ref().and_then(|live| borrowed_stats(live.rating_scope)))?;
+        let label = t!(mode.label_key()).into_owned();
+        let hover = StoredValue::new(t!(mode.hover_key()).into_owned());
+        Some(
+            view! {
+                row(class = "wt-tracker-roster__note wt-tracker-small wt-tracker-dim") {
+                    Tooltip {
+                        TooltipTrigger {
+                            text(attr:data-testid = "tracker-stats-mode") {{label}}
+                        }
+                        TooltipContent {{hover.get_value()}}
+                    }
+                }
+            }
+            .into_view(),
+        )
+    };
+
     // The icons are drawn off the UI thread once the build is in; until then the column is blank.
     let wanting = RenderEffect::new(move |_| {
         let Some(roster) = live.roster() else { return };
@@ -515,6 +537,7 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
                     }}
                 }
             }.into_view())}
+            {borrowed}
             scroll(class = "wt-tracker-roster__scroll") {
                 {teams}
             }
