@@ -3,11 +3,13 @@
 
 mod build;
 mod economics;
+mod kills;
 mod resolve;
 mod results;
 
 pub use build::*;
 pub use economics::*;
+pub use kills::*;
 pub use resolve::resolve_battle_results;
 pub use results::*;
 
@@ -469,6 +471,9 @@ pub struct NormalizedBattleReport {
     /// means that player could not be rated, not that nobody tried.
     #[serde(skip)]
     pub match_contribution_version: Option<MatchContributionVersion>,
+    /// Every kill in packet order. Not part of serialized output.
+    #[serde(skip)]
+    pub kills: Vec<Kill>,
 }
 
 impl NormalizedBattleReport {
@@ -526,6 +531,7 @@ impl NormalizedBattleReport {
             torpedo_detections,
             critical_bursts,
             match_contribution_version: None,
+            kills: Kill::list(report),
         }
     }
 }

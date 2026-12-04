@@ -7,8 +7,11 @@ use landaire_ui::test_support::WindowSize;
 use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConsumableResult;
 use wows_replay_insights::battle_report::DamageInteraction;
+use wows_replay_insights::battle_report::Kill;
 use wows_replay_insights::battle_report::RibbonResult;
+use wows_replays::analyzer::decoder::DeathCause;
 use wows_replays::types::AccountId;
+use wows_replays::types::EntityId;
 use wows_replays::types::Relation;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::load::Perspectives;
@@ -18,6 +21,7 @@ use wows_toolkit_replay_data::test_support::named_fire_chance;
 use wows_toolkit_viewmodel::breakdown::BreakdownRow;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
 use wowsunpack::game_types::ChargeCount;
+use wowsunpack::recognized::Recognized;
 use wt_translations::t;
 use zgui::reactive::RwSignal;
 use zgui::reactive::prelude::Get;
@@ -45,7 +49,8 @@ use crate::game_art::GameArt;
 use crate::shell::ShellHarnessProps;
 use crate::tabs::replays::table::RowId;
 
-/// The block expands under Name, after the damage events; Kills has nothing of its own.
+/// The block expands under Name, after the damage events; Kills has nothing of its own for a row
+/// that destroyed no ship.
 #[test]
 fn the_fire_chance_block_expands_under_the_name_column() {
     let mut row = base_row(1, Relation::new(0), true);
@@ -266,13 +271,25 @@ fn open_detail_with(
     perspectives: Perspectives,
     art: Rc<std::cell::Cell<Option<GameArt>>>,
 ) -> (HeadlessWindow, RwSignal<bool, zgui::reactive::LocalStorage>) {
+    open_detail_among(row, Vec::new(), columns, debug, perspectives, art)
+}
+
+/// As `open_detail_with`, in a battle where `others` play beside `row`.
+fn open_detail_among(
+    row: PlayerRow,
+    others: Vec<PlayerRow>,
+    columns: Vec<ReplayColumn>,
+    debug: bool,
+    perspectives: Perspectives,
+    art: Rc<std::cell::Cell<Option<GameArt>>>,
+) -> (HeadlessWindow, RwSignal<bool, zgui::reactive::LocalStorage>) {
     let alt = Rc::new(std::cell::Cell::new(None));
     let handed = Rc::clone(&alt);
     let window = HeadlessWindow::open(HeadlessOptions::new(WindowSize { width: 900.0, height: 600.0 }), move || {
         let alt_held = RwSignal::new_local(false);
         handed.set(Some(alt_held));
         let row = Arc::new(row.clone());
-        let rows: super::Rows = Arc::from(vec![(*row).clone()]);
+        let rows: super::Rows = std::iter::once((*row).clone()).chain(others.iter().cloned()).collect();
         let shared = GameArt::new();
         art.set(Some(shared));
         let parts: Vec<AnyView> = columns
@@ -492,4 +509,52 @@ fn alt_flips_the_shares_shown() {
     alt.set(true);
     window.advance(std::time::Duration::from_millis(16));
     assert!(window.by_label("1,000 (90%)").is_some(), "Alt shows the other player's share");
+}
+
+/// The Kills column lists each ship the row destroyed in kill order, by ship, armament and time,
+/// with the player on the ship's hover; a kill whose cause the game did not name shows a dash.
+#[test]
+fn the_kills_column_lists_the_ships_destroyed() {
+    let kill = |victim: u32, cause: Option<DeathCause>, secs: u64| Kill {
+        killer: Some(EntityId::from(1u32)),
+        victim: EntityId::from(victim),
+        cause: cause.map(Recognized::Known),
+        at: Some(std::time::Duration::from_secs(secs)),
+    };
+    let mut row = base_row(1, Relation::new(0), true);
+    let yamato = PlayerRow {
+        ship_name: "Yamato".to_string(),
+        clan_tag: Some("[RED]".to_string()),
+        ..base_row(5, Relation::new(2), false)
+    };
+    let gearing = PlayerRow { ship_name: "Gearing".to_string(), ..base_row(6, Relation::new(2), false) };
+    let own = Perspectives::Own;
+    assert!(!has_column_detail(ReplayColumn::Kills, &row, &[], false, own), "nothing destroyed, nothing to open");
+
+    row.frags = vec![kill(5, Some(DeathCause::DiveBomber), 300), kill(6, None, 410)];
+    assert!(has_column_detail(ReplayColumn::Kills, &row, &[], false, own));
+
+    let unread = Rc::new(std::cell::Cell::new(None));
+    let (mut window, _) = open_detail_among(row, vec![yamato, gearing], vec![ReplayColumn::Kills], false, own, unread);
+
+    assert!(window.by_test_id("replay-kill-lines").is_some());
+    let tops = |window: &mut HeadlessWindow, labels: &[&str]| -> Vec<f32> {
+        labels
+            .iter()
+            .map(|label| {
+                let element = window.by_label(label).unwrap_or_else(|| panic!("{label} is listed"));
+                window.bounds(element).expect("the line is drawn").origin.y.0
+            })
+            .collect()
+    };
+    let first = tops(&mut window, &["Yamato", "Bombs", "5:00"]);
+    let second = tops(&mut window, &["Gearing", "-", "6:50"]);
+    assert!(first.iter().all(|top| *top == first[0]), "one line per kill: {first:?}");
+    assert!(second.iter().all(|top| *top == second[0]), "a dash holds the missing cause's place: {second:?}");
+    assert!(first[0] < second[0], "in kill order");
+
+    let ship = window.by_label("Yamato").expect("the victim is listed");
+    window.hover(ship).expect("the ship has a box");
+    window.advance(std::time::Duration::from_millis(800));
+    assert!(window.by_label("[RED] Player5").is_some(), "the ship's hover names its player");
 }

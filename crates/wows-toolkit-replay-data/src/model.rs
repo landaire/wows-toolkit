@@ -21,6 +21,7 @@ use wows_replay_insights::battle_report::DamageInteraction;
 use wows_replay_insights::battle_report::Economics;
 use wows_replay_insights::battle_report::HITS_DESCRIPTIONS;
 use wows_replay_insights::battle_report::Hits;
+use wows_replay_insights::battle_report::Kill;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
 use wows_replay_insights::battle_report::PotentialDamage;
@@ -38,6 +39,7 @@ use wows_replays::analyzer::battle_controller::ChatChannel;
 use wows_replays::analyzer::battle_controller::GameMessage;
 use wows_replays::analyzer::battle_controller::Player;
 use wows_replays::types::AccountId;
+use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_replays::types::GameParamId;
 use wows_replays::types::Relation;
@@ -67,6 +69,9 @@ use crate::links;
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerRow {
     pub db_id: AccountId,
+    /// The ship's entity in the replay, which kills name it by. Unlike
+    /// `db_id`, it tells bots apart.
+    pub entity_id: EntityId,
     pub team_id: TeamId,
     pub relation: Relation,
     pub is_self: bool,
@@ -158,6 +163,12 @@ pub struct PlayerRow {
     pub distance_traveled: Option<f64>,
 
     pub kills: Option<i64>,
+    /// Every ship this player destroyed, in kill order. Empty until
+    /// `ReplayReportModel::build` joins the report's kills to the rows.
+    pub frags: Vec<Kill>,
+    /// How this player's ship was destroyed. `None` for a survivor, and for a
+    /// death the recording did not see.
+    pub death: Option<Kill>,
 
     pub heal_count: Option<u32>,
 
@@ -286,6 +297,9 @@ pub struct ChatMessage {
     /// (`metadata_provider.localized_name_from_id`); otherwise the raw
     /// in-game name, exactly as `build_replay_chat_content` resolves it.
     pub sender_name: String,
+    /// The sender's account. `None` for a bot, a system source or a sender
+    /// with no resolved `Player`.
+    pub sender_account: Option<AccountId>,
     pub channel: ChatChannel,
     /// Already HTML-decoded, and already translated when the sender is a bot
     /// or has no relation, same gating as `sender_name`.
@@ -347,6 +361,8 @@ fn chat_message_from_game_message(message: &GameMessage, metadata_provider: &Gam
     // verbatim (aside from the HTML decode below), exactly matching
     // `build_replay_chat_content`.
     let is_bot_or_unrelated = sender_relation.is_none() || player.as_ref().is_some_and(|p| p.is_bot());
+    // Bots share account 0, and a sender with no relation is a system source.
+    let sender_account = player.as_ref().filter(|_| !is_bot_or_unrelated).map(|player| player.initial_state().db_id());
     let translated_name = is_bot_or_unrelated
         .then(|| metadata_provider.localized_name_from_id(&TranslationKey::new(sender_name.as_str())))
         .flatten();
@@ -367,6 +383,7 @@ fn chat_message_from_game_message(message: &GameMessage, metadata_provider: &Gam
         clock: *clock,
         sender_relation: *sender_relation,
         sender_name: translated_name.unwrap_or_else(|| sender_name.clone()),
+        sender_account,
         channel: channel.clone(),
         message: translated_text.unwrap_or(decoded_text),
         clan_tag,
@@ -425,6 +442,9 @@ pub struct MatchContext {
     /// clanless.
     pub clan_tag: Option<String>,
     pub player_name: String,
+    /// The recording player's account. `None` when the report names no
+    /// recording player.
+    pub player_account: Option<AccountId>,
     /// The battle type, translated (Random Battle, Ranked, ...).
     pub game_type: String,
     /// The build the replay was recorded on, as the game writes it.
@@ -517,7 +537,7 @@ impl ReplayReportModel {
 
         let rating_scope = normalized.metadata.rating_scope();
 
-        let rows = normalized
+        let mut rows: Vec<PlayerRow> = normalized
             .players
             .iter()
             .map(|np| {
@@ -531,6 +551,7 @@ impl ReplayReportModel {
                 )
             })
             .collect();
+        attach_kills(&mut rows, &normalized.kills);
 
         ReplayReportModel {
             self_team,
@@ -544,6 +565,7 @@ impl ReplayReportModel {
             context: MatchContext {
                 clan_tag: self_player.filter(|p| !p.clan.is_empty()).map(|p| format!("[{}]", p.clan)),
                 player_name: self_player.map(|p| p.display_name.clone()).unwrap_or_default(),
+                player_account: self_player.map(|p| p.db_id),
                 game_type: game_type_text(&normalized.metadata.game_type),
                 version: normalized.metadata.version.to_path(),
                 game_mode: normalized.metadata.game_mode.clone(),
@@ -845,6 +867,7 @@ impl PlayerRow {
 
         PlayerRow {
             db_id: np.db_id,
+            entity_id: np.entity_id,
             team_id: TeamId::from(np.team_id),
             relation: np.relation,
             is_self: np.is_self,
@@ -898,6 +921,8 @@ impl PlayerRow {
             time_lived_text,
             distance_traveled,
             kills,
+            frags: Vec::new(),
+            death: None,
             heal_count: np.heal_count,
             skill_points: np.skill_info.skill_points,
             num_skills: np.skill_info.num_skills,
@@ -928,6 +953,24 @@ impl PlayerRow {
             is_hidden_profile: np.is_hidden_profile,
             connection: np.connection.clone(),
             twitch_candidates: Vec::new(),
+        }
+    }
+}
+
+/// Puts each kill on its killer's and its victim's rows, joined by entity
+/// since bots share an account id. A victim keeps only its first death, as
+/// `BattleReport::deaths_by_victim` does in a scenario with respawns.
+fn attach_kills(rows: &mut [PlayerRow], kills: &[Kill]) {
+    for kill in kills {
+        if let Some(killer) = kill.killer
+            && let Some(row) = rows.iter_mut().find(|row| row.entity_id == killer)
+        {
+            row.frags.push(kill.clone());
+        }
+        if let Some(row) = rows.iter_mut().find(|row| row.entity_id == kill.victim)
+            && row.death.is_none()
+        {
+            row.death = Some(kill.clone());
         }
     }
 }
@@ -968,6 +1011,41 @@ mod tests {
         assert_eq!(self_row.db_id, AccountId(1));
         assert_eq!(self_row.actual_damage, Some(50_000));
         assert_eq!(self_row.actual_damage_text.as_deref(), Some("50,000"));
+    }
+
+    /// Two bots share account 0, so only the entity tells which one made a
+    /// kill. A victim keeps only its first death, since a scenario with
+    /// respawns can destroy one ship twice.
+    #[test]
+    fn kills_join_the_rows_of_their_killer_and_victim_by_entity() {
+        let mut normalized = test_support::fixture_normalized_battle_report();
+        let bot = |entity: u32| NormalizedPlayer {
+            entity_id: EntityId::from(entity),
+            is_bot: true,
+            ..test_support::base_normalized_player(0, Relation::new(2), false)
+        };
+        normalized.players.extend([bot(30), bot(31)]);
+        let kill = |killer: Option<u32>, victim: u32, secs: u64| Kill {
+            killer: killer.map(EntityId::from),
+            victim: EntityId::from(victim),
+            cause: None,
+            at: Some(std::time::Duration::from_secs(secs)),
+        };
+        normalized.kills =
+            vec![kill(Some(31), 1, 100), kill(Some(1), 30, 200), kill(None, 31, 300), kill(Some(2), 1, 400)];
+
+        let model =
+            ReplayReportModel::build(&normalized, |species| species.name().to_string(), |_| None, str::to_string);
+        let row = |entity: u32| model.rows.iter().find(|row| row.entity_id == EntityId::from(entity)).expect("row");
+
+        assert_eq!(row(31).frags, [kill(Some(31), 1, 100)], "the second bot made the first kill");
+        assert!(row(30).frags.is_empty(), "the first bot made none");
+        assert_eq!(row(30).death, Some(kill(Some(1), 30, 200)));
+        assert_eq!(row(31).death, Some(kill(None, 31, 300)), "a death with no killer still counts");
+        assert_eq!(row(1).frags, [kill(Some(1), 30, 200)]);
+        assert_eq!(row(1).death, Some(kill(Some(31), 1, 100)), "only the first death");
+        assert_eq!(row(2).frags, [kill(Some(2), 1, 400)]);
+        assert_eq!(row(2).death, None, "a survivor");
     }
 
     #[test]

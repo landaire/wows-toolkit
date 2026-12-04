@@ -109,6 +109,8 @@ use zgui_ui_primitives::Binding;
 
 use crate::icons::AppIconProps;
 use crate::long_job::long_job;
+use crate::player_name::PlayerNameProps;
+use crate::player_name::unbracketed;
 use crate::services::Services;
 use crate::shell::Shell;
 use crate::shell::tabs::ModeHint;
@@ -311,6 +313,7 @@ const CSS: &str = css!(
     }
     .wt-rp-chat__text { display: flex; flex-direction: column; gap: 2px; padding-right: 24px; min-width: 0; }
     .wt-rp-chat__who { display: flex; flex-direction: row; gap: 4px; }
+    .wt-rp-chat__sender { display: flex; flex-direction: row; align-items: center; min-width: 0; }
     .wt-rp-chat__clan { color: var(--wt-clan-light); }
     @media (prefers-color-scheme: dark) {
         .wt-rp-chat__clan { color: var(--wt-clan-dark); }
@@ -1420,28 +1423,28 @@ const SEPARATOR: &str = "-";
 /// Wraps rather than running off a narrow panel; a separator wraps with the field after it.
 #[component]
 fn MatchContextLine(context: MatchContext, played_at: Timestamp) -> impl IntoView {
-    let who = match context.clan_tag.as_ref() {
-        Some(clan) => format!("{clan} {}", context.player_name),
-        None => context.player_name.clone(),
-    };
-    let fields: Vec<String> = [who, context.game_type, context.version, context.game_mode, context.map]
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .collect();
-    let date_separator = (!fields.is_empty()).then_some(SEPARATOR);
-    let mut items: Vec<AnyView> = fields
-        .into_iter()
-        .enumerate()
-        .map(|(at, text)| {
-            let separator = (at > 0).then_some(SEPARATOR);
-            AnyView::new(view! {
-                row(class = "wt-rp-context__item", attr:data-testid = "replay-match-field") {
-                    {separator.map(|separator| view! { text {{separator}} })}
-                    text {{text}}
-                }
-            })
-        })
-        .collect();
+    let MatchContext { clan_tag, player_name, player_account, game_type, version, game_mode, map } = context;
+    let mut items: Vec<AnyView> = Vec::new();
+    if !player_name.is_empty() {
+        let clan = clan_tag.as_deref().and_then(unbracketed).map(str::to_owned);
+        let tag = clan_tag.map(|tag| view! { text {{tag}} });
+        items.push(AnyView::new(view! {
+            row(class = "wt-rp-context__item", attr:data-testid = "replay-match-field") {
+                {tag}
+                PlayerName(name = player_name, account = player_account, clan = clan)
+            }
+        }));
+    }
+    for text in [game_type, version, game_mode, map].into_iter().filter(|text| !text.is_empty()) {
+        let separator = (!items.is_empty()).then_some(SEPARATOR);
+        items.push(AnyView::new(view! {
+            row(class = "wt-rp-context__item", attr:data-testid = "replay-match-field") {
+                {separator.map(|separator| view! { text {{separator}} })}
+                text {{text}}
+            }
+        }));
+    }
+    let date_separator = (!items.is_empty()).then_some(SEPARATOR);
     // Derived rather than stored, so the hover reads the age as it is drawn, not as the panel was.
     let age = Signal::derive_local(move || {
         t!("ui-replay-match_age", age = relative_age_text(played_at, Timestamp::now())).into_owned()

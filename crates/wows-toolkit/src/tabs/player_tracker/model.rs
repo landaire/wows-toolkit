@@ -134,8 +134,6 @@ pub struct TrackerModel {
     /// Opened rows, keyed by identity so a re-sort carries the open state with the row.
     pub expanded_players: RwSignal<HashSet<AccountId>, LocalStorage>,
     pub expanded_clans: RwSignal<HashSet<String>, LocalStorage>,
-    /// The account whose nickname and note are open for editing.
-    pub editing_note: RwSignal<Option<AccountId>, LocalStorage>,
     /// The tab's scope. Work started from a menu or a dialog runs here, so it is not cancelled
     /// when the menu or dialog closes.
     owner: StoredValue<Owner, LocalStorage>,
@@ -225,7 +223,6 @@ impl TrackerModel {
             view_edits: StoredValue::new(Some(ViewEdits::default())),
             expanded_players: RwSignal::new_local(HashSet::new()),
             expanded_clans: RwSignal::new_local(HashSet::new()),
-            editing_note: RwSignal::new_local(None),
             owner: StoredValue::new_local(owner),
             rows,
             clans,
@@ -561,17 +558,11 @@ impl TrackerModel {
     }
 
     pub fn toggle_player_expanded(self, account: AccountId) {
-        let mut closed = false;
         self.expanded_players.update(|expanded| {
             if !expanded.remove(&account) {
                 expanded.insert(account);
-            } else {
-                closed = true;
             }
         });
-        if closed && self.editing_note.get_untracked() == Some(account) {
-            self.editing_note.set(None);
-        }
     }
 
     pub fn toggle_clan_expanded(self, clan: String) {
@@ -579,14 +570,6 @@ impl TrackerModel {
             if !expanded.remove(&clan) {
                 expanded.insert(clan);
             }
-        });
-    }
-
-    /// Opens `account`'s nickname and note for editing, in the row's own detail block.
-    pub fn edit_note(self, account: AccountId) {
-        self.editing_note.set(Some(account));
-        self.expanded_players.update(|expanded| {
-            expanded.insert(account);
         });
     }
 

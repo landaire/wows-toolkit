@@ -88,6 +88,7 @@ use zgui_ui_icons::set::ui::ELLIPSIS;
 use crate::desktop;
 use crate::game_art::ClassIconKey;
 use crate::icons::AppIconProps;
+use crate::player_name::PlayerNameProps;
 use crate::services::Services;
 use crate::shell::Shell;
 use crate::tabs::player_tracker::live::LiveModel;
@@ -614,7 +615,6 @@ fn TeamColumn(
             }
             row(class = "wt-tracker-team__header") {
                 box(class = "wt-tracker-roster-col--class")
-                box(class = "wt-tracker-roster-col--mark")
                 box(class = "wt-tracker-roster-col--chip")
                 for heading in move || headings.clone().into_iter().enumerate().collect::<Vec<_>>(), key = |heading: &(usize, (&'static str, String))| heading.0 {
                     text(class = format!("wt-tracker-roster-col--{}", heading.1.0)) {{heading.1.1}}
@@ -638,15 +638,13 @@ fn RosterRow(
     shell: Shell,
 ) -> impl IntoView {
     // The scan's account, else the tracker's join by name, names whose annotation applies.
-    let annotation = row.account_id.or(row.tracked).and_then(|account| context.annotations.get(&account));
+    let account = row.account_id.or(row.tracked);
+    let annotation = account.and_then(|account| context.annotations.get(&account));
     let shown_name = shown_name(context.names, &row.name, annotation);
     let name = match row.clan.as_deref() {
         Some(clan) => format!("[{}] {shown_name}", context.names.clan_tag(clan)),
         None => shown_name.clone().into_owned(),
     };
-    let real_name = annotation
-        .and_then(|annotation| annotation.shown_nickname(context.names))
-        .map(|_| t!("ui-player_tracker-real_name_hover", name = row.name.as_str()).into_owned());
     // A row whose account the scan never named cannot be looked up at all, which is a different
     // absence from a player the service had no data for.
     let player = row.account_id.and_then(|id| context.stats.as_ref()?.get(&id));
@@ -673,7 +671,6 @@ fn RosterRow(
         _ => t!("ui-player_tracker-never_encountered").into_owned(),
     };
     let met_hover = StoredValue::new(met_hover);
-    let note = annotation.and_then(|annotation| annotation.note.clone());
     let candidates = context.twitch.get(&row.name).cloned().filter(|candidates| !candidates.is_empty());
     let ship = ship_cell(side, index, &row, detailed);
     let class = class_icon_cell(&row, &context.class_icons);
@@ -687,9 +684,8 @@ fn RosterRow(
             a11y:label = name.clone()
         ) {
             {class}
-            {notes_mark(side, index, note)}
             {twitch_chip(side, index, candidates, shell)}
-            {name_cell(&name, real_name, row.tint)}
+            {name_cell(side, index, &row, account, context.names)}
             {ship}
             {cells}
             Tooltip {
@@ -737,40 +733,27 @@ fn class_icon_cell(row: &LiveRosterRow, icons: &HashMap<ClassIconKey, ImageBytes
     })
 }
 
-/// The row's name, with the in-game name as its hover when `real_name` says a nickname stands in
-/// for it.
-fn name_cell(name: &str, real_name: Option<String>, tint: PlayerTint) -> AnyView {
-    let Some(real_name) = real_name else {
-        let name = name.to_owned();
-        return AnyView::new(
-            view! { text(class = "wt-tracker-roster-col--name", attr:data-tint = tint_name(tint)) {{name}} },
-        );
-    };
-    let name = StoredValue::new(name.to_owned());
-    let real_name = StoredValue::new(real_name);
-    AnyView::new(view! {
-        Tooltip {
-            TooltipTrigger(class = "wt-tracker-roster-col--name") {
-                text(class = "wt-tracker-truncate", attr:data-tint = tint_name(tint), a11y:label = real_name.get_value()) {{name.get_value()}}
-            }
-            TooltipContent {{real_name.get_value()}}
-        }
-    })
-}
+/// The row's clan tag and name, the name drawn as every view draws a player's.
+fn name_cell(
+    side: &'static str,
+    index: usize,
+    row: &LiveRosterRow,
+    account: Option<AccountId>,
+    names: NameDisplay,
+) -> AnyView {
+    let tag = row.clan.as_deref().map(|clan| format!("[{}]", names.clan_tag(clan)));
+    let name = names.player_name(&row.name).into_owned();
 
-/// The pencil a player with a note carries, with the note as its hover. Without it a note written
-/// in the tracker's table is invisible in the battle the player turns up in again.
-fn notes_mark(side: &'static str, index: usize, note: Option<String>) -> AnyView {
-    let Some(note) = note else {
-        return AnyView::new(view! { box(class = "wt-tracker-roster-col--mark") });
-    };
-    let note = StoredValue::new(note);
     AnyView::new(view! {
-        Tooltip {
-            TooltipTrigger(class = "wt-tracker-roster-col--mark") {
-                AppIcon(glyph = Glyph::NotebookPen, label = note.get_value(), class = "wt-tracker-dim", attr:data-testid = format!("tracker-roster-{side}-{index}-note"))
-            }
-            TooltipContent {{note.get_value()}}
+        row(class = "wt-tracker-roster-col--name", attr:data-tint = tint_name(row.tint)) {
+            {tag.map(|tag| view! { text(class = "wt-tracker-roster__clan") {{tag}} })}
+            PlayerName(
+                name = name,
+                account = account,
+                clan = row.clan.clone(),
+                test_id = format!("tracker-roster-{side}-{index}-name"),
+                class = "wt-tracker-truncate"
+            )
         }
     })
 }

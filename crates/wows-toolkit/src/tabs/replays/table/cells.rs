@@ -1,5 +1,7 @@
 //! The player table's cells.
 
+use std::borrow::Borrow;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +15,6 @@ use landaire_ui::text_on;
 use wows_replay_insights::battle_report::ConnectionDrop;
 use wows_replay_insights::battle_report::ConnectionNote;
 use wows_replay_insights::battle_report::TimeOffline;
-use wows_replays::types::AccountId;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::columns::BattleOutcome;
 use wows_toolkit_replay_data::columns::CaptainPointsTier;
@@ -24,12 +25,14 @@ use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::columns::cell_value;
 use wows_toolkit_replay_data::columns::player_color_kind;
 use wows_toolkit_replay_data::damage_mix::DamageMix;
+use wows_toolkit_replay_data::kills::KillLine;
+use wows_toolkit_replay_data::kills::death_line;
+use wows_toolkit_replay_data::kills::frag_lines;
 use wows_toolkit_replay_data::model::PlayerRow;
 use wows_toolkit_replay_data::model::SkillWarning;
 use wows_toolkit_replay_data::model::separate_number;
 use wows_toolkit_replay_data::team_totals::TeamScale;
 use wows_toolkit_replay_data::team_totals::TeamSide;
-use wows_toolkit_viewmodel::player_tracker::annotations::PlayerAnnotation;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wt_translations::t;
 use zgui::elements::Focus;
@@ -38,6 +41,7 @@ use zgui::reactive::StoredValue;
 use zgui::reactive::UnsyncCallback;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::With;
+use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::view;
 use zgui::view::Attrs;
@@ -58,6 +62,8 @@ use zgui_ui_icons::IconProps;
 use zgui_ui_icons::set::chevron::CHEVRON_RIGHT;
 
 use crate::icons::AppIconProps;
+use crate::player_name::HoverBody;
+use crate::player_name::PlayerNameProps;
 use crate::tabs::replays::rating_hover::RatedFigure;
 use crate::tabs::replays::rating_hover::with_rating_hover;
 use crate::tabs::replays::table::RowId;
@@ -78,6 +84,7 @@ pub(super) fn cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
         ReplayColumn::Skills => skills_cell(row, cx),
         ReplayColumn::ActualDamage | ReplayColumn::ReceivedDamage => damage_cell(col, row, cx),
         ReplayColumn::PersonalRating | ReplayColumn::MatchContribution => rating_cell(col, row, cx),
+        ReplayColumn::Kills => kills_cell(row, cx),
         _ => number_cell(col, row, cx),
     }
 }
@@ -387,6 +394,97 @@ fn rating_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
     }
 }
 
+/// The Kills figure over its team-share bar, with the ships the player destroyed listed on hover
+/// above the share. The plain figure when the replay saw the player destroy none.
+fn kills_cell(row: &TableRow, cx: TableCx) -> AnyView {
+    let col = ReplayColumn::Kills;
+    if row.row.frags.is_empty() {
+        return number_cell(col, row, cx);
+    }
+
+    let cell = cell_value(&row.row, col, row.debug);
+    let content = figure_cell(col, row, cx, &cell, None);
+    let shown = StoredValue::new_local((Arc::clone(&row.row), row.share(col).map(|share| share.text())));
+    let explained = move || {
+        shown.with_value(|(player, share)| {
+            let lines = cx.rows.with_untracked(|rows| frag_lines(player, rows));
+            let heading = t!("ui-replay-kills-destroyed").into_owned();
+            let grid = kill_grid(&lines);
+            let share = share.clone();
+            AnyView::new(view! {
+                box(class = "wt-pt-hover", attr:data-testid = "kills-hover") {
+                    text {{heading}}
+                    {grid}
+                    {share}
+                }
+            })
+        })
+    };
+
+    AnyView::new(view! {
+        Tooltip {
+            TooltipTrigger(class = "wt-pt-trigger") {{content}}
+            TooltipContent {{explained()}}
+        }
+    })
+}
+
+/// Who destroyed the player, in which ship, with which armament and when; the armament and the
+/// time alone when no ship did. `None` for a survivor.
+pub(super) fn death_hover<R>(row: &PlayerRow, rows: &[R]) -> Option<AnyView>
+where
+    R: Borrow<PlayerRow>,
+{
+    let line = death_line(row, rows)?;
+    let heading = match line.other {
+        Some(_) => t!("ui-replay-kills-destroyed_by"),
+        None => t!("ui-replay-kills-destroyed_no_killer"),
+    }
+    .into_owned();
+    let grid = kill_grid(std::slice::from_ref(&line));
+
+    Some(AnyView::new(view! {
+        box(class = "wt-pt-hover", attr:data-testid = "death-hover") {
+            text {{heading}}
+            {grid}
+        }
+    }))
+}
+
+/// One line per kill: the other ship, its player, the armament and the time. A part no line
+/// knows gets no column; a part only some lines know reads as a dash on the others.
+fn kill_grid(lines: &[KillLine]) -> AnyView {
+    let has_other = lines.iter().any(|line| line.other.is_some());
+    let has_cause = lines.iter().any(|line| line.cause.is_some());
+    let has_at = lines.iter().any(|line| line.at.is_some());
+    let tracks = [has_other, has_other, has_cause, has_at].into_iter().filter(|shown| *shown).count();
+    let tracks = vec!["auto"; tracks].join(" ");
+
+    let dash = || "-".to_owned();
+    let cells: Vec<AnyView> = lines
+        .iter()
+        .flat_map(|line| {
+            let mut parts = Vec::new();
+            if has_other {
+                parts.push(line.other.as_ref().map_or_else(dash, |other| other.ship.clone()));
+                parts.push(line.other.as_ref().map_or_else(dash, |other| other.player.clone()));
+            }
+            if has_cause {
+                parts.push(line.cause.clone().unwrap_or_else(dash));
+            }
+            if has_at {
+                parts.push(line.at.clone().unwrap_or_else(dash));
+            }
+            parts
+        })
+        .map(|part| AnyView::new(view! { text {{part}} }))
+        .collect();
+
+    AnyView::new(view! {
+        box(class = "wt-pt-kill-grid", style:grid-template-columns = tracks) {{cells}}
+    })
+}
+
 /// The Skills cell: the captain's points in their tier colour after the Dazzle, Incoming Fire
 /// Alert and build warning markers.
 fn skills_cell(row: &TableRow, cx: TableCx) -> AnyView {
@@ -506,14 +604,24 @@ fn name_cell(row: &TableRow, cx: TableCx) -> AnyView {
         })
     });
     let name_color = player.is_abuser.then(|| player_color(PlayerColorKind::Abuser).to_owned());
-    let display_name = player.display_name.clone();
-    // Bots share account 0, and pseudonyms are for showing the table to others.
-    let annotated = !player.is_bot;
-    let name = move || {
-        let annotation =
-            annotated.then(|| cx.annotations.annotation(db_id)).flatten().filter(|_| !cx.names.get().is_pseudonym());
-        annotated_name(&display_name, name_color.clone(), db_id, annotation)
-    };
+    let death = player.death.is_some().then(|| {
+        let player = Arc::clone(&player);
+        Rc::new(move || AnyView::new(cx.rows.with_untracked(|rows| death_hover(&player, rows)))) as HoverBody
+    });
+    // Bots share account 0. The row's menu holds the annotation items, and a right-click anywhere
+    // on the row opens it.
+    let account = (!player.is_bot).then_some(db_id);
+    let name = AnyView::new(view! {
+        PlayerName(
+            name = player.display_name.clone(),
+            account = account,
+            hover = death,
+            no_menu = true,
+            test_id = format!("player-name-text-{}", db_id.raw()),
+            class = "wt-pt-text",
+            style:color = name_color
+        )
+    });
     let hidden = player.is_hidden_profile.then(|| {
         let tip = t!("ui-replay-player-hidden_profile").into_owned();
         AnyView::new(view! {
@@ -549,50 +657,6 @@ fn name_cell(row: &TableRow, cx: TableCx) -> AnyView {
             {actions}
         }
     })
-}
-
-/// The player's name, or the reader's nickname for them with the in-game name as its hover, then
-/// the note mark when the reader wrote one.
-fn annotated_name(
-    name: &str,
-    color: Option<String>,
-    db_id: AccountId,
-    annotation: Option<PlayerAnnotation>,
-) -> AnyView {
-    let (nickname, note) = annotation.map_or((None, None), |annotation| (annotation.nickname, annotation.note));
-    let real_name = nickname.is_some().then(|| t!("ui-player_tracker-real_name_hover", name = name).into_owned());
-    let shown = nickname.unwrap_or_else(|| name.to_owned());
-    let field = AnyView::new(view! {
-        field(
-            class = "wt-pt-text",
-            style:color = color,
-            attr:data-testid = format!("player-name-text-{}", db_id.raw()),
-            tabindex = Focus::Programmatic,
-            state:read_only
-        ) {{shown}}
-    });
-    let field = match real_name {
-        Some(real_name) => AnyView::new(view! {
-            Tooltip {
-                TooltipTrigger {{field}}
-                TooltipContent {{real_name.clone()}}
-            }
-        }),
-        None => field,
-    };
-    let note = note.map(|note| {
-        let label = note.clone();
-        AnyView::new(view! {
-            Tooltip {
-                TooltipTrigger {
-                    AppIcon(glyph = Glyph::NotebookPen, label = label, attr:data-testid = format!("player-note-{}", db_id.raw()))
-                }
-                TooltipContent {{note.clone()}}
-            }
-        })
-    });
-
-    AnyView::new(view! { {field} {note} })
 }
 
 enum ConnectionHistory {

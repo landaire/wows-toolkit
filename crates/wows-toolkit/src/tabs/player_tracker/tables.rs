@@ -61,6 +61,7 @@ use zgui_ui_icons::set::arrow::ARROW_UP;
 use zgui_ui_icons::set::chevron::CHEVRON_RIGHT;
 
 use crate::icons::AppIconProps;
+use crate::player_name::PlayerNameProps;
 use crate::services::Services;
 use crate::shell::Shell;
 use crate::tabs::player_tracker::model::LoadState;
@@ -170,7 +171,6 @@ pub fn IconButton(
     glyph: Glyph,
     #[prop(into)] hover: String,
     test_id: String,
-    #[prop(optional)] faint: bool,
     #[prop(into)] on_press: UnsyncCallback<()>,
 ) -> impl IntoView {
     let label = hover.clone();
@@ -181,7 +181,6 @@ pub fn IconButton(
                     variant = ButtonVariant::Ghost,
                     size = ButtonSize::IconXs,
                     class = "wt-tracker-icon-button",
-                    class:wt-tracker-faint = faint,
                     attr:data-testid = test_id,
                     a11y:label = label,
                     on:click = move |_| on_press.run(())
@@ -330,8 +329,6 @@ fn PlayerListRow(model: TrackerModel, shell: Shell, index: usize) -> impl IntoVi
 fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow, names: NameDisplay) -> impl IntoView {
     let account = row.facet.account_id;
     let open = Signal::derive(move || model.expanded_players.with(|expanded| expanded.contains(&account)));
-    let annotation = Signal::derive(move || model.services.annotations.annotation(account));
-    let note = Signal::derive(move || annotation.with(|annotation| annotation.as_ref()?.note.clone()));
     // Both counts are read in the tone the in-range one deserves: how often you have met someone
     // lately is what the ramp warns about.
     let tone = severity(row.encounters_in_range);
@@ -339,21 +336,17 @@ fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow
     let clan = names.clan_tag(&row.facet.clan).into_owned();
     // Kept by its name or its tag; whichever the filter did not match is drawn plain.
     let (name_marks, clan_marks) = model.query.with_untracked(|query| (marks(query, &name), marks(query, &clan)));
-    let shown_name = StoredValue::new(name.clone());
-    let name_marks = StoredValue::new_local(name_marks);
-    // A nickname leads, with the in-game name the filter matches beside it.
-    let name_cell = move || {
-        let nickname = annotation.with(|annotation| annotation.as_ref()?.shown_nickname(names).map(str::to_owned));
-        let real_class = if nickname.is_some() { "wt-tracker-truncate wt-tracker-dim" } else { "wt-tracker-truncate" };
-        let nickname = nickname.map(|nickname| {
-            AnyView::new(view! {
-                text(class = "wt-tracker-truncate", attr:data-testid = format!("tracker-nickname-{}", account.raw())) {{nickname}}
-            })
-        });
-        view! {
-            {nickname}
-            MarkedText(class = real_class, text = shown_name.get_value(), ranges = name_marks.get_value())
-        }
+    // The in-game name stays beside a nickname: it is what the filter matches.
+    let name_cell = view! {
+        PlayerName(
+            name = name.clone(),
+            account = Some(account),
+            clan = row.facet.clan.clone(),
+            marks = name_marks,
+            beside = true,
+            test_id = format!("tracker-name-{}", account.raw()),
+            class = "wt-tracker-truncate"
+        )
     };
     let twitch = row.twitch.clone();
     let caret = view! {
@@ -387,22 +380,6 @@ fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow
                     test_id = format!("tracker-find-player-{}", account.raw()),
                     on_press = move || TrackerModel::find_player_matches(shell, account)
                 )
-                box(class = "wt-tracker-note-slot") {
-                    {move || {
-                        let note = note.get();
-                        let faint = note.is_none();
-                        let hover = note.unwrap_or_else(|| t!("ui-player_tracker-notes_hint").into_owned());
-                        view! {
-                            IconButton(
-                                glyph = Glyph::NotebookPen,
-                                hover = hover,
-                                faint = faint,
-                                test_id = format!("tracker-note-{}", account.raw()),
-                                on_press = move || model.edit_note(account)
-                            )
-                        }
-                    }}
-                }
             }
             if move || open.get() {
                 PlayerDetail(model = model, shell = shell, account = account)
@@ -471,12 +448,10 @@ fn PlayerDetail(model: TrackerModel, shell: Shell, account: AccountId) -> impl I
                 text(class = "wt-tracker-dim wt-tracker-small") {{line}}
             }
             // The editors wait for the stored annotations, so a note not yet read is not typed over.
-            if move || model.editing_note.get() == Some(account) && model.services.annotations.is_read() {
+            if move || model.services.annotations.is_read() {
                 NicknameEditor(model = model, account = account)
                 NoteEditor(model = model, account = account)
-            } else {
-                text(class = "wt-tracker-dim wt-tracker-small") {{move || { locale.track(); t!("ui-player_tracker-notes_hint").into_owned() }}}
-            }
+            } else {}
         }
     }
 }
@@ -656,7 +631,7 @@ fn ClanRowView(model: TrackerModel, shell: Shell, index: usize, row: ClanRow, na
                 )
             }
             if move || open.get() {
-                ClanMembers(model = model, shell = shell, members = members.clone(), names = names)
+                ClanMembers(model = model, shell = shell, clan = tag.clone(), members = members.clone(), names = names)
             } else {}
         }
     }
@@ -667,36 +642,29 @@ fn ClanRowView(model: TrackerModel, shell: Shell, index: usize, row: ClanRow, na
 fn ClanMembers(
     model: TrackerModel,
     shell: Shell,
+    clan: String,
     members: Vec<(AccountId, usize)>,
     names: NameDisplay,
 ) -> impl IntoView {
-    // Read under tracking, so a nickname set while the clan is open shows in its list.
     let named = move || {
         model.tracked.with(|tracked| {
-            model.services.annotations.with(|annotations| {
-                members
-                    .iter()
-                    .map(|(account, matches)| {
-                        // A member recorded under no name is still worth a row: the id is what the search needs.
-                        let name = tracked
-                            .get(account)
-                            .map(|player| player.last_name.as_str())
-                            .filter(|name| !name.is_empty())
-                            .map_or_else(|| account.raw().to_string(), |name| names.player_name(name).into_owned());
-                        let nickname = annotations
-                            .get(account)
-                            .and_then(|annotation| annotation.shown_nickname(names))
-                            .map(str::to_owned);
-                        ClanMember { account: *account, nickname, name, matches: *matches }
-                    })
-                    .collect::<Vec<_>>()
-            })
+            members
+                .iter()
+                .map(|(account, matches)| {
+                    let name = tracked
+                        .get(account)
+                        .map(|player| player.last_name.as_str())
+                        .filter(|name| !name.is_empty())
+                        .map(|name| names.player_name(name).into_owned());
+                    ClanMember { account: *account, name, matches: *matches }
+                })
+                .collect::<Vec<_>>()
         })
     };
 
     view! {
         column(class = "wt-tracker-detail wt-tracker-detail--clan") {
-            for member in move || named(), key = |member: &ClanMember| (member.account.raw(), member.nickname.clone(), member.name.clone()) {
+            for member in move || named(), key = |member: &ClanMember| (member.account.raw(), member.name.clone()) {
                 row(class = "wt-tracker-member") {
                     IconButton(
                         glyph = Glyph::Search,
@@ -704,13 +672,16 @@ fn ClanMembers(
                         test_id = format!("tracker-find-member-{}", member.account.raw()),
                         on_press = move || TrackerModel::find_player_matches(shell, member.account)
                     )
-                    // A nickname leads, with the in-game name beside it.
-                    row(style = "gap: 4px") {
-                        {member.nickname.clone().map(|nickname| AnyView::new(view! {
-                            text(class = "wt-tracker-small", attr:data-testid = format!("tracker-member-nickname-{}", member.account.raw())) {{nickname}}
-                        }))}
-                        text(class = "wt-tracker-small", class:wt-tracker-dim = member.nickname.is_some()) {{member.name.clone()}}
-                    }
+                    // A member recorded under no name is still worth a row, under the id the search
+                    // needs; the id is no name to keep annotations under.
+                    PlayerName(
+                        name = member.name.clone().unwrap_or_else(|| member.account.raw().to_string()),
+                        account = member.name.is_some().then_some(member.account),
+                        clan = clan.clone(),
+                        beside = true,
+                        test_id = format!("tracker-member-{}", member.account.raw()),
+                        class = "wt-tracker-small"
+                    )
                     text(class = "wt-tracker-small wt-tracker-dim") {{t!("ui-player_tracker-clan_member_matches", count = member.matches).into_owned()}}
                 }
             }
@@ -722,8 +693,7 @@ fn ClanMembers(
 #[derive(Clone)]
 struct ClanMember {
     account: AccountId,
-    /// The reader's nickname, where one is shown.
-    nickname: Option<String>,
-    name: String,
+    /// The name the tracker last recorded, as the name display gives it.
+    name: Option<String>,
     matches: usize,
 }

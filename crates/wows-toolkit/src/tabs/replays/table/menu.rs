@@ -16,7 +16,6 @@ use wows_toolkit_replay_data::columns::reset_column_visibility;
 use wows_toolkit_replay_data::columns::row_text;
 use wows_toolkit_replay_data::columns::table_text;
 use wows_toolkit_replay_data::model::PlayerRow;
-use wows_toolkit_viewmodel::player_tracker::annotations::AnnotationEdit;
 use wows_toolkit_viewmodel::player_tracker::annotations::PlayerIdentity;
 use wt_translations::t;
 use zgui::prelude::AnyView;
@@ -47,12 +46,11 @@ use zgui_ui_primitives::Binding;
 
 use crate::desktop;
 use crate::icons::AppIconProps;
+use crate::player_name;
 use crate::services::Settings;
 use crate::shell::Shell;
 use crate::tabs::replays::table::RowId;
 use crate::tabs::replays::table::TableCx;
-use crate::tabs::replays::table::annotation::AnnotationField;
-use crate::tabs::replays::table::annotation::open_annotation_dialog;
 use crate::tabs::replays::table::cells::clan_ink;
 use crate::tabs::replays::table::cells::class_mark;
 use crate::tabs::replays::table::cells::player_color;
@@ -142,9 +140,11 @@ fn row_menu_items(row: Arc<PlayerRow>, id: RowId, cx: TableCx) -> AnyView {
         items.push(AnyView::new(view! { MenuSeparator() }));
     }
 
-    // Bots share account 0, and under pseudonyms the table shows no annotations to edit.
+    // Bots share account 0, replays before 0.10.7 report every player as 0, and under pseudonyms
+    // the table shows no annotations to edit.
     if let Some(shell) = cx.main_shell
         && !row.is_bot
+        && row.db_id.raw() != 0
         && !cx.names.get_untracked().is_pseudonym()
         && cx.annotations.is_read()
     {
@@ -208,72 +208,15 @@ fn copied() -> String {
     t!("ui-replay-context-copied").into_owned()
 }
 
-/// The items that set, clear and open the reader's nickname and note for the row's player.
+/// The shared annotation items for the row's player.
 fn annotation_items(row: &PlayerRow, shell: Shell, cx: TableCx) -> Vec<AnyView> {
-    let account = row.db_id;
-    let annotations = cx.annotations;
-    let (has_nickname, has_note) = annotations.with_untracked(|annotations| {
-        annotations
-            .get(&account)
-            .map_or((false, false), |annotation| (annotation.nickname.is_some(), annotation.note.is_some()))
-    });
     let identity = PlayerIdentity {
         name: row.display_name.clone(),
-        // The row holds the tag in the brackets it is drawn with; no tag is a player outside any
-        // clan, which the identity writes as an empty tag.
-        clan: row
-            .clan_tag
-            .as_deref()
-            .and_then(|tag| tag.strip_prefix('[')?.strip_suffix(']'))
-            .unwrap_or_default()
-            .to_owned(),
-    };
-    let open = |field: AnnotationField| {
-        let identity = identity.clone();
-        UnsyncCallback::new(move |()| {
-            open_annotation_dialog(shell, annotations, account, identity.clone(), field);
-        })
+        // No tag is a player outside any clan, which the identity writes as an empty tag.
+        clan: row.clan_tag.as_deref().and_then(player_name::unbracketed).unwrap_or_default().to_owned(),
     };
 
-    let nickname_caption = if has_nickname {
-        t!("ui-player_tracker-change_nickname").into_owned()
-    } else {
-        t!("ui-player_tracker-set_nickname").into_owned()
-    };
-    let note_caption = if has_note {
-        t!("ui-player_tracker-edit_note").into_owned()
-    } else {
-        t!("ui-player_tracker-add_note").into_owned()
-    };
-    let set_nickname = open(AnnotationField::Nickname);
-    let edit_note = open(AnnotationField::Note);
-
-    let mut items = vec![AnyView::new(view! {
-        MenuItem(on_select = set_nickname, attr:data-testid = "player-menu-nickname") {
-            box(class = "wt-pt-item-icon") { AppIcon(glyph = Glyph::VenetianMask) }
-            {nickname_caption.clone()}
-        }
-    })];
-    if has_nickname {
-        let identity = identity.clone();
-        let clear = UnsyncCallback::new(move |()| {
-            annotations.edit(account, identity.clone(), AnnotationEdit::Nickname(None));
-        });
-        items.push(AnyView::new(view! {
-            MenuItem(on_select = clear, attr:data-testid = "player-menu-clear-nickname") {
-                box(class = "wt-pt-item-icon") { AppIcon(glyph = Glyph::Eraser) }
-                {t!("ui-player_tracker-clear_nickname").into_owned()}
-            }
-        }));
-    }
-    items.push(AnyView::new(view! {
-        MenuItem(on_select = edit_note, attr:data-testid = "player-menu-note") {
-            box(class = "wt-pt-item-icon") { AppIcon(glyph = Glyph::NotebookPen) }
-            {note_caption.clone()}
-        }
-    }));
-
-    items
+    player_name::annotation_items(row.db_id, identity, shell, cx.annotations)
 }
 
 /// Who the menu is about, first: a right-click menu lands wherever the pointer was, and the rows

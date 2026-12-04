@@ -2,6 +2,7 @@
 
 use wows_core::game_types::AdvantageLevel;
 use wows_core::game_types::BattleResult;
+use wows_core::game_types::DeathCause;
 use wows_core::game_types::ExclusionReason;
 use wows_core::game_types::FinishType;
 use wows_core::game_types::UnattributedFireReason;
@@ -34,6 +35,48 @@ pub const fn finish_type_key(ft: FinishType) -> &'static str {
         FinishType::PveMainTaskFailed => "finish_type-pve_failed",
         FinishType::ScoreZero => "finish_type-score_zero",
         FinishType::ScoreExcess => "finish_type-score_excess",
+    }
+}
+
+pub const DEATH_CAUSE_UNKNOWN_KEY: &str = "death_cause-unknown";
+
+pub const fn death_cause_key(cause: DeathCause) -> &'static str {
+    match cause {
+        DeathCause::Artillery => "death_cause-artillery",
+        DeathCause::Secondaries => "death_cause-secondaries",
+        DeathCause::Torpedo => "death_cause-torpedo",
+        DeathCause::DiveBomber => "death_cause-dive_bomber",
+        DeathCause::AerialTorpedo => "death_cause-aerial_torpedo",
+        DeathCause::Fire => "death_cause-fire",
+        DeathCause::Ramming => "death_cause-ramming",
+        DeathCause::Terrain => "death_cause-terrain",
+        DeathCause::Flooding => "death_cause-flooding",
+        DeathCause::Mirror => "death_cause-mirror",
+        DeathCause::SeaMine => "death_cause-sea_mine",
+        DeathCause::Special => "death_cause-special",
+        DeathCause::DepthCharge => "death_cause-depth_charge",
+        DeathCause::AerialRocket => "death_cause-aerial_rocket",
+        DeathCause::Detonation => "death_cause-detonation",
+        DeathCause::Health => "death_cause-health",
+        DeathCause::ApShell => "death_cause-ap_shell",
+        DeathCause::HeShell => "death_cause-he_shell",
+        DeathCause::CsShell => "death_cause-cs_shell",
+        DeathCause::Fel => "death_cause-fel",
+        DeathCause::Portal => "death_cause-portal",
+        DeathCause::SkipBombs => "death_cause-skip_bombs",
+        DeathCause::SectorWave => "death_cause-sector_wave",
+        DeathCause::Acid => "death_cause-acid",
+        DeathCause::Laser => "death_cause-laser",
+        DeathCause::Match => "death_cause-match",
+        DeathCause::Timer => "death_cause-timer",
+        DeathCause::AerialDepthCharge => "death_cause-aerial_depth_charge",
+        DeathCause::Event1 => "death_cause-event_1",
+        DeathCause::Event2 => "death_cause-event_2",
+        DeathCause::Event3 => "death_cause-event_3",
+        DeathCause::Event4 => "death_cause-event_4",
+        DeathCause::Event5 => "death_cause-event_5",
+        DeathCause::Event6 => "death_cause-event_6",
+        DeathCause::Missile => "death_cause-missile",
     }
 }
 

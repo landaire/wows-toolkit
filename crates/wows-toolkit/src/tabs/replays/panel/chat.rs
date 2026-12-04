@@ -32,6 +32,7 @@ use zgui_ui::ButtonVariant;
 use zgui_ui::ScrollAreaProps;
 
 use crate::icons::AppIconProps;
+use crate::player_name::PlayerNameProps;
 use crate::shell::Appearance;
 use crate::shell::Shell;
 use crate::theme::palette_choice;
@@ -155,7 +156,9 @@ fn message_row(message: &ChatMessage, shell: Shell, theme: Signal<landaire_ui::T
         .clone()
         .zip(message.clan_color)
         .map(|(tag, color)| (format!("[{tag}]"), clan_ink(color, theme)));
-    let sender = format!("{}:", message.sender_name);
+    let sender = message.sender_name.clone();
+    let account = message.sender_account;
+    let clan_tag = message.clan_tag.clone();
     let sender_color = sender_color(message.sender_relation);
     let body = message.message.clone();
     let body_color = channel_color(&message.channel);
@@ -168,7 +171,10 @@ fn message_row(message: &ChatMessage, shell: Shell, theme: Signal<landaire_ui::T
             column(class = "wt-rp-chat__text") {
                 row(class = "wt-rp-chat__who") {
                     {clan.map(|(tag, ink)| view! { text({..ink}) {{tag}} })}
-                    text(style:color = sender_color) {{sender}}
+                    row(class = "wt-rp-chat__sender") {
+                        PlayerName(name = sender, account = account, clan = clan_tag, style:color = sender_color)
+                        text(style:color = sender_color) {":"}
+                    }
                 }
                 text(class = "wt-rp-chat__body", style:color = body_color) {{body}}
             }
@@ -239,6 +245,7 @@ mod tests {
         ChatMessage {
             clock: Default::default(),
             sender_relation: Some(Relation::new(1)),
+            sender_account: None,
             sender_name: "Sender".to_owned(),
             channel,
             message: "gl hf".to_owned(),

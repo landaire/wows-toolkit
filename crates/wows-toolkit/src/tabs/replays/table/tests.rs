@@ -15,6 +15,7 @@ use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
 use wows_replay_insights::battle_report::ConnectionEvent;
 use wows_replay_insights::battle_report::ConnectionNote;
+use wows_replay_insights::battle_report::Kill;
 use wows_replay_insights::match_contribution::FactorScore;
 use wows_replay_insights::match_contribution::MatchContributionComponents;
 use wows_replay_insights::match_contribution::MatchContributionFactor;
@@ -28,7 +29,9 @@ use wows_replay_insights::match_contribution::TeamDamageShare;
 use wows_replay_insights::personal_rating::PersonalRatingCategory;
 use wows_replay_insights::personal_rating::rate_single_battle;
 use wows_replays::analyzer::battle_controller::ConnectionChangeKind;
+use wows_replays::analyzer::decoder::DeathCause;
 use wows_replays::types::AccountId;
+use wows_replays::types::EntityId;
 use wows_toolkit_replay_data::damage_mix::DamageKind;
 use wows_toolkit_replay_data::damage_mix::DamageLine;
 use wows_toolkit_replay_data::sample::sample_model;
@@ -41,6 +44,7 @@ use wows_toolkit_viewmodel::settings::ZoomFactor;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::game_params::types::Species;
+use wowsunpack::recognized::Recognized;
 use zgui::geom::Css;
 use zgui::geom::CssPx;
 use zgui::geom::Device;
@@ -1113,6 +1117,99 @@ fn a_withheld_match_contribution_says_why_it_is_missing() {
         let hover = plain_hover(&mut window, ReplayColumn::MatchContribution);
         assert_eq!(hover, [reason.explanation()], "{reason:?}");
     }
+}
+
+/// The sample battle with the self row's Shimakaze sinking Enemy_Delta's Yamato with torpedoes and
+/// Enemy_Echo's Gearing with a cause the game did not name, and Ally_Bravo running aground.
+fn kills_model() -> ReplayReportModel {
+    let kill = |killer: Option<i64>, victim: i64, cause: Option<DeathCause>, secs: u64| Kill {
+        killer: killer.map(|id| EntityId::from(id as u32)),
+        victim: EntityId::from(victim as u32),
+        cause: cause.map(Recognized::Known),
+        at: Some(Duration::from_secs(secs)),
+    };
+    let sinking_yamato = kill(Some(1), 5, Some(DeathCause::Torpedo), 462);
+    let sinking_gearing = kill(Some(1), 6, None, 65);
+    let aground = kill(None, 3, Some(DeathCause::Terrain), 30);
+
+    let mut model = sample_model();
+    for row in &mut model.rows {
+        match row.db_id.raw() {
+            1 => row.frags = vec![sinking_yamato.clone(), sinking_gearing.clone()],
+            3 => row.death = Some(aground.clone()),
+            5 => row.death = Some(sinking_yamato.clone()),
+            6 => row.death = Some(sinking_gearing.clone()),
+            _ => {}
+        }
+    }
+
+    model
+}
+
+/// Whether `parts` appear in `text` in this order.
+fn reads_in_order(text: &str, parts: &[&str]) -> bool {
+    let mut rest = text;
+    parts.iter().all(|part| match rest.find(part) {
+        Some(at) => {
+            rest = &rest[at + part.len()..];
+            true
+        }
+        None => false,
+    })
+}
+
+#[test]
+fn the_kills_hover_lists_each_victim_in_kill_order() {
+    let (mut window, _) = open_table_over(Drawing::Recorded, Scheme::Dark, kills_model(), false);
+
+    let cell = self_cell(&window, ReplayColumn::Kills);
+    window.hover(cell).expect("the cell has a box");
+    window.advance(Duration::from_millis(800));
+
+    assert!(window.by_test_id("kills-hover").is_some(), "the victims are listed");
+    let grid = window.texts_by_class("wt-pt-kill-grid").concat();
+    let in_order = ["Yamato", "[RED] Enemy_Delta", "Torpedoes", "7:42", "Gearing", "Enemy_Echo", "-", "1:05"];
+    assert!(reads_in_order(&grid, &in_order), "ship, player, armament and time per kill: {grid}");
+}
+
+#[test]
+fn a_player_without_kills_keeps_the_plain_kills_hover() {
+    let (mut window, _) = open_table_over(Drawing::Recorded, Scheme::Dark, kills_model(), false);
+
+    let name = window.by_test_id("player-name-2").expect("the player's name is drawn");
+    let cell = cell_on_line_of(&window, name, ReplayColumn::Kills);
+    window.hover(cell).expect("the cell has a box");
+    window.advance(Duration::from_millis(800));
+
+    assert!(window.by_test_id("kills-hover").is_none());
+    assert!(window.texts_by_class("wt-pt-hover").is_empty(), "the Kills cell has no hover of its own");
+}
+
+/// The hover over `id`'s name, as one text, or `None` when it shows no death.
+fn death_hover_text(window: &mut HeadlessWindow, id: i64) -> Option<String> {
+    let name = window.by_test_id(&format!("player-name-text-{id}")).expect("the player's name is drawn");
+    window.hover(name).expect("the name has a box");
+    window.advance(Duration::from_millis(800));
+    let shown = window.by_test_id("death-hover").map(|_| window.texts_by_class("wt-pt-hover").concat());
+    window.hover_at(Point::new(DevicePx(1.0), DevicePx(1.0)));
+    window.advance(Duration::from_millis(400));
+
+    shown
+}
+
+#[test]
+fn a_players_name_says_who_destroyed_them_or_only_how() {
+    let (mut window, _) = open_table_over(Drawing::Recorded, Scheme::Dark, kills_model(), false);
+
+    let sunk = death_hover_text(&mut window, 5).expect("the Yamato was sunk");
+    let said = ["Destroyed by", "Shimakaze", "[WTK] You", "Torpedoes", "7:42"];
+    assert!(reads_in_order(&sunk, &said), "{sunk}");
+
+    let aground = death_hover_text(&mut window, 3).expect("the Montana ran aground");
+    assert!(reads_in_order(&aground, &["Destroyed", "Terrain", "0:30"]), "{aground}");
+    assert!(!aground.contains("Destroyed by"), "no ship did it: {aground}");
+
+    assert_eq!(death_hover_text(&mut window, 2), None, "a survivor's name says nothing of a death");
 }
 
 /// Incremental scrolling must leave the damage bars and scrollbar gutters as a full repaint does.

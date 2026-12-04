@@ -1,4 +1,4 @@
-//! The dialog the row menu opens to set the reader's nickname and note for a player.
+//! The dialog that sets the reader's nickname and note for a player.
 
 use wows_replays::types::AccountId;
 use wows_toolkit_viewmodel::player_tracker::annotations::AnnotationEdit;

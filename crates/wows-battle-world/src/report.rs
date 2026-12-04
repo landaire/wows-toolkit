@@ -20,6 +20,7 @@ use wows_replays::analyzer::battle_controller::state::BuffZoneState;
 use wows_replays::analyzer::battle_controller::state::BuildingEntity;
 use wows_replays::analyzer::battle_controller::state::CapturePointState;
 use wows_replays::analyzer::battle_controller::state::CapturedBuff;
+use wows_replays::analyzer::battle_controller::state::KillRecord;
 use wows_replays::analyzer::battle_controller::state::LocalWeatherZone;
 use wows_replays::analyzer::battle_controller::state::ResolvedShotHit;
 use wows_replays::analyzer::battle_controller::state::TeamScore;
@@ -101,6 +102,7 @@ pub struct BattleReport {
     torpedo_sightings: Vec<TorpedoSighting>,
     damage_events: HashMap<EntityId, Vec<DamageEvent>>,
     deaths: HashMap<EntityId, GameClock>,
+    kills: Vec<KillRecord>,
     max_duration: u32,
     played_duration: Option<f32>,
     extra_duration: Option<f32>,
@@ -333,6 +335,13 @@ impl BattleReport {
         &self.deaths
     }
 
+    /// Every `ShipDestroyed` event in packet order, respawns included.
+    ///
+    /// As with [`Self::deaths_by_victim`], absence is not proof of survival.
+    pub fn kills(&self) -> &[KillRecord] {
+        &self.kills
+    }
+
     /// Maximum match duration from replay metadata (time limit), in seconds.
     pub fn max_duration(&self) -> u32 {
         self.max_duration
@@ -535,6 +544,7 @@ impl<'res, 'replay, G: ResourceLoader> BattleWorld<'res, 'replay, G> {
         let salvos = std::mem::take(&mut self.world_mut().resource_mut::<SalvoLog>().0);
         let torpedo_sightings = std::mem::take(&mut self.world_mut().resource_mut::<TorpedoSightingLog>().0);
         let damage_events = std::mem::take(&mut self.world_mut().resource_mut::<DamageLedger>().0);
+        let kills = std::mem::take(&mut self.world_mut().resource_mut::<KillLog>().0);
 
         BattleReport {
             arena_id,
@@ -570,6 +580,7 @@ impl<'res, 'replay, G: ResourceLoader> BattleWorld<'res, 'replay, G> {
             torpedo_sightings,
             damage_events,
             deaths: death_clock_by_victim,
+            kills,
             max_duration,
             played_duration,
             extra_duration,

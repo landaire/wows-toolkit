@@ -1,6 +1,7 @@
 //! A player row's expanded detail, each column's part under its own header: achievements,
-//! ribbons, damage events and the effective fire chance under Name, the build under Skills, and
-//! the damage, potential, hits and spotting breakdowns under their own columns.
+//! ribbons, damage events and the effective fire chance under Name, the build under Skills, the
+//! ships destroyed under Kills, and the damage, potential, hits and spotting breakdowns under their
+//! own columns.
 //!
 //! Game icons are drawn from the build's files once read, and as their names until then or where
 //! the build has none.
@@ -24,6 +25,7 @@ use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::damage_mix::DamageLine;
 use wows_toolkit_replay_data::fire_chance::FireChance;
 use wows_toolkit_replay_data::fire_chance::FireChanceNames;
+use wows_toolkit_replay_data::kills::frag_lines;
 use wows_toolkit_replay_data::load::Perspectives;
 use wows_toolkit_replay_data::model::PlayerRow;
 use wows_toolkit_replay_data::model::separate_number;
@@ -311,6 +313,7 @@ pub fn has_column_detail(
         ReplayColumn::SpottingDamage => {
             row.spotting_damage_breakdown.is_some() || !spotting_target_rows(row, rows).is_empty()
         }
+        ReplayColumn::Kills => !row.frags.is_empty(),
         _ => false,
     }
 }
@@ -363,6 +366,7 @@ pub fn ColumnDetail(
             ReplayColumn::Hits if hidden => Some(nda_text()),
             ReplayColumn::Hits => row.hits_breakdown.as_deref().map(breakdown_grid),
             ReplayColumn::SpottingDamage => spotting_section(&row, &rows),
+            ReplayColumn::Kills => kills_section(&row, &rows),
             _ => None,
         }
         .map(|content| {
@@ -1315,6 +1319,38 @@ fn spotting_target_rows(row: &PlayerRow, rows: &[PlayerRow]) -> Vec<BreakdownRow
             Some(BreakdownRow { label: other.ship_name.clone(), value })
         })
         .collect()
+}
+
+/// Kills: one line per ship the row destroyed, in kill order, with the armament and the time.
+/// The player is named on the ship's hover, as on the damage lines.
+fn kills_section(row: &PlayerRow, rows: &[PlayerRow]) -> Option<AnyView> {
+    let lines = frag_lines(row, rows);
+    if lines.is_empty() {
+        return None;
+    }
+
+    // A dash keeps a part the replay does not know on its line.
+    let dash = || "-".to_owned();
+    let ships: Vec<AnyView> = lines
+        .iter()
+        .map(|line| match &line.other {
+            Some(other) => {
+                let player = other.player.clone();
+                with_tip(text(other.ship.clone()), move || text(player.clone()))
+            }
+            None => text(dash()),
+        })
+        .collect();
+    let causes: Vec<AnyView> = lines.iter().map(|line| text(line.cause.clone().unwrap_or_else(dash))).collect();
+    let times: Vec<AnyView> = lines.iter().map(|line| text(line.at.clone().unwrap_or_else(dash))).collect();
+
+    Some(AnyView::new(view! {
+        row(class = "wt-xr-grid", attr:data-testid = "replay-kill-lines") {
+            column(class = "wt-xr-grid__col") {{ships}}
+            column(class = "wt-xr-grid__col") {{causes}}
+            column(class = "wt-xr-grid__col wt-xr-grid__col--end") {{times}}
+        }
+    }))
 }
 
 #[cfg(test)]

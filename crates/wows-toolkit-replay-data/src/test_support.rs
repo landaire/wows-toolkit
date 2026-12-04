@@ -97,6 +97,7 @@ pub fn named_fire_chance() -> FireChance {
 pub fn base_row(db_id: i64, relation: Relation, is_self: bool) -> PlayerRow {
     PlayerRow {
         db_id: AccountId(db_id),
+        entity_id: EntityId::from(db_id as u32),
         team_id: TeamId::from(0i64),
         relation,
         is_self,
@@ -154,6 +155,8 @@ pub fn base_row(db_id: i64, relation: Relation, is_self: bool) -> PlayerRow {
         time_lived_text: None,
         distance_traveled: None,
         kills: None,
+        frags: Vec::new(),
+        death: None,
         heal_count: None,
         skill_points: 0,
         num_skills: 0,
@@ -291,6 +294,7 @@ pub fn fixture_normalized_battle_report() -> NormalizedBattleReport {
         torpedo_detections: Default::default(),
         critical_bursts: None,
         match_contribution_version: None,
+        kills: Vec::new(),
         economics: None,
     }
 }

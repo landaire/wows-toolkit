@@ -155,6 +155,12 @@ pub const CSS: &str = css!(
         font-variant-numeric: tabular-nums;
     }
     .wt-pt-connection-grid [data-heading] { font-weight: 700; }
+    .wt-pt-kill-grid {
+        display: grid;
+        gap: 2px 12px;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
     .wt-pt-actions {
         position: absolute;
         right: 0;

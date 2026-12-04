@@ -192,9 +192,9 @@ const CSS: &str = css!(
     .wt-tracker-roster-row[data-band] { background-color: color-mix(in srgb, var(--wt-pr-band-hue) 8%, transparent); }
     .wt-tracker-roster-col--class { width: 16px; height: 16px; flex: none; display: flex; align-items: center; }
     .wt-tracker-class-icon { width: 16px; height: 16px; object-fit: contain; }
-    .wt-tracker-roster-col--mark { width: 16px; flex: none; display: flex; align-items: center; }
     .wt-tracker-roster-col--chip { width: 24px; flex: none; display: flex; align-items: center; }
-    .wt-tracker-roster-col--name { flex: 1 1 0; min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wt-tracker-roster-col--name { display: flex; flex-direction: row; align-items: center; gap: 4px; flex: 1 1 0; min-width: 96px; overflow: hidden; white-space: nowrap; }
+    .wt-tracker-roster__clan { flex: none; }
     .wt-tracker-roster-col--ship { width: 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wt-tracker-roster-col--stat { width: 64px; min-width: 0; overflow: hidden; }
     .wt-tracker-roster-col--met { width: 80px; min-width: 0; overflow: hidden; }

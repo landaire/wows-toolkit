@@ -129,6 +129,7 @@ fn model_at_expected_values() -> ReplayReportModel {
         context: MatchContext {
             clan_tag: Some("[WG]".to_string()),
             player_name: "Player".to_string(),
+            player_account: None,
             game_type: "Random Battle".to_string(),
             version: "14.1.0".to_string(),
             game_mode: "Domination".to_string(),
@@ -159,6 +160,7 @@ fn chat_message() -> ChatMessage {
         clock: Default::default(),
         sender_relation: Some(Relation::new(1)),
         sender_name: "Ally".to_string(),
+        sender_account: None,
         channel: ChatChannel::Team,
         message: "push B".to_string(),
         clan_tag: None,

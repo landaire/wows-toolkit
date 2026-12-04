@@ -14,6 +14,7 @@ pub mod force_reindex;
 pub mod frame;
 pub mod heap_profile;
 pub mod install;
+pub mod kills;
 pub mod links;
 pub mod live_match;
 pub mod load;

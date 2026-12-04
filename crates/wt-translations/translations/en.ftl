@@ -1017,6 +1017,51 @@ finish_type-pve_failed = Mission failed
 finish_type-score_zero = Score depleted
 finish_type-score_excess = Score limit exceeded
 
+# -- Death causes --
+
+## death_cause
+death_cause-unknown = Unknown ({ $name })
+death_cause-artillery = Main battery
+death_cause-secondaries = Secondary battery
+death_cause-torpedo = Torpedoes
+death_cause-dive_bomber = Bombs
+death_cause-aerial_torpedo = Aerial torpedoes
+death_cause-fire = Fire
+death_cause-ramming = Ramming
+death_cause-terrain = Terrain
+death_cause-flooding = Flooding
+death_cause-mirror = Reflected team damage
+death_cause-sea_mine = Sea mine
+death_cause-special = Special
+death_cause-depth_charge = Depth charges
+death_cause-aerial_rocket = Rockets
+death_cause-detonation = Detonation
+death_cause-health = Hit points depleted
+death_cause-ap_shell = AP shell
+death_cause-he_shell = HE shell
+death_cause-cs_shell = SAP shell
+death_cause-fel = Fel
+death_cause-portal = Portal
+death_cause-skip_bombs = Skip bombs
+death_cause-sector_wave = Sector wave
+death_cause-acid = Acid
+death_cause-laser = Laser
+death_cause-match = Match
+death_cause-timer = Timer
+death_cause-aerial_depth_charge = Aerial depth charges
+death_cause-event_1 = Event weapon 1
+death_cause-event_2 = Event weapon 2
+death_cause-event_3 = Event weapon 3
+death_cause-event_4 = Event weapon 4
+death_cause-event_5 = Event weapon 5
+death_cause-event_6 = Event weapon 6
+death_cause-missile = Missile
+
+## ui.replay.kills
+ui-replay-kills-destroyed = Ships destroyed
+ui-replay-kills-destroyed_by = Destroyed by
+ui-replay-kills-destroyed_no_killer = Destroyed
+
 # -- Stats Tab --
 
 ## ui.stats

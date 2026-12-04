@@ -1,7 +1,6 @@
 //! The replay's player table: one row per player under a header that sorts, resizes, reorders
 //! and pins the columns, with the reader's arrangement kept between sessions.
 
-mod annotation;
 mod arrangement;
 mod art;
 mod cells;

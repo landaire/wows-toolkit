@@ -36,6 +36,8 @@ use wows_toolkit_viewmodel::match_stats::PlayerStatsStatus;
 use wows_toolkit_viewmodel::match_stats::Region;
 use wows_toolkit_viewmodel::player_tracker::TRACKER_SETTINGS_KEY;
 use wows_toolkit_viewmodel::player_tracker::TrackerSettings;
+use wows_toolkit_viewmodel::player_tracker::annotations::AnnotationEdit;
+use wows_toolkit_viewmodel::player_tracker::annotations::PlayerIdentity;
 use wows_toolkit_viewmodel::player_tracker::live::CurrentMatchViewMode;
 use wows_toolkit_viewmodel::player_tracker::live::LiveIdentities;
 use wows_toolkit_viewmodel::player_tracker::live::LiveIdentity;
@@ -495,17 +497,18 @@ fn a_historical_row_opens_on_its_aliases_and_account_id() {
 }
 
 #[test]
-fn a_players_note_opens_from_its_row_and_keeps_what_is_typed() {
+fn an_opened_players_row_keeps_the_note_typed_into_it() {
     let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
     tracker.seed_two_players();
 
-    tracker.press("tracker-note-8");
-    assert!(tracker.has("tracker-player-detail-8"), "writing a note opens the row it belongs to");
+    tracker.press("tracker-player-expand-8");
+    assert!(tracker.has("tracker-player-detail-8"), "the row opens on its detail");
     tracker.press("tracker-note-input");
     tracker.window.type_text("camps the cap");
     tracker.window.press_key(NamedKey::Enter, Modifiers::NONE);
     tracker.settle();
     assert_eq!(tracker.model.note_for(AccountId(8)).as_deref(), Some("camps the cap"), "Enter keeps the note");
+    assert!(tracker.has("tracker-name-8-note"), "the note is marked beside the name");
 }
 
 #[test]
@@ -513,14 +516,48 @@ fn a_nickname_typed_beside_the_note_leads_the_players_row() {
     let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
     tracker.seed_two_players();
 
-    tracker.press("tracker-note-7");
+    tracker.press("tracker-player-expand-7");
     tracker.press("tracker-nickname-input");
     tracker.window.type_text("Camper");
     tracker.window.press_key(NamedKey::Enter, Modifiers::NONE);
     tracker.settle();
 
     assert_eq!(tracker.model.nickname_for(AccountId(7)).as_deref(), Some("Camper"), "Enter keeps the nickname");
-    assert!(tracker.has("tracker-nickname-7"), "the row shows the nickname");
+    let names = tracker.window.texts_by_class("wt-player-name__text");
+    assert!(names.iter().any(|name| name == "Camper"), "the row leads with the nickname: {names:?}");
+    assert!(tracker.has("tracker-name-7-real"), "with the in-game name beside it");
+}
+
+#[test]
+fn a_right_click_on_a_players_name_offers_the_note() {
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    tracker.seed_two_players();
+
+    let name = tracker.window.by_test_id("tracker-name-8").expect("the row draws the name");
+    tracker.window.right_click(name).expect("the name takes a right-click");
+    tracker.settle();
+    assert!(tracker.has("player-name-menu"), "the right-click opens the name's menu");
+
+    tracker.press("player-menu-note");
+    assert!(tracker.has("player-annotation-dialog"), "its note item opens the dialog");
+}
+
+#[test]
+fn the_rosters_names_carry_the_note_and_its_menu() {
+    let mut tracker = TrackerWindow::open_on_battle();
+    let annotations = tracker.model.services.annotations;
+    let identity = PlayerIdentity { name: "Harvey635".to_owned(), clan: "WTK".to_owned() };
+    annotations.edit(AccountId(4242), identity.clone(), AnnotationEdit::note("plays the flank"));
+    tracker.settle();
+    assert!(tracker.has("tracker-roster-ally-0-name-note"), "a noted player is marked in the roster");
+
+    let name = tracker.window.by_test_id("tracker-roster-ally-0-name").expect("the roster draws the name");
+    tracker.window.right_click(name).expect("the name takes a right-click");
+    tracker.settle();
+    assert!(tracker.has("player-menu-note"), "the right-click opens the name's menu");
+
+    annotations.edit(AccountId(4242), identity, AnnotationEdit::Note(None));
+    tracker.settle();
 }
 
 #[test]

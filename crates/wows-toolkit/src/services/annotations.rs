@@ -109,6 +109,13 @@ impl PlayerAnnotations {
         });
     }
 
+    /// Takes `read` as the stored annotations, for a test with no database.
+    #[cfg(test)]
+    pub fn adopt_for_test(self, read: HashMap<AccountId, PlayerAnnotation>) {
+        self.annotations.set(read);
+        self.read.set(true);
+    }
+
     /// Whether the stored annotations have been read, before which nothing offers to edit them.
     pub fn is_read(self) -> bool {
         self.read.get()

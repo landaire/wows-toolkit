@@ -90,6 +90,7 @@ mod interaction_tests;
 #[cfg(target_os = "linux")]
 mod launcher;
 mod long_job;
+mod player_name;
 mod preview;
 mod services;
 mod shell;

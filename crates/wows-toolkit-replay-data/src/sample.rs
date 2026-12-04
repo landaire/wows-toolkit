@@ -13,6 +13,7 @@ use wows_replay_insights::battle_report::TranslatedModule;
 use wows_replay_insights::personal_rating::PersonalRatingResult;
 use wows_replays::analyzer::battle_controller::ChatChannel;
 use wows_replays::types::AccountId;
+use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_replays::types::Relation;
 use wows_replays::types::TeamId;
@@ -40,6 +41,7 @@ use crate::model::SkillWarning;
 fn base_row(db_id: i64, team_id: i64, relation: Relation, is_self: bool) -> PlayerRow {
     PlayerRow {
         db_id: AccountId(db_id),
+        entity_id: EntityId::from(db_id as u32),
         team_id: TeamId::from(team_id),
         relation,
         is_self,
@@ -97,6 +99,8 @@ fn base_row(db_id: i64, team_id: i64, relation: Relation, is_self: bool) -> Play
         time_lived_text: None,
         distance_traveled: None,
         kills: None,
+        frags: Vec::new(),
+        death: None,
         heal_count: None,
         skill_points: 0,
         num_skills: 0,
@@ -533,6 +537,7 @@ fn sample_chat_messages() -> Vec<ChatMessage> {
             clock: GameClock(12.0),
             sender_relation: Some(Relation::new(0)),
             sender_name: "You".to_string(),
+            sender_account: Some(AccountId(1)),
             channel: ChatChannel::Division,
             message: "focus the Yamato".to_string(),
             clan_tag: Some("WTK".to_string()),
@@ -542,6 +547,7 @@ fn sample_chat_messages() -> Vec<ChatMessage> {
             clock: GameClock(45.0),
             sender_relation: Some(Relation::new(1)),
             sender_name: "Ally_Bravo".to_string(),
+            sender_account: Some(AccountId(3)),
             channel: ChatChannel::Team,
             message: "cap is contested".to_string(),
             clan_tag: None,
@@ -551,6 +557,7 @@ fn sample_chat_messages() -> Vec<ChatMessage> {
             clock: GameClock(90.0),
             sender_relation: Some(Relation::new(2)),
             sender_name: "Enemy_Delta".to_string(),
+            sender_account: Some(AccountId(5)),
             channel: ChatChannel::Global,
             message: "gg well played".to_string(),
             clan_tag: Some("RED".to_string()),
@@ -560,6 +567,7 @@ fn sample_chat_messages() -> Vec<ChatMessage> {
             clock: GameClock(150.0),
             sender_relation: None,
             sender_name: "Bot_Reinforcement".to_string(),
+            sender_account: None,
             channel: ChatChannel::System,
             message: "IDS_BATTLE_MESSAGE_REINFORCEMENT".to_string(),
             clan_tag: None,
