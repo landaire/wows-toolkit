@@ -145,25 +145,25 @@ sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 sys-locale = "0.3"
-# The fork's scrollbar-gutter fix and GL storage buffer limits, backported onto the current toolkit base.
-zgui = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-ui = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-ui-icons = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-ui-primitives = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-ui-tokens = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-image = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-css = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-platform-headless = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-render-wgpu = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-render-vector-vello = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
-zgui-testkit-scene = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
+# The fork's scrollbar-gutter fix, GL storage buffer limits and GL surface view formats, backported onto the current toolkit base.
+zgui = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-ui = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-ui-icons = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-ui-primitives = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-ui-tokens = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-image = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-css = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-platform-headless = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-render-wgpu = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-render-vector-vello = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
+zgui-testkit-scene = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
 # The accessibility tree zgui publishes, read back as a screen reader reads it.
 accesskit_consumer = "0.38"
 
 [patch.crates-io]
 # zgui's copy of fontique, which keeps resolved font families across queries
 # and caches the system font collection between launches.
-fontique = { git = "https://github.com/landaire-contrib/zgui", rev = "13cd9dc538c91a8d752b6f8ea4b4c917c8277308" }
+fontique = { git = "https://github.com/landaire-contrib/zgui", rev = "e01709412aee89f28deaa12bdad014f7c840e141" }
 # pickled = { path = "../pickled" }
 # egui = { git = "https://github.com/emilk/egui", branch = "main" }
 # eframe = { git = "https://github.com/emilk/egui", branch = "main" }
