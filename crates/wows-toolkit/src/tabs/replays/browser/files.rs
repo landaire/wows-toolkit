@@ -68,8 +68,7 @@ pub fn in_game_block(shell: Shell) -> Option<InGameBlock> {
 
     #[cfg(target_os = "linux")]
     {
-        let (enabled, blocked) =
-            shell.launcher.with(|state| (state.is_enabled(), launcher_block(state, has_wows_dir)));
+        let (enabled, blocked) = shell.launcher.with(|state| (state.is_enabled(), launcher_block(state, has_wows_dir)));
         if enabled || blocked == Some(InGameBlock::GameRunning) {
             return blocked;
         }
