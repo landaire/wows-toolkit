@@ -488,10 +488,12 @@ impl ShipClass {
 
 /// Match-level fields, read from `indexed_match` and `replay_record`.
 ///
-/// The `replay_record.self_*` columns are deliberately absent: they duplicate
-/// the roster row where `relation = 'self'`, so filtering on the perspective
-/// player goes through `any(relation:self and ...)` and every stat is
-/// uniformly available for every subject.
+/// The `replay_record.self_*` columns that duplicate the roster row where
+/// `relation = 'self'` are absent: filtering on the perspective player goes
+/// through `any(relation:self and ...)`, so every stat is uniformly available
+/// for every subject. Credits and experience are the exception, since only the
+/// recording player's own results carry them and the roster has no column for
+/// them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchField {
     Map,
@@ -503,10 +505,16 @@ pub enum MatchField {
     Outcome,
     Group,
     ResultsAvailable,
+    BaseCredits,
+    GrossCredits,
+    BattleCost,
+    NetCredits,
+    ShipXp,
+    FreeXp,
 }
 
 impl MatchField {
-    pub const ALL: [MatchField; 9] = [
+    pub const ALL: [MatchField; 15] = [
         MatchField::Map,
         MatchField::GameType,
         MatchField::GameMode,
@@ -516,6 +524,12 @@ impl MatchField {
         MatchField::Outcome,
         MatchField::Group,
         MatchField::ResultsAvailable,
+        MatchField::BaseCredits,
+        MatchField::GrossCredits,
+        MatchField::BattleCost,
+        MatchField::NetCredits,
+        MatchField::ShipXp,
+        MatchField::FreeXp,
     ];
 
     pub fn name(self) -> &'static str {
@@ -529,6 +543,12 @@ impl MatchField {
             MatchField::Outcome => "outcome",
             MatchField::Group => "group",
             MatchField::ResultsAvailable => "results-available",
+            MatchField::BaseCredits => "base-credits",
+            MatchField::GrossCredits => "gross-credits",
+            MatchField::BattleCost => "battle-cost",
+            MatchField::NetCredits => "net-credits",
+            MatchField::ShipXp => "ship-xp",
+            MatchField::FreeXp => "free-xp",
         }
     }
 
@@ -539,6 +559,9 @@ impl MatchField {
             MatchField::Date => &["when"],
             MatchField::Outcome => &["result"],
             MatchField::Group => &["source"],
+            MatchField::GrossCredits => &["credits"],
+            MatchField::BattleCost => &["cost"],
+            MatchField::NetCredits => &["net"],
             _ => &[],
         }
     }
@@ -553,7 +576,13 @@ impl MatchField {
             MatchField::Map | MatchField::GameType | MatchField::MatchGroup => ValueKind::Text,
             MatchField::GameMode => ValueKind::GameMode,
             MatchField::Date => ValueKind::Timestamp,
-            MatchField::Build => ValueKind::Int,
+            MatchField::Build
+            | MatchField::BaseCredits
+            | MatchField::GrossCredits
+            | MatchField::BattleCost
+            | MatchField::NetCredits
+            | MatchField::ShipXp
+            | MatchField::FreeXp => ValueKind::Int,
             MatchField::Outcome => ValueKind::Outcome,
             MatchField::Group => ValueKind::Source,
             MatchField::ResultsAvailable => ValueKind::Bool,
@@ -564,8 +593,15 @@ impl MatchField {
         match self {
             MatchField::Map | MatchField::GameType | MatchField::MatchGroup => TEXT_OPS,
             MatchField::Date => NUM_OPS,
-            // version_build is the one nullable match column.
-            MatchField::Build => NUM_OPS_NULLABLE,
+            // version_build and the recording player's credits and experience
+            // are the nullable match columns.
+            MatchField::Build
+            | MatchField::BaseCredits
+            | MatchField::GrossCredits
+            | MatchField::BattleCost
+            | MatchField::NetCredits
+            | MatchField::ShipXp
+            | MatchField::FreeXp => NUM_OPS_NULLABLE,
             MatchField::Outcome | MatchField::Group | MatchField::ResultsAvailable | MatchField::GameMode => ENUM_OPS,
         }
     }

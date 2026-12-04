@@ -519,6 +519,7 @@ pub fn sample_model() -> ReplayReportModel {
         chat: sample_chat_messages(),
         timestamp: jiff::Timestamp::UNIX_EPOCH,
         context: MatchContext::default(),
+        economics: None,
     }
 }
 

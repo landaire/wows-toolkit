@@ -140,6 +140,66 @@ impl ObjectiveMatch {
     }
 }
 
+/// An amount of credits as the index stores it. This crate does not depend on
+/// `wowsunpack`, whose `Credits` the indexer converts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Credits(u64);
+
+impl Credits {
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
+/// Credits earned less the battle cost. Negative when the battle cost more
+/// than it earned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NetCredits(i64);
+
+impl NetCredits {
+    pub fn new(value: i64) -> Self {
+        Self(value)
+    }
+
+    pub fn value(self) -> i64 {
+        self.0
+    }
+}
+
+/// An amount of experience as the index stores it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Experience(u64);
+
+impl Experience {
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
+/// The recording player's credits for one battle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordCredits {
+    pub base: Credits,
+    pub gross: Credits,
+    pub battle_cost: Credits,
+    pub net: NetCredits,
+}
+
+/// The recording player's experience for one battle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordExperience {
+    pub ship: Experience,
+    pub free: Option<Experience>,
+}
+
 /// A specific replay file of a match, within a group, with its perspective.
 #[derive(Debug, Clone)]
 pub struct ReplayRecord {
@@ -154,6 +214,9 @@ pub struct ReplayRecord {
     pub self_damage: Option<u64>,
     pub self_kills: Option<i64>,
     pub self_pr: Option<f64>,
+    /// `None` when the battle paid no credits or the results did not carry them.
+    pub self_credits: Option<RecordCredits>,
+    pub self_experience: Option<RecordExperience>,
     pub results_available: bool,
     pub indexed_at: Timestamp,
 }
@@ -259,6 +322,7 @@ pub struct MatchHit {
     /// The perspective player's match contribution, from their roster row. `None`
     /// when the roster carries no rating for them.
     pub self_mc: Option<f64>,
+    pub self_credits: Option<RecordCredits>,
     pub results_available: bool,
     pub replay_path: PathBuf,
     pub file_mtime: Option<i64>,
@@ -333,6 +397,7 @@ pub struct RowSummary {
     pub rating_scope: RatingScope,
     /// The perspective player's match contribution, from their roster row.
     pub self_mc: Option<f64>,
+    pub self_credits: Option<RecordCredits>,
     /// The self player's division, resolved from the roster row belonging to
     /// `replay_record.self_account_id`. `None` when the perspective player had
     /// no account (a spectator recording), had no roster row, or was solo.

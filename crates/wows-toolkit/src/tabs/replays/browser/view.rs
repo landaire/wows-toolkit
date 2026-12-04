@@ -245,7 +245,7 @@ const CSS: &str = css!(
     }
     .wt-hover-facts { display: flex; flex-direction: column; max-width: 384px; padding: 2px 4px; }
     .wt-hover-fact { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; }
-    .wt-hover-fact__label { flex: none; width: 58px; color: var(--wt-color-text-dim); }
+    .wt-hover-fact__label { flex: none; width: 92px; color: var(--wt-color-text-dim); }
     .wt-hover-fact__value { flex: 1; min-width: 0; }
     .wt-row__unreadable-icon { flex: none; margin: 0 8px; color: var(--wt-color-error); }
     .wt-row__unreadable-error { font-size: 12px; color: var(--wt-color-error); white-space: nowrap; overflow: hidden; }"

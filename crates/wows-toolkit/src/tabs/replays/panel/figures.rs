@@ -6,10 +6,15 @@ use landaire_ui::CountUpProps;
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_replay_insights::battle_report::CreditEarnings;
+use wows_replay_insights::battle_report::Economics;
+use wows_replay_insights::battle_report::ExperienceEarnings;
+use wows_replay_insights::battle_report::PremiumAccount;
 use wows_replay_insights::match_contribution::MatchContributionResult;
 use wows_replay_insights::personal_rating::PersonalRatingCategory;
 use wows_replay_insights::personal_rating::PersonalRatingResult;
 use wows_toolkit_replay_data::model::PlayerRow;
+use wows_toolkit_replay_data::model::ReplayReportModel;
 use wows_toolkit_replay_data::model::separate_number;
 use wows_toolkit_viewmodel::personal_rating::BattleRating;
 use wows_toolkit_viewmodel::rating_breakdown::MatchContributionWithheld;
@@ -29,6 +34,9 @@ pub const PR_TILE_ID: &str = "replay-personal-rating-badge";
 /// The MC tile's test id.
 pub const BI_TILE_ID: &str = "replay-battle-impact-badge";
 
+/// The Net Credits tile's test id.
+pub const NET_CREDITS_TILE_ID: &str = "replay-net-credits-tile";
+
 /// The PR tile's spoken text.
 pub fn personal_rating_label(rating: &PersonalRatingResult) -> String {
     format!("PR: {:.0} ({})", rating.pr, rating.category.name())
@@ -45,13 +53,14 @@ pub struct OwnFigures {
     damage: Option<u64>,
     base_xp: Option<i64>,
     kills: Option<i64>,
+    economics: Option<Economics>,
 }
 
 impl OwnFigures {
     /// `None` when the replay carries no row for the recording player.
-    pub fn from_rows(rows: &[PlayerRow]) -> Option<Self> {
-        let row = rows.iter().find(|row| row.is_self)?;
-        Some(Self { damage: row.actual_damage, base_xp: row.base_xp, kills: row.kills })
+    pub fn from_model(model: &ReplayReportModel) -> Option<Self> {
+        let row = model.rows.iter().find(|row| row.is_self)?;
+        Some(Self { damage: row.actual_damage, base_xp: row.base_xp, kills: row.kills, economics: model.economics })
     }
 }
 
@@ -100,25 +109,28 @@ pub fn StatTiles(
 ) -> impl IntoView {
     let from = counting.then_some(0.0);
     let mut tiles: Vec<AnyView> = Vec::new();
-    let figures = own.map(|own| {
-        [
+    if let Some(own) = own {
+        // A battle type that pays no credits has no net to show.
+        if let Some(Economics { premium, credits: Some(credits), experience }) = own.economics {
+            let label = t!("stat-net_credits").into_owned();
+            let tile = figure_tile(NET_CREDITS_TILE_ID, label, i128::from(credits.net().value()), from);
+            tiles.push(AnyView::new(view! {
+                Tooltip {
+                    TooltipTrigger(class = "wt-rp-tile-trigger") {{tile}}
+                    TooltipContent {{economics_listing(premium, credits, experience)}}
+                }
+            }));
+        }
+
+        let figures = [
             ("replay-damage-tile", t!("stat-damage"), own.damage.map(i128::from)),
             ("replay-base-xp-tile", t!("ui-replay-column-base_xp"), own.base_xp.map(i128::from)),
             ("replay-kills-tile", t!("ui-replay-column-kills"), own.kills.map(i128::from)),
-        ]
-    });
-    for (id, label, value) in figures.into_iter().flatten() {
-        let Some(value) = value else { continue };
-        let label = label.into_owned();
-        let said = separate_number(value);
-        // Floored, so the count reaches the figure only as it ends.
-        let format = CountFormat::new(|figure| separate_number(figure.floor() as i128));
-        tiles.push(AnyView::new(view! {
-            column(class = "wt-rp-tile", attr:data-testid = id, a11y:label = said) {
-                text(class = "wt-rp-tile__label") {{label}}
-                CountUp(value = value as f64, from = from, format = format, class = "wt-rp-tile__value")
-            }
-        }));
+        ];
+        for (id, label, value) in figures {
+            let Some(value) = value else { continue };
+            tiles.push(figure_tile(id, label.into_owned(), value, from));
+        }
     }
 
     if let Some(BattleRating::Unrated) = rating {
@@ -188,6 +200,20 @@ pub fn StatTiles(
     tiles
 }
 
+/// A figure's tile, counted up from `from` when given.
+fn figure_tile(id: &'static str, label: String, value: i128, from: Option<f64>) -> AnyView {
+    let said = separate_number(value);
+    // Floored, so the count reaches the figure only as it ends.
+    let format = CountFormat::new(|figure| separate_number(figure.floor() as i128));
+
+    AnyView::new(view! {
+        column(class = "wt-rp-tile", attr:data-testid = id, a11y:label = said) {
+            text(class = "wt-rp-tile__label") {{label}}
+            CountUp(value = value as f64, from = from, format = format, class = "wt-rp-tile__value")
+        }
+    })
+}
+
 /// A rating's tile before it is drawn.
 struct RatingTile {
     id: &'static str,
@@ -197,6 +223,29 @@ struct RatingTile {
     said: String,
     /// What the hover explains; `None` for a PR read back from storage, which kept no parts.
     figure: Option<RatedFigure>,
+}
+
+/// One line of the Net Credits hover.
+struct EconomicsLine {
+    label: String,
+    value: String,
+    /// A subtotal or total, drawn stronger than the lines it sums.
+    total: bool,
+}
+
+impl EconomicsLine {
+    fn new(key: &'static str, value: String) -> Self {
+        Self { label: t!(key).into_owned(), value, total: false }
+    }
+
+    fn total(key: &'static str, value: String) -> Self {
+        Self { total: true, ..Self::new(key, value) }
+    }
+
+    /// A deduction, written negative as the net is. `None` when nothing was deducted.
+    fn deducted(key: &'static str, amount: u64) -> Option<Self> {
+        (amount > 0).then(|| Self::new(key, separate_number(-i128::from(amount))))
+    }
 }
 
 /// The MC tile of a battle MC does not apply to.
@@ -217,6 +266,92 @@ fn unrated_tile() -> AnyView {
                 text(class = "wt-rp-unrated-hover") {{explained.clone()}}
             }
         }
+    })
+}
+
+/// The Net Credits tile's hover: the premium account, the credits earned, the battle's costs, the
+/// net, and the experience paid.
+fn economics_listing(
+    premium: PremiumAccount,
+    credits: CreditEarnings,
+    experience: Option<ExperienceEarnings>,
+) -> AnyView {
+    let premium_name = match premium {
+        PremiumAccount::None => "ui-replay-economics-premium_none",
+        PremiumAccount::Wargaming => "ui-replay-economics-premium_wargaming",
+        PremiumAccount::Warships => "ui-replay-economics-premium_warships",
+    };
+    let account = vec![EconomicsLine::new("ui-replay-economics-premium", t!(premium_name).into_owned())];
+
+    let earned = [
+        Some(EconomicsLine::new("ui-replay-economics-base_credits", separate_number(credits.base.value()))),
+        Some(EconomicsLine::new("ui-replay-economics-battle_credits", separate_number(credits.battle.value()))),
+        Some(EconomicsLine::new("ui-replay-economics-bonuses", separate_number(credits.bonuses.value()))),
+        (credits.compensation.value() > 0).then(|| {
+            EconomicsLine::new("ui-replay-economics-compensation", separate_number(credits.compensation.value()))
+        }),
+        EconomicsLine::deducted("ui-replay-economics-penalty", credits.penalty.value()),
+        Some(EconomicsLine::total("ui-replay-economics-gross_credits", separate_number(credits.gross.value()))),
+    ];
+
+    let costs = credits.costs;
+    let spent = [
+        EconomicsLine::deducted("ui-replay-economics-service", costs.service.value()),
+        EconomicsLine::deducted("ui-replay-economics-resupply", costs.resupply.value()),
+        EconomicsLine::deducted("ui-replay-economics-camouflage", costs.camouflage.value()),
+        EconomicsLine::deducted("ui-replay-economics-signals", costs.signals.value()),
+        EconomicsLine::deducted("ui-replay-economics-economic_bonuses", costs.economic_bonuses.value()),
+        EconomicsLine::deducted("ui-replay-economics-doubloons", costs.doubloons.value()),
+        Some(EconomicsLine::total(
+            "ui-replay-economics-battle_cost",
+            separate_number(-i128::from(credits.battle_cost().value())),
+        )),
+    ];
+
+    let net = vec![EconomicsLine::total("ui-replay-economics-net_credits", separate_number(credits.net().value()))];
+
+    let paid = experience.map(|experience| {
+        [
+            Some(EconomicsLine::new("ui-replay-economics-base_xp", separate_number(experience.base.value()))),
+            Some(EconomicsLine::new("ui-replay-economics-ship_xp", separate_number(experience.ship.value()))),
+            experience
+                .free
+                .map(|free| EconomicsLine::new("ui-replay-economics-free_xp", separate_number(free.value()))),
+            experience.commander.map(|commander| {
+                EconomicsLine::new("ui-replay-economics-commander_xp", separate_number(commander.value()))
+            }),
+        ]
+    });
+
+    let groups = [
+        account,
+        earned.into_iter().flatten().collect(),
+        spent.into_iter().flatten().collect(),
+        net,
+        paid.into_iter().flatten().flatten().collect(),
+    ];
+    let groups: Vec<AnyView> = groups
+        .into_iter()
+        .filter(|lines| !lines.is_empty())
+        .map(|lines| {
+            let lines: Vec<AnyView> = lines
+                .into_iter()
+                .map(|line| {
+                    let total = line.total.then(String::new);
+                    AnyView::new(view! {
+                        row(class = "wt-rp-economics__line", attr:data-total = total) {
+                            text(class = "wt-rp-economics__label") {{line.label}}
+                            text(class = "wt-rp-economics__value") {{line.value}}
+                        }
+                    })
+                })
+                .collect();
+            AnyView::new(view! { column(class = "wt-rp-economics__group") {{lines}} })
+        })
+        .collect();
+
+    AnyView::new(view! {
+        column(class = "wt-rp-economics", attr:data-testid = "replay-economics-hover") {{groups}}
     })
 }
 

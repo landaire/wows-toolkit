@@ -57,6 +57,8 @@ fn a_record(arena: i64, source: SourceId, self_pr: Option<f64>) -> ReplayRecord 
         self_damage: Some(123_456),
         self_kills: Some(2),
         self_pr,
+        self_credits: None,
+        self_experience: None,
         results_available: true,
         indexed_at: Timestamp::from_second(1_700_000_100).unwrap(),
     }

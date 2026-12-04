@@ -13,6 +13,11 @@ use landaire_ui::test_support::Drawing;
 use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
+use wows_replay_insights::battle_report::CreditEarnings;
+use wows_replay_insights::battle_report::Economics;
+use wows_replay_insights::battle_report::ExperienceEarnings;
+use wows_replay_insights::battle_report::OperatingCosts;
+use wows_replay_insights::battle_report::PremiumAccount;
 use wows_replays::analyzer::battle_controller::BattleResult;
 use wows_replays::analyzer::battle_controller::ChatChannel;
 use wows_replays::types::Relation;
@@ -39,6 +44,9 @@ use wows_toolkit_viewmodel::personal_rating::PersonalRatingData;
 use wows_toolkit_viewmodel::rating_breakdown::MatchContributionWithheld;
 use wows_toolkit_viewmodel::replay_export::Match as ExportedMatch;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
+use wowsunpack::game_params::types::Credits;
+use wowsunpack::game_params::types::Doubloons;
+use wowsunpack::game_params::types::Experience;
 use wowsunpack::rating_scope::RatingScope;
 use wt_translations::t;
 use zgui::component;
@@ -70,6 +78,7 @@ use super::TableSlot;
 use super::apply_result;
 use super::export_extension;
 use super::figures::BI_TILE_ID;
+use super::figures::NET_CREDITS_TILE_ID;
 use super::figures::PR_TILE_ID;
 use super::figures::match_contribution_label;
 use super::figures::personal_rating_label;
@@ -125,6 +134,7 @@ fn model_at_expected_values() -> ReplayReportModel {
             game_mode: "Domination".to_string(),
             map: "Ocean".to_string(),
         },
+        economics: None,
     }
 }
 
@@ -526,6 +536,106 @@ fn a_test_ship_s_own_figures_can_be_hidden() {
     window.advance(Duration::from_millis(300));
 
     assert!(window.by_test_id("replay-damage-tile").is_none(), "the hidden figures leave the tiles");
+}
+
+/// A premium battle that paid 94,000 credits after a penalty and cost 75,000 to run.
+fn economics() -> Economics {
+    Economics {
+        premium: PremiumAccount::Warships,
+        credits: Some(CreditEarnings {
+            base: Credits::new(50_000),
+            battle: Credits::new(75_000),
+            bonuses: Credits::new(20_000),
+            compensation: Credits::new(0),
+            penalty: Credits::new(1_000),
+            gross: Credits::new(94_000),
+            costs: OperatingCosts {
+                service: Credits::new(60_000),
+                resupply: Credits::new(10_000),
+                camouflage: Credits::new(0),
+                signals: Credits::new(5_000),
+                economic_bonuses: Credits::new(0),
+                doubloons: Doubloons::new(0),
+            },
+        }),
+        experience: Some(ExperienceEarnings {
+            base: Experience::new(1_200),
+            ship: Experience::new(1_800),
+            free: Some(Experience::new(90)),
+            commander: None,
+        }),
+    }
+}
+
+/// The Net Credits tile follows the other figures, and its hover breaks the net down, leaving out
+/// what the battle neither paid nor cost.
+#[test]
+fn the_net_credits_tile_reports_the_net_and_breaks_it_down() {
+    let model = ReplayReportModel { economics: Some(economics()), ..model_at_expected_values() };
+    let Opened { mut window } = open(Opening { seed: Some(loaded(model, true)), ..Opening::default() });
+
+    let tile = window.by_test_id(NET_CREDITS_TILE_ID).expect("the net credits tile is shown");
+    assert_eq!(window.a11y(tile).and_then(|state| state.label).as_deref(), Some("19,000"));
+    let first = window.by_class("wt-rp-tile__value").expect("a figure is drawn");
+    assert_eq!(window.a11y(first).and_then(|state| state.label).as_deref(), Some("19,000"), "net credits leads");
+
+    window.hover(tile).expect("the tile takes the pointer");
+    window.advance(landaire_ui::TOOLTIP_DELAY + Duration::from_millis(150));
+    assert!(window.by_test_id("replay-economics-hover").is_some(), "the hover lists the breakdown");
+    let labels: Vec<String> = [
+        "ui-replay-economics-premium",
+        "ui-replay-economics-base_credits",
+        "ui-replay-economics-battle_credits",
+        "ui-replay-economics-bonuses",
+        "ui-replay-economics-penalty",
+        "ui-replay-economics-gross_credits",
+        "ui-replay-economics-service",
+        "ui-replay-economics-resupply",
+        "ui-replay-economics-signals",
+        "ui-replay-economics-battle_cost",
+        "ui-replay-economics-net_credits",
+        "ui-replay-economics-base_xp",
+        "ui-replay-economics-ship_xp",
+        "ui-replay-economics-free_xp",
+    ]
+    .into_iter()
+    .map(|key| t!(key).into_owned())
+    .collect();
+    assert_eq!(window.texts_by_class("wt-rp-economics__label"), labels);
+    assert_eq!(
+        window.texts_by_class("wt-rp-economics__value"),
+        [
+            &*t!("ui-replay-economics-premium_warships"),
+            "50,000",
+            "75,000",
+            "20,000",
+            "-1,000",
+            "94,000",
+            "-60,000",
+            "-10,000",
+            "-5,000",
+            "-75,000",
+            "19,000",
+            "1,200",
+            "1,800",
+            "90",
+        ]
+    );
+}
+
+/// A battle without economics, or one that paid no credits, has no Net Credits tile.
+#[test]
+fn a_battle_without_credits_has_no_net_credits_tile() {
+    let Opened { window } =
+        open(Opening { seed: Some(loaded(model_at_expected_values(), true)), ..Opening::default() });
+    assert!(window.by_test_id(NET_CREDITS_TILE_ID).is_none());
+    assert!(window.by_test_id("replay-damage-tile").is_some(), "the other figures are shown");
+
+    drop(window);
+    let unpaid = Economics { credits: None, ..economics() };
+    let model = ReplayReportModel { economics: Some(unpaid), ..model_at_expected_values() };
+    let Opened { window } = open(Opening { seed: Some(loaded(model, true)), ..Opening::default() });
+    assert!(window.by_test_id(NET_CREDITS_TILE_ID).is_none(), "a battle that paid no credits has no net");
 }
 
 /// Each format writes its own shape.

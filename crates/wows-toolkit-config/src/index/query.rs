@@ -22,6 +22,7 @@ use super::query_sql::CompileCtx;
 use super::query_sql::push_match_expr;
 use super::root_spelling;
 use super::rows::ClanCorrection;
+use super::rows::Credits;
 use super::rows::DivisionMate;
 use super::rows::DivisionMateEncounter;
 use super::rows::IndexError;
@@ -32,6 +33,7 @@ use super::rows::MatchFilter;
 use super::rows::MatchHit;
 use super::rows::MatchOutcome;
 use super::rows::NamedPlayer;
+use super::rows::NetCredits;
 use super::rows::ObjectiveMatch;
 use super::rows::PlayerEncounter;
 use super::rows::PlayerFacet;
@@ -39,6 +41,7 @@ use super::rows::PrGap;
 use super::rows::PrInputs;
 use super::rows::PrRepair;
 use super::rows::PrTarget;
+use super::rows::RecordCredits;
 use super::rows::RecordId;
 use super::rows::ReplayRecord;
 use super::rows::ResultsWrite;
@@ -56,7 +59,7 @@ use super::rows::stored_rating_scope;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct IndexRevision(i64);
 
-const REPLAY_INDEX_REVISION: IndexRevision = IndexRevision(2);
+const REPLAY_INDEX_REVISION: IndexRevision = IndexRevision(3);
 
 /// Client builds a reparse rule applies to, compared with the replay's
 /// `version_build`.
@@ -90,6 +93,8 @@ const REPARSE_RULES: &[ReparseRule] = &[
     // 15.10 changed the ship config's modernization layout. The bound is one past
     // the newest known 15.9 build (13357625), so every 15.10 build is covered.
     ReparseRule { builds: ReparseBuilds::From(13_357_626), fixed_in: IndexRevision(2) },
+    // The recording player's credits and experience joined the record.
+    ReparseRule { builds: ReparseBuilds::All, fixed_in: IndexRevision(3) },
 ];
 
 fn needs_reparse(written_by: IndexRevision, build: Option<u32>) -> bool {
@@ -165,7 +170,8 @@ const MATCH_HIT_COLUMNS: &str = "m.arena_id, m.timestamp, m.map, m.game_mode, m.
         WHERE v.arena_id = m.arena_id AND v.ship_id = r.self_ship_id LIMIT 1) AS self_ship_name, \
      (SELECT v.mc FROM indexed_vehicle v \
         WHERE v.arena_id = m.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS self_mc, \
-     r.self_survived, r.self_damage, r.self_kills, r.self_pr, r.results_available, r.replay_path, r.file_mtime";
+     r.self_survived, r.self_damage, r.self_kills, r.self_pr, r.self_base_credits, r.self_gross_credits, \
+     r.self_battle_cost, r.self_net_credits, r.results_available, r.replay_path, r.file_mtime";
 
 /// The live source's id, or `None` when the indexer has not created it yet.
 /// Readers must not create the row; that is the indexing path's job. A reader
@@ -887,11 +893,11 @@ pub async fn upsert_record(pool: &SqlitePool, r: &ReplayRecord) -> Result<(), In
 /// for the same reason.
 ///
 /// Under [`ResultsWrite::Keep`] the pass cannot vouch for `self_damage`,
-/// `self_kills`, or `self_pr`, so each only fills a NULL a stored row already
-/// has, whatever `mode` says. `results_available` is OR'd against its stored
-/// value rather than assigned, so a row that already had results is never
-/// downgraded to results-absent, while a row that did not can still be
-/// upgraded by a later trusted pass.
+/// `self_kills`, `self_pr`, or the credit and experience columns, so each only
+/// fills a NULL a stored row already has, whatever `mode` says.
+/// `results_available` is OR'd against its stored value rather than assigned,
+/// so a row that already had results is never downgraded to results-absent,
+/// while a row that did not can still be upgraded by a later trusted pass.
 pub async fn upsert_record_with_mode<'e>(
     executor: impl sqlx::Executor<'e, Database = Sqlite>,
     r: &ReplayRecord,
@@ -904,21 +910,33 @@ pub async fn upsert_record_with_mode<'e>(
                 IndexWriteMode::Incremental => "self_pr=COALESCE(self_pr, ?11)",
                 IndexWriteMode::Replace => "self_pr=?11",
             };
-            format!("self_damage=?9, self_kills=?10, {self_pr}, results_available=?12")
+            format!(
+                "self_damage=?9, self_kills=?10, {self_pr}, results_available=?12, \
+                 self_base_credits=?15, self_gross_credits=?16, self_battle_cost=?17, self_net_credits=?18, \
+                 self_ship_xp=?19, self_free_xp=?20"
+            )
         }
         ResultsWrite::Keep => "self_damage=COALESCE(self_damage, ?9), self_kills=COALESCE(self_kills, ?10), \
-             self_pr=COALESCE(self_pr, ?11), results_available=(results_available OR ?12)"
+             self_pr=COALESCE(self_pr, ?11), results_available=(results_available OR ?12), \
+             self_base_credits=COALESCE(self_base_credits, ?15), \
+             self_gross_credits=COALESCE(self_gross_credits, ?16), \
+             self_battle_cost=COALESCE(self_battle_cost, ?17), \
+             self_net_credits=COALESCE(self_net_credits, ?18), \
+             self_ship_xp=COALESCE(self_ship_xp, ?19), self_free_xp=COALESCE(self_free_xp, ?20)"
             .to_string(),
     };
     let sql = format!(
         "INSERT INTO replay_record \
          (arena_id, source_id, replay_path, file_mtime, outcome, self_account_id, self_ship_id, self_survived, \
-          self_damage, self_kills, self_pr, results_available, indexed_at, index_revision) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) \
+          self_damage, self_kills, self_pr, results_available, indexed_at, index_revision, \
+          self_base_credits, self_gross_credits, self_battle_cost, self_net_credits, self_ship_xp, self_free_xp) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) \
          ON CONFLICT(source_id, replay_path) DO UPDATE SET \
            arena_id=?1, file_mtime=?4, outcome=?5, self_account_id=?6, self_ship_id=?7, self_survived=?8, \
            {results_cols}, indexed_at=?13, index_revision=?14"
     );
+    let credits = r.self_credits;
+    let experience = r.self_experience;
     sqlx::query(&sql)
         .bind(r.arena_id.raw())
         .bind(r.source_id.0)
@@ -934,9 +952,46 @@ pub async fn upsert_record_with_mode<'e>(
         .bind(r.results_available)
         .bind(r.indexed_at.as_second())
         .bind(REPLAY_INDEX_REVISION.0)
+        .bind(credits.and_then(|c| stored_amount(c.base.value())))
+        .bind(credits.and_then(|c| stored_amount(c.gross.value())))
+        .bind(credits.and_then(|c| stored_amount(c.battle_cost.value())))
+        .bind(credits.map(|c| c.net.value()))
+        .bind(experience.and_then(|e| stored_amount(e.ship.value())))
+        .bind(experience.and_then(|e| e.free).and_then(|free| stored_amount(free.value())))
         .execute(executor)
         .await?;
     Ok(())
+}
+
+/// An unsigned amount as SQLite stores it. One past `i64::MAX` cannot be
+/// stored, and is written as absent rather than wrapped negative.
+fn stored_amount(value: u64) -> Option<i64> {
+    i64::try_from(value).ok()
+}
+
+/// The stored credit columns as one group, `None` unless every column holds a
+/// usable value. A negative stored amount is nonsense and reads as absent.
+fn row_credits(row: &sqlx::sqlite::SqliteRow) -> Result<Option<RecordCredits>, IndexError> {
+    let base: Option<i64> = row.try_get("self_base_credits")?;
+    let gross: Option<i64> = row.try_get("self_gross_credits")?;
+    let battle_cost: Option<i64> = row.try_get("self_battle_cost")?;
+    let net: Option<i64> = row.try_get("self_net_credits")?;
+    let (Some(base), Some(gross), Some(battle_cost), Some(net)) = (base, gross, battle_cost, net) else {
+        return Ok(None);
+    };
+
+    let (Ok(base), Ok(gross), Ok(battle_cost)) =
+        (u64::try_from(base), u64::try_from(gross), u64::try_from(battle_cost))
+    else {
+        return Ok(None);
+    };
+
+    Ok(Some(RecordCredits {
+        base: Credits::new(base),
+        gross: Credits::new(gross),
+        battle_cost: Credits::new(battle_cost),
+        net: NetCredits::new(net),
+    }))
 }
 
 pub async fn arena_ids_in_source(pool: &SqlitePool, source: SourceId) -> Result<HashSet<ArenaId>, IndexError> {
@@ -1060,6 +1115,7 @@ pub async fn row_summaries_for_source(
 ) -> Result<HashMap<PathBuf, RowSummary>, IndexError> {
     let rows = sqlx::query(
         "SELECT r.replay_path, r.outcome, r.self_damage, r.self_kills, r.self_survived, r.self_pr, \
+                r.self_base_credits, r.self_gross_credits, r.self_battle_cost, r.self_net_credits, \
                 r.results_available, r.file_mtime, m.game_type, m.match_group, \
                 (SELECT v.division_id FROM indexed_vehicle v \
                    WHERE v.arena_id = r.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS division_id, \
@@ -1151,6 +1207,7 @@ fn row_to_row_summary(row: &sqlx::sqlite::SqliteRow) -> Result<(PathBuf, RowSumm
         self_pr: row.try_get("self_pr")?,
         rating_scope: row_rating_scope(row)?,
         self_mc: row.try_get("self_mc")?,
+        self_credits: row_credits(row)?,
         division_id: row.try_get("division_id")?,
         division_mates: Vec::new(),
         twitch_chatters: Vec::new(),
@@ -1260,6 +1317,7 @@ fn row_to_match_hit(row: &sqlx::sqlite::SqliteRow) -> Result<MatchHit, IndexErro
         self_kills: row.try_get("self_kills")?,
         self_pr: row.try_get("self_pr")?,
         self_mc: row.try_get("self_mc")?,
+        self_credits: row_credits(row)?,
         results_available: row.try_get("results_available")?,
         replay_path: std::path::PathBuf::from(row.try_get::<String, _>("replay_path")?),
         file_mtime: row.try_get("file_mtime")?,

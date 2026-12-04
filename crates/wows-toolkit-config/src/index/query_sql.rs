@@ -101,6 +101,12 @@ fn match_column(field: MatchField) -> &'static str {
         MatchField::Outcome => "r.outcome",
         MatchField::Group => "r.source_id",
         MatchField::ResultsAvailable => "r.results_available",
+        MatchField::BaseCredits => "r.self_base_credits",
+        MatchField::GrossCredits => "r.self_gross_credits",
+        MatchField::BattleCost => "r.self_battle_cost",
+        MatchField::NetCredits => "r.self_net_credits",
+        MatchField::ShipXp => "r.self_ship_xp",
+        MatchField::FreeXp => "r.self_free_xp",
     }
 }
 

@@ -15,6 +15,7 @@ use wows_toolkit_config::ReplayGrouping;
 use wows_toolkit_config::index::rows::DivisionMate;
 use wows_toolkit_config::index::rows::MatchHit;
 use wows_toolkit_config::index::rows::MatchOutcome;
+use wows_toolkit_config::index::rows::RecordCredits;
 use wows_toolkit_config::index::rows::RowSummary;
 use wows_toolkit_config::index::rows::TwitchChatter;
 use wows_toolkit_config::index::rows::stored_rating_scope;
@@ -165,6 +166,9 @@ pub struct RowStats {
     pub damage: Option<u64>,
     pub kills: Option<i64>,
     pub survived: Option<bool>,
+    /// The recording player's credits. From the index on either branch: a parsed
+    /// report in the listing carries none.
+    pub credits: Option<RecordCredits>,
     pub in_division: bool,
     /// The other players who shared the division, for the hover tooltip. Always
     /// empty on the parsed branch: a parsed report carries no mate roster.
@@ -197,6 +201,7 @@ impl RowStats {
 /// index regardless of what is parsed.
 pub fn resolve_row_stats(parsed: Option<ParsedStats>, summary: Option<&RowSummary>) -> RowStats {
     let survived = summary.and_then(|s| s.self_survived);
+    let credits = summary.and_then(|s| s.self_credits);
     // No summary means the index has not seen the battle, so there is no match to show.
     let twitch_chatters = summary.map_or_else(Vec::new, |s| s.twitch_chatters.clone());
     match parsed {
@@ -205,6 +210,7 @@ pub fn resolve_row_stats(parsed: Option<ParsedStats>, summary: Option<&RowSummar
             damage: parsed.damage,
             kills: parsed.kills,
             survived,
+            credits,
             in_division: parsed.in_division,
             division_mates: Vec::new(),
             twitch_chatters,
@@ -220,6 +226,7 @@ pub fn resolve_row_stats(parsed: Option<ParsedStats>, summary: Option<&RowSummar
                 damage: s.self_damage,
                 kills: s.self_kills,
                 survived,
+                credits,
                 in_division: !s.division_mates.is_empty(),
                 division_mates: s.division_mates.clone(),
                 twitch_chatters,
@@ -230,6 +237,7 @@ pub fn resolve_row_stats(parsed: Option<ParsedStats>, summary: Option<&RowSummar
                 damage: None,
                 kills: None,
                 survived: None,
+                credits: None,
                 in_division: false,
                 division_mates: Vec::new(),
                 twitch_chatters,
@@ -446,6 +454,11 @@ pub fn hover_facts(identity: &RowIdentity, stats: &RowStats, locale: Option<&str
     if let Some(kills) = stats.kills {
         facts.push(fact("ui-replay-hover-kills", kills.to_string()));
     }
+    if let Some(credits) = stats.credits {
+        facts.push(fact("ui-replay-hover-gross_credits", separate_number(credits.gross.value(), locale)));
+        facts.push(fact("ui-replay-hover-battle_cost", separate_number(credits.battle_cost.value(), locale)));
+        facts.push(fact("ui-replay-hover-net_credits", separate_number(credits.net.value(), locale)));
+    }
     match stats.survived {
         Some(true) => facts.push(fact("ui-replay-hover-result", t!("ui-replay-hover_survived").into_owned())),
         Some(false) => facts.push(fact("ui-replay-hover-result", t!("ui-replay-hover_sunk").into_owned())),
@@ -485,6 +498,7 @@ pub fn hover_facts_for_match(hit: &MatchHit, ship: String, locale: Option<&str>)
         damage: hit.self_damage,
         kills: hit.self_kills,
         survived: hit.self_survived,
+        credits: hit.self_credits,
         // An index row records no division for the perspective player, so a hover
         // says nothing about one rather than claiming there was none.
         in_division: false,
@@ -583,6 +597,8 @@ pub fn file_mtime_secs(path: &std::path::Path) -> Option<i64> {
 mod tests {
     use super::*;
     use wows_core::rating_scope::RatedBattle;
+    use wows_toolkit_config::index::rows::Credits;
+    use wows_toolkit_config::index::rows::NetCredits;
 
     fn identity() -> RowIdentity {
         RowIdentity {
@@ -617,6 +633,13 @@ mod tests {
             self_kills: Some(3),
             self_pr: Some(1500.0),
             self_mc: Some(1300.0),
+            // A battle that cost more than it earned, so the net reads negative.
+            self_credits: Some(RecordCredits {
+                base: Credits::new(80_000),
+                gross: Credits::new(152_400),
+                battle_cost: Credits::new(171_000),
+                net: NetCredits::new(-18_600),
+            }),
             results_available: true,
             replay_path: std::path::PathBuf::from("a.wowsreplay"),
             file_mtime: Some(42),
@@ -638,6 +661,12 @@ mod tests {
         assert_eq!(read[3], ("Played", "2026-07-28 14:23"));
         assert!(read.contains(&("Damage", "114,230")), "{read:?}");
         assert!(read.contains(&("Kills", "3")), "{read:?}");
+        let kills = read.iter().position(|fact| *fact == ("Kills", "3")).expect("a kills line");
+        assert_eq!(
+            read[kills + 1..kills + 4],
+            [("Credits earned", "152,400"), ("Battle cost", "171,000"), ("Net credits", "-18,600")],
+            "the credits follow the kills: {read:?}"
+        );
         assert!(read.contains(&("Result", "Survived")), "{read:?}");
         // An index row records no division for the perspective player, so the
         // hover says nothing about one.
@@ -656,6 +685,30 @@ mod tests {
         assert!(!facts.iter().any(|fact| fact.label == "Damage"), "{facts:?}");
     }
 
+    /// A record that holds no credits says nothing about them, rather than
+    /// reporting a battle that earned nothing.
+    #[test]
+    fn a_row_without_credits_has_no_credit_lines() {
+        let facts = hover_facts(&identity(), &resolve_row_stats(None, Some(&summary())), Some("en-US"));
+        let labels: Vec<&str> = facts.iter().map(|fact| fact.label.as_str()).collect();
+        assert!(labels.contains(&"Kills"), "the fixture must carry other results: {labels:?}");
+        for absent in ["Credits earned", "Battle cost", "Net credits"] {
+            assert!(!labels.contains(&absent), "{absent} shown without credits: {labels:?}");
+        }
+    }
+
+    /// A parsed report carries no credits, so it does not hide the ones the
+    /// index holds.
+    #[test]
+    fn a_row_reads_its_credits_from_the_index_even_when_parsed() {
+        let earned = RowSummary { self_credits: hit().self_credits, ..summary() };
+        let parsed = ParsedStats { outcome: MatchOutcome::Loss, damage: Some(1), kills: Some(0), in_division: false };
+
+        let facts = hover_facts(&identity(), &resolve_row_stats(Some(parsed), Some(&earned)), Some("en-US"));
+        let net = facts.iter().find(|fact| fact.label == "Net credits").expect("a net credits line");
+        assert_eq!(net.value, "-18,600");
+    }
+
     fn summary() -> RowSummary {
         RowSummary {
             outcome: MatchOutcome::Win,
@@ -665,6 +718,7 @@ mod tests {
             self_pr: Some(1500.0),
             rating_scope: wowsunpack::rating_scope::RatingScope::Rated(wowsunpack::rating_scope::RatedBattle::Random),
             self_mc: Some(1300.0),
+            self_credits: None,
             division_id: Some(4),
             division_mates: vec![DivisionMate { player_name: "Mate".into(), clan: "MATE".into() }],
             twitch_chatters: Vec::new(),

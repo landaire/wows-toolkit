@@ -55,6 +55,8 @@ fn sample_record(arena: i64, source: SourceId, path: &str) -> ReplayRecord {
         self_damage: Some(123_456),
         self_kills: Some(2),
         self_pr: Some(1500.0),
+        self_credits: None,
+        self_experience: None,
         results_available: true,
         indexed_at: Timestamp::from_second(1_700_000_100).unwrap(),
     }
@@ -116,6 +118,8 @@ fn record_with_results(
         self_damage: Some(self_damage),
         self_kills: Some(2),
         self_pr: Some(1500.0),
+        self_credits: None,
+        self_experience: None,
         results_available,
         indexed_at: Timestamp::from_second(indexed_at).unwrap(),
     }
@@ -252,8 +256,10 @@ async fn an_old_index_revision_is_reparsed_once_within_the_scanned_directory() {
     assert!(!current.contains("D:/old/replays/b.wowsreplay"), "a directory that was not scanned stays stale");
 }
 
+/// The earnings columns are filled by a parse, so the rows of every build
+/// written before them are parsed again.
 #[tokio::test]
-async fn a_reparse_rule_refreshes_only_the_builds_it_names() {
+async fn rows_written_before_the_earnings_columns_are_reparsed_for_every_build() {
     const BUILD_15_9: u32 = 13_357_625;
     const BUILD_15_10: u32 = 13_533_378;
 
@@ -269,17 +275,18 @@ async fn a_reparse_rule_refreshes_only_the_builds_it_names() {
         .unwrap();
     query::upsert_record(&pool, &older).await.unwrap();
     query::upsert_record(&pool, &newer).await.unwrap();
-    // Both rows as the 1.0.3 indexer left them.
-    sqlx::query("UPDATE replay_record SET index_revision = 1").execute(&pool).await.unwrap();
+    // Both rows as an indexer without the earnings columns left them.
+    sqlx::query("UPDATE replay_record SET index_revision = 2").execute(&pool).await.unwrap();
 
     let current = query::record_paths_in_source(&pool, source, None).await.unwrap();
-    assert!(current.contains("C:/wows/replays/15_9.wowsreplay"), "a 15.9 row needs no reparse");
-    assert!(!current.contains("C:/wows/replays/15_10.wowsreplay"), "a 15.10 row from the old indexer is reparsed");
+    assert!(!current.contains("C:/wows/replays/15_9.wowsreplay"), "a 15.9 row is reparsed");
+    assert!(!current.contains("C:/wows/replays/15_10.wowsreplay"), "a 15.10 row is reparsed");
 
+    query::upsert_record(&pool, &older).await.unwrap();
     query::upsert_record(&pool, &newer).await.unwrap();
-    assert!(
-        query::record_paths_in_source(&pool, source, None).await.unwrap().contains("C:/wows/replays/15_10.wowsreplay")
-    );
+    let current = query::record_paths_in_source(&pool, source, None).await.unwrap();
+    assert!(current.contains("C:/wows/replays/15_9.wowsreplay"));
+    assert!(current.contains("C:/wows/replays/15_10.wowsreplay"));
     assert!(!query::has_stale_replay_records(&pool, root, None).await.unwrap());
 }
 

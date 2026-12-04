@@ -91,6 +91,7 @@ fn hit(path: &str, outcome: MatchOutcome, map: &str) -> MatchHit {
         self_kills: Some(2),
         self_pr: Some(1543.0),
         self_mc: Some(1288.0),
+        self_credits: None,
         results_available: true,
         replay_path: PathBuf::from(path),
         file_mtime: None,
@@ -488,7 +489,7 @@ fn each_completion_marks_only_the_typed_word() {
     assert!(offered.iter().any(|completion| completion.label == "Enemy ship"), "{offered:?}");
     let marked = window.texts_by_class(MARK_CLASS);
     assert_eq!(marked.len(), offered.len(), "one mark a row: {marked:?}");
-    assert!(marked.iter().all(|piece| piece == "ship"), "only the typed word is marked: {marked:?}");
+    assert!(marked.iter().all(|piece| piece.eq_ignore_ascii_case("ship")), "only the typed word is marked: {marked:?}");
 }
 
 /// The palette's "Games I won" puts its query in the bar and shows the tab.

@@ -1306,6 +1306,21 @@ mod tests {
         }
     }
 
+    /// Net credits are signed: a battle can cost more than it earned, so a
+    /// negative bound has to read as a number and not as a negation.
+    #[test]
+    fn parses_credit_terms_with_negative_and_suffixed_values() {
+        assert_eq!(one("net-credits<0"), MatchTerm::Field(MatchField::NetCredits, Op::Lt, Value::Int(0)));
+        assert_eq!(one("net<-5k"), MatchTerm::Field(MatchField::NetCredits, Op::Lt, Value::Int(-5_000)));
+        assert_eq!(one("credits>=200k"), MatchTerm::Field(MatchField::GrossCredits, Op::Ge, Value::Int(200_000)));
+        assert_eq!(one("cost>1.5k"), MatchTerm::Field(MatchField::BattleCost, Op::Gt, Value::Int(1_500)));
+        assert_eq!(one("free-xp is-not-set"), MatchTerm::Field(MatchField::FreeXp, Op::IsNotSet, Value::NoOperand));
+
+        for src in ["net-credits<0", "net-credits<=-20k", "credits>=200k", "base-credits>1m", "ship-xp>=1500"] {
+            round_trip(src);
+        }
+    }
+
     #[test]
     fn parses_an_absolute_date() {
         match one("date>=2026-01-01") {

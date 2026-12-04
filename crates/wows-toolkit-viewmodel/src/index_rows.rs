@@ -9,6 +9,8 @@ use std::path::PathBuf;
 
 use jiff::Timestamp;
 use wows_replay_insights::battle_report::ConnectionNote;
+use wows_replay_insights::battle_report::CreditEarnings;
+use wows_replay_insights::battle_report::ExperienceEarnings;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
 use wows_replay_insights::match_contribution::MatchContributionVersion;
@@ -18,12 +20,17 @@ use wows_replays::analyzer::battle_controller::BattleResult;
 use wows_replays::types::ArenaId;
 use wows_replays::types::GameParamId;
 use wows_replays::types::Relation;
+use wows_toolkit_config::index::rows::Credits;
+use wows_toolkit_config::index::rows::Experience;
 use wows_toolkit_config::index::rows::IndexedVehicleRow;
 use wows_toolkit_config::index::rows::MatchOutcome;
+use wows_toolkit_config::index::rows::NetCredits;
 use wows_toolkit_config::index::rows::ObjectiveMatch;
 use wows_toolkit_config::index::rows::PrGap;
 use wows_toolkit_config::index::rows::PrInputs;
 use wows_toolkit_config::index::rows::PrRepair;
+use wows_toolkit_config::index::rows::RecordCredits;
+use wows_toolkit_config::index::rows::RecordExperience;
 use wows_toolkit_config::index::rows::ReplayRecord;
 use wows_toolkit_config::index::rows::SourceId;
 use wows_toolkit_config::index::rows::VehicleRelation;
@@ -181,6 +188,24 @@ pub fn disconnected(player: &NormalizedPlayer) -> bool {
     matches!(player.connection, Some(ConnectionNote::Interrupted { .. }))
 }
 
+/// The credit totals the index stores for one battle.
+fn record_credits(credits: &CreditEarnings) -> RecordCredits {
+    RecordCredits {
+        base: Credits::new(credits.base.value()),
+        gross: Credits::new(credits.gross.value()),
+        battle_cost: Credits::new(credits.battle_cost().value()),
+        net: NetCredits::new(credits.net().value()),
+    }
+}
+
+/// The experience totals the index stores for one battle.
+fn record_experience(experience: &ExperienceEarnings) -> RecordExperience {
+    RecordExperience {
+        ship: Experience::new(experience.ship.value()),
+        free: experience.free.map(|free| Experience::new(free.value())),
+    }
+}
+
 /// Builds every row one replay contributes.
 pub fn map_rows(report: &NormalizedBattleReport, context: &IndexContext) -> MappedRows {
     let arena_id = context.arena_id;
@@ -252,6 +277,8 @@ pub fn map_rows(report: &NormalizedBattleReport, context: &IndexContext) -> Mapp
         self_damage: self_player.and_then(|player| player.server_results.as_ref().and_then(|r| r.damage)),
         self_kills: self_player.and_then(|player| player.server_results.as_ref().and_then(|r| r.kills)),
         self_pr: self_player.and_then(|player| player.personal_rating.as_ref().map(|rating| rating.pr)),
+        self_credits: report.economics.and_then(|economics| economics.credits.as_ref().map(record_credits)),
+        self_experience: report.economics.and_then(|economics| economics.experience.as_ref().map(record_experience)),
         results_available: !context.results_pending,
         indexed_at: context.indexed_at,
     };
@@ -284,6 +311,8 @@ pub fn suppress_untrusted_results(rows: &mut MappedRows) {
     rows.record.self_damage = None;
     rows.record.self_kills = None;
     rows.record.self_pr = None;
+    rows.record.self_credits = None;
+    rows.record.self_experience = None;
     rows.record.results_available = false;
 }
 

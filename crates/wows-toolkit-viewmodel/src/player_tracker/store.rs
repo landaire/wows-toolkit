@@ -772,6 +772,8 @@ mod tests {
             self_damage: None,
             self_kills: None,
             self_pr: None,
+            self_credits: None,
+            self_experience: None,
             results_available: true,
             indexed_at: at,
         };

@@ -83,6 +83,7 @@ mod tests {
             self_kills: None,
             self_pr: None,
             self_mc: None,
+            self_credits: None,
             results_available: false,
             replay_path: std::path::PathBuf::new(),
             file_mtime: None,

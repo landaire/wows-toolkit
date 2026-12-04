@@ -8,10 +8,13 @@ use wows_core::game_types::AccountId;
 use wows_core::game_types::ArenaId;
 use wows_core::game_types::GameParamId;
 use wows_toolkit_config::index::query;
+use wows_toolkit_config::index::rows::Credits;
 use wows_toolkit_config::index::rows::DivisionMate;
 use wows_toolkit_config::index::rows::IndexedVehicleRow;
 use wows_toolkit_config::index::rows::MatchOutcome;
+use wows_toolkit_config::index::rows::NetCredits;
 use wows_toolkit_config::index::rows::ObjectiveMatch;
+use wows_toolkit_config::index::rows::RecordCredits;
 use wows_toolkit_config::index::rows::ReplayRecord;
 use wows_toolkit_config::index::rows::SourceId;
 use wows_toolkit_config::index::rows::SourceKind;
@@ -67,6 +70,8 @@ fn sample_record(arena: i64, source: SourceId, path: &str, account: Option<i64>)
         self_damage: Some(123_456),
         self_kills: Some(2),
         self_pr: Some(1500.0),
+        self_credits: None,
+        self_experience: None,
         results_available: true,
         indexed_at: Timestamp::from_second(1_700_000_100).unwrap(),
     }
@@ -478,4 +483,29 @@ async fn twitch_chatters_of_a_spectator_recording_include_every_matched_player()
         vec![chatter("Ally", "ally_tv"), chatter("Enemy", "enemy_tv")],
         "a recording with no self account excludes nobody"
     );
+}
+
+/// The listing reads the credits a record stored, and a record without them
+/// reads as having none rather than as a battle that earned nothing.
+#[tokio::test]
+async fn a_summary_carries_the_credits_its_record_stored() {
+    let pool = mem_pool().await;
+    let now = Timestamp::from_second(1_700_000_000).unwrap();
+    let src = query::ensure_default_source(&pool, Path::new("C:/wows/replays"), now).await.unwrap();
+    let credits = RecordCredits {
+        base: Credits::new(60_000),
+        gross: Credits::new(140_000),
+        battle_cost: Credits::new(155_000),
+        net: NetCredits::new(-15_000),
+    };
+
+    query::upsert_match(&pool, &sample_match(100)).await.unwrap();
+    query::upsert_match(&pool, &sample_match(200)).await.unwrap();
+    let earning = ReplayRecord { self_credits: Some(credits), ..sample_record(100, src, "a.wowsreplay", Some(7)) };
+    query::upsert_record(&pool, &earning).await.unwrap();
+    query::upsert_record(&pool, &sample_record(200, src, "b.wowsreplay", Some(7))).await.unwrap();
+
+    let summaries = query::row_summaries_for_source(&pool, src).await.unwrap();
+    assert_eq!(summaries.get(&PathBuf::from("a.wowsreplay")).expect("a summary").self_credits, Some(credits));
+    assert_eq!(summaries.get(&PathBuf::from("b.wowsreplay")).expect("a summary").self_credits, None);
 }

@@ -336,6 +336,8 @@ fn indexing_a_folder_asks_first_and_reads_only_what_its_source_lacks() {
             self_damage: None,
             self_kills: None,
             self_pr: None,
+            self_credits: None,
+            self_experience: None,
             results_available: true,
             indexed_at: jiff::Timestamp::now(),
         };
@@ -469,6 +471,8 @@ fn store_battle(control: BrowserControl, path: &Path, file_mtime: Option<i64>) {
             self_damage: Some(50_000),
             self_kills: Some(1),
             self_pr: None,
+            self_credits: None,
+            self_experience: None,
             results_available: true,
             indexed_at: now,
         };

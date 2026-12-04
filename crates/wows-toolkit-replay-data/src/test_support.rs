@@ -291,6 +291,7 @@ pub fn fixture_normalized_battle_report() -> NormalizedBattleReport {
         torpedo_detections: Default::default(),
         critical_bursts: None,
         match_contribution_version: None,
+        economics: None,
     }
 }
 

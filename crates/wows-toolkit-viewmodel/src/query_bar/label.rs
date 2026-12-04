@@ -256,6 +256,12 @@ pub fn match_field_label(field: MatchField) -> String {
         MatchField::Outcome => t!("ui-search-field-outcome"),
         MatchField::Group => t!("ui-search-field-group"),
         MatchField::ResultsAvailable => t!("ui-search-field-results_available"),
+        MatchField::BaseCredits => t!("ui-search-field-base_credits"),
+        MatchField::GrossCredits => t!("ui-search-field-gross_credits"),
+        MatchField::BattleCost => t!("ui-search-field-battle_cost"),
+        MatchField::NetCredits => t!("ui-search-field-net_credits"),
+        MatchField::ShipXp => t!("ui-search-field-ship_xp"),
+        MatchField::FreeXp => t!("ui-search-field-free_xp"),
     }
     .into()
 }

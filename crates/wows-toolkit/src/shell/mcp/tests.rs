@@ -239,6 +239,8 @@ fn index_fixture(window: &mut HeadlessWindow, arena: i64) -> PathBuf {
             self_damage: Some(98_765),
             self_kills: Some(3),
             self_pr: None,
+            self_credits: None,
+            self_experience: None,
             results_available: false,
             indexed_at: now,
         };

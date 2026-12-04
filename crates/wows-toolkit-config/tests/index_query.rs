@@ -66,6 +66,8 @@ fn sample_record(arena: i64, source: wows_toolkit_config::index::rows::SourceId,
         self_damage: Some(123_456),
         self_kills: Some(2),
         self_pr: Some(1500.0),
+        self_credits: None,
+        self_experience: None,
         results_available: true,
         indexed_at: Timestamp::from_second(1_700_000_100).unwrap(),
     }

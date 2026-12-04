@@ -237,6 +237,18 @@ const CSS: &str = css!(
     .wt-rp-tile-trigger { display: flex; flex: none; }
     .wt-rp-tile__label { font-size: 12px; color: var(--wt-color-text-dim); }
     .wt-rp-tile__value { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .wt-rp-economics { display: flex; flex-direction: column; gap: 6px; font-size: 0.75rem; }
+    .wt-rp-economics__group { display: flex; flex-direction: column; gap: 1px; }
+    .wt-rp-economics__line {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        gap: 16px;
+        font-variant-numeric: tabular-nums;
+    }
+    .wt-rp-economics__line[data-total] { font-weight: 700; }
+    .wt-rp-economics__label { color: var(--wt-color-text-dim); }
+    .wt-rp-economics__line[data-total] > .wt-rp-economics__label { color: var(--lui-color-text); }
     .wt-rp-split {
         display: flex;
         flex-direction: row;
@@ -657,6 +669,7 @@ fn edited_model(model: &ReplayReportModel, edit: impl FnOnce(&mut ReplayReportMo
         chat: model.chat.clone(),
         timestamp: model.timestamp,
         context: model.context.clone(),
+        economics: model.economics,
     };
     edit(&mut copy);
     Rc::new(copy)
@@ -1143,7 +1156,7 @@ fn loaded_from_model(
         title,
         ship,
         battle_result: model.battle_result,
-        own_figures: OwnFigures::from_rows(&model.rows),
+        own_figures: OwnFigures::from_model(&model),
         model: ArcRwSignal::new(Rc::new(model)),
         chat: (!chat.is_empty()).then(|| Rc::from(chat)),
         raw_metadata: Rc::from(payloads.raw_metadata),

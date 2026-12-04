@@ -26,11 +26,18 @@ use wows_toolkit_config::index::query_ast::RosterTerm;
 use wows_toolkit_config::index::query_ast::Value;
 use wows_toolkit_config::index::query_sql::CompileCtx;
 use wows_toolkit_config::index::query_text::parse_query;
+use wows_toolkit_config::index::rows::Credits;
+use wows_toolkit_config::index::rows::Experience;
+use wows_toolkit_config::index::rows::IndexWriteMode;
 use wows_toolkit_config::index::rows::IndexedVehicleRow;
 use wows_toolkit_config::index::rows::MatchHit;
 use wows_toolkit_config::index::rows::MatchOutcome;
+use wows_toolkit_config::index::rows::NetCredits;
 use wows_toolkit_config::index::rows::ObjectiveMatch;
+use wows_toolkit_config::index::rows::RecordCredits;
+use wows_toolkit_config::index::rows::RecordExperience;
 use wows_toolkit_config::index::rows::ReplayRecord;
+use wows_toolkit_config::index::rows::ResultsWrite;
 use wows_toolkit_config::index::rows::SourceId;
 use wows_toolkit_config::index::rows::VehicleRelation;
 
@@ -71,6 +78,8 @@ fn a_record(arena: i64, source: SourceId) -> ReplayRecord {
         self_damage: Some(123_456),
         self_kills: Some(2),
         self_pr: Some(1500.0),
+        self_credits: None,
+        self_experience: None,
         results_available: true,
         indexed_at: Timestamp::from_second(1_700_000_100).unwrap(),
     }
@@ -565,4 +574,89 @@ async fn a_hit_whose_ship_is_absent_from_the_roster_carries_no_stored_name() {
     let hits = hits(&pool, &Expr::All(vec![])).await;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].self_ship_name, None, "no roster row names this ship, so nothing may be invented for it");
+}
+
+fn earned(base: u64, gross: u64, battle_cost: u64) -> RecordCredits {
+    RecordCredits {
+        base: Credits::new(base),
+        gross: Credits::new(gross),
+        battle_cost: Credits::new(battle_cost),
+        net: NetCredits::new(gross as i64 - battle_cost as i64),
+    }
+}
+
+fn gained(ship: u64, free: Option<u64>) -> RecordExperience {
+    RecordExperience { ship: Experience::new(ship), free: free.map(Experience::new) }
+}
+
+async fn seed_earnings(
+    pool: &sqlx::SqlitePool,
+    arena: i64,
+    credits: Option<RecordCredits>,
+    experience: Option<RecordExperience>,
+) -> SourceId {
+    let now = Timestamp::from_second(1_700_000_000).unwrap();
+    let src = query::ensure_default_source(pool, Path::new("C:/wows/replays"), now).await.unwrap();
+    query::upsert_match(pool, &a_match(arena)).await.unwrap();
+    let record = ReplayRecord { self_credits: credits, self_experience: experience, ..a_record(arena, src) };
+    query::upsert_record(pool, &record).await.unwrap();
+    src
+}
+
+async fn run_sorted(pool: &sqlx::SqlitePool, src: &str) -> Vec<i64> {
+    let mut arenas: Vec<i64> = run_text(pool, src).await.into_iter().map(|arena| arena.raw()).collect();
+    arenas.sort_unstable();
+    arenas
+}
+
+#[tokio::test]
+async fn credit_and_experience_terms_filter_on_the_recording_players_earnings() {
+    let pool = mem_pool().await;
+    // A battle that cost more than it earned.
+    seed_earnings(&pool, 1, Some(earned(75_000, 150_000, 170_000)), Some(gained(1_200, Some(60)))).await;
+    seed_earnings(&pool, 2, Some(earned(160_000, 320_000, 90_000)), Some(gained(2_500, Some(125)))).await;
+    // A battle type that pays no credits.
+    seed_earnings(&pool, 3, None, Some(gained(800, None))).await;
+    // Results without the economics.
+    seed_earnings(&pool, 4, None, None).await;
+
+    assert_eq!(run_sorted(&pool, "net-credits<0").await, vec![1]);
+    assert_eq!(run_sorted(&pool, "net-credits>=-20k").await, vec![1, 2]);
+    assert_eq!(run_sorted(&pool, "net>100k").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "credits>=200k").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "cost<=90000").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "base-credits>=75k").await, vec![1, 2]);
+    assert_eq!(run_sorted(&pool, "ship-xp>=1000").await, vec![1, 2]);
+    assert_eq!(run_sorted(&pool, "free-xp>100").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "gross-credits is-not-set").await, vec![3, 4]);
+    assert_eq!(run_sorted(&pool, "ship-xp is-set credits is-not-set").await, vec![3]);
+}
+
+#[tokio::test]
+async fn a_hit_carries_the_credits_its_record_stored() {
+    let pool = mem_pool().await;
+    seed_earnings(&pool, 1, Some(earned(75_000, 150_000, 170_000)), Some(gained(1_200, Some(60)))).await;
+    seed_earnings(&pool, 2, None, Some(gained(800, None))).await;
+
+    let found = hits(&pool, &Expr::All(vec![])).await;
+    let credits_of = |arena: i64| {
+        found.iter().find(|hit| hit.arena_id == ArenaId::new(arena)).expect("a hit per seeded arena").self_credits
+    };
+    assert_eq!(credits_of(1), Some(earned(75_000, 150_000, 170_000)));
+    assert_eq!(credits_of(1).map(|credits| credits.net.value()), Some(-20_000));
+    assert_eq!(credits_of(2), None);
+}
+
+/// A pass reading the results through constants for another build stores none
+/// of its own, and must not erase what a trusted pass stored.
+#[tokio::test]
+async fn an_untrusted_pass_keeps_the_stored_earnings() {
+    let pool = mem_pool().await;
+    let src = seed_earnings(&pool, 1, Some(earned(75_000, 150_000, 170_000)), Some(gained(1_200, Some(60)))).await;
+
+    let untrusted = ReplayRecord { self_credits: None, self_experience: None, ..a_record(1, src) };
+    query::upsert_record_with_mode(&pool, &untrusted, IndexWriteMode::Incremental, ResultsWrite::Keep).await.unwrap();
+
+    assert_eq!(run_sorted(&pool, "net-credits<0").await, vec![1]);
+    assert_eq!(run_sorted(&pool, "free-xp=60").await, vec![1]);
 }

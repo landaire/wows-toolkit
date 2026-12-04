@@ -1381,6 +1381,11 @@ fn read_replay_with_alts(
         .and_then(|resolved| serde_json::to_string_pretty(&resolved).ok());
     let mut normalized =
         NormalizedBattleReport::from_battle_report(&report, meta, loaded.provider.as_ref(), &constants_json);
+    // The economics are read through the constants' private-results indices,
+    // which move between builds, so another build's mapping misreads them.
+    if constants_fit == wows_toolkit_viewmodel::index_rows::ConstantsFit::Mismatched {
+        normalized.economics = None;
+    }
     // Rated before anything reads it, so the table, the badge and the export
     // all carry the same numbers.
     if let Some(table) = personal_rating {

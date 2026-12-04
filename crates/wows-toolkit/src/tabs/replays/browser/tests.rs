@@ -988,6 +988,8 @@ fn reading_dropped_replays_again_leaves_their_index_facts_to_the_next_answer() {
             self_damage: None,
             self_kills: None,
             self_pr: None,
+            self_credits: None,
+            self_experience: None,
             results_available: true,
             indexed_at: now,
         };
@@ -1461,6 +1463,7 @@ fn summary(outcome: MatchOutcome, rating_scope: RatingScope, self_pr: Option<f64
         rating_scope,
         // Rated battles in these tests also reached their end, so carry a match contribution.
         self_mc: self_pr.map(|pr| pr - 200.0),
+        self_credits: None,
         division_id: None,
         division_mates: Vec::new(),
         twitch_chatters: Vec::new(),

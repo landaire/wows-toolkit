@@ -18,6 +18,7 @@ use wows_replay_insights::battle_report::ConsumableResult;
 use wows_replay_insights::battle_report::DAMAGE_DESCRIPTIONS;
 use wows_replay_insights::battle_report::Damage;
 use wows_replay_insights::battle_report::DamageInteraction;
+use wows_replay_insights::battle_report::Economics;
 use wows_replay_insights::battle_report::HITS_DESCRIPTIONS;
 use wows_replay_insights::battle_report::Hits;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
@@ -410,6 +411,9 @@ pub struct ReplayReportModel {
     pub timestamp: jiff::Timestamp,
     /// What match this was, for the line under the header.
     pub context: MatchContext,
+    /// The recording player's credits and experience. `None` without private
+    /// results, or when the results were read through another build's constants.
+    pub economics: Option<Economics>,
 }
 
 /// The subdued line under the outcome: who was recording, and which match.
@@ -545,6 +549,7 @@ impl ReplayReportModel {
                 game_mode: normalized.metadata.game_mode.clone(),
                 map: normalized.metadata.map.clone(),
             },
+            economics: normalized.economics,
         }
     }
 
@@ -1089,6 +1094,7 @@ mod tests {
             map: "Test Map".to_string(),
             chat: Vec::new(),
             context: MatchContext::default(),
+            economics: None,
             timestamp: battle_at,
         };
 
@@ -1135,6 +1141,7 @@ mod tests {
                 ..MatchContext::default()
             },
             timestamp: battle_at,
+            economics: None,
         };
         model.populate_twitch_candidates(&[("harvey_635".to_string(), battle_at)]);
 
@@ -1237,6 +1244,7 @@ mod tests {
             chat: Vec::new(),
             timestamp: jiff::Timestamp::UNIX_EPOCH,
             context: MatchContext::default(),
+            economics: None,
         };
 
         // Unloaded PR data would make `calculate_pr` return `None` for any

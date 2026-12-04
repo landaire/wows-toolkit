@@ -317,6 +317,7 @@ mod tests {
                 damage: None,
                 kills: None,
                 survived: None,
+                credits: None,
                 in_division: false,
                 division_mates: Vec::new(),
                 twitch_chatters: Vec::new(),

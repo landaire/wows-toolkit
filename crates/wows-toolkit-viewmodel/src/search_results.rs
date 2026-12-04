@@ -293,6 +293,7 @@ mod tests {
             self_kills: Some(3),
             self_pr: Some(1500.0),
             self_mc: Some(1300.0),
+            self_credits: None,
             results_available: true,
             replay_path: std::path::PathBuf::from("a.wowsreplay"),
             file_mtime: Some(42),
