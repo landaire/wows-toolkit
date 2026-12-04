@@ -64,7 +64,7 @@ pub fn copy_replay_files(toasts: Toasts, paths: &[PathBuf]) {
 /// launcher. `None` when it can be asked for; the launcher may still refuse once it reads the
 /// replay's build.
 pub fn in_game_block(shell: Shell) -> Option<InGameBlock> {
-    let has_wows_dir = shell.launcher.wows_dir().is_some();
+    let has_wows_dir = shell.services().settings.read(|settings| wows_dir(&settings.wows_dir)).flatten().is_some();
 
     #[cfg(target_os = "linux")]
     {
@@ -101,7 +101,8 @@ fn open_replay_in_game(shell: Shell, replay: PathBuf) {
     }
 
     let toasts = shell.toasts();
-    let Some(wows_dir) = shell.launcher.wows_dir_untracked() else {
+    let Some(wows_dir) = shell.services().settings.read_untracked(|settings| wows_dir(&settings.wows_dir)).flatten()
+    else {
         toasts.failed(InGameBlock::NoInstall.reason());
         return;
     };
@@ -116,6 +117,11 @@ fn open_replay_in_game(shell: Shell, replay: PathBuf) {
             toasts.failed(err.to_string());
         }
     }
+}
+
+/// The app's game directory as the settings store it. Empty is no directory.
+fn wows_dir(stored: &str) -> Option<PathBuf> {
+    (!stored.is_empty()).then(|| PathBuf::from(stored))
 }
 
 /// Why the launcher cannot take a replay now: its game is busy, or it knows of no install.
