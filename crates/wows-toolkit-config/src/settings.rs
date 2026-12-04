@@ -112,6 +112,9 @@ pub struct ReplaySettings {
     /// and not in the game data cache.
     #[serde(default)]
     pub show_replays_without_game_data: bool,
+    /// Which sections the stats card view shows and its image export draws.
+    #[serde(default)]
+    pub stats_card_sections: StatsCardSections,
 }
 
 impl Default for ReplaySettings {
@@ -137,6 +140,7 @@ impl Default for ReplaySettings {
             group_win_rate_all_modes: false,
             listing_row_elements: ListingRowElements::default(),
             show_replays_without_game_data: false,
+            stats_card_sections: StatsCardSections::default(),
         }
     }
 }
@@ -213,6 +217,119 @@ impl ListingRowElements {
 }
 
 impl Default for ListingRowElements {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A section of the stats card view and of its image export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StatsCardSection {
+    Overview,
+    Endings,
+    Lengths,
+    Players,
+    Trades,
+    Ships,
+    Tiers,
+    Classes,
+    Nations,
+    Maps,
+    Opponents,
+    Battles,
+}
+
+impl StatsCardSection {
+    /// In the order the view and the export lay them out.
+    pub const ALL: [Self; 12] = [
+        Self::Overview,
+        Self::Endings,
+        Self::Lengths,
+        Self::Players,
+        Self::Trades,
+        Self::Ships,
+        Self::Tiers,
+        Self::Classes,
+        Self::Nations,
+        Self::Maps,
+        Self::Opponents,
+        Self::Battles,
+    ];
+}
+
+/// Whether the stats card shows each of its sections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatsCardSections {
+    pub overview: bool,
+    pub endings: bool,
+    pub lengths: bool,
+    pub players: bool,
+    pub trades: bool,
+    pub ships: bool,
+    pub tiers: bool,
+    pub classes: bool,
+    pub nations: bool,
+    pub maps: bool,
+    pub opponents: bool,
+    pub battles: bool,
+}
+
+impl StatsCardSections {
+    pub const fn new() -> Self {
+        Self {
+            overview: true,
+            endings: true,
+            lengths: true,
+            players: true,
+            trades: true,
+            ships: true,
+            tiers: true,
+            classes: true,
+            nations: true,
+            maps: true,
+            opponents: true,
+            battles: true,
+        }
+    }
+
+    pub const fn shows(&self, section: StatsCardSection) -> bool {
+        match section {
+            StatsCardSection::Overview => self.overview,
+            StatsCardSection::Endings => self.endings,
+            StatsCardSection::Lengths => self.lengths,
+            StatsCardSection::Players => self.players,
+            StatsCardSection::Trades => self.trades,
+            StatsCardSection::Ships => self.ships,
+            StatsCardSection::Tiers => self.tiers,
+            StatsCardSection::Classes => self.classes,
+            StatsCardSection::Nations => self.nations,
+            StatsCardSection::Maps => self.maps,
+            StatsCardSection::Opponents => self.opponents,
+            StatsCardSection::Battles => self.battles,
+        }
+    }
+
+    pub fn set(&mut self, section: StatsCardSection, shown: bool) {
+        let field = match section {
+            StatsCardSection::Overview => &mut self.overview,
+            StatsCardSection::Endings => &mut self.endings,
+            StatsCardSection::Lengths => &mut self.lengths,
+            StatsCardSection::Players => &mut self.players,
+            StatsCardSection::Trades => &mut self.trades,
+            StatsCardSection::Ships => &mut self.ships,
+            StatsCardSection::Tiers => &mut self.tiers,
+            StatsCardSection::Classes => &mut self.classes,
+            StatsCardSection::Nations => &mut self.nations,
+            StatsCardSection::Maps => &mut self.maps,
+            StatsCardSection::Opponents => &mut self.opponents,
+            StatsCardSection::Battles => &mut self.battles,
+        };
+        *field = shown;
+    }
+}
+
+impl Default for StatsCardSections {
     fn default() -> Self {
         Self::new()
     }

@@ -50,6 +50,8 @@ pub enum ReplayBrowserEvent {
     RenderReplay(PathBuf),
     RenderManyToVideo(Vec<PathBuf>),
     RenderManyToClipboard(Vec<PathBuf>),
+    /// Reads the replays into one stats card and shows it.
+    GenerateStatsCard(Vec<PathBuf>),
     /// Makes the replays the session's stats, or adds them to it.
     SessionStats {
         paths: Vec<PathBuf>,

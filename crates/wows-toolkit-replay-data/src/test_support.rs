@@ -284,6 +284,8 @@ pub fn fixture_normalized_battle_report() -> NormalizedBattleReport {
             timestamp: jiff::Timestamp::UNIX_EPOCH,
             battle_result: None,
             results_battle_result: None,
+            finish_type: None,
+            team_scores: Vec::new(),
         },
         players: vec![self_player, enemy_player],
         torpedo_detections: Default::default(),

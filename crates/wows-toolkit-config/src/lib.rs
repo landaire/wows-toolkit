@@ -26,6 +26,8 @@ pub use settings::ListingRowElements;
 pub use settings::ReplayExportFormat;
 pub use settings::ReplayGrouping;
 pub use settings::ReplaySettings;
+pub use settings::StatsCardSection;
+pub use settings::StatsCardSections;
 pub use window::WindowKind;
 pub use window::WindowSettings;
 pub use window::load_all as load_all_window_settings;

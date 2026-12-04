@@ -74,6 +74,8 @@ pub enum RootCommand {
     SendAllReplays,
     /// The same, sending again what the ledger says was sent.
     SendAllReplaysAgain,
+    /// Reads the replays selected in the shown listing into one stats card.
+    GenerateStatsCard,
     CopyLatestLog,
     CopyBugReportInfo,
     SetTheme(PaletteTheme),
@@ -110,6 +112,7 @@ impl RootCommand {
             Self::ImportConstants => "ui-replay-import_constants",
             Self::SendAllReplays => "ui-palette-send_all_replays",
             Self::SendAllReplaysAgain => "ui-palette-send_all_replays_again",
+            Self::GenerateStatsCard => "ui-palette-generate_stats_card",
             Self::CopyLatestLog => "ui-replay-copy_latest_log",
             Self::CopyBugReportInfo => "ui-replay-copy_bug_report_info",
             Self::SampleStats => "ui-palette-sample_stats",
@@ -225,6 +228,7 @@ impl RootItem {
             Self::Command(RootCommand::SendAllReplaysAgain) => 48,
             Self::Command(RootCommand::CopyLatestLog) => 49,
             Self::Command(RootCommand::CopyBugReportInfo) => 50,
+            Self::Command(RootCommand::GenerateStatsCard) => 51,
             Self::Command(RootCommand::SetTheme(PaletteTheme::System)) => 60,
             Self::Command(RootCommand::SetTheme(PaletteTheme::Dark)) => 61,
             Self::Command(RootCommand::SetTheme(PaletteTheme::Light)) => 62,
@@ -281,6 +285,7 @@ fn command_name(command: RootCommand) -> &'static str {
         RootCommand::ImportConstants => "import-constants",
         RootCommand::SendAllReplays => "send-all-replays",
         RootCommand::SendAllReplaysAgain => "send-all-replays-again",
+        RootCommand::GenerateStatsCard => "generate-stats-card",
         RootCommand::CopyLatestLog => "copy-latest-log",
         RootCommand::CopyBugReportInfo => "copy-bug-report-info",
         RootCommand::Launcher(LauncherCommand::PlayAs(_)) => "launcher-play-as",

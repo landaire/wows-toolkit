@@ -1266,7 +1266,7 @@ pub(super) fn pick(window: &mut HeadlessWindow, target: landaire_ui::test_suppor
 }
 
 #[test]
-fn a_lone_rows_menu_renders_it_to_video_or_the_clipboard() {
+fn a_lone_rows_menu_renders_it_or_makes_its_stats_card() {
     let (mut window, control) = open();
     control.adopt_pinned_folders(PinnedFolders::default());
     let (_dir, root) = replay_dir(2);
@@ -1275,7 +1275,12 @@ fn a_lone_rows_menu_renders_it_to_video_or_the_clipboard() {
     let paths = listed(listing(control, &root));
     sent();
 
-    for key in ["ui-replay-context-render_to_video", "ui-replay-context-render_to_clipboard"] {
+    // The stats card last: the card it reads opens a dialog over the listing.
+    for key in [
+        "ui-replay-context-render_to_video",
+        "ui-replay-context-render_to_clipboard",
+        "ui-replay-context-generate_stats_card",
+    ] {
         let target = row(&window, &paths[0]);
         pick(&mut window, target, &t!(key, count = 1));
     }
@@ -1285,8 +1290,28 @@ fn a_lone_rows_menu_renders_it_to_video_or_the_clipboard() {
         [
             super::ReplayBrowserEvent::RenderManyToVideo(vec![paths[0].clone()]),
             super::ReplayBrowserEvent::RenderManyToClipboard(vec![paths[0].clone()]),
+            super::ReplayBrowserEvent::GenerateStatsCard(vec![paths[0].clone()]),
         ]
     );
+}
+
+#[test]
+fn a_selections_menu_makes_one_stats_card_of_the_selected_replays() {
+    let (mut window, control) = open();
+    control.adopt_pinned_folders(PinnedFolders::default());
+    let (_dir, root) = replay_dir(3);
+    control.open_folder(root.clone());
+    settle_in_real_time(&mut window);
+    let paths = listed(listing(control, &root));
+    sent();
+
+    window.click(row(&window, &paths[0])).expect("the row has a box");
+    window.click_with(row(&window, &paths[2]), Modifiers::PRIMARY).expect("the row has a box");
+    window.advance(Duration::from_millis(50));
+    let target = row(&window, &paths[2]);
+    pick(&mut window, target, &t!("ui-replay-context-generate_stats_card", count = 2));
+
+    assert_eq!(sent(), [super::ReplayBrowserEvent::GenerateStatsCard(vec![paths[0].clone(), paths[2].clone()])]);
 }
 
 #[test]
@@ -1303,6 +1328,8 @@ fn a_groups_menu_renders_and_records_session_stats_for_its_replays() {
         "ui-replay-context-render_to_video",
         "ui-replay-context-render_to_clipboard",
         "ui-replay-context-add_session_stats",
+        // Last: the card it reads opens a dialog over the listing.
+        "ui-replay-context-generate_stats_card",
     ] {
         let header = window.by_class("wt-row__group-label").expect("the replays are grouped by date");
         pick(&mut window, header, &t!(key, count = 1));
@@ -1313,7 +1340,8 @@ fn a_groups_menu_renders_and_records_session_stats_for_its_replays() {
         [
             super::ReplayBrowserEvent::RenderManyToVideo(paths.clone()),
             super::ReplayBrowserEvent::RenderManyToClipboard(paths.clone()),
-            super::ReplayBrowserEvent::SessionStats { paths, replace: false },
+            super::ReplayBrowserEvent::SessionStats { paths: paths.clone(), replace: false },
+            super::ReplayBrowserEvent::GenerateStatsCard(paths),
         ]
     );
 }

@@ -205,7 +205,7 @@ fn replays_beneath(root: &Path) -> Vec<PathBuf> {
 
 /// Half the cores, at most four: a full parse holds a battle's packet stream
 /// and report.
-fn worker_count() -> NonZeroUsize {
+pub(crate) fn worker_count() -> NonZeroUsize {
     let cores = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
     NonZeroUsize::new((cores / 2).clamp(1, 4)).unwrap_or(NonZeroUsize::MIN)
 }
@@ -214,7 +214,7 @@ fn worker_count() -> NonZeroUsize {
 /// `on_result` on the calling thread as it lands, with the path's index. A
 /// result is `None` when `work` panicked on that path. `on_result` breaks to
 /// abandon the rest.
-fn for_each_path<T: Send>(
+pub(crate) fn for_each_path<T: Send>(
     paths: &[PathBuf],
     workers: NonZeroUsize,
     work: impl Fn(&Path) -> T + Sync,

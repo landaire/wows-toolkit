@@ -19,6 +19,15 @@ pub struct Record {
 }
 
 impl Record {
+    pub fn from_games<'a>(games: impl IntoIterator<Item = &'a PerGameStat>) -> Self {
+        let mut record = Self::default();
+        for game in games {
+            record.add(game);
+        }
+
+        record
+    }
+
     fn add(&mut self, game: &PerGameStat) {
         if game.is_win {
             self.wins += 1;

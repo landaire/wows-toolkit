@@ -442,6 +442,7 @@ ui-palette-games_i_died_in = Games I died in
 ui-palette-games_i_won = Games I won
 ui-palette-send_all_replays = Send All Replays to ShipBuilds
 ui-palette-send_all_replays_again = Send All Replays to ShipBuilds (ignore the ledger)
+ui-palette-generate_stats_card = Generate Stats Card from Selected Replays
 ui-palette-search_players = Search players...
 ui-palette-my_matches_in_ship = My matches in ship...
 ui-palette-open_ship_in_armor_viewer = Open ship in Model Viewer...
@@ -689,6 +690,10 @@ ui-replay-context-render_to_video = { $count ->
 ui-replay-context-render_to_clipboard = { $count ->
     [one] Render to Clipboard
    *[other] Render { $count } Replays to Clipboard
+}
+ui-replay-context-generate_stats_card = { $count ->
+    [one] Generate Stats Card
+   *[other] Generate Stats Card ({ $count } replays)
 }
 
 ## ui.replay.column
@@ -1125,6 +1130,149 @@ ui-stats-games_left_out = { $count ->
 }
 ui-stats-reset_filters = Reset filters
 ui-stats-reset_filters_tooltip = Show every game: no limit, date span, division, mode, or left-out ships and games
+
+## ui.stats.card
+ui-stats-card-no_selection = Select the replays for the card in the replay list first.
+ui-stats-card-no_game_data = The replays cannot be read until the game data has loaded.
+ui-stats-card-reading = Reading battles for the stats card: { $done } of { $total }
+ui-stats-card-dialog_title = Stats Card
+ui-stats-card-title_label = Title
+ui-stats-card-copy = Copy as Image
+ui-stats-card-copy_section = Copy this section as an image
+ui-stats-card-copied = Stats card copied to clipboard
+ui-stats-card-copy_failed = The stats card could not be copied: { $reason }
+ui-stats-card-save = Save as PNG
+ui-stats-card-save_title = Save Stats Card
+ui-stats-card-saved = Stats card saved to { $path }
+ui-stats-card-save_failed = The stats card could not be saved: { $reason }
+ui-stats-card-close = Close
+ui-stats-card-nothing_shown = Turn on a section to show it here.
+ui-stats-card-battles = Battles
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+    [one] { $count } battle
+   *[other] { $count } battles
+}
+ui-stats-card-section-overview = Overview
+ui-stats-card-section-endings = How Battles Ended
+ui-stats-card-section-lengths = Battle Length
+ui-stats-card-section-players = Players
+ui-stats-card-section-trades = HP Trades
+ui-stats-card-section-ships = By Ship
+ui-stats-card-section-tiers = By Tier
+ui-stats-card-section-classes = By Class
+ui-stats-card-section-nations = By Nation
+ui-stats-card-section-maps = By Map
+ui-stats-card-section-opponents = Opposing Clans
+ui-stats-card-section-battles = Battles
+ui-stats-card-total_battles = Battles
+ui-stats-card-wins_label = Wins
+ui-stats-card-losses_label = Losses
+ui-stats-card-draws_label = Draws
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = Avg. damage
+ui-stats-card-avg_frags = Avg. frags
+ui-stats-card-avg_base_xp = Avg. base XP
+ui-stats-card-avg_spotting = Avg. spotting damage
+ui-stats-card-avg_potential = Avg. potential damage
+ui-stats-card-survival_rate = Survived
+ui-stats-card-stomps = Stomps
+ui-stats-card-stomps_hint = Wins over within { $minutes } minutes of the battle starting.
+ui-stats-card-stomped = Stomped
+ui-stats-card-stomped_hint = Losses over within { $minutes } minutes of the battle starting.
+ui-stats-card-close_wins = Close wins
+ui-stats-card-close_losses = Close losses
+ui-stats-card-close_hint = Decided on the points limit or the clock with the teams { $points } points apart or less, or decided another way with { $seconds } seconds or less left on the clock.
+ui-stats-card-ending-elimination = Eliminated a team
+ui-stats-card-ending-points_limit = Reached the points limit
+ui-stats-card-ending-timeout = Points lead at time limit
+ui-stats-card-ending-points_depleted = Points ran out
+ui-stats-card-ending-base_captured = Base captured
+ui-stats-card-ending-other = Other
+ui-stats-card-ending-unknown = Unknown
+ui-stats-card-length_min = Shortest
+ui-stats-card-length_median = Median
+ui-stats-card-length_mode = Most common
+ui-stats-card-length_mode_value = { $minute }-{ $next } min
+ui-stats-card-length_mode_hint = { $count ->
+    [one] { $count } battle ended in this minute.
+   *[other] { $count } battles ended in this minute.
+}
+ui-stats-card-length_max = Longest
+ui-stats-card-tier = Tier { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = Ending
+ui-stats-card-column-wins = Wins
+ui-stats-card-column-share_of_wins = Of wins
+ui-stats-card-column-losses = Losses
+ui-stats-card-column-share_of_losses = Of losses
+ui-stats-card-column-player = Player
+ui-stats-card-column-battles = Battles
+ui-stats-card-column-recorded = Recorded
+ui-stats-card-column-avg_damage = Avg. damage
+ui-stats-card-column-avg_spotting = Avg. spotting
+ui-stats-card-column-avg_potential = Avg. potential
+ui-stats-card-column-hp_dealt = Dealt / own HP
+ui-stats-card-column-hp_received = Taken / own HP
+ui-stats-card-column-enemies_damaged = Enemies hit
+ui-stats-card-column-target_classes = Damage by target class
+ui-stats-card-column-clan = Clan
+ui-stats-card-column-result = Result
+ui-stats-card-column-map = Map
+ui-stats-card-column-ship = Ship
+ui-stats-card-column-tier = Tier
+ui-stats-card-column-class = Class
+ui-stats-card-column-nation = Nation
+ui-stats-card-column-length = Length
+ui-stats-card-column-damage = Damage
+ui-stats-card-column-win_rate = Win rate
+ui-stats-card-result_win = W
+ui-stats-card-result_loss = L
+ui-stats-card-result_draw = D
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = +{ $count } more
+ui-stats-card-note_unreported = { $count ->
+    [one] { $count } battle is from a version without battle results; its damage, frags, spotting and XP are not counted.
+   *[other] { $count } battles are from a version without battle results; their damage, frags, spotting and XP are not counted.
+}
+ui-stats-card-note_undecided = { $count ->
+    [one] { $count } battle has no recorded result.
+   *[other] { $count } battles have no recorded result.
+}
+ui-stats-card-note_no_results = { $count ->
+    [one] { $count } replay has no battle results (left early or not finished) and is not counted.
+   *[other] { $count } replays have no battle results (left early or not finished) and are not counted.
+}
+ui-stats-card-note_missing_build = { $count ->
+    [one] { $count } replay is from a game version with no game data here and is not counted.
+   *[other] { $count } replays are from game versions with no game data here and are not counted.
+}
+ui-stats-card-note_unreadable = { $count ->
+    [one] { $count } replay could not be read and is not counted.
+   *[other] { $count } replays could not be read and are not counted.
+}
+ui-stats-card-note_merged = { $count ->
+    [one] { $count } further recording of a listed battle was merged.
+   *[other] { $count } further recordings of listed battles were merged.
+}
+ui-stats-card-note_unmeasured = { $count ->
+    [one] { $count } battle has no recorded length.
+   *[other] { $count } battles have no recorded length.
+}
+ui-stats-card-note_players = Each player who recorded a battle, and their clan mates on the same team. Recorded counts the battles a player recorded.
+ui-stats-card-note_not_reported = A dash marks a figure the battle results did not report.
+ui-stats-card-note_trades = Damage dealt and taken as multiples of the player's own starting HP, from the battle results.
+ui-stats-card-note_no_targets = Per-target damage was missing from the results for { $count } of { $total } player battles.
+ui-stats-card-note_unnamed_opponents = { $count ->
+    [one] { $count } battle had no single opposing clan.
+   *[other] { $count } battles had no single opposing clan.
+}
 
 ## ui.stats.table
 ui-stats-table-min = Min

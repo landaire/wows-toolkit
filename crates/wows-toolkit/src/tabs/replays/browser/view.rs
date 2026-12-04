@@ -815,6 +815,10 @@ fn group_menu(shell: Shell, listing: Listing, events: BrowserEvents, paths: Vec<
             AppIcon(glyph = Glyph::Clipboard) {}
             {label("ui-replay-context-render_to_clipboard")}
         }
+        MenuItem(on_select = send(ReplayBrowserEvent::GenerateStatsCard(paths.clone()))) {
+            AppIcon(glyph = Glyph::ChartColumn) {}
+            {label("ui-replay-context-generate_stats_card")}
+        }
         MenuSeparator()
         MenuItem(on_select = UnsyncCallback::new(move |()| files::copy_replay_files(shell.toasts(), &copied))) {
             {label("ui-replay-context-copy_replays")}
@@ -871,14 +875,16 @@ fn leaf_menu(shell: Shell, listing: Listing, events: BrowserEvents, path: &Path)
             }
             {item(Some(Glyph::Download), t!("ui-replay-context-render_to_video", count = many).into_owned(), ReplayBrowserEvent::RenderManyToVideo(batch.clone()))}
             {item(Some(Glyph::Clipboard), t!("ui-replay-context-render_to_clipboard", count = many).into_owned(), ReplayBrowserEvent::RenderManyToClipboard(batch.clone()))}
+            {item(Some(Glyph::ChartColumn), t!("ui-replay-context-generate_stats_card", count = many).into_owned(), ReplayBrowserEvent::GenerateStatsCard(batch.clone()))}
             MenuSeparator()
         }
     });
-    // A batch is rendered from the items above; a lone row renders itself.
+    // A batch is rendered and summed up from the items above; a lone row acts on itself.
     let single_items = batch.is_empty().then(|| {
         view! {
             {item(Some(Glyph::Download), t!("ui-replay-context-render_to_video", count = 1).into_owned(), ReplayBrowserEvent::RenderManyToVideo(vec![path.to_path_buf()]))}
             {item(Some(Glyph::Clipboard), t!("ui-replay-context-render_to_clipboard", count = 1).into_owned(), ReplayBrowserEvent::RenderManyToClipboard(vec![path.to_path_buf()]))}
+            {item(Some(Glyph::ChartColumn), t!("ui-replay-context-generate_stats_card", count = 1).into_owned(), ReplayBrowserEvent::GenerateStatsCard(vec![path.to_path_buf()]))}
         }
     });
 

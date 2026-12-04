@@ -21,6 +21,7 @@ use wows_replays::analyzer::battle_controller::ConnectionChangeInfo;
 use wows_replays::analyzer::battle_controller::ConnectionChangeKind;
 use wows_replays::analyzer::battle_controller::Player;
 use wows_replays::analyzer::battle_controller::state::ActiveConsumable;
+use wows_replays::analyzer::battle_controller::state::TeamScore;
 use wows_replays::analyzer::decoder::DamageStatEntry;
 use wows_replays::types::AccountId;
 use wows_replays::types::EntityId;
@@ -35,6 +36,7 @@ use wowsunpack::game_params::types::ParamData;
 use wowsunpack::game_params::types::Species;
 use wowsunpack::game_types::BattleType;
 use wowsunpack::game_types::DamageStatCategory;
+use wowsunpack::game_types::FinishType;
 use wowsunpack::rating_scope::RatingScope;
 use wowsunpack::recognized::Recognized;
 
@@ -65,6 +67,13 @@ pub struct MatchMetadata {
     /// independently of `battle_result`: a replay can carry one without the
     /// other.
     pub results_battle_result: Option<BattleResult>,
+    /// Why the battle ended, from the `BattleEnd` packet. `None` when the stream carries no end
+    /// reason.
+    #[serde(skip)]
+    pub finish_type: Option<Recognized<FinishType>>,
+    /// Each team's points when the stream ended.
+    #[serde(skip)]
+    pub team_scores: Vec<TeamScore>,
 }
 
 impl MatchMetadata {
@@ -494,6 +503,8 @@ impl NormalizedBattleReport {
             timestamp: replay_timestamp(meta),
             battle_result: report.battle_result().cloned(),
             results_battle_result: results_battle_result(&resolved_results, report),
+            finish_type: report.finish_type().cloned(),
+            team_scores: report.team_scores().to_vec(),
         };
 
         let torpedo_detections = TorpedoDetections::from_report(report, &players, provider);

@@ -38,6 +38,7 @@ pub mod simulated_panic;
 #[cfg(any(test, feature = "test-support"))]
 pub mod simulated_watch;
 pub mod sort;
+pub mod stats_card;
 pub mod tactics;
 pub mod team_totals;
 #[cfg(any(test, feature = "test-support"))]

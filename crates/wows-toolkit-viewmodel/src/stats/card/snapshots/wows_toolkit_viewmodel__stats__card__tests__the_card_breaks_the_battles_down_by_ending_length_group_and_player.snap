@@ -1,0 +1,353 @@
+---
+source: crates/wows-toolkit-viewmodel/src/stats/card/tests.rs
+expression: summary
+---
+Summary {
+    title: "Clan Battle 2026-10-29",
+    record: "4W/4L",
+    skipped: ReplaySetSkips {
+        unreadable: 1,
+        missing_build: 0,
+        no_results: 1,
+    },
+    merged: 1,
+    endings: [
+        (
+            Elimination,
+            1,
+            1,
+        ),
+        (
+            PointsLimit,
+            1,
+            0,
+        ),
+        (
+            Timeout,
+            0,
+            1,
+        ),
+        (
+            PointsDepleted,
+            0,
+            1,
+        ),
+        (
+            BaseCaptured,
+            1,
+            0,
+        ),
+        (
+            Other,
+            1,
+            0,
+        ),
+        (
+            Unknown,
+            0,
+            1,
+        ),
+    ],
+    margins: MarginTally {
+        stomps: 1,
+        stomped: 1,
+        close_wins: 1,
+        close_losses: 2,
+    },
+    lengths: Some(
+        LengthStats {
+            min: 270s,
+            median: 1010s,
+            mode: LengthMode {
+                minute: 16,
+                battles: 3,
+            },
+            max: 1200s,
+            measured: 7,
+        },
+    ),
+    ships: [
+        GroupRow {
+            label: "Hindenburg",
+            battles: 4,
+            record: Record {
+                wins: 3,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                76250.0,
+            ),
+        },
+        GroupRow {
+            label: "Halland",
+            battles: 2,
+            record: Record {
+                wins: 1,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                27500.0,
+            ),
+        },
+        GroupRow {
+            label: "Yamato",
+            battles: 2,
+            record: Record {
+                wins: 0,
+                losses: 2,
+                draws: 0,
+            },
+            damage: Some(
+                67500.0,
+            ),
+        },
+    ],
+    tiers: [
+        GroupRow {
+            label: "Tier XI",
+            battles: 4,
+            record: Record {
+                wins: 3,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                76250.0,
+            ),
+        },
+        GroupRow {
+            label: "Tier X",
+            battles: 4,
+            record: Record {
+                wins: 1,
+                losses: 3,
+                draws: 0,
+            },
+            damage: Some(
+                47500.0,
+            ),
+        },
+    ],
+    classes: [
+        GroupRow {
+            label: "Cruiser",
+            battles: 4,
+            record: Record {
+                wins: 3,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                76250.0,
+            ),
+        },
+        GroupRow {
+            label: "Battleship",
+            battles: 2,
+            record: Record {
+                wins: 0,
+                losses: 2,
+                draws: 0,
+            },
+            damage: Some(
+                67500.0,
+            ),
+        },
+        GroupRow {
+            label: "Destroyer",
+            battles: 2,
+            record: Record {
+                wins: 1,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                27500.0,
+            ),
+        },
+    ],
+    nations: [
+        GroupRow {
+            label: "Germany",
+            battles: 4,
+            record: Record {
+                wins: 3,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                76250.0,
+            ),
+        },
+        GroupRow {
+            label: "Europe",
+            battles: 2,
+            record: Record {
+                wins: 1,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                27500.0,
+            ),
+        },
+        GroupRow {
+            label: "Japan",
+            battles: 2,
+            record: Record {
+                wins: 0,
+                losses: 2,
+                draws: 0,
+            },
+            damage: Some(
+                67500.0,
+            ),
+        },
+    ],
+    maps: [
+        GroupRow {
+            label: "Hotspot",
+            battles: 3,
+            record: Record {
+                wins: 2,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                85000.0,
+            ),
+        },
+        GroupRow {
+            label: "Trap",
+            battles: 3,
+            record: Record {
+                wins: 1,
+                losses: 2,
+                draws: 0,
+            },
+            damage: Some(
+                48333.333333333336,
+            ),
+        },
+        GroupRow {
+            label: "Neighbors",
+            battles: 2,
+            record: Record {
+                wins: 1,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                47500.0,
+            ),
+        },
+    ],
+    opponents: [
+        GroupRow {
+            label: "[RAIN]",
+            battles: 3,
+            record: Record {
+                wins: 2,
+                losses: 1,
+                draws: 0,
+            },
+            damage: Some(
+                90000.0,
+            ),
+        },
+        GroupRow {
+            label: "[KSD]",
+            battles: 2,
+            record: Record {
+                wins: 0,
+                losses: 2,
+                draws: 0,
+            },
+            damage: Some(
+                60000.0,
+            ),
+        },
+        GroupRow {
+            label: "[O7]",
+            battles: 1,
+            record: Record {
+                wins: 1,
+                losses: 0,
+                draws: 0,
+            },
+            damage: Some(
+                35000.0,
+            ),
+        },
+    ],
+    unnamed_opponents: 2,
+    players: [
+        PlayerRow {
+            account: AccountId(
+                7,
+            ),
+            name: "Player7",
+            battles: 8,
+            recorded: 8,
+            record: Record {
+                wins: 4,
+                losses: 4,
+                draws: 0,
+            },
+            damage: Some(
+                61875.0,
+            ),
+            spotting_damage: Some(
+                30937.5,
+            ),
+            potential_damage: Some(
+                495000.0,
+            ),
+            hp_dealt: Some(
+                1.03125,
+            ),
+            hp_received: Some(
+                0.5,
+            ),
+            enemies_damaged: Some(
+                2.0,
+            ),
+            damage_by_class: [
+                (
+                    Battleship,
+                    371250,
+                ),
+                (
+                    Destroyer,
+                    123750,
+                ),
+            ],
+            targeted_battles: 8,
+        },
+        PlayerRow {
+            account: AccountId(
+                50,
+            ),
+            name: "Mate",
+            battles: 8,
+            recorded: 0,
+            record: Record {
+                wins: 4,
+                losses: 4,
+                draws: 0,
+            },
+            damage: Some(
+                40000.0,
+            ),
+            spotting_damage: None,
+            potential_damage: None,
+            hp_dealt: None,
+            hp_received: None,
+            enemies_damaged: None,
+            damage_by_class: [],
+            targeted_battles: 0,
+        },
+    ],
+}

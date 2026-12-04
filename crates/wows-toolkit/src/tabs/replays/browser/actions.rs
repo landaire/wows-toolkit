@@ -470,6 +470,7 @@ pub fn offer(control: BrowserControl) {
             }),
         );
     }
+    palette.offer(RootCommand::GenerateStatsCard, PaletteRun::action(move || generate_stats_card(control)));
 
     let services = shell.services();
     let work = control.work;
@@ -1525,6 +1526,22 @@ pub fn landed_indexed(control: BrowserControl, id: FolderId, rated: bool) {
         listing.load_summaries();
     }
     index_write_rated(control, rated);
+}
+
+/// Makes one stats card of the replays selected in the listing on screen.
+fn generate_stats_card(control: BrowserControl) {
+    let paths = match control.selected_listing() {
+        Some(listing) => listing.selected_paths(),
+        None => Vec::new(),
+    };
+    if paths.is_empty() {
+        control.shell().toasts().info(t!("ui-stats-card-no_selection").into_owned());
+        return;
+    }
+
+    if let Some(events) = control.work.events.get_value() {
+        events.send(ReplayBrowserEvent::GenerateStatsCard(paths));
+    }
 }
 
 /// Takes a result mapping the reader points at as the loaded build's own.
