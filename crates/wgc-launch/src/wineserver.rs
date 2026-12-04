@@ -94,6 +94,7 @@ mod tests {
     impl FakeRuntime {
         fn new(proton_body: &str) -> FakeRuntime {
             let tmp = tempfile::tempdir().unwrap();
+            let writing = crate::TEST_FORKS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             let root = tmp.path().canonicalize().unwrap();
             let record = root.join("wineserver-calls");
             let proton_dir = root.join("Proton - Experimental");
@@ -102,6 +103,7 @@ mod tests {
                 &proton_dir.join("files/bin/wineserver"),
                 &format!("printf '%s WINEPREFIX=%s\\n' \"$*\" \"$WINEPREFIX\" >> '{}'", record.display()),
             );
+            drop(writing);
             let install = root.join("World_of_Warships");
             std::fs::create_dir_all(&install).unwrap();
 
@@ -154,6 +156,7 @@ mod tests {
     #[test]
     fn a_relay_session_ends_its_prefix_once_the_runner_exits() {
         let fake = FakeRuntime::new("exit 0");
+        let _running = crate::TEST_FORKS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         fake.spawn().wait().unwrap();
 
@@ -163,6 +166,7 @@ mod tests {
     #[test]
     fn killing_a_relay_session_ends_its_prefix_once() {
         let fake = FakeRuntime::new("exec sleep 60");
+        let _running = crate::TEST_FORKS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let process = fake.spawn();
 
         process.handle().kill().unwrap();

@@ -63,6 +63,7 @@ mod tests {
     fn a_held_lock_refuses_a_second_holder_until_released() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = RuntimeDirs::new(tmp.path());
+        let _no_forks = crate::TEST_FORKS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let held = SessionLock::lock(&dirs).unwrap();
         assert!(matches!(SessionLock::lock(&dirs), Err(SessionLockError::Held { .. })));
