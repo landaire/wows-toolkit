@@ -180,6 +180,7 @@ pub fn apply(services: Services, shell: Shell, settings: StartupSettings, pool: 
     }
     shell.restart_twitch_poll();
     shell.start_mcp_at_launch();
+    shell.start_local_api_at_launch();
 }
 
 /// Marks the game directory read at startup when it holds no install, off the UI thread: the

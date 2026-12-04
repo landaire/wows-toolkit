@@ -3,9 +3,6 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::Condvar;
-use std::sync::Mutex;
-use std::sync::PoisonError;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -30,18 +27,10 @@ use wows_toolkit_services::supervision::watchdog::WorkerSpec;
 
 use crate::services::mcp::tools::ReplayTools;
 use crate::services::mcp::tools::ToolContext;
-
-/// Which start of the server an event is about, so one from a server already replaced is ignored.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Generation(u64);
-
-impl Generation {
-    pub const FIRST: Self = Self(0);
-
-    pub fn next(self) -> Self {
-        Self(self.0 + 1)
-    }
-}
+use crate::services::server_thread::FinishOnDrop;
+use crate::services::server_thread::Finished;
+use crate::services::server_thread::Generation;
+use crate::services::server_thread::StartFailure;
 
 /// What one start of the server serves.
 pub struct McpLaunch {
@@ -80,50 +69,6 @@ impl McpEvent {
                 *generation
             }
         }
-    }
-}
-
-/// Why the server is not serving.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StartFailure {
-    /// Another program holds the address.
-    PortInUse {
-        address: SocketAddr,
-    },
-    Listen {
-        address: SocketAddr,
-        reason: String,
-    },
-    /// The tokio runtime or the thread could not be started.
-    Runtime {
-        reason: String,
-    },
-    /// The watchdog stopped restarting a server that kept failing.
-    GaveUp {
-        reason: String,
-    },
-}
-
-/// Set when a server's thread has ended, panic included.
-#[derive(Default)]
-pub struct Finished {
-    done: Mutex<bool>,
-    ended: Condvar,
-}
-
-impl Finished {
-    fn set(&self) {
-        *self.done.lock().unwrap_or_else(PoisonError::into_inner) = true;
-        self.ended.notify_all();
-    }
-
-    /// Waits up to `timeout` for the thread to end. Whether it did.
-    pub fn wait(&self, timeout: Duration) -> bool {
-        let done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
-        let (done, _) =
-            self.ended.wait_timeout_while(done, timeout, |done| !*done).unwrap_or_else(PoisonError::into_inner);
-
-        *done
     }
 }
 
@@ -206,15 +151,6 @@ impl Supervised for McpSupervisor {
     fn gave_up(&self, stop: &WorkerStop) {
         let generation = self.shared.launch.generation;
         self.shared.report(McpEvent::Failed { generation, failure: StartFailure::GaveUp { reason: stop.to_string() } });
-    }
-}
-
-/// Marks the thread ended however it ends.
-struct FinishOnDrop(Arc<Finished>);
-
-impl Drop for FinishOnDrop {
-    fn drop(&mut self) {
-        self.0.set();
     }
 }
 

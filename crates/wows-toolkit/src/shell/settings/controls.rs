@@ -14,6 +14,8 @@ use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::columns::reset_column_visibility;
 use wows_toolkit_replay_data::replay_index::IndexMode;
 use wows_toolkit_services::settings::StartupSettings;
+use wows_toolkit_viewmodel::local_api;
+use wows_toolkit_viewmodel::local_api::LocalApiSettings;
 use wows_toolkit_viewmodel::settings::DataSharingMode;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
 use wows_toolkit_viewmodel::settings::ZoomFactor;
@@ -485,6 +487,39 @@ pub fn SettingControl(shell: Shell, setting: Setting, query: Signal<FilterQuery,
                 read = |settings: &StartupSettings| settings.mcp.port.map(|port| port.to_string()).unwrap_or_default(),
                 commit = UnsyncCallback::new(move |text: String| shell.commit_mcp_port(text))
             )
+        }),
+        Setting::LocalApiEnabled => setting_switch(
+            shell,
+            setting,
+            "local-api-enabled",
+            |settings| settings.local_api.enabled,
+            |shell, on| shell.set_local_api_enabled(on),
+        ),
+        Setting::LocalApiPort => AnyView::new(view! {
+            FollowingField(
+                shell = shell,
+                setting = setting,
+                test_id = "local-api-port",
+                placeholder = LocalApiSettings::DEFAULT_PORT.to_string(),
+                read = |settings: &StartupSettings| settings.local_api.port.to_string(),
+                commit = UnsyncCallback::new(move |text: String| shell.commit_local_api_port(text))
+            )
+        }),
+        Setting::LocalApiDocs => AnyView::new(view! {
+            Tooltip {
+                TooltipTrigger {
+                    Button(
+                        variant = ButtonVariant::Outline,
+                        size = ButtonSize::IconSm,
+                        attr:data-testid = "local-api-docs",
+                        a11y:label = setting.title().into_owned(),
+                        on:click = move |_| desktop::open_url(local_api::DOCS_URL)
+                    ) {
+                        AppIcon(glyph = Glyph::SquareArrowOutUpRight)
+                    }
+                }
+                TooltipContent {{local_api::DOCS_URL.to_owned()}}
+            }
         }),
         // The viewport writes these itself when a pane changes, so the drawer reports them rather
         // than offering a second way to set them.

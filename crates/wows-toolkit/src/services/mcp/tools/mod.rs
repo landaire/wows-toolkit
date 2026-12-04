@@ -7,7 +7,7 @@
 mod analysis;
 mod error;
 mod files;
-mod index;
+pub(crate) mod index;
 mod replays;
 
 use std::path::Path;

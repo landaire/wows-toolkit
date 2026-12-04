@@ -30,12 +30,12 @@ use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::WithValue;
 
 use crate::services::mcp::tools::ToolContext;
-use crate::services::mcp::worker::Generation;
 use crate::services::mcp::worker::McpLaunch;
 use crate::services::mcp::worker::McpWorker;
+use crate::services::server_thread::Generation;
+use crate::services::server_thread::StartFailure;
 
 pub use crate::services::mcp::worker::McpEvent;
-pub use crate::services::mcp::worker::StartFailure;
 
 /// What the server is doing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +106,12 @@ impl Mcp {
         self.context.with_value(|sender| {
             sender.send_replace(context);
         });
+    }
+
+    /// What the tools read, as it is replaced. The local API reads its replays and game data
+    /// through this too.
+    pub fn subscribe_context(self) -> watch::Receiver<ToolContext> {
+        self.context.with_value(watch::Sender::subscribe)
     }
 
     /// The build the game data tools read now.

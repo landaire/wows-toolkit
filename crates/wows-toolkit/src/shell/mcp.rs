@@ -34,8 +34,8 @@ use zgui::task::spawn_local;
 use crate::services::GameDataState;
 use crate::services::mcp::McpEvent;
 use crate::services::mcp::McpStatus;
-use crate::services::mcp::StartFailure;
 use crate::services::mcp::tools::ToolContext;
+use crate::services::server_thread::StartFailure;
 use crate::shell::Shell;
 
 /// The key every message about the server is shown under, so a newer one replaces an older one.
@@ -356,8 +356,8 @@ fn share_loaded_build(shell: Shell) -> RenderEffect<()> {
     })
 }
 
-/// The reason a failure gives, in the current language.
-fn failure_message(failure: &StartFailure) -> String {
+/// The reason a failure gives, in the current language. The local API's messages say it too.
+pub(crate) fn failure_message(failure: &StartFailure) -> String {
     match failure {
         StartFailure::PortInUse { address } => {
             t!("ui-mcp-port_in_use", port = address.port(), address = address.ip()).into_owned()

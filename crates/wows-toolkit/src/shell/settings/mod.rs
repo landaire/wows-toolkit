@@ -443,6 +443,7 @@ pub const fn section_glyph(section: SettingsSection) -> Glyph {
         SettingsSection::Collaboration => Glyph::Users,
         SettingsSection::Twitch => Glyph::Twitch,
         SettingsSection::Mcp => Glyph::Plug,
+        SettingsSection::LocalApi => Glyph::Radio,
         SettingsSection::ArmorViewer => Glyph::Shield,
     }
 }

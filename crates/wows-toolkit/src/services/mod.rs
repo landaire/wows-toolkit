@@ -1,5 +1,6 @@
 //! What the whole process shares: the tokio runtime, the settings, the game data, the running jobs,
-//! the interface language, the session stats and the MCP server.
+//! the interface language, the session stats, the MCP server, the local API and the player
+//! annotations.
 //!
 //! [`Services`] is provided once, by `shell::AppRoot`, and is a `Copy` handle: read it with
 //! [`Services::current`] in a component's body and move it into closures.
@@ -9,8 +10,10 @@ pub mod constants;
 mod error;
 mod game_data;
 mod jobs;
+pub mod local_api;
 pub mod mcp;
 pub mod progress;
+pub mod server_thread;
 mod session;
 mod settings;
 mod supervision;
@@ -28,6 +31,7 @@ use zgui::reactive::use_local_context;
 
 use crate::i18n::Locale;
 use crate::services::constants::ConstantsUpdates;
+use crate::services::local_api::LocalApi;
 use crate::services::mcp::Mcp;
 
 pub use crate::services::annotations::PlayerAnnotations;
@@ -64,6 +68,7 @@ pub struct Services {
     pub supervision: Supervision,
     pub constants: ConstantsUpdates,
     pub mcp: Mcp,
+    pub local_api: LocalApi,
     pub session: Session,
     pub annotations: PlayerAnnotations,
 }
@@ -82,6 +87,7 @@ impl Services {
             supervision: Supervision::new(),
             constants: ConstantsUpdates::new(),
             mcp: Mcp::new(),
+            local_api: LocalApi::new(),
             // The run starts as the services are made, which is before any window shows.
             session: Session::new(settings, runtime, AppOpened::now()),
             annotations: PlayerAnnotations::new(settings, runtime),

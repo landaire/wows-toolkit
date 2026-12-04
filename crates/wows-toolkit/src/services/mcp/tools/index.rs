@@ -247,8 +247,8 @@ pub fn players_tool() -> Tool {
 }
 
 /// The parser recurses once per nesting level on the server's stack, so a query is bounded before
-/// it is parsed.
-fn check_query_bounds(text: &str) -> Result<(), ToolError> {
+/// it is parsed. The local API bounds its replay queries with this too.
+pub(crate) fn check_query_bounds(text: &str) -> Result<(), ToolError> {
     const MAX_LENGTH: usize = 4096;
     const MAX_DEPTH: usize = 64;
 

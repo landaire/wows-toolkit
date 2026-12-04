@@ -30,7 +30,7 @@ use crate::interaction_tests::REVIEW_SIZE;
 use crate::interaction_tests::open_shell;
 use crate::interaction_tests::shell;
 use crate::services::mcp::McpStatus;
-use crate::services::mcp::StartFailure;
+use crate::services::server_thread::StartFailure;
 use crate::shell::settings::Setting;
 
 /// The tests share one settings database and bind real ports, so they run one at a time.

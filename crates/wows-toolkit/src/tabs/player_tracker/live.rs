@@ -85,7 +85,7 @@ thread_local! {
 /// A battle's stats lookup, held until the Current Match section is shown.
 pub struct HeldLookup {
     started_at: Timestamp,
-    state: ArenaState,
+    state: Arc<ArenaState>,
 }
 
 /// Sets its flag when dropped, which ends a roster scan whose task was cancelled.
@@ -150,7 +150,11 @@ pub struct LiveModel {
     budget: StoredValue<StatsBudget>,
     pending_stats: StatsWaiters,
     build_icons: StoredValue<HashMap<u32, BuildIcons>, LocalStorage>,
+    /// Whether the Current Match view shows the selected match.
     shown: StoredValue<bool>,
+    /// Whether the local API reports the current match, which wants its statistics as the view
+    /// does.
+    api_demand: StoredValue<bool>,
     watch: StoredValue<Option<Task>, LocalStorage>,
     preview_read: StoredValue<Option<Task>, LocalStorage>,
     #[cfg(test)]
@@ -171,6 +175,7 @@ impl LiveModel {
             pending_stats: StoredValue::new_local(HashMap::new()),
             build_icons: StoredValue::new_local(HashMap::new()),
             shown: StoredValue::new(false),
+            api_demand: StoredValue::new(false),
             watch: StoredValue::new_local(None),
             preview_read: StoredValue::new_local(None),
             #[cfg(test)]
@@ -198,14 +203,34 @@ impl LiveModel {
         self.hide_selected();
         self.clear_preview();
         self.selection.set(Some(started_at));
-        selected.set_shown(services, self.shown.get_value());
+        selected.set_shown(services, self.shown.get_value() || self.api_wants(selected));
     }
 
     pub fn set_shown(self, services: Services, shown: bool) {
         self.shown.set_value(shown);
         if let Some(selected) = self.selected_untracked() {
-            selected.set_shown(services, shown);
+            selected.set_shown(services, shown || self.api_wants(selected));
         }
+    }
+
+    /// Records whether the local API reports the current match. While it does, the current
+    /// match's statistics are looked up as though the Current Match view showed it.
+    pub fn set_api_demand(self, services: Services, wanted: bool) {
+        self.api_demand.set_value(wanted);
+        let Some(current) = self.current_match() else { return };
+        let shown = self.shown.get_value()
+            && self.selected_untracked().is_some_and(|selected| selected.started_at() == current.started_at());
+        current.set_shown(services, wanted || shown);
+    }
+
+    /// Whether the local API wants `model`'s statistics: it reports the current real match only.
+    fn api_wants(self, model: MatchModel) -> bool {
+        let started_at = model.started_at();
+        let is_preview = self.preview.get_untracked().is_some_and(|preview| preview.started_at() == started_at);
+
+        self.api_demand.get_value()
+            && !is_preview
+            && self.current_match().is_some_and(|current| current.started_at() == started_at)
     }
 
     fn selected_untracked(self) -> Option<MatchModel> {
@@ -216,10 +241,13 @@ impl LiveModel {
         })
     }
 
+    /// Marks the selected match no longer shown by the view, which leaves it wanted only by the
+    /// local API. Wanted before as well, so no held lookup is released here.
     fn hide_selected(self) {
         if let Some(selected) = self.selected_untracked() {
+            let wanted = self.api_wants(selected);
             selected.gate.update_value(|gate| {
-                gate.set_shown(false);
+                gate.set_shown(wanted);
             });
         }
     }
@@ -255,6 +283,11 @@ impl LiveModel {
         let model = self.make_match(live, in_progress);
         self.matches.update(|matches| matches.push(model));
         self.selection.set(Some(started_at));
+        // Made before any lookup is offered, so nothing is held yet.
+        let wanted = self.shown.get_value() || self.api_demand.get_value();
+        model.gate.update_value(|gate| {
+            gate.set_shown(wanted);
+        });
         Some(model)
     }
 
@@ -288,6 +321,8 @@ pub struct MatchModel {
     session_owner: StoredValue<Owner, LocalStorage>,
     owner: StoredValue<Owner, LocalStorage>,
     pub identities: RwSignal<Option<LiveIdentities>, LocalStorage>,
+    /// The roster the scan read, with the per-battle ids the identities leave out. Set with them.
+    pub arena: RwSignal<Option<Arc<ArenaState>>, LocalStorage>,
     pub stats: RwSignal<StatsState, LocalStorage>,
     pub met_before: RwSignal<HashMap<String, AccountId>, LocalStorage>,
     chat: StoredValue<Vec<(String, Timestamp)>>,
@@ -311,6 +346,7 @@ impl MatchModel {
             session_owner: session.owner,
             owner: StoredValue::new_local(Owner::current().expect("a match is made inside its owner")),
             identities: RwSignal::new_local(None),
+            arena: RwSignal::new_local(None),
             stats: RwSignal::new_local(StatsState::Idle),
             met_before: RwSignal::new_local(HashMap::new()),
             chat: StoredValue::new(Vec::new()),
@@ -713,7 +749,9 @@ impl MatchModel {
             };
             // Written before the lookup, so the clan tags and the account join show even when the
             // lookup fails, is refused, or waits for the section to be shown.
+            let state = Arc::new(state);
             self.identities.set(Some(LiveIdentities::from_player_states(&state.players)));
+            self.arena.set(Some(Arc::clone(&state)));
             self.recompute_twitch();
             self.offer_lookup(services, HeldLookup { started_at, state });
         });
@@ -780,7 +818,7 @@ impl MatchModel {
         let work = async move {
             let mut retries_left = match_stats::TIMEOUT_RETRIES;
             let shown = loop {
-                let fetched = request_stats(services, state.clone(), proxy_url.clone()).await;
+                let fetched = request_stats(services, Arc::clone(&state), proxy_url.clone()).await;
                 match fetched {
                     // The service may have counted the request that timed out, so the retry is
                     // cleared against the budget like the first.
@@ -873,7 +911,9 @@ impl LiveModel {
         let model = self.current_match().expect("a battle is seeded");
         let started_at = model.started_at().expect("a cached battle has its header");
         model.tasks.update_value(BattleTasks::cancel);
+        let state = Arc::new(state);
         model.identities.set(Some(LiveIdentities::from_player_states(&state.players)));
+        model.arena.set(Some(Arc::clone(&state)));
         model.recompute_twitch();
         model.offer_lookup(services, HeldLookup { started_at, state });
     }
@@ -883,7 +923,7 @@ impl LiveModel {
 #[cfg(not(test))]
 async fn request_stats(
     services: Services,
-    state: ArenaState,
+    state: Arc<ArenaState>,
     proxy_url: String,
 ) -> Result<Result<MatchStatsResponse, StatsError>, TokioError> {
     services.on_tokio(async move { fetch_stats(USER_AGENT, &state, &proxy_url).await }).await
@@ -893,7 +933,7 @@ async fn request_stats(
 #[cfg(test)]
 async fn request_stats(
     _services: Services,
-    state: ArenaState,
+    state: Arc<ArenaState>,
     _proxy_url: String,
 ) -> Result<Result<MatchStatsResponse, StatsError>, TokioError> {
     STATS_LOOKUPS.with_borrow_mut(|lookups| lookups.push(state.arena_id));

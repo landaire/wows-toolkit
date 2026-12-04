@@ -1,0 +1,49 @@
+load("//build-support/buck:workspace_rules.bzl", "workspace_integration_tests", "workspace_library", "workspace_test")
+
+WOWS_LOCAL_API_DEPS = [
+    "//crates/wows-core:wows_core",
+    "//third-party/rust:bytes",
+    "//third-party/rust:futures-util",
+    "//third-party/rust:http-body-util",
+    "//third-party/rust:hyper",
+    "//third-party/rust:hyper-util",
+    "//third-party/rust:jiff",
+    "//third-party/rust:serde",
+    "//third-party/rust:serde_json",
+    "//third-party/rust:serde_urlencoded",
+    "//third-party/rust:thiserror",
+    "//third-party/rust:tokio",
+    "//third-party/rust:tokio-tungstenite",
+    "//third-party/rust:tokio-util",
+    "//third-party/rust:tracing",
+]
+
+WOWS_LOCAL_API_TEST_DEPS = [
+    "//third-party/rust:insta",
+]
+
+workspace_library(
+    name = "wows_local_api",
+    crate = "wows_local_api",
+    package = "wows-local-api",
+    version = "0.1.0",
+    deps = WOWS_LOCAL_API_DEPS,
+)
+
+workspace_test(
+    name = "wows_local_api_test",
+    crate = "wows_local_api",
+    crate_root = "src/lib.rs",
+    package = "wows-local-api",
+    version = "0.1.0",
+    deps = WOWS_LOCAL_API_DEPS,
+    test_deps = WOWS_LOCAL_API_TEST_DEPS,
+)
+
+workspace_integration_tests(
+    package = "wows-local-api",
+    version = "0.1.0",
+    library = ":wows_local_api",
+    deps = WOWS_LOCAL_API_DEPS,
+    test_deps = WOWS_LOCAL_API_TEST_DEPS,
+)

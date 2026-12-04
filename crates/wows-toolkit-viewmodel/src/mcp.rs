@@ -99,7 +99,7 @@ impl std::fmt::Display for McpBindAddress {
     }
 }
 
-/// The TCP port the MCP server listens on.
+/// A TCP port an in-app server listens on: the MCP server's or the local API's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct McpPort(NonZeroU16);

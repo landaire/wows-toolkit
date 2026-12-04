@@ -15,6 +15,7 @@ pub mod formatting;
 pub mod glyphs;
 pub mod index_rows;
 pub mod listing_row;
+pub mod local_api;
 pub mod match_stats;
 pub mod mcp;
 pub mod name_lookup;

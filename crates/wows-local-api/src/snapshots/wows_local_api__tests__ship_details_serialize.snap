@@ -1,0 +1,25 @@
+---
+source: crates/wows-local-api/src/tests.rs
+expression: ship
+---
+id: 4179605456
+index: PJSB018
+param_name: PJSB018_Yamato_1944
+build: 13699633
+language: de
+name: Yamato
+name_key: IDS_PJSB018
+full_name: Yamato
+full_name_key: IDS_PJSB018_FULL
+tier: 10
+class: Battleship
+class_name: Schlachtschiff
+class_name_key: IDS_Battleship
+nation: Japan
+group: upgradeable
+is_test_ship: false
+series: ~
+replica_of: ~
+images:
+  preview: /api/v1/ships/PJSB018/image
+  silhouette: /api/v1/ships/PJSB018/silhouette

@@ -106,6 +106,9 @@ rmcp = { version = "3.9", default-features = false, features = ["server"] }
 schemars = { workspace = true }
 tokio-util = "0.7"
 data-encoding = { workspace = true }
+# The local API: current match, ships, game translations and replays over HTTP and WebSocket.
+wows-local-api = { workspace = true }
+bytes = "1"
 
 # A release build has no console, so `--help`, `--version` and a refused argument are written to
 # the parent's console or shown in a message box, and `replayshark` writes its output there. The

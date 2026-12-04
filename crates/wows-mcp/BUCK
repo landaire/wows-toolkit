@@ -1,6 +1,7 @@
 load("//build-support/buck:workspace_rules.bzl", "workspace_binary", "workspace_integration_tests", "workspace_library", "workspace_test")
 
 WOWS_MCP_DEPS = [
+    "//crates/wows-local-api:wows_local_api",
     "//crates/wows-query:wows_query",
     "//third-party/rust:hyper-util",
     "//third-party/rust:rmcp",

@@ -1,0 +1,107 @@
+---
+source: crates/wows-local-api/src/tests.rs
+expression: "battle(1_780_000_000, true)"
+---
+match_id: 1780000000
+self_player:
+  name: Recorder
+  account_id: 500100
+  entity_id: 640215
+  team_id: 0
+  ship:
+    id: 4179605456
+    index: PJSB018
+    images:
+      preview: /api/v1/ships/PJSB018/image
+      silhouette: /api/v1/ships/PJSB018/silhouette
+started_at: "2026-05-28T20:26:40Z"
+in_progress: true
+arena_id: 3315901204224771
+build: 13699633
+language: en
+map_id: spaces/16_OC_bees_to_honey
+map: Shards
+map_key: IDS_SPACES/16_OC_BEES_TO_HONEY
+scenario_id: Domination
+scenario: Domination
+scenario_key: IDS_SCENARIO_DOMINATION
+battle_type: RandomBattle
+match_group: pvp
+rated: true
+game_data_loaded: true
+stats:
+  state: ready
+friendly:
+  average_win_rate: 54.5
+  average_personal_rating: 1650
+  players:
+    - name: Recorder
+      relation: self
+      is_self: true
+      ship:
+        id: 4179605456
+        index: PJSB018
+        images:
+          preview: /api/v1/ships/PJSB018/image
+          silhouette: /api/v1/ships/PJSB018/silhouette
+        name: Yamato
+        name_key: IDS_PJSB018
+        tier: 10
+        class: Battleship
+        class_name: Battleship
+        class_name_key: IDS_Battleship
+        nation: Japan
+      account_id: 500100
+      entity_id: 640215
+      team_id: 0
+      division_id: ~
+      realm: EU
+      clan:
+        id: 500200300
+        tag: TAG
+        color: 13428223
+      is_bot: false
+      met_before: 500100
+      twitch_candidates:
+        - login: recorder_tv
+          minutes:
+            - -3
+            - 1
+      stats:
+        status: ok
+        battles: 4210
+        win_rate: 54.5
+        average_damage: 71000
+        personal_rating: 1650
+        ship_battles: 312
+        ship_win_rate: 57.1
+        ship_average_damage: 98500
+        ship_personal_rating: 1820
+enemy:
+  average_win_rate: ~
+  average_personal_rating: ~
+  players:
+    - name: Unscanned
+      relation: enemy
+      is_self: false
+      ship:
+        id: 3751786480
+        index: ~
+        images: ~
+        name: ~
+        name_key: ~
+        tier: ~
+        class: ~
+        class_name: ~
+        class_name_key: ~
+        nation: ~
+      account_id: ~
+      entity_id: ~
+      team_id: ~
+      division_id: ~
+      realm: ~
+      clan: ~
+      is_bot: ~
+      met_before: ~
+      twitch_candidates: []
+      stats: ~

@@ -14,6 +14,7 @@ mod drop;
 mod file_dialog;
 mod first_run;
 pub mod game_data_cache;
+pub mod local_api;
 pub mod mcp;
 mod menu;
 mod notices;
@@ -105,6 +106,7 @@ use crate::shell::drop::DropIntent;
 use crate::shell::drop::DropScrimProps;
 use crate::shell::drop::DropScrimState;
 use crate::shell::game_data_cache::GameDataCacheJobs;
+use crate::shell::local_api::LocalApiLink;
 use crate::shell::mcp::McpLink;
 use crate::shell::menu::AppMenuProps;
 use crate::shell::palette::CommandPaletteProps;
@@ -310,6 +312,8 @@ pub struct Shell {
     pub twitch: TwitchLink,
     /// The MCP server's field input the settings did not take.
     pub mcp: McpLink,
+    /// The local API's port input the settings did not take.
+    pub local_api: LocalApiLink,
     pub palette: PaletteControl,
     pub dialogs: Dialogs,
     /// The tactics board's window, the layouts it starts from and the session it joins.
@@ -356,6 +360,7 @@ impl Shell {
             replay_index: ReplayIndexJobs::new(),
             twitch: TwitchLink::new(),
             mcp: McpLink::new(),
+            local_api: LocalApiLink::new(),
             palette: PaletteControl::new(),
             dialogs: Dialogs::new(),
             tactics: TacticsHost::new(),
@@ -725,6 +730,7 @@ fn ShellFrame(appearance: Appearance) -> impl IntoView {
         crate::launcher::begin(shell, shell.launcher, events);
     }
     shell.begin_mcp();
+    shell.begin_local_api();
     follow_selection(shell);
     let root = NodeRef::new();
     // Messages stand above the status bar and the debug notice under it.

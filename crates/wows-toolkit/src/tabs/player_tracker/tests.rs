@@ -753,6 +753,27 @@ fn the_live_watch_runs_without_the_tab_and_looks_up_stats_once_shown() {
     assert!(matches!(current.stats.get_untracked(), StatsState::Ready(_)), "and its answer is shown");
 }
 
+/// The local API reports the current match without its view: while it does, the battle's
+/// statistics are looked up with the tab never built.
+#[test]
+fn the_local_api_looks_up_stats_without_the_tab() {
+    let mut window = open_shell(HeadlessOptions::new(REVIEW_SIZE));
+    take_stats_lookups();
+    let _install = adopt_install(&[(ARENA_INFO_FILE, ARENA_INFO.as_bytes())]);
+    wait_for_battle(&mut window);
+    let current = shell().live.current_match().expect("the current match is retained");
+
+    shell().live.set_api_demand(shell().services(), true);
+    let arena = ArenaId::new(4343);
+    shell().live.seed_scan(shell().services(), ArenaState { arena_id: arena, players: Vec::new() });
+    settle_in_real_time(&mut window);
+
+    assert!(window.by_test_id("player-tracker-tab").is_none(), "the tab was never built");
+    assert_eq!(take_stats_lookups(), [arena], "the lookup is sent for the API");
+    assert!(matches!(current.stats.get_untracked(), StatsState::Ready(_)), "and its answer is kept");
+    shell().live.set_api_demand(shell().services(), false);
+}
+
 #[test]
 fn session_matches_survive_returning_to_port_and_can_be_reopened() {
     let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));

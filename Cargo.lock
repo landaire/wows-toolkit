@@ -12911,6 +12911,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "wows-local-api"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "insta",
+ "jiff",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "wows-core",
+]
+
+[[package]]
 name = "wows-mcp"
 version = "0.1.0"
 dependencies = [
@@ -12929,6 +12951,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "wows-local-api",
  "wows-query",
 ]
 
@@ -13000,6 +13023,7 @@ name = "wows-toolkit"
 version = "1.1.2"
 dependencies = [
  "arboard",
+ "bytes",
  "ciborium",
  "clap",
  "csv",
@@ -13037,6 +13061,7 @@ dependencies = [
  "wows-core",
  "wows-data-mgr",
  "wows-game-settings",
+ "wows-local-api",
  "wows-mcp",
  "wows-query",
  "wows-replay-insights",

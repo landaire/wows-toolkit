@@ -1,0 +1,10 @@
+---
+source: crates/wows-local-api/src/tests.rs
+expression: "(started, empty, failed)"
+---
+- type: match_started
+  match_id: 1780000000
+- type: snapshot
+  match: ~
+- state: failed
+  reason: the service refused the lookup

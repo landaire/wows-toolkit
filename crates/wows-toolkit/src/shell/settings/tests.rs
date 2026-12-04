@@ -97,6 +97,7 @@ pub(crate) fn test_settings() -> StartupSettings {
         constants_commit: None,
         code_integrity: Default::default(),
         mcp: Default::default(),
+        local_api: Default::default(),
     }
 }
 

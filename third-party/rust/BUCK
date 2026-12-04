@@ -4546,6 +4546,12 @@ cargo.rust_library(
     visibility = [],
 )
 
+alias(
+    name = "bytes",
+    actual = ":bytes-1",
+    visibility = ["PUBLIC"],
+)
+
 http_archive(
     name = "bytes-1.12.1.crate",
     sha256 = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04",
@@ -12542,6 +12548,12 @@ cargo.rust_library(
     visibility = [],
 )
 
+alias(
+    name = "futures-util",
+    actual = ":futures-util-0.3",
+    visibility = ["PUBLIC"],
+)
+
 http_archive(
     name = "futures-util-0.3.34.crate",
     sha256 = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc",
@@ -14593,6 +14605,12 @@ cargo.rust_library(
     },
     visibility = [],
     deps = [":typenum-1"],
+)
+
+alias(
+    name = "hyper",
+    actual = ":hyper-1",
+    visibility = ["PUBLIC"],
 )
 
 http_archive(
@@ -33645,6 +33663,12 @@ cargo.rust_library(
     deps = [":serde_core-1"],
 )
 
+alias(
+    name = "serde_urlencoded",
+    actual = ":serde_urlencoded-0.7",
+    visibility = ["PUBLIC"],
+)
+
 http_archive(
     name = "serde_urlencoded-0.7.1.crate",
     sha256 = "d3491c14715ca2294c4d6a88f15e84739788c1d030eed8c110436aafdaa2f3fd",
@@ -38646,6 +38670,12 @@ cargo.rust_library(
         ":tokio-1",
         ":tokio-util-0.7",
     ],
+)
+
+alias(
+    name = "tokio-tungstenite",
+    actual = ":tokio-tungstenite-0.29",
+    visibility = ["PUBLIC"],
 )
 
 http_archive(

@@ -24,11 +24,12 @@ pub enum SettingsSection {
     Collaboration,
     Twitch,
     Mcp,
+    LocalApi,
     ArmorViewer,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::General,
         Self::Appearance,
         Self::Game,
@@ -38,6 +39,7 @@ impl SettingsSection {
         Self::Collaboration,
         Self::Twitch,
         Self::Mcp,
+        Self::LocalApi,
         Self::ArmorViewer,
     ];
 
@@ -52,6 +54,7 @@ impl SettingsSection {
             Self::Collaboration => t!("ui-settings-panel-collaboration"),
             Self::Twitch => t!("ui-settings-panel-twitch"),
             Self::Mcp => t!("ui-settings-panel-mcp"),
+            Self::LocalApi => t!("ui-settings-panel-local_api"),
             // The Armor Viewer tab's own name.
             Self::ArmorViewer => t!("ui-tabs-armor_viewer"),
         }
@@ -101,6 +104,10 @@ pub enum Setting {
     McpStartOnLaunch,
     McpBindAddress,
     McpPort,
+    LocalApiEnabled,
+    LocalApiPort,
+    /// Opens the API's documentation.
+    LocalApiDocs,
     ArmorPlateEdges,
     ArmorOpaqueHull,
     /// Stands in for the two above while nothing has been saved.
@@ -109,7 +116,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order the drawer lists them.
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 44] = [
         Self::Language,
         Self::DataSharing,
         Self::CodeIntegrity,
@@ -148,6 +155,9 @@ impl Setting {
         Self::McpStartOnLaunch,
         Self::McpBindAddress,
         Self::McpPort,
+        Self::LocalApiEnabled,
+        Self::LocalApiPort,
+        Self::LocalApiDocs,
         Self::ArmorPlateEdges,
         Self::ArmorOpaqueHull,
         Self::ArmorNoDefaults,
@@ -183,6 +193,7 @@ impl Setting {
             Self::DisplayName | Self::SuppressIpWarning | Self::DisableAutoOpen => SettingsSection::Collaboration,
             Self::TwitchGetToken | Self::TwitchToken | Self::TwitchChannel => SettingsSection::Twitch,
             Self::McpEnabled | Self::McpStartOnLaunch | Self::McpBindAddress | Self::McpPort => SettingsSection::Mcp,
+            Self::LocalApiEnabled | Self::LocalApiPort | Self::LocalApiDocs => SettingsSection::LocalApi,
             Self::ArmorPlateEdges | Self::ArmorOpaqueHull | Self::ArmorNoDefaults => SettingsSection::ArmorViewer,
         }
     }
@@ -227,6 +238,9 @@ impl Setting {
             Self::McpStartOnLaunch => t!("ui-settings-mcp-start_on_launch"),
             Self::McpBindAddress => t!("ui-settings-mcp-bind_address"),
             Self::McpPort => t!("ui-settings-mcp-port"),
+            Self::LocalApiEnabled => t!("ui-settings-local_api-enabled"),
+            Self::LocalApiPort => t!("ui-settings-local_api-port"),
+            Self::LocalApiDocs => t!("ui-settings-local_api-docs"),
             Self::ArmorPlateEdges => t!("ui-armor-plate_edges"),
             Self::ArmorOpaqueHull => t!("ui-armor-opaque_hull"),
             Self::ArmorNoDefaults => t!("ui-settings-panel-armor_defaults"),
@@ -274,6 +288,9 @@ impl Setting {
             Self::McpStartOnLaunch => t!("ui-settings-mcp-start_on_launch_description"),
             Self::McpBindAddress => t!("ui-settings-mcp-bind_address_description"),
             Self::McpPort => t!("ui-settings-mcp-port_description"),
+            Self::LocalApiEnabled => t!("ui-settings-local_api-enabled_description"),
+            Self::LocalApiPort => t!("ui-settings-local_api-port_description"),
+            Self::LocalApiDocs => t!("ui-settings-local_api-docs_description"),
             Self::ArmorPlateEdges | Self::ArmorOpaqueHull => t!("ui-settings-panel-armor_saved_description"),
             Self::ArmorNoDefaults => t!("ui-settings-armor-no_defaults"),
         }
@@ -306,6 +323,7 @@ impl Setting {
                 | Self::TwitchChannel
                 | Self::McpBindAddress
                 | Self::McpPort
+                | Self::LocalApiPort
         )
     }
 

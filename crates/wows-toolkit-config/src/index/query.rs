@@ -1705,6 +1705,24 @@ pub async fn replay_path_for_arena(pool: &SqlitePool, arena: ArenaId) -> Result<
     Ok(row.map(|(path,)| PathBuf::from(path)))
 }
 
+/// `arena`'s match as the searches list it, its record chosen as they choose it. `None` when the
+/// index holds no such match.
+pub async fn match_hit(pool: &SqlitePool, arena: ArenaId) -> Result<Option<MatchHit>, IndexError> {
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
+        "SELECT {MATCH_HIT_COLUMNS} \
+         FROM indexed_match m \
+         JOIN replay_record r ON r.record_id = ( \
+            SELECT rr.record_id FROM replay_record rr \
+            WHERE rr.arena_id = m.arena_id \
+            ORDER BY (rr.file_mtime IS NOT NULL) DESC, rr.indexed_at DESC LIMIT 1 ) \
+         WHERE m.arena_id = "
+    ));
+    qb.push_bind(arena.raw());
+    let row = qb.build().fetch_optional(pool).await?;
+
+    row.as_ref().map(row_to_match_hit).transpose()
+}
+
 fn row_to_vehicle(row: &sqlx::sqlite::SqliteRow) -> Result<IndexedVehicleRow, IndexError> {
     let relation: String = row.try_get("relation")?;
     let Some(relation) = VehicleRelation::from_db_str(&relation) else {

@@ -1,0 +1,7 @@
+---
+source: crates/wows-local-api/src/tests.rs
+expression: body
+---
+error:
+  code: no_match
+  message: no match has been observed

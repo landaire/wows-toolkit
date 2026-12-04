@@ -9,6 +9,8 @@ description = "MCP server answering World of Warships game data questions"
 
 [dependencies]
 wows-query = { workspace = true, features = ["download"] }
+# The loopback Host and Origin allowlists, shared with the local API.
+wows-local-api = { workspace = true }
 clap = { workspace = true }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 # rustls without a crypto provider; rustls-graviola is installed at startup.

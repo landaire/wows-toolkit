@@ -77,6 +77,8 @@ pub mod keys {
     pub const CODE_INTEGRITY: &str = "code_integrity";
     /// The MCP server's settings: a [`crate::mcp::McpSettings`].
     pub const MCP_SERVER: &str = "mcp_server";
+    /// The local API's settings: a [`crate::local_api::LocalApiSettings`].
+    pub const LOCAL_API: &str = "local_api";
 }
 
 /// A proxy setting as a URL a client can take.

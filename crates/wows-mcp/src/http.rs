@@ -17,27 +17,12 @@ use rmcp::transport::streamable_http_server::session::local::LocalSessionManager
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
+use wows_local_api::loopback;
 
 use crate::server::Handler;
 
 /// Path clients are told to use. The service answers on every path.
 const ENDPOINT_PATH: &str = "/mcp";
-
-/// Host names a loopback client may send. DNS rebinding makes a browser send
-/// an attacker's host name to a loopback address, so only these and the bound
-/// address itself are accepted.
-const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
-
-/// Browser origins served from this machine. Any other origin is a web page
-/// attempting a cross-site request.
-const LOOPBACK_ORIGINS: [&str; 6] = [
-    "http://localhost:*",
-    "http://127.0.0.1:*",
-    "http://[::1]:*",
-    "https://localhost:*",
-    "https://127.0.0.1:*",
-    "https://[::1]:*",
-];
 
 /// The bound address of an HTTP server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,18 +51,15 @@ impl HttpEndpoint {
         format!("http://{}{ENDPOINT_PATH}", SocketAddr::new(ip, self.address.port()))
     }
 
-    /// `Host` header values the server accepts.
+    /// `Host` header values the server accepts: loopback names and the bound address.
     pub fn allowed_hosts(self) -> Vec<String> {
-        let mut hosts: Vec<String> = LOOPBACK_HOSTS.iter().map(|host| (*host).to_owned()).collect();
-        hosts.push(self.address.to_string());
-
-        hosts
+        loopback::allowed_hosts(self.address)
     }
 
     /// `Origin` header values the server accepts. Requests without `Origin`
     /// come from non-browser clients and are accepted.
     pub fn allowed_origins() -> Vec<String> {
-        LOOPBACK_ORIGINS.iter().map(|origin| (*origin).to_owned()).collect()
+        loopback::LOOPBACK_ORIGINS.iter().map(|origin| (*origin).to_owned()).collect()
     }
 
     fn config(self, sessions: CancellationToken) -> StreamableHttpServerConfig {

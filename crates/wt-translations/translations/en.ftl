@@ -329,6 +329,7 @@ ui-settings-not_set = (not set)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = MCP Server
+ui-settings-panel-local_api = Local API
 ui-settings-panel-open = Open Settings
 ui-settings-panel-search_placeholder = Search settings
 ui-settings-panel-count = { $count ->
@@ -2826,3 +2827,15 @@ ui-mcp-status_running = MCP server running at { $url }. Click to stop.
 ui-mcp-status_starting = MCP server starting on { $address }
 ui-mcp-status_failed = MCP server failed to start. Click to retry.
 ui-mcp-status_stopped = MCP server stopped. Click to start.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = Enable local API
+ui-settings-local_api-enabled_description = Serve the current match, ship details, game translations and indexed replays to programs on this computer over HTTP and WebSocket. Starts with the program while on.
+ui-settings-local_api-port = Port
+ui-settings-local_api-port_description = TCP port to listen on. Only this computer can reach the API.
+ui-settings-local_api-docs = API documentation
+ui-settings-local_api-docs_description = Endpoints, message formats and examples.
+
+## ui.local_api
+ui-local_api-started = Local API running at { $url }
+ui-local_api-start_failed = Cannot start the local API: { $reason }

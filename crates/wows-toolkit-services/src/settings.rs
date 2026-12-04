@@ -9,6 +9,7 @@ use wows_toolkit_config::ReplaySettings;
 use wows_toolkit_config::queries;
 use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 use wows_toolkit_viewmodel::armor::options_panel::OptionsLayout;
+use wows_toolkit_viewmodel::local_api::LocalApiSettings;
 use wows_toolkit_viewmodel::mcp::McpSettings;
 use wows_toolkit_viewmodel::replay_sort::SortOrder;
 use wows_toolkit_viewmodel::settings::DataSharingMode;
@@ -105,6 +106,8 @@ pub struct StartupSettings {
     pub code_integrity: wows_toolkit_hardening::CodeIntegrityPreference,
     /// Whether the MCP server runs and where it listens.
     pub mcp: McpSettings,
+    /// Whether the local API runs and the port it listens on.
+    pub local_api: LocalApiSettings,
 }
 
 impl StartupSettings {
@@ -199,6 +202,8 @@ impl StartupSettings {
                 .unwrap_or_default();
         // Never enabled, on loopback, until the reader turns the server on.
         let mcp = queries::get_setting::<McpSettings>(pool, keys::MCP_SERVER).await.unwrap_or_default();
+        // Off, on the default port, until the reader turns the API on.
+        let local_api = queries::get_setting::<LocalApiSettings>(pool, keys::LOCAL_API).await.unwrap_or_default();
 
         Self {
             zoom,
@@ -235,6 +240,7 @@ impl StartupSettings {
             constants_commit,
             code_integrity,
             mcp,
+            local_api,
         }
     }
 }

@@ -48,6 +48,15 @@ pub struct LiveMatch {
     /// Whether a rating applies to this match. The roster's ratings are the
     /// players' career figures, shown only where this match's type is rated.
     pub rating_scope: RatingScope,
+    /// The map's resource name as the header gives it, such as
+    /// `spaces/16_OC_bees_to_honey`.
+    pub map_name: String,
+    /// The scenario's name as the header gives it, such as `Domination`.
+    pub scenario: String,
+    /// The battle type and match group as the header gives them. `None` where
+    /// an older client wrote no such field.
+    pub game_type: Option<String>,
+    pub match_group: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -142,7 +151,16 @@ impl LiveMatch {
         let battle_type = BattleType::from_value(meta.gameType.as_deref().unwrap_or(""), version);
         let rating_scope = RatingScope::of_battle(&battle_type, meta.matchGroup.as_deref().unwrap_or(""));
 
-        Some(Self { started_at: try_replay_timestamp(meta)?, build, players, rating_scope })
+        Some(Self {
+            started_at: try_replay_timestamp(meta)?,
+            build,
+            players,
+            rating_scope,
+            map_name: meta.mapName.clone(),
+            scenario: meta.scenario.clone(),
+            game_type: meta.gameType.clone(),
+            match_group: meta.matchGroup.clone(),
+        })
     }
 }
 

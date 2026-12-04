@@ -40,6 +40,7 @@ members = [
     "crates/wows-query",
     "crates/wows-ship-stats",
     "crates/wows-mcp",
+    "crates/wows-local-api",
     "crates/landaire-ui",
     "build-support/buck/reindeer-features",
 ]
@@ -66,6 +67,7 @@ wows-replay-insights = { version = "0.16.0", path = "crates/wows-replay-insights
 replayshark = { path = "crates/replayshark" }
 wows-query = { path = "crates/wows-query" }
 wows-mcp = { path = "crates/wows-mcp" }
+wows-local-api = { path = "crates/wows-local-api" }
 wows-ship-stats = { path = "crates/wows-ship-stats" }
 wt-collab-client = { path = "crates/wt-collab-client" }
 wt-collab-protocol = { path = "crates/wt-collab-protocol" }

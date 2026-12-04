@@ -46,6 +46,10 @@ pub enum SettingFault {
     McpPortInvalid { input: String },
     /// Another program holds the MCP server's port.
     McpPortInUse,
+    /// The typed local API port is not one from 1 to 65535.
+    LocalApiPortInvalid { input: String },
+    /// Another program holds the local API's port.
+    LocalApiPortInUse,
 }
 
 impl SettingFault {
@@ -63,8 +67,10 @@ impl SettingFault {
             Self::McpAddressNotLoopback { input } => {
                 t!("ui-settings-mcp-address_not_loopback", input = input).into_owned()
             }
-            Self::McpPortInvalid { input } => t!("ui-settings-mcp-port_invalid", input = input).into_owned(),
-            Self::McpPortInUse => t!("ui-settings-mcp-port_in_use").into_owned(),
+            Self::McpPortInvalid { input } | Self::LocalApiPortInvalid { input } => {
+                t!("ui-settings-mcp-port_invalid", input = input).into_owned()
+            }
+            Self::McpPortInUse | Self::LocalApiPortInUse => t!("ui-settings-mcp-port_in_use").into_owned(),
         }
     }
 }
@@ -128,6 +134,14 @@ pub fn setting_faults(shell: Shell, setting: Setting) -> Vec<SettingFault> {
             }
             if shell.mcp_port_in_use() {
                 faults.push(SettingFault::McpPortInUse);
+            }
+        }
+        Setting::LocalApiPort => {
+            if let Some(input) = shell.local_api.port_refused() {
+                faults.push(SettingFault::LocalApiPortInvalid { input });
+            }
+            if shell.local_api_port_in_use() {
+                faults.push(SettingFault::LocalApiPortInUse);
             }
         }
         // Nothing else has a state that keeps it from working.

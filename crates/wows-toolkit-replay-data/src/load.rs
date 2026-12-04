@@ -99,9 +99,24 @@ fn game_params_bin_path(build: u32) -> PathBuf {
 }
 
 /// A game translation catalog and the `texts/` directory it was read from.
-struct GameTranslations {
+pub struct GameTranslations {
     catalog: Catalog,
     language: String,
+}
+
+impl GameTranslations {
+    /// The text `key` names. `None` when the catalog has no entry for it, which gettext reports
+    /// by giving the key back.
+    pub fn translate<'a>(&'a self, key: &'a str) -> Option<&'a str> {
+        let text = self.catalog.gettext(key);
+
+        (text != key).then_some(text)
+    }
+
+    /// The catalog's directory under `texts/`, such as `en` or `pt_br`.
+    pub fn language(&self) -> &str {
+        &self.language
+    }
 }
 
 fn translation_directories(locale: &str) -> Vec<String> {
@@ -154,21 +169,81 @@ fn load_translations_for_build(
 ) -> Option<GameTranslations> {
     let dump_dir = dump_base.and_then(|base| dump_for_build(base, build, None));
     let cas = dump_dir.as_deref().and_then(BuildCas::open);
-    for directory in translation_directories(locale) {
-        if let Some(wows_dir) = wows_dir {
-            let live_path = wows_dir.join(format!("bin/{build}/res/texts/{directory}/LC_MESSAGES/global.mo"));
-            if let Some(translations) = parse_translation_catalog(&live_path, build, &directory) {
-                return Some(translations);
-            }
-        }
-        if let Some(cas) = &cas
-            && let Some(path) = cas.derived_path(&format!("translations/{directory}/LC_MESSAGES/global.mo"))
-            && let Some(translations) = parse_translation_catalog(&path, build, &directory)
-        {
+
+    translation_directories(locale)
+        .iter()
+        .find_map(|directory| read_build_translations(wows_dir, cas.as_ref(), build, directory))
+}
+
+/// `build`'s catalog in `directory`, from the install when it has the build and otherwise from the
+/// game-data cache.
+fn read_build_translations(
+    wows_dir: Option<&Path>,
+    cas: Option<&BuildCas>,
+    build: u32,
+    directory: &str,
+) -> Option<GameTranslations> {
+    if let Some(wows_dir) = wows_dir {
+        let live_path = wows_dir.join(format!("bin/{build}/res/texts/{directory}/LC_MESSAGES/global.mo"));
+        if let Some(translations) = parse_translation_catalog(&live_path, build, directory) {
             return Some(translations);
         }
     }
-    None
+    let path = cas?.derived_path(&format!("translations/{directory}/LC_MESSAGES/global.mo"))?;
+
+    parse_translation_catalog(&path, build, directory)
+}
+
+/// Whether `language` is a plain `texts/` directory name, such as `en` or `zh_tw`, and so safe to
+/// join into a path.
+fn is_language_directory(language: &str) -> bool {
+    (1..=16).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+}
+
+/// `build`'s catalog in exactly `language`, with no fallback to another language. `None` when
+/// neither the install nor the game-data cache has one, or when `language` is not a directory name.
+pub fn build_translations(
+    wows_dir: Option<&Path>,
+    dump_base: Option<&Path>,
+    build: u32,
+    language: &str,
+) -> Option<GameTranslations> {
+    if !is_language_directory(language) {
+        return None;
+    }
+    let dump_dir = dump_base.and_then(|base| dump_for_build(base, build, None));
+    let cas = dump_dir.as_deref().and_then(BuildCas::open);
+
+    read_build_translations(wows_dir, cas.as_ref(), build, language)
+}
+
+/// Every language `build` has a catalog in, from the install and the game-data cache, sorted.
+pub fn build_translation_languages(wows_dir: Option<&Path>, dump_base: Option<&Path>, build: u32) -> Vec<String> {
+    let mut languages = Vec::new();
+
+    if let Some(wows_dir) = wows_dir
+        && let Ok(entries) = std::fs::read_dir(wows_dir.join(format!("bin/{build}/res/texts")))
+    {
+        let installed = entries
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().join("LC_MESSAGES/global.mo").is_file())
+            .filter_map(|entry| entry.file_name().into_string().ok());
+        languages.extend(installed);
+    }
+
+    let dump_dir = dump_base.and_then(|base| dump_for_build(base, build, None));
+    if let Some(cas) = dump_dir.as_deref().and_then(BuildCas::open) {
+        let cached = cas.metadata().derived.keys().filter_map(|path| {
+            path.strip_prefix("translations/")?.strip_suffix("/LC_MESSAGES/global.mo").map(str::to_owned)
+        });
+        languages.extend(cached);
+    }
+
+    languages.retain(|language| is_language_directory(language));
+    languages.sort();
+    languages.dedup();
+
+    languages
 }
 
 /// The language of the catalog a provider holds.
