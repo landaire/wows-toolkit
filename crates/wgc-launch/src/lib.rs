@@ -23,6 +23,13 @@ mod spawn;
 mod view;
 mod wineserver;
 
+/// Held shared while a test starts processes, and exclusively while a test holds a file that a
+/// forked child must not copy. A child holds every descriptor of the parent from fork until it
+/// execs: a program open for writing then fails to run with ETXTBSY, and a lock file stays locked
+/// after the parent closes it.
+#[cfg(test)]
+static TEST_FORKS: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 pub use crate::dirs::InstallKey;
 pub use crate::dirs::InstallStateDir;
 pub use crate::dirs::RuntimeDirs;

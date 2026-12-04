@@ -787,6 +787,7 @@ mod tests {
             eprintln!("skipped: /dev/fuse, fuse-overlayfs or fusermount is unavailable");
             return;
         };
+        let _running = crate::TEST_FORKS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let install = tmp.path().join("install");
         write(&install.join("res/game.xml"), "lower");

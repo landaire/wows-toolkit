@@ -451,12 +451,14 @@ mod tests {
             id: SessionId::new(format!("test-{}", std::process::id())),
             install: Some(install.clone()),
         };
+        let running = crate::TEST_FORKS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let child = std::process::Command::new("sleep")
             .arg("60")
             .env(SESSION_ENV, marker.id.as_str())
             .env(SESSION_INSTALL_ENV, &install)
             .spawn()
             .unwrap();
+        drop(running);
         let process = GameProcess::new(child, marker.clone(), None, None, lock);
         let handle = process.handle();
 
