@@ -283,6 +283,19 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
             settings.replay.clone()
         });
     };
+    let show_unreadable = Signal::derive_local(move || {
+        // Unchecked until the settings are read, as the setting's own default is.
+        let on = services.settings.read(|settings| settings.replay.show_replays_without_game_data).unwrap_or(false);
+        if on { Checked::Yes } else { Checked::No }
+    });
+    let set_show_unreadable = move |checked: Checked| {
+        services.settings.edit(keys::REPLAY_SETTINGS, |settings| {
+            settings.replay.show_replays_without_game_data = checked == Checked::Yes;
+            settings.replay.clone()
+        });
+    };
+    let show_unreadable_box = NodeRef::new();
+    let show_unreadable_name = NodeRef::new();
     let grouping = Signal::derive_local(move || vec![grouping_value(control.grouping.get()).to_owned()]);
     let set_grouping = move |values: Vec<String>| {
         // A press on the grouping already chosen would leave none; the choice stays.
@@ -379,6 +392,22 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
                                 }
                             }
                             TooltipContent {{locale.text("ui-replay-anonymize_names_tooltip")}}
+                        }
+                        Tooltip {
+                            TooltipTrigger {
+                                row(class = "wt-listing-options__check") {
+                                    Checkbox(
+                                        checked = Binding::controlled(show_unreadable, set_show_unreadable),
+                                        node_ref = show_unreadable_box,
+                                        labelled_by = show_unreadable_name,
+                                        attr:data-testid = "replay-listing-show-without-game-data"
+                                    )
+                                    Label(node_ref = show_unreadable_name, control = show_unreadable_box) {
+                                        {locale.text("ui-replay-show_without_game_data")}
+                                    }
+                                }
+                            }
+                            TooltipContent {{locale.text("ui-replay-show_without_game_data_tooltip")}}
                         }
                         Separator()
                         text(class = "wt-listing-options__title") {{locale.text("ui-stats-session_title")}}

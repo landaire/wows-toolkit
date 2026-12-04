@@ -1,5 +1,6 @@
 //! The listing's rows as a [`TreeModel`]: the shared Date/Ship grouping with what each row draws.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
@@ -138,6 +139,8 @@ pub struct TreeInputs<'a> {
     pub record_scope: RecordScope,
     pub locale: Option<&'a str>,
     pub names: NameDisplay,
+    /// Builds whose replays are left out.
+    pub hidden_builds: &'a BTreeSet<u32>,
 }
 
 impl BrowserTree {
@@ -145,6 +148,7 @@ impl BrowserTree {
         let lites: Vec<ReplayLite> = inputs
             .files
             .iter()
+            .filter(|file| file.listed.build.is_none_or(|build| !inputs.hidden_builds.contains(&build)))
             .map(|file| ReplayLite::from_scanned(file, inputs.cache, inputs.fallback, inputs.summaries.get(&file.path)))
             .collect();
         let mut hover: HashMap<PathBuf, Vec<HoverFact>> = lites

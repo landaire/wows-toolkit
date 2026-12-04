@@ -498,6 +498,11 @@ impl GameDataCache {
         }
     }
 
+    /// Whether a game install is configured, against which a build can be judged unreadable.
+    pub fn has_install(&self) -> bool {
+        self.wows_dir.as_deref().is_some_and(|directory| !directory.as_os_str().is_empty())
+    }
+
     fn dump_base(&self) -> Option<PathBuf> {
         self.storage.read().unwrap_or_else(|poisoned| poisoned.into_inner()).dump_base.clone()
     }

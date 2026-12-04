@@ -108,6 +108,10 @@ pub struct ReplaySettings {
     /// Which optional elements a replay listing row draws.
     #[serde(default)]
     pub listing_row_elements: ListingRowElements,
+    /// Whether a listing shows replays of builds nothing on this machine can read: not installed
+    /// and not in the game data cache.
+    #[serde(default)]
+    pub show_replays_without_game_data: bool,
 }
 
 impl Default for ReplaySettings {
@@ -132,6 +136,7 @@ impl Default for ReplaySettings {
             anonymize_player_names: false,
             group_win_rate_all_modes: false,
             listing_row_elements: ListingRowElements::default(),
+            show_replays_without_game_data: false,
         }
     }
 }

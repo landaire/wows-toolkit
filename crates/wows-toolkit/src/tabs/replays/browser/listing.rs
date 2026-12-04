@@ -7,6 +7,7 @@
 //! checked against the scan and watch it belongs to, since the listing may have been read again
 //! while it was on its way.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
@@ -164,6 +165,8 @@ pub struct Listing {
     /// Replays the watch just added, whose rows glow once as they arrive whether or not they are
     /// opened.
     pub glowing: RwSignal<HashSet<PathBuf>, LocalStorage>,
+    /// Builds of listed replays that nothing on this machine can read, as of the last scan.
+    unreadable_builds: RwSignal<BTreeSet<u32>, LocalStorage>,
 
     work: StoredValue<Work, LocalStorage>,
 }
@@ -221,6 +224,7 @@ impl Listing {
             kept: TreeMemory::new(),
             arrivals: RwSignal::new_local(HashSet::new()),
             glowing: RwSignal::new_local(HashSet::new()),
+            unreadable_builds: RwSignal::new_local(BTreeSet::new()),
             work: StoredValue::new_local(Work {
                 services,
                 owner: Owner::current().expect("a listing is made inside a component"),
@@ -283,23 +287,33 @@ impl Listing {
             let all_modes =
                 services.settings.read(|settings| settings.replay.group_win_rate_all_modes).unwrap_or(false);
             let record_scope = if all_modes { RecordScope::AllModes } else { RecordScope::Rated };
+            // Hidden only once the settings are read, as the setting's own default hides them.
+            let show_unreadable =
+                services.settings.read(|settings| settings.replay.show_replays_without_game_data).unwrap_or(true);
+            // Dropped replays were named one by one, so each is shown.
+            let dropped = self.source.with(|source| matches!(source, ListingSource::Dropped(_)));
+            let no_builds = BTreeSet::new();
             let fallback = match &state {
                 GameDataState::Ready(loaded) => Some(std::sync::Arc::clone(loaded.provider())),
                 _ => None,
             };
-            let tree = self.files.with(|files| {
-                self.unreadable.with(|unreadable| {
-                    self.summaries.with(|summaries| {
-                        BrowserTree::build(&TreeInputs {
-                            files,
-                            unreadable,
-                            summaries,
-                            cache: cache.as_ref(),
-                            fallback: fallback.as_deref(),
-                            grouping,
-                            record_scope,
-                            locale: locale.as_deref(),
-                            names,
+            let tree = self.unreadable_builds.with(|unreadable_builds| {
+                let hidden_builds = if show_unreadable || dropped { &no_builds } else { unreadable_builds };
+                self.files.with(|files| {
+                    self.unreadable.with(|unreadable| {
+                        self.summaries.with(|summaries| {
+                            BrowserTree::build(&TreeInputs {
+                                files,
+                                unreadable,
+                                summaries,
+                                cache: cache.as_ref(),
+                                fallback: fallback.as_deref(),
+                                grouping,
+                                record_scope,
+                                locale: locale.as_deref(),
+                                names,
+                                hidden_builds,
+                            })
                         })
                     })
                 })
@@ -358,8 +372,17 @@ impl Listing {
 
     /// The selected replays, sorted. Groups in the selection add nothing.
     pub fn selected_paths(self) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = self.selection.with_untracked(|selection| {
-            selection.iter().filter_map(|key| key.leaf_path().map(Path::to_path_buf)).collect()
+        // A selected row the tree no longer lists, such as one of a build now hidden, is not
+        // acted on.
+        let mut paths: Vec<PathBuf> = self.tree.with_untracked(|tree| {
+            self.selection.with_untracked(|selection| {
+                selection
+                    .iter()
+                    .filter_map(|key| key.leaf_path())
+                    .filter(|path| tree.leaf(path).is_some())
+                    .map(Path::to_path_buf)
+                    .collect()
+            })
         });
         paths.sort();
 
@@ -748,6 +771,13 @@ impl Listing {
         // Before the settings name a cache nothing is offered unasked.
         let Some(cache) = self.work.with_value(|work| work.services.game_data.cache_untracked()) else { return };
         let missing = self.files.with_untracked(|files| missing_builds(files, &cache));
+        // Without an install every build reads as missing, and hiding them all would leave an
+        // unconfigured app with an empty listing.
+        let unreadable: BTreeSet<u32> =
+            if cache.has_install() { missing.iter().map(|missing| missing.build).collect() } else { BTreeSet::new() };
+        if self.unreadable_builds.with_untracked(|known| *known != unreadable) {
+            self.unreadable_builds.set(unreadable);
+        }
         if !missing.is_empty() {
             self.say(ListingEvent::BuildsMissing(missing));
         }

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
@@ -1450,6 +1451,7 @@ fn a_rated_row_carries_its_rating_and_outcome() {
         record_scope: RecordScope::Rated,
         locale: None,
         names: NameDisplay::Real,
+        hidden_builds: &BTreeSet::new(),
     });
 
     let rated = tree.leaf(&rated).expect("the replay is listed");
@@ -1484,6 +1486,7 @@ fn grouping_by_date_puts_each_replay_under_its_day_and_keeps_group_keys() {
         record_scope: RecordScope::Rated,
         locale: None,
         names: NameDisplay::Real,
+        hidden_builds: &BTreeSet::new(),
     };
     let tree = BrowserTree::build(&inputs);
 
