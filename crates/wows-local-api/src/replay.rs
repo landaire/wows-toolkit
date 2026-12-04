@@ -103,9 +103,30 @@ pub struct ReplaySummary {
     pub kills: Option<i64>,
     pub personal_rating: Option<f64>,
     pub match_contribution: Option<f64>,
+    /// `None` when the replay's results did not carry the recording player's credits or
+    /// experience.
+    pub economics: Option<ReplayEconomics>,
     /// Whether the server's battle results are in the replay.
     pub results_available: bool,
     pub replay_path: String,
+}
+
+/// The recording player's credits and experience for the battle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayEconomics {
+    /// Base credits, before premium and bonuses. The credit fields are `None` when the battle
+    /// paid no credits.
+    pub base_credits: Option<u64>,
+    /// Credits earned, before the battle cost.
+    pub gross_credits: Option<u64>,
+    /// Service, resupply, camouflage, signals and economic bonuses bought with credits.
+    pub battle_cost: Option<u64>,
+    /// Credits earned less the battle cost. Negative when the battle cost more than it earned.
+    pub net_credits: Option<i64>,
+    /// The experience fields are `None` when the results did not carry them.
+    pub ship_xp: Option<u64>,
+    /// `None` also when the battle paid no free experience.
+    pub free_xp: Option<u64>,
 }
 
 /// A ship as the replay index recorded it. `name` is in the language of indexing.
@@ -187,7 +208,8 @@ pub struct ReplayResults {
     /// Whether the server's results are still to come, as for a battle that has only just ended.
     pub results_pending: bool,
     pub replay_path: String,
-    /// The export document: `metadata`, `vehicles` and `game_chat`.
+    /// The export document: `metadata`, `vehicles`, `game_chat` and, when the results carry
+    /// them, the recording player's `economics`.
     pub export: Value,
     /// Translation keys and identifiers for the translated text in `export`, which keeps the
     /// export file's shape.

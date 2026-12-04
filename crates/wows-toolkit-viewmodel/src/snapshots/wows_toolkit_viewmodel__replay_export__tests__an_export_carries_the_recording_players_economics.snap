@@ -1,0 +1,31 @@
+---
+source: crates/wows-toolkit-viewmodel/src/replay_export.rs
+expression: "serde_json::to_string_pretty(&json[\"economics\"]).expect(\"the economics serialize\")"
+---
+{
+  "credits": {
+    "base": 80000,
+    "battle": 120000,
+    "battle_cost": 171000,
+    "bonuses": 30000,
+    "compensation": 2400,
+    "costs": {
+      "camouflage": 6000,
+      "doubloons": 0,
+      "economic_bonuses": 0,
+      "resupply": 15000,
+      "service": 150000,
+      "signals": 0
+    },
+    "gross": 152400,
+    "net": -18600,
+    "penalty": 0
+  },
+  "experience": {
+    "base": 1100,
+    "commander": 2420,
+    "free": 121,
+    "ship": 2420
+  },
+  "premium": "Warships"
+}

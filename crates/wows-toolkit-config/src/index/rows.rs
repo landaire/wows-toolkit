@@ -323,6 +323,7 @@ pub struct MatchHit {
     /// when the roster carries no rating for them.
     pub self_mc: Option<f64>,
     pub self_credits: Option<RecordCredits>,
+    pub self_experience: Option<RecordExperience>,
     pub results_available: bool,
     pub replay_path: PathBuf,
     pub file_mtime: Option<i64>,

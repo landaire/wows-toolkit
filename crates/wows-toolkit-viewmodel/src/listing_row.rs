@@ -640,6 +640,7 @@ mod tests {
                 battle_cost: Credits::new(171_000),
                 net: NetCredits::new(-18_600),
             }),
+            self_experience: None,
             results_available: true,
             replay_path: std::path::PathBuf::from("a.wowsreplay"),
             file_mtime: Some(42),

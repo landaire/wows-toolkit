@@ -25,6 +25,7 @@ use super::rows::ClanCorrection;
 use super::rows::Credits;
 use super::rows::DivisionMate;
 use super::rows::DivisionMateEncounter;
+use super::rows::Experience;
 use super::rows::IndexError;
 use super::rows::IndexSource;
 use super::rows::IndexWriteMode;
@@ -42,6 +43,7 @@ use super::rows::PrInputs;
 use super::rows::PrRepair;
 use super::rows::PrTarget;
 use super::rows::RecordCredits;
+use super::rows::RecordExperience;
 use super::rows::RecordId;
 use super::rows::ReplayRecord;
 use super::rows::ResultsWrite;
@@ -171,7 +173,8 @@ const MATCH_HIT_COLUMNS: &str = "m.arena_id, m.timestamp, m.map, m.game_mode, m.
      (SELECT v.mc FROM indexed_vehicle v \
         WHERE v.arena_id = m.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS self_mc, \
      r.self_survived, r.self_damage, r.self_kills, r.self_pr, r.self_base_credits, r.self_gross_credits, \
-     r.self_battle_cost, r.self_net_credits, r.results_available, r.replay_path, r.file_mtime";
+     r.self_battle_cost, r.self_net_credits, r.self_ship_xp, r.self_free_xp, r.results_available, r.replay_path, \
+     r.file_mtime";
 
 /// The live source's id, or `None` when the indexer has not created it yet.
 /// Readers must not create the row; that is the indexing path's job. A reader
@@ -994,6 +997,21 @@ fn row_credits(row: &sqlx::sqlite::SqliteRow) -> Result<Option<RecordCredits>, I
     }))
 }
 
+/// The stored experience columns as one group, `None` without a usable ship
+/// experience. A negative stored amount is nonsense and reads as absent.
+fn row_experience(row: &sqlx::sqlite::SqliteRow) -> Result<Option<RecordExperience>, IndexError> {
+    let ship: Option<i64> = row.try_get("self_ship_xp")?;
+    let free: Option<i64> = row.try_get("self_free_xp")?;
+    let Some(Ok(ship)) = ship.map(u64::try_from) else {
+        return Ok(None);
+    };
+
+    Ok(Some(RecordExperience {
+        ship: Experience::new(ship),
+        free: free.and_then(|free| u64::try_from(free).ok()).map(Experience::new),
+    }))
+}
+
 pub async fn arena_ids_in_source(pool: &SqlitePool, source: SourceId) -> Result<HashSet<ArenaId>, IndexError> {
     let rows: Vec<(i64,)> = sqlx::query_as("SELECT DISTINCT arena_id FROM replay_record WHERE source_id = ?1")
         .bind(source.0)
@@ -1318,6 +1336,7 @@ fn row_to_match_hit(row: &sqlx::sqlite::SqliteRow) -> Result<MatchHit, IndexErro
         self_pr: row.try_get("self_pr")?,
         self_mc: row.try_get("self_mc")?,
         self_credits: row_credits(row)?,
+        self_experience: row_experience(row)?,
         results_available: row.try_get("results_available")?,
         replay_path: std::path::PathBuf::from(row.try_get::<String, _>("replay_path")?),
         file_mtime: row.try_get("file_mtime")?,

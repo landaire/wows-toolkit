@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use serde::Serialize;
 use serde::Serializer;
 use wows_replay_insights::battle_report::Damage;
+use wows_replay_insights::battle_report::Economics;
 use wows_replay_insights::battle_report::Hits;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
@@ -32,6 +33,10 @@ pub struct Match {
     pub vehicles: Vec<Vehicle>,
     pub metadata: Metadata,
     pub game_chat: Vec<Message>,
+    /// The recording player's credits and experience. Kept in a stripped
+    /// export: it is the recorder's own data.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub economics: Option<Economics>,
 }
 
 impl Match {
@@ -94,6 +99,7 @@ impl Match {
                 .filter(|message| message.sender_relation.is_some())
                 .filter_map(Message::from_game_message)
                 .collect(),
+            economics: normalized.economics,
         };
 
         if is_debug_mode { match_data } else { match_data.stripped() }
@@ -674,6 +680,14 @@ pub fn exported_file_stem(
 
 #[cfg(test)]
 mod tests {
+    use wows_replay_insights::battle_report::CreditEarnings;
+    use wows_replay_insights::battle_report::ExperienceEarnings;
+    use wows_replay_insights::battle_report::OperatingCosts;
+    use wows_replay_insights::battle_report::PremiumAccount;
+    use wowsunpack::game_params::types::Credits;
+    use wowsunpack::game_params::types::Doubloons;
+    use wowsunpack::game_params::types::Experience;
+
     use super::*;
 
     /// A vehicle carrying only what `stripped` looks at; every other field is
@@ -735,6 +749,7 @@ mod tests {
                 battle_result: None,
             },
             game_chat: Vec::new(),
+            economics: None,
         }
     }
 
@@ -786,5 +801,50 @@ mod tests {
     fn stripping_drops_no_vehicle() {
         let full = document(vec![vehicle(true, false, false), vehicle(false, true, true)]);
         assert_eq!(full.clone().stripped().vehicles.len(), full.vehicles.len());
+    }
+
+    fn economics() -> Economics {
+        Economics {
+            premium: PremiumAccount::Warships,
+            credits: Some(CreditEarnings {
+                base: Credits::new(80_000),
+                battle: Credits::new(120_000),
+                bonuses: Credits::new(30_000),
+                compensation: Credits::new(2_400),
+                penalty: Credits::new(0),
+                gross: Credits::new(152_400),
+                costs: OperatingCosts {
+                    service: Credits::new(150_000),
+                    resupply: Credits::new(15_000),
+                    camouflage: Credits::new(6_000),
+                    signals: Credits::new(0),
+                    economic_bonuses: Credits::new(0),
+                    doubloons: Doubloons::new(0),
+                },
+            }),
+            experience: Some(ExperienceEarnings {
+                base: Experience::new(1_100),
+                ship: Experience::new(2_420),
+                free: Some(Experience::new(121)),
+                commander: Some(Experience::new(2_420)),
+            }),
+        }
+    }
+
+    /// A stripped export still carries the recording player's economics, in
+    /// the shape ShipBuilds.com reads.
+    #[test]
+    fn an_export_carries_the_recording_players_economics() {
+        let exported = Match { economics: Some(economics()), ..document(Vec::new()) }.stripped();
+
+        let json = serde_json::to_value(&exported).expect("the export serializes");
+        insta::assert_snapshot!(serde_json::to_string_pretty(&json["economics"]).expect("the economics serialize"));
+    }
+
+    #[test]
+    fn an_export_without_economics_omits_the_field() {
+        let json = serde_json::to_value(document(Vec::new())).expect("the export serializes");
+
+        assert!(json.get("economics").is_none());
     }
 }

@@ -633,18 +633,21 @@ async fn credit_and_experience_terms_filter_on_the_recording_players_earnings() 
 }
 
 #[tokio::test]
-async fn a_hit_carries_the_credits_its_record_stored() {
+async fn a_hit_carries_the_earnings_its_record_stored() {
     let pool = mem_pool().await;
     seed_earnings(&pool, 1, Some(earned(75_000, 150_000, 170_000)), Some(gained(1_200, Some(60)))).await;
     seed_earnings(&pool, 2, None, Some(gained(800, None))).await;
+    seed_earnings(&pool, 3, None, None).await;
 
     let found = hits(&pool, &Expr::All(vec![])).await;
-    let credits_of = |arena: i64| {
-        found.iter().find(|hit| hit.arena_id == ArenaId::new(arena)).expect("a hit per seeded arena").self_credits
-    };
-    assert_eq!(credits_of(1), Some(earned(75_000, 150_000, 170_000)));
-    assert_eq!(credits_of(1).map(|credits| credits.net.value()), Some(-20_000));
-    assert_eq!(credits_of(2), None);
+    let hit_of =
+        |arena: i64| found.iter().find(|hit| hit.arena_id == ArenaId::new(arena)).expect("a hit per seeded arena");
+    assert_eq!(hit_of(1).self_credits, Some(earned(75_000, 150_000, 170_000)));
+    assert_eq!(hit_of(1).self_credits.map(|credits| credits.net.value()), Some(-20_000));
+    assert_eq!(hit_of(1).self_experience, Some(gained(1_200, Some(60))));
+    assert_eq!(hit_of(2).self_credits, None);
+    assert_eq!(hit_of(2).self_experience, Some(gained(800, None)));
+    assert_eq!(hit_of(3).self_experience, None);
 }
 
 /// A pass reading the results through constants for another build stores none

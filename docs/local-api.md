@@ -424,6 +424,14 @@ The replays WoWs Toolkit has indexed, newest first, a page at a time. Parameters
       "kills": 2,
       "personal_rating": 2210.5,
       "match_contribution": 1.4,
+      "economics": {
+        "base_credits": 80000,
+        "gross_credits": 152400,
+        "battle_cost": 171000,
+        "net_credits": -18600,
+        "ship_xp": 2420,
+        "free_xp": 121
+      },
       "results_available": true,
       "replay_path": "C:\\Games\\World_of_Warships\\replays\\20260528_222640_PJSB018-Yamato_16_OC_bees_to_honey.wowsreplay"
     }
@@ -435,6 +443,12 @@ The replays WoWs Toolkit has indexed, newest first, a page at a time. Parameters
 `map`, `game_mode` and `ship.name` are the text the index stored, in the language WoWs Toolkit
 was in when the replay was indexed. The `_key` fields come from the replay file and are `null`
 when the file can no longer be read. `outcome` is `win`, `loss`, `draw` or `unknown`.
+`economics` is the recording player's credits and experience: `gross_credits` is what the
+battle earned, `battle_cost` the service, resupply and other costs paid in credits, and
+`net_credits` the difference, negative when the battle cost more than it earned. The credit
+fields are `null` for a battle that pays no credits, such as a training room, and `free_xp` for
+one that pays no free experience. `economics` is `null` when the replay's results do not carry
+them.
 `next_offset` is `null` on the last page, and also once it would pass 10000, the deepest offset
 allowed; narrow the query with `q` to reach older replays.
 
@@ -494,8 +508,9 @@ Results are `null` when the replay holds none.
 ### `GET /api/v1/replays/{arena_id}/results`
 
 The replay's complete results, in the document **Export > JSON** writes: `metadata`, every
-player's ship, build, damage, ribbons and achievements in `vehicles`, and `game_chat`. Enemy
-builds are left out, as in an ordinary export. The replay is parsed with the game data of its
+player's ship, build, damage, ribbons and achievements in `vehicles`, `game_chat`, and the
+recording player's credits and experience in `economics`. Enemy builds are left out, as in an
+ordinary export. The replay is parsed with the game data of its
 own build, which takes a few seconds.
 
 ```json
@@ -504,7 +519,7 @@ own build, which takes a few seconds.
   "build": 13699633,
   "results_pending": false,
   "replay_path": "C:\\Games\\World_of_Warships\\replays\\20260528_222640_PJSB018-Yamato_16_OC_bees_to_honey.wowsreplay",
-  "export": { "metadata": { "...": "..." }, "vehicles": [], "game_chat": [] },
+  "export": { "metadata": { "...": "..." }, "vehicles": [], "game_chat": [], "economics": { "...": "..." } },
   "keys": { "...": "see below" }
 }
 ```
@@ -545,3 +560,10 @@ one entry per `export.vehicles` entry, in the same order:
 mode keys are `null` when the replay file's header can no longer be read. Build entries in
 `export` (upgrades, signals, modules, abilities) carry their `game_params_name` identifier. `results_pending` is true for a battle that has only just ended, whose server
 results are not in the replay yet.
+
+`export.economics` is left out when the replay's results do not carry the recording player's
+credits and experience. Otherwise it holds `premium` (`None`, `Wargaming` or `Warships`),
+`credits` and `experience`. `credits` is `null` for a battle that pays no credits; it lists
+`base`, `battle`, `bonuses`, `compensation`, `penalty`, `gross`, the operating `costs`, their
+total `battle_cost`, and `net`, which is `gross` less `battle_cost`. `experience` lists `base`,
+`ship`, `free` and `commander`.

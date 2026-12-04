@@ -104,9 +104,49 @@ pub struct IndexedMatch {
     pub kills: Option<i64>,
     /// Personal rating of the recording player's battle.
     pub personal_rating: Option<f64>,
+    /// The recording player's credits and experience. Absent when the replay's results did not
+    /// carry them.
+    pub economics: Option<IndexedEconomics>,
     /// Whether the server's battle results are in the replay.
     pub results_available: bool,
     pub replay_path: String,
+}
+
+/// The recording player's credits and experience for the battle.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct IndexedEconomics {
+    /// Base credits, before premium and bonuses. The credit fields are absent when the battle
+    /// paid no credits.
+    pub base_credits: Option<u64>,
+    /// Credits earned, before the battle cost.
+    pub gross_credits: Option<u64>,
+    /// Service, resupply, camouflage, signals and economic bonuses bought with credits.
+    pub battle_cost: Option<u64>,
+    /// Credits earned less the battle cost. Negative when the battle cost more than it earned.
+    pub net_credits: Option<i64>,
+    /// Ship experience. The experience fields are absent when the results did not carry them.
+    pub ship_xp: Option<u64>,
+    /// Free experience. Absent also when the battle paid no free experience.
+    pub free_xp: Option<u64>,
+}
+
+impl IndexedEconomics {
+    fn from_hit(hit: &MatchHit) -> Option<Self> {
+        let credits = hit.self_credits;
+        let experience = hit.self_experience;
+        if credits.is_none() && experience.is_none() {
+            return None;
+        }
+
+        Some(Self {
+            base_credits: credits.map(|credits| credits.base.value()),
+            gross_credits: credits.map(|credits| credits.gross.value()),
+            battle_cost: credits.map(|credits| credits.battle_cost.value()),
+            net_credits: credits.map(|credits| credits.net.value()),
+            ship_xp: experience.map(|experience| experience.ship.value()),
+            free_xp: experience.and_then(|experience| experience.free).map(|free| free.value()),
+        })
+    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -131,6 +171,8 @@ impl From<MatchOutcome> for Outcome {
 
 impl From<MatchHit> for IndexedMatch {
     fn from(hit: MatchHit) -> Self {
+        let economics = IndexedEconomics::from_hit(&hit);
+
         Self {
             arena_id: hit.arena_id.raw(),
             played_at: hit.timestamp.to_string(),
@@ -145,6 +187,7 @@ impl From<MatchHit> for IndexedMatch {
             damage: hit.self_damage,
             kills: hit.self_kills,
             personal_rating: hit.self_pr,
+            economics,
             results_available: hit.results_available,
             replay_path: shown(&hit.replay_path),
         }

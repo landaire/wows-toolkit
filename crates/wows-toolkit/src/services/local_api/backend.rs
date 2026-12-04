@@ -24,6 +24,7 @@ use wows_local_api::current_match::SelfShip;
 use wows_local_api::replay::AwardKey;
 use wows_local_api::replay::Outcome;
 use wows_local_api::replay::ReplayDetail;
+use wows_local_api::replay::ReplayEconomics;
 use wows_local_api::replay::ReplayHeader;
 use wows_local_api::replay::ReplayPage;
 use wows_local_api::replay::ReplayPlayer;
@@ -59,6 +60,8 @@ use wows_toolkit_config::index::rows::IndexError;
 use wows_toolkit_config::index::rows::IndexedVehicleRow;
 use wows_toolkit_config::index::rows::MatchHit;
 use wows_toolkit_config::index::rows::MatchOutcome;
+use wows_toolkit_config::index::rows::RecordCredits;
+use wows_toolkit_config::index::rows::RecordExperience;
 use wows_toolkit_config::index::rows::VehicleRelation;
 use wows_toolkit_replay_data::load::GameTranslations;
 use wows_toolkit_replay_data::load::LoadedGameData;
@@ -520,9 +523,25 @@ fn summary(hit: MatchHit, meta: Option<&ReplayMeta>) -> ReplaySummary {
         kills: hit.self_kills,
         personal_rating: hit.self_pr,
         match_contribution: hit.self_mc,
+        economics: economics(hit.self_credits, hit.self_experience),
         results_available: hit.results_available,
         replay_path: hit.replay_path.to_string_lossy().into_owned(),
     }
+}
+
+fn economics(credits: Option<RecordCredits>, experience: Option<RecordExperience>) -> Option<ReplayEconomics> {
+    if credits.is_none() && experience.is_none() {
+        return None;
+    }
+
+    Some(ReplayEconomics {
+        base_credits: credits.map(|credits| credits.base.value()),
+        gross_credits: credits.map(|credits| credits.gross.value()),
+        battle_cost: credits.map(|credits| credits.battle_cost.value()),
+        net_credits: credits.map(|credits| credits.net.value()),
+        ship_xp: experience.map(|experience| experience.ship.value()),
+        free_xp: experience.and_then(|experience| experience.free).map(|free| free.value()),
+    })
 }
 
 fn player(row: IndexedVehicleRow) -> ReplayPlayer {
@@ -625,4 +644,59 @@ fn index_failure(error: IndexError) -> ApiError {
 
 fn unknown_replay(arena_id: ArenaId) -> ApiError {
     ApiError::new(ErrorCode::UnknownReplay, format!("no indexed replay has arena id {arena_id}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use wows_toolkit_config::index::rows::Credits;
+    use wows_toolkit_config::index::rows::Experience;
+    use wows_toolkit_config::index::rows::NetCredits;
+
+    use super::*;
+
+    #[test]
+    fn a_summary_carries_the_economics_the_index_stored() {
+        let credits = RecordCredits {
+            base: Credits::new(80_000),
+            gross: Credits::new(152_400),
+            battle_cost: Credits::new(171_000),
+            net: NetCredits::new(-18_600),
+        };
+        let experience = RecordExperience { ship: Experience::new(2_420), free: Some(Experience::new(121)) };
+
+        assert_eq!(
+            economics(Some(credits), Some(experience)),
+            Some(ReplayEconomics {
+                base_credits: Some(80_000),
+                gross_credits: Some(152_400),
+                battle_cost: Some(171_000),
+                net_credits: Some(-18_600),
+                ship_xp: Some(2_420),
+                free_xp: Some(121),
+            })
+        );
+    }
+
+    /// A battle type that pays no credits still reports its experience.
+    #[test]
+    fn a_summary_without_credits_keeps_its_experience() {
+        let experience = RecordExperience { ship: Experience::new(800), free: None };
+
+        assert_eq!(
+            economics(None, Some(experience)),
+            Some(ReplayEconomics {
+                base_credits: None,
+                gross_credits: None,
+                battle_cost: None,
+                net_credits: None,
+                ship_xp: Some(800),
+                free_xp: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_summary_without_earnings_has_no_economics() {
+        assert_eq!(economics(None, None), None);
+    }
 }

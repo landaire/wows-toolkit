@@ -92,6 +92,7 @@ fn hit(path: &str, outcome: MatchOutcome, map: &str) -> MatchHit {
         self_pr: Some(1543.0),
         self_mc: Some(1288.0),
         self_credits: None,
+        self_experience: None,
         results_available: true,
         replay_path: PathBuf::from(path),
         file_mtime: None,
