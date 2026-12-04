@@ -109,13 +109,13 @@ fn read_u8(input: &mut &[u8]) -> IResult<u8> {
     Ok(le_u8::<_, WinnowErr>.parse_next(input)?)
 }
 
-/// Parse a length-prefixed byte sequence: u8 length, or 0xFF then u16 length + u8 unknown.
+/// Parse a length-prefixed byte sequence: u8 length, or 0xFF then a 24-bit little-endian length.
 fn parse_length_prefixed_bytes<'a>(input: &mut &'a [u8]) -> WResult<&'a [u8]> {
     let size = le_u8.parse_next(input)?;
     if size == 0xff {
-        let size = le_u16.parse_next(input)?;
-        let _unknown = le_u8.parse_next(input)?;
-        take(size as usize).parse_next(input)
+        let low = le_u16.parse_next(input)?;
+        let high = le_u8.parse_next(input)?;
+        take(usize::from(low) | usize::from(high) << 16).parse_next(input)
     } else {
         take(size as usize).parse_next(input)
     }
@@ -695,6 +695,17 @@ mod test {
         let doc = roxmltree::Document::parse(doc).unwrap();
         let root = doc.root();
         assert_eq!(parse_type(&root, &HashMap::new()), ArgType::Primitive(PrimitiveType::Uint8));
+    }
+
+    #[test]
+    fn extended_length_uses_all_24_bits() {
+        let size = 0x1_0002usize;
+        let mut data = vec![0xff, 0x02, 0x00, 0x01];
+        data.extend(std::iter::repeat_n(7u8, size));
+        data.push(0xaa);
+        let mut input = &data[..];
+        assert_eq!(parse_length_prefixed_bytes(&mut input).unwrap().len(), size);
+        assert_eq!(input, [0xaa]);
     }
 
     #[test]
