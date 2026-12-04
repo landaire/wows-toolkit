@@ -778,6 +778,7 @@ pub fn ReplayPanel(
     follow(move |_| {
         let Some(loaded) = state.with(LoadState::loaded) else { return };
         load_twitch_candidates(services, owner.get_value(), loaded.model.clone());
+        load_twitch_history(services, owner.get_value(), loaded.model.clone());
     });
 
     let read = move |cause: Option<ReparseCause>| {
@@ -1406,6 +1407,37 @@ fn load_twitch_candidates(services: Services, owner: Option<Owner>, model: ArcRw
         }
 
         model.update(|model| *model = edited_model(model, |model| model.populate_twitch_candidates(&observations)));
+    });
+}
+
+/// Puts on each row the earlier battles in which the player was matched to a Twitch chat login,
+/// so a player this battle's chat did not name can still be marked. Read only: the index already
+/// keeps the matches of every replay it reads.
+fn load_twitch_history(services: Services, owner: Option<Owner>, model: ArcRwSignal<Rc<ReplayReportModel>>) {
+    let Some(pool) = services.settings.pool() else { return };
+    let (accounts, battle_at) = model.with_untracked(|model| (model.twitch_history_accounts(), model.timestamp));
+    if accounts.is_empty() {
+        return;
+    }
+
+    spawn_in(owner, async move {
+        let found = services.on_tokio(async move { query::twitch_history(&pool, &accounts, battle_at).await }).await;
+        let history = match found {
+            Ok(Ok(history)) => history,
+            Ok(Err(err)) => {
+                tracing::warn!("replay panel: the Twitch history lookup failed: {err}");
+                return;
+            }
+            Err(err) => {
+                tracing::warn!("replay panel: the Twitch history lookup did not complete: {err}");
+                return;
+            }
+        };
+        if history.is_empty() {
+            return;
+        }
+
+        model.update(|model| *model = edited_model(model, |model| model.populate_twitch_history(&history)));
     });
 }
 

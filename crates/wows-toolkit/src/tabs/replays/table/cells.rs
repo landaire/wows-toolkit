@@ -15,6 +15,7 @@ use landaire_ui::text_on;
 use wows_replay_insights::battle_report::ConnectionDrop;
 use wows_replay_insights::battle_report::ConnectionNote;
 use wows_replay_insights::battle_report::TimeOffline;
+use wows_toolkit_config::index::rows::TwitchHistory;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::columns::BattleOutcome;
 use wows_toolkit_replay_data::columns::CaptainPointsTier;
@@ -33,6 +34,7 @@ use wows_toolkit_replay_data::model::SkillWarning;
 use wows_toolkit_replay_data::model::separate_number;
 use wows_toolkit_replay_data::team_totals::TeamScale;
 use wows_toolkit_replay_data::team_totals::TeamSide;
+use wows_toolkit_viewmodel::twitch;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wt_translations::t;
 use zgui::elements::Focus;
@@ -631,7 +633,7 @@ fn name_cell(row: &TableRow, cx: TableCx) -> AnyView {
             }
         })
     });
-    let twitch = twitch_chip(&player.twitch_candidates, cx);
+    let twitch = twitch_chip(&player.twitch_candidates, player.twitch_history.as_ref(), cx);
     let connection = player.connection.as_ref().map(|note| connection_chip(note, cx));
     let actions = menu::row_actions(id, db_id, cx);
     let note = note_cell(cx, id, ReplayColumn::Name);
@@ -817,47 +819,58 @@ fn connection_chip(note: &ConnectionNote, cx: TableCx) -> AnyView {
 }
 
 /// The Twitch logo beside the name when a chat login around this battle plausibly names this
-/// player. One candidate copies its login on click; several open a menu to pick from.
-fn twitch_chip(candidates: &[SniperCandidate], cx: TableCx) -> Option<AnyView> {
-    let first = candidates.first()?;
+/// player. A player this battle's chat did not name, but earlier battles' chat did, carries the
+/// logo with a clock instead. One login copies on click; several open a menu to pick from.
+fn twitch_chip(candidates: &[SniperCandidate], history: Option<&TwitchHistory>, cx: TableCx) -> Option<AnyView> {
+    if !candidates.is_empty() {
+        let mut hover = candidates
+            .iter()
+            .map(|candidate| {
+                let minutes = candidate.minutes.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+                format!(
+                    "{}\n{}",
+                    t!("ui-twitch-possible_name", name = candidate.login),
+                    t!("ui-twitch-seen_minutes", minutes = minutes)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        hover.push_str(&format!("\n\n{}", t!("ui-twitch-click_to_copy")));
+        let logins = candidates.iter().map(|candidate| candidate.login.clone()).collect();
 
-    let mut hover = candidates
-        .iter()
-        .map(|candidate| {
-            let minutes = candidate.minutes.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
-            format!(
-                "{}\n{}",
-                t!("ui-twitch-possible_name", name = candidate.login),
-                t!("ui-twitch-seen_minutes", minutes = minutes)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    hover.push_str(&format!("\n\n{}", t!("ui-twitch-click_to_copy")));
+        return Some(login_chip(logins, Glyph::Twitch, "player-twitch", hover, cx));
+    }
 
-    if candidates.len() == 1 {
-        let login = first.login.clone();
+    let history = history?;
+    let logins = history.logins.iter().map(|login| login.0.clone()).collect();
+    Some(login_chip(logins, Glyph::TwitchHistory, "player-twitch-history", twitch::history_hover_text(history), cx))
+}
+
+/// A Twitch mark that copies its one login on click, or opens a menu of several to pick from.
+fn login_chip(logins: Vec<String>, glyph: Glyph, test_id: &'static str, hover: String, cx: TableCx) -> AnyView {
+    if let [login] = logins.as_slice() {
+        let login = login.clone();
         let copy = move |ev: &mut EventCx<'_, events::Click>| {
             ev.stop_propagation();
             cx.copy(login.clone(), t!("ui-twitch-copied", name = login).into_owned());
         };
-        return Some(with_hover(
+        return with_hover(
             AnyView::new(view! {
                 box(
                     class = "wt-pt-marker",
-                    attr:data-testid = "player-twitch",
+                    attr:data-testid = test_id,
                     on:click = copy,
                     on:pointer_down = keep_primary_press,
                     on:double_click = keep_double
                 ) {
-                    AppIcon(glyph = Glyph::Twitch)
+                    AppIcon(glyph = glyph)
                 }
             }),
             Some(hover),
-        ));
+        );
     }
 
-    let logins = StoredValue::new_local(candidates.iter().map(|candidate| candidate.login.clone()).collect::<Vec<_>>());
+    let logins = StoredValue::new_local(logins);
     let items = move || {
         logins.with_value(|logins| {
             logins
@@ -879,17 +892,17 @@ fn twitch_chip(candidates: &[SniperCandidate], cx: TableCx) -> Option<AnyView> {
         })
     };
 
-    Some(with_hover(
+    with_hover(
         AnyView::new(view! {
             box(on:pointer_down = keep_primary_press, on:double_click = keep_double) {
                 DropdownMenu {
-                    DropdownMenuTrigger(variant = ButtonVariant::Ghost, size = ButtonSize::IconSm, attr:data-testid = "player-twitch") {
-                        AppIcon(glyph = Glyph::Twitch)
+                    DropdownMenuTrigger(variant = ButtonVariant::Ghost, size = ButtonSize::IconSm, attr:data-testid = test_id) {
+                        AppIcon(glyph = glyph)
                     }
                     DropdownMenuContent {{items()}}
                 }
             }
         }),
         Some(hover),
-    ))
+    )
 }

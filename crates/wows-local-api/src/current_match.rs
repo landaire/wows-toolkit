@@ -146,6 +146,10 @@ pub struct Player {
     pub met_before: Option<AccountId>,
     /// Twitch chat logins whose names resemble the player's and who chatted around the battle.
     pub twitch_candidates: Vec<TwitchCandidate>,
+    /// The earlier battles in which the player was matched to a Twitch chat login, not counting
+    /// this one. `None` for a player never matched, for bots, for yourself, and until the player's
+    /// account is known.
+    pub twitch_history: Option<TwitchHistory>,
     /// `None` until the lookup is ready, and for a player the service has nothing on.
     pub stats: Option<PlayerStats>,
 }
@@ -203,6 +207,16 @@ pub struct TwitchCandidate {
     pub login: String,
     /// Minutes relative to the battle's start at which the login chatted.
     pub minutes: Vec<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TwitchHistory {
+    /// Sorted and distinct. Never empty.
+    pub logins: Vec<String>,
+    /// How many battles a login matched in.
+    pub battles: usize,
+    /// When the latest of those battles started.
+    pub last_seen: Timestamp,
 }
 
 /// One player's career figures from the statistics service.

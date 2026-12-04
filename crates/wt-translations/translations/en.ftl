@@ -1488,6 +1488,11 @@ ui-twitch-possible_name = Possible stream name: { $name }
 ui-twitch-seen_minutes = Seen: { $minutes } minutes after match start
 ui-twitch-click_to_copy = Click to copy
 ui-twitch-copied = Copied { $name }
+ui-twitch-history = Seen in Twitch chat in earlier battles as { $logins }: { $count ->
+    [one] { $count } battle
+   *[other] { $count } battles
+}, last on { $last }.
+ui-twitch-history_not_now = Not seen in this battle's chat.
 
 # -- Search --
 

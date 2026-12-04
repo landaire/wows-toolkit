@@ -20,6 +20,8 @@ use wows_replays::analyzer::arena_scan::ArenaState;
 use wows_replays::types::AccountId;
 use wows_replays::types::ArenaId;
 use wows_toolkit_config::index::query;
+use wows_toolkit_config::index::rows::TwitchDetection;
+use wows_toolkit_config::index::rows::TwitchHistory;
 use wows_toolkit_replay_data::live_match::LiveBattle;
 use wows_toolkit_replay_data::live_match::LivePoll;
 use wows_toolkit_replay_data::live_match::RosterSource;
@@ -280,7 +282,7 @@ impl LiveModel {
         self.stop_live_scans();
         self.hide_selected();
         self.clear_preview();
-        let model = self.make_match(live, in_progress);
+        let model = self.make_match(live, in_progress, true);
         self.matches.update(|matches| matches.push(model));
         self.selection.set(Some(started_at));
         // Made before any lookup is offered, so nothing is held yet.
@@ -291,7 +293,9 @@ impl LiveModel {
         Some(model)
     }
 
-    fn make_match(self, live: LiveMatch, in_progress: bool) -> MatchModel {
+    /// `records_twitch` is whether the match's Twitch chat matches are kept: a battle the poll
+    /// observed, not a debug preview of a finished replay, whose matches the index keeps.
+    fn make_match(self, live: LiveMatch, in_progress: bool, records_twitch: bool) -> MatchModel {
         let icons = live.build.and_then(|build| self.build_icons.with_value(|icons| icons.get(&build).copied()));
         let icons = icons.unwrap_or_else(|| {
             let icons = self.owner.with_value(|owner| owner.with(BuildIcons::new));
@@ -303,7 +307,7 @@ impl LiveModel {
             icons
         });
         let owner = self.owner.with_value(Owner::child);
-        owner.with(|| MatchModel::new(self, live, in_progress, icons))
+        owner.with(|| MatchModel::new(self, live, in_progress, records_twitch, icons))
     }
 
     fn spawn(self, work: impl Future<Output = ()> + 'static) -> Task {
@@ -327,6 +331,15 @@ pub struct MatchModel {
     pub met_before: RwSignal<HashMap<String, AccountId>, LocalStorage>,
     chat: StoredValue<Vec<(String, Timestamp)>>,
     pub twitch: RwSignal<HashMap<String, Vec<SniperCandidate>>, LocalStorage>,
+    /// The earlier battles' Twitch chat matches of the roster's accounts, all-time and without
+    /// this battle.
+    pub twitch_history: RwSignal<HashMap<AccountId, TwitchHistory>, LocalStorage>,
+    /// The accounts the history was last read for, so a roster change that names nobody new
+    /// reads nothing.
+    history_asked: StoredValue<Vec<AccountId>>,
+    records_twitch: bool,
+    /// The matches already written, so each chat poll writes only what is new.
+    recorded_twitch: StoredValue<HashSet<TwitchDetection>>,
     budget: StoredValue<StatsBudget>,
     pending_stats: StatsWaiters,
     gate: StoredValue<StatsLookupGate<HeldLookup>, LocalStorage>,
@@ -335,7 +348,7 @@ pub struct MatchModel {
 }
 
 impl MatchModel {
-    fn new(session: LiveModel, live: LiveMatch, in_progress: bool, icons: BuildIcons) -> Self {
+    fn new(session: LiveModel, live: LiveMatch, in_progress: bool, records_twitch: bool, icons: BuildIcons) -> Self {
         let mut gate = StatsLookupGate::default();
         gate.set_shown(session.shown.get_value());
         Self {
@@ -351,6 +364,10 @@ impl MatchModel {
             met_before: RwSignal::new_local(HashMap::new()),
             chat: StoredValue::new(Vec::new()),
             twitch: RwSignal::new_local(HashMap::new()),
+            twitch_history: RwSignal::new_local(HashMap::new()),
+            history_asked: StoredValue::new(Vec::new()),
+            records_twitch,
+            recorded_twitch: StoredValue::new(HashSet::new()),
             budget: session.budget,
             pending_stats: session.pending_stats,
             gate: StoredValue::new_local(gate),
@@ -523,7 +540,7 @@ impl LiveModel {
             self.preview_read.set_value(None);
             self.hide_selected();
             self.clear_preview();
-            let preview = self.make_match(live, false);
+            let preview = self.make_match(live, false, false);
             self.selection.set(None);
             self.preview.set(Some(preview));
             self.checked.set(true);
@@ -627,6 +644,8 @@ impl MatchModel {
                 Ok(Ok(accounts)) => {
                     self.met_before.set(accounts);
                     self.recompute_twitch();
+                    self.record_twitch(services);
+                    self.look_up_twitch_history(services);
                 }
                 // The roster still lists everyone; only "met before" stays empty.
                 Ok(Err(err)) => tracing::warn!("player tracker: the met-before lookup failed: {err}"),
@@ -665,6 +684,7 @@ impl MatchModel {
                             .collect();
                         self.chat.set_value(observations);
                         self.recompute_twitch();
+                        self.record_twitch(services);
                     }
                     // The roster still lists everyone; only the chips are missing.
                     Ok(Err(err)) => tracing::warn!("player tracker: the chat lookup failed: {err}"),
@@ -699,6 +719,75 @@ impl MatchModel {
                 .collect()
         });
         self.twitch.set(candidates);
+    }
+
+    /// Writes this battle's chat matches that are not written yet, by account.
+    fn record_twitch(self, services: Services) {
+        if !self.records_twitch {
+            return;
+        }
+        let Some(pool) = services.settings.pool() else { return };
+        let Some(roster) = self.roster_untracked() else { return };
+        let fresh: Vec<TwitchDetection> = self.twitch.with_untracked(|candidates| {
+            self.recorded_twitch.with_value(|recorded| {
+                roster.twitch_detections(candidates).into_iter().filter(|found| !recorded.contains(found)).collect()
+            })
+        });
+        if fresh.is_empty() {
+            return;
+        }
+
+        self.recorded_twitch.update_value(|recorded| recorded.extend(fresh.iter().cloned()));
+        self.spawn(async move {
+            let written = fresh.clone();
+            let stored = services.on_tokio(async move { query::record_twitch_detections(&pool, &written).await }).await;
+            match stored {
+                Ok(Ok(())) => return,
+                Ok(Err(err)) => tracing::warn!("player tracker: the Twitch match write failed: {err}"),
+                Err(err) => tracing::warn!("player tracker: the Twitch match write did not complete: {err}"),
+            }
+            // Left for the next chat poll to write again.
+            self.recorded_twitch.update_value(|recorded| {
+                for found in &fresh {
+                    recorded.remove(found);
+                }
+            });
+        });
+    }
+
+    /// Reads the earlier battles' Twitch chat matches of the roster's accounts. The accounts fill
+    /// in as the name join and the scan land, so each of those asks again; only the answer for the
+    /// latest accounts asked is kept, whichever order the answers arrive in.
+    fn look_up_twitch_history(self, services: Services) {
+        let Some(pool) = services.settings.pool() else { return };
+        let Some(roster) = self.roster_untracked() else { return };
+        let accounts = roster.twitch_accounts();
+        if accounts.is_empty() || self.history_asked.with_value(|asked| *asked == accounts) {
+            return;
+        }
+
+        self.history_asked.set_value(accounts.clone());
+        let started_at = roster.started_at;
+        self.spawn(async move {
+            let asked = accounts.clone();
+            let found = services.on_tokio(async move { query::twitch_history(&pool, &asked, started_at).await }).await;
+            let latest = self.history_asked.with_value(|latest| *latest == accounts);
+            if self.started_at() != Some(started_at) || !latest {
+                return;
+            }
+            let failure = match found {
+                Ok(Ok(history)) => {
+                    self.twitch_history.set(history);
+                    return;
+                }
+                Ok(Err(err)) => err.to_string(),
+                Err(err) => err.to_string(),
+            };
+            // The chips of this battle's own matches are unaffected. The next roster change asks
+            // again.
+            tracing::warn!("player tracker: the Twitch history lookup failed: {failure}");
+            self.history_asked.set_value(Vec::new());
+        });
     }
 
     fn roster_untracked(self) -> Option<ResolvedRoster> {
@@ -753,6 +842,8 @@ impl MatchModel {
             self.identities.set(Some(LiveIdentities::from_player_states(&state.players)));
             self.arena.set(Some(Arc::clone(&state)));
             self.recompute_twitch();
+            self.record_twitch(services);
+            self.look_up_twitch_history(services);
             self.offer_lookup(services, HeldLookup { started_at, state });
         });
         self.tasks.update_value(|tasks| tasks.scan = Some(task));
@@ -902,6 +993,13 @@ impl LiveModel {
         let model = self.current_match().expect("a battle is seeded");
         model.chat.set_value(observations);
         model.recompute_twitch();
+    }
+
+    /// Seeds the earlier battles' Twitch chat matches a history lookup would have read.
+    #[cfg(test)]
+    pub fn seed_twitch_history(self, history: HashMap<AccountId, TwitchHistory>) {
+        let model = self.current_match().expect("a battle is seeded");
+        model.twitch_history.set(history);
     }
 
     /// Offers the battle in progress the lookup a roster scan of `state` would have offered. The

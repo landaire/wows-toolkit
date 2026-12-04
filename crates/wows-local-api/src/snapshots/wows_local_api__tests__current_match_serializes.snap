@@ -69,6 +69,7 @@ friendly:
           minutes:
             - -3
             - 1
+      twitch_history: ~
       stats:
         status: ok
         battles: 4210
@@ -106,4 +107,9 @@ enemy:
       is_bot: ~
       met_before: ~
       twitch_candidates: []
+      twitch_history:
+        logins:
+          - unscanned_tv
+        battles: 2
+        last_seen: "2026-05-27T16:40:00Z"
       stats: ~

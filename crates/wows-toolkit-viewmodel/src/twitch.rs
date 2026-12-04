@@ -11,8 +11,13 @@ use std::str::FromStr;
 
 use jiff::Timestamp;
 use jiff::Unit;
+use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::Serialize;
+use wows_core::pseudonym::NameDisplay;
+use wows_toolkit_config::index::rows::TwitchHistory;
+use wows_toolkit_config::index::rows::TwitchLogin;
+use wt_translations::t;
 
 /// How long after a battle started a chat observation still counts.
 pub const WINDOW_AFTER_MINUTES: f64 = 20.0;
@@ -228,6 +233,28 @@ pub fn in_window(seen_at: Timestamp, match_timestamp: Timestamp) -> bool {
     (WINDOW_BEFORE_MINUTES..=WINDOW_AFTER_MINUTES).contains(&minutes)
 }
 
+/// The hover of the mark a player carries who was matched to a Twitch chat
+/// login in earlier battles but not in this one: the logins, how many
+/// battles, the date of the latest, and that this battle's chat did not
+/// name them.
+pub fn history_hover_text(history: &TwitchHistory) -> String {
+    let logins: Vec<&str> = history.logins.iter().map(|login| login.0.as_str()).collect();
+    let last = history.last_seen.to_zoned(TimeZone::system()).strftime("%Y-%m-%d").to_string();
+    let seen = t!("ui-twitch-history", logins = logins.join(", "), count = history.battles, last = last);
+
+    format!("{seen}\n{}\n\n{}", t!("ui-twitch-history_not_now"), t!("ui-twitch-click_to_copy"))
+}
+
+/// `history` with its logins as `names` shows names: their pseudonyms while
+/// names are hidden, since a login is usually the player's name.
+pub fn shown_history(history: &TwitchHistory, names: NameDisplay) -> TwitchHistory {
+    TwitchHistory {
+        battles: history.battles,
+        logins: history.logins.iter().map(|login| TwitchLogin(names.player_name(&login.0).into_owned())).collect(),
+        last_seen: history.last_seen,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,5 +386,26 @@ mod tests {
     fn a_player_nobody_matched_gets_no_chip() {
         let observations = [("stranger", at(1))];
         assert!(potential_stream_snipers(observations.iter().map(|(l, t)| (*l, *t)), "harvey635", at(0)).is_none());
+    }
+
+    /// The hover says where the mark comes from: the logins, how many earlier
+    /// battles and the latest date, and that this battle's chat named nobody.
+    #[test]
+    fn the_twitch_history_hover_names_earlier_battles_and_not_this_one() {
+        // Midday UTC, so the local date is the same in every zone a test runs in.
+        let last_seen: Timestamp = "2026-03-14T12:00:00Z".parse().expect("a valid timestamp");
+        let history = TwitchHistory {
+            battles: 3,
+            logins: vec![TwitchLogin("harvey635".to_owned()), TwitchLogin("harvey_635".to_owned())],
+            last_seen,
+        };
+        assert_eq!(
+            history_hover_text(&history),
+            "Seen in Twitch chat in earlier battles as harvey635, harvey_635: 3 battles, last on 2026-03-14.\n\
+             Not seen in this battle's chat.\n\nClick to copy"
+        );
+
+        let once = TwitchHistory { battles: 1, logins: vec![TwitchLogin("harvey635".to_owned())], last_seen };
+        assert!(history_hover_text(&once).contains("as harvey635: 1 battle, "), "{}", history_hover_text(&once));
     }
 }

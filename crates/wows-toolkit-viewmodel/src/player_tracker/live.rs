@@ -29,6 +29,8 @@ use wowsunpack::game_params::types::GameParamProvider;
 
 use serde::Deserialize;
 use serde::Serialize;
+use wows_toolkit_config::index::rows::TwitchDetection;
+use wows_toolkit_config::index::rows::TwitchLogin;
 
 use crate::listing_row::ListedReplay;
 use crate::match_stats::LOOKUP_MODE;
@@ -36,6 +38,7 @@ use crate::match_stats::PlayerStatsOut;
 use crate::match_stats::Region;
 use crate::match_stats::StatsMode;
 use crate::personal_rating::PersonalRatingCategory;
+use crate::twitch::SniperCandidate;
 
 /// The roster of the match currently in progress, captured from the game's
 /// `tempArenaInfo.json`.
@@ -128,6 +131,32 @@ pub struct LiveRosterRow {
     /// The clan's colour, `None` when the scan carried none or has not
     /// landed. Resolved against the row's relation tint at render time.
     pub clan_color: Option<ClanColor>,
+}
+
+impl LiveRosterRow {
+    /// The account this row's earlier Twitch chat matches are read under: the
+    /// scan's, else the tracker's join by name. `None` for the recording
+    /// player, whom their own chat names, and for a row with no real account.
+    /// A bot never has one: the scan skips bots and the name join skips
+    /// account 0.
+    pub fn twitch_account(&self) -> Option<AccountId> {
+        if self.tint == PlayerTint::SelfPlayer {
+            return None;
+        }
+
+        self.account_id.or(self.tracked).filter(|account| account.raw() != 0)
+    }
+
+    /// The account this battle's Twitch chat matches are written under: the
+    /// scan's alone. The name join can name another account that once used
+    /// the name, and a write under it would stay wrong.
+    pub fn twitch_record_account(&self) -> Option<AccountId> {
+        if self.tint == PlayerTint::SelfPlayer {
+            return None;
+        }
+
+        self.account_id.filter(|account| account.raw() != 0)
+    }
 }
 
 impl LiveMatch {
@@ -489,6 +518,35 @@ pub struct ResolvedRoster {
     /// Whether a rating applies to the match, which decides whether the
     /// roster's ratings are shown.
     pub rating_scope: RatingScope,
+}
+
+impl ResolvedRoster {
+    /// The accounts whose earlier Twitch chat matches the roster shows, sorted
+    /// and distinct.
+    pub fn twitch_accounts(&self) -> Vec<AccountId> {
+        let mut accounts: Vec<AccountId> =
+            self.friendly.iter().chain(&self.enemy).filter_map(LiveRosterRow::twitch_account).collect();
+        accounts.sort_unstable_by_key(|account| account.raw());
+        accounts.dedup();
+        accounts
+    }
+
+    /// This battle's chat matches, `candidates` keyed by name, by scanned
+    /// account. A row the scan has not named is left out.
+    pub fn twitch_detections(&self, candidates: &HashMap<String, Vec<SniperCandidate>>) -> Vec<TwitchDetection> {
+        self.friendly
+            .iter()
+            .chain(&self.enemy)
+            .filter_map(|row| Some((row.twitch_record_account()?, candidates.get(&row.name)?)))
+            .flat_map(|(account_id, found)| {
+                found.iter().map(move |candidate| TwitchDetection {
+                    account_id,
+                    login: TwitchLogin(candidate.login.clone()),
+                    battle_at: self.started_at,
+                })
+            })
+            .collect()
+    }
 }
 
 /// Joins the live roster to game data, tracked history and the identity scan.
@@ -1073,6 +1131,62 @@ mod tests {
             resolve_roster(&live, &TrackedIndex { by_name: HashMap::new(), players: 0 }, Some(&identities), None);
 
         assert_eq!(resolved.enemy[0].account_id, None);
+    }
+
+    fn twitch_roster(rows: Vec<LiveRosterRow>) -> ResolvedRoster {
+        ResolvedRoster {
+            started_at: Timestamp::from_second(1_700_000_000).expect("a valid timestamp"),
+            ships_resolved: false,
+            tracked_count: 0,
+            identity_count: 0,
+            friendly: rows,
+            enemy: Vec::new(),
+            rating_scope: RatingScope::Unrated,
+        }
+    }
+
+    /// Earlier matches are read under the scan's account, else the name
+    /// join's; this battle's are written under the scan's alone, since the
+    /// name join can name another account that once used the name. The
+    /// recording player, a bot and a player neither join named have none.
+    #[test]
+    fn twitch_matches_are_written_under_the_scanned_account_and_never_the_recorder() {
+        let scanned = LiveRosterRow {
+            account_id: Some(AccountId(11)),
+            tracked: Some(AccountId(12)),
+            ..row("Scanned", None, None)
+        };
+        let joined = LiveRosterRow { tracked: Some(AccountId(21)), ..row("Joined", None, None) };
+        let alias = LiveRosterRow { tracked: Some(AccountId(21)), ..row("Alias", None, None) };
+        let recorder = LiveRosterRow {
+            tint: PlayerTint::SelfPlayer,
+            account_id: Some(AccountId(31)),
+            ..row("Recorder", None, None)
+        };
+        let bot = LiveRosterRow { account_id: Some(AccountId(0)), ..row("Bot", None, None) };
+        let unknown = row("Unknown", None, None);
+        let roster = twitch_roster(vec![joined, scanned, alias, recorder, bot, unknown]);
+
+        assert_eq!(roster.twitch_accounts(), [AccountId(11), AccountId(21)], "read: sorted, once each");
+
+        let found = |login: &str| vec![SniperCandidate { login: login.to_owned(), minutes: vec![1] }];
+        let candidates: HashMap<String, Vec<SniperCandidate>> = ["Joined", "Recorder", "Bot", "Unknown"]
+            .into_iter()
+            .map(|name| (name.to_owned(), found(&name.to_lowercase())))
+            .chain([("Scanned".to_owned(), [found("scanned_a"), found("scanned_b")].concat())])
+            .collect();
+        let detections: Vec<(AccountId, String)> = roster
+            .twitch_detections(&candidates)
+            .into_iter()
+            .inspect(|detection| assert_eq!(detection.battle_at, roster.started_at))
+            .map(|detection| (detection.account_id, detection.login.0))
+            .collect();
+
+        assert_eq!(
+            detections,
+            [(AccountId(11), "scanned_a".to_owned()), (AccountId(11), "scanned_b".to_owned())],
+            "only the scanned account is written to"
+        );
     }
 }
 

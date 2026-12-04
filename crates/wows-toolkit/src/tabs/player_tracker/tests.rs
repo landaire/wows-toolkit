@@ -24,6 +24,7 @@ use wows_toolkit_config::index::rows::MatchOutcome;
 use wows_toolkit_config::index::rows::ObjectiveMatch;
 use wows_toolkit_config::index::rows::PlayerFacet;
 use wows_toolkit_config::index::rows::ReplayRecord;
+use wows_toolkit_config::index::rows::TwitchHistory;
 use wows_toolkit_config::index::rows::TwitchLogin;
 use wows_toolkit_config::index::rows::TwitchSightings;
 use wows_toolkit_config::index::rows::VehicleRelation;
@@ -47,6 +48,7 @@ use wows_toolkit_viewmodel::player_tracker::store;
 use wows_toolkit_viewmodel::player_tracker::tracked;
 use wows_toolkit_viewmodel::player_tracker::tracked::TrackedPlayer;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
+use wows_toolkit_viewmodel::twitch::history_hover_text;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::WithUntracked;
@@ -754,6 +756,86 @@ fn a_chat_login_that_names_a_player_puts_a_chip_on_their_row() {
         "the picker lists the candidates alphabetically"
     );
     assert_eq!(tracker.label("tracker-twitch-pick-ally-0-1"), "harvey_635");
+}
+
+/// A player the chat of earlier battles named, and this battle's chat did not, carries the history
+/// mark, which says so and copies the login. The recording player never does, and this battle's
+/// chat naming the player brings back the regular chip.
+#[test]
+fn earlier_twitch_matches_mark_a_player_this_battles_chat_did_not_name() {
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let live = tracker.seed_battle();
+    tracker.show_current_match();
+    let identity = |account: i64| LiveIdentity {
+        account_id: AccountId(account),
+        region: Some(Region::Eu),
+        clan: None,
+        clan_color: None,
+    };
+    let identities = LiveIdentities {
+        by_name: [("harvey635".to_owned(), identity(4242)), ("stranger99".to_owned(), identity(4343))]
+            .into_iter()
+            .collect(),
+    };
+    tracker.model.live.seed_stats(identities, Vec::new());
+    let earlier = TwitchHistory {
+        battles: 3,
+        logins: vec![TwitchLogin("stranger_tv".to_owned())],
+        last_seen: jiff::Timestamp::from_second(live.started_at.as_second() - 24 * 60 * 60).expect("a valid timestamp"),
+    };
+    tracker
+        .model
+        .live
+        .seed_twitch_history([(AccountId(4242), earlier.clone()), (AccountId(4343), earlier.clone())].into());
+    tracker.settle();
+
+    assert!(!tracker.has("tracker-twitch-history-ally-0"), "the recording player is never marked");
+    assert!(!tracker.has("tracker-twitch-enemy-0"), "this battle's chat named nobody");
+    assert_eq!(
+        tracker.label("tracker-twitch-history-enemy-0"),
+        history_hover_text(&earlier),
+        "the enemy matched before is marked, and the mark says so"
+    );
+    tracker.press("tracker-twitch-history-enemy-0");
+    assert_eq!(tracker.window.clipboard_text().as_deref(), Some("stranger_tv"), "a press copies the login");
+
+    tracker.model.live.seed_chat(vec![("stranger_99".to_owned(), live.started_at)]);
+    tracker.settle();
+    assert!(tracker.has("tracker-twitch-enemy-0"), "this battle's chat naming the enemy shows the regular chip");
+    assert!(!tracker.has("tracker-twitch-history-enemy-0"), "in place of the history mark");
+}
+
+/// Under pseudonyms the history mark names, and copies, its login's pseudonym, as the Players
+/// list does.
+#[test]
+fn anonymized_names_hide_the_earlier_twitch_login() {
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let settings = tracker.model.services.settings;
+    // The setting is written to a database of this test's own, so other windows keep real names.
+    settings.use_private_database_for_test();
+    let live = tracker.seed_battle();
+    tracker.show_current_match();
+    let identity = LiveIdentity { account_id: AccountId(4343), region: Some(Region::Eu), clan: None, clan_color: None };
+    let identities = LiveIdentities { by_name: [("stranger99".to_owned(), identity)].into_iter().collect() };
+    tracker.model.live.seed_stats(identities, Vec::new());
+    let earlier = TwitchHistory {
+        battles: 1,
+        logins: vec![TwitchLogin("stranger_tv".to_owned())],
+        last_seen: jiff::Timestamp::from_second(live.started_at.as_second() - 24 * 60 * 60).expect("a valid timestamp"),
+    };
+    tracker.model.live.seed_twitch_history([(AccountId(4343), earlier)].into());
+    settings.edit(wows_toolkit_viewmodel::settings::keys::REPLAY_SETTINGS, |settings| {
+        settings.replay.anonymize_player_names = true;
+        settings.replay.clone()
+    });
+    tracker.settle();
+
+    let pseudonym = wows_core::pseudonym::player_name("stranger_tv");
+    let label = tracker.label("tracker-twitch-history-enemy-0");
+    assert!(!label.contains("stranger_tv"), "the mark hides the login: {label}");
+    assert!(label.contains(&pseudonym), "and names its pseudonym: {label}");
+    tracker.press("tracker-twitch-history-enemy-0");
+    assert_eq!(tracker.window.clipboard_text(), Some(pseudonym), "a press copies the pseudonym");
 }
 
 /// Takes a game directory whose replays directory holds `files` as the settings' own, without

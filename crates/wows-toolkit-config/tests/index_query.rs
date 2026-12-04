@@ -558,16 +558,10 @@ async fn twitch_observations_round_trip_window_and_dedup() {
     assert_eq!(remaining, vec![("streamer_a".to_string(), 2000)]);
 }
 
-/// Arena 100 (ts 1000) and arena 200 (ts 2000), both recorded by account 7.
-/// Account 501 is matched in both, under a different login each time and on
-/// two ships in arena 100; 7 is matched against itself, as a broadcaster in
-/// their own chat is; 777 ran detection without a match, 888 never ran it,
-/// 999 is flagged without a login, and the bot account 0 is matched.
-async fn twitch_pool() -> sqlx::SqlitePool {
-    let pool = mem_pool().await;
-    seed_two_matches(&pool).await;
-
-    let vehicle = |arena: i64, account: i64, ship: u64, flag: Option<bool>, login: Option<&str>| IndexedVehicleRow {
+/// A roster row of account `account` in `arena` with the given Twitch flag
+/// and login.
+fn twitch_vehicle(arena: i64, account: i64, ship: u64, flag: Option<bool>, login: Option<&str>) -> IndexedVehicleRow {
+    IndexedVehicleRow {
         arena_id: ArenaId::new(arena),
         account_id: AccountId(account),
         player_name: format!("Player{account}"),
@@ -595,7 +589,19 @@ async fn twitch_pool() -> sqlx::SqlitePool {
         mc: None,
         mc_version: None,
         mc_torpedoes_observed: false,
-    };
+    }
+}
+
+/// Arena 100 (ts 1000) and arena 200 (ts 2000), both recorded by account 7.
+/// Account 501 is matched in both, under a different login each time and on
+/// two ships in arena 100; 7 is matched against itself, as a broadcaster in
+/// their own chat is; 777 ran detection without a match, 888 never ran it,
+/// 999 is flagged without a login, and the bot account 0 is matched.
+async fn twitch_pool() -> sqlx::SqlitePool {
+    let pool = mem_pool().await;
+    seed_two_matches(&pool).await;
+
+    let vehicle = twitch_vehicle;
     query::upsert_vehicles(
         &pool,
         &[
@@ -648,6 +654,140 @@ async fn twitch_sightings_honour_the_date_range() {
     let account = &sightings[&AccountId(501)];
     assert_eq!(account.battles, 1, "only arena 200 falls inside the range");
     assert_eq!(account.logins, vec![TwitchLogin("viewer_b".into())]);
+}
+
+fn detection(account: i64, login: &str, battle_at: i64) -> wows_toolkit_config::index::rows::TwitchDetection {
+    wows_toolkit_config::index::rows::TwitchDetection {
+        account_id: AccountId(account),
+        login: wows_toolkit_config::index::rows::TwitchLogin(login.to_owned()),
+        battle_at: Timestamp::from_second(battle_at).unwrap(),
+    }
+}
+
+/// The live match records its matches on every chat poll, so the same match
+/// arrives many times and is kept once.
+#[tokio::test]
+async fn live_twitch_detections_are_kept_once_per_account_battle_and_login() {
+    let pool = mem_pool().await;
+    query::record_twitch_detections(&pool, &[detection(501, "viewer_a", 3000), detection(501, "viewer_c", 3000)])
+        .await
+        .unwrap();
+    query::record_twitch_detections(&pool, &[detection(501, "viewer_a", 3000)]).await.unwrap();
+
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM twitch_detection").fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 2, "a repeated match is not stored twice");
+}
+
+/// [`twitch_pool`] plus live matches: 501 again in arena 200's battle (ts
+/// 2000) under the login the index stored, and in a battle at ts 3000 that
+/// was never indexed; the bot account 0 and 502, who is not asked about, at
+/// ts 3000 too.
+async fn twitch_history_pool() -> sqlx::SqlitePool {
+    let pool = twitch_pool().await;
+    query::record_twitch_detections(
+        &pool,
+        &[
+            detection(501, "viewer_b", 2000),
+            detection(501, "viewer_c", 3000),
+            detection(0, "bot", 3000),
+            detection(502, "other", 3000),
+        ],
+    )
+    .await
+    .unwrap();
+
+    pool
+}
+
+#[tokio::test]
+async fn twitch_history_merges_the_index_and_live_matches() {
+    use wows_toolkit_config::index::rows::TwitchHistory;
+    use wows_toolkit_config::index::rows::TwitchLogin;
+
+    let pool = twitch_history_pool().await;
+    let asked = [AccountId(501), AccountId(7), AccountId(0), AccountId(777), AccountId(888), AccountId(999)];
+    let history = query::twitch_history(&pool, &asked, Timestamp::from_second(5000).unwrap()).await.unwrap();
+
+    assert_eq!(
+        history.keys().copied().collect::<Vec<_>>(),
+        vec![AccountId(501)],
+        "the recorder, bot, unmatched, never-checked and login-less accounts are left out, and 502 was not asked"
+    );
+    assert_eq!(
+        history[&AccountId(501)],
+        TwitchHistory {
+            battles: 3,
+            logins: vec![
+                TwitchLogin("viewer_a".into()),
+                TwitchLogin("viewer_b".into()),
+                TwitchLogin("viewer_c".into())
+            ],
+            last_seen: Timestamp::from_second(3000).unwrap(),
+        },
+        "a battle both the index and the live match recorded counts once"
+    );
+}
+
+#[tokio::test]
+async fn twitch_history_leaves_out_the_battle_being_viewed() {
+    use wows_toolkit_config::index::rows::TwitchLogin;
+
+    let pool = twitch_history_pool().await;
+    let asked = [AccountId(501)];
+
+    let indexed = query::twitch_history(&pool, &asked, Timestamp::from_second(2000).unwrap()).await.unwrap();
+    let account = &indexed[&AccountId(501)];
+    assert_eq!(account.battles, 2, "arena 200 is left out of both sources");
+    assert_eq!(account.logins, vec![TwitchLogin("viewer_a".into()), TwitchLogin("viewer_c".into())]);
+
+    let live = query::twitch_history(&pool, &asked, Timestamp::from_second(3000).unwrap()).await.unwrap();
+    let account = &live[&AccountId(501)];
+    assert_eq!(account.battles, 2, "the live battle is left out");
+    assert_eq!(account.last_seen, Timestamp::from_second(2000).unwrap());
+
+    let nobody = query::twitch_history(&pool, &[], Timestamp::from_second(5000).unwrap()).await.unwrap();
+    assert!(nobody.is_empty());
+}
+
+/// With two recording accounts, each is left out of its own battles only. 7
+/// recorded arena 100, where its own chat named it; 501 recorded arena 300
+/// (ts 3000), where its own chat named it and 7 was an opponent whose name
+/// matched another login.
+#[tokio::test]
+async fn twitch_history_keeps_a_recorder_met_in_another_accounts_battle() {
+    use wows_toolkit_config::index::rows::TwitchLogin;
+
+    let pool = twitch_pool().await;
+    let now = Timestamp::from_second(1_700_000_000).unwrap();
+    let src = query::ensure_default_source(&pool, Path::new("C:/wows/replays"), now).await.unwrap();
+    let mut arena = sample_match(300);
+    arena.timestamp = Timestamp::from_second(3000).unwrap();
+    query::upsert_match(&pool, &arena).await.unwrap();
+    let mut record = sample_record(300, src, "c.wowsreplay");
+    record.self_account_id = Some(AccountId(501));
+    query::upsert_record(&pool, &record).await.unwrap();
+    query::upsert_vehicles(
+        &pool,
+        &[
+            IndexedVehicleRow {
+                relation: VehicleRelation::SelfPlayer,
+                ..twitch_vehicle(300, 501, 111, Some(true), Some("viewer_self"))
+            },
+            twitch_vehicle(300, 7, 999, Some(true), Some("seven_tv")),
+        ],
+    )
+    .await
+    .unwrap();
+
+    let asked = [AccountId(7), AccountId(501)];
+    let history = query::twitch_history(&pool, &asked, Timestamp::from_second(5000).unwrap()).await.unwrap();
+
+    let seven = &history[&AccountId(7)];
+    assert_eq!(seven.battles, 1, "7 is kept as 501's opponent, and left out of the battle it recorded");
+    assert_eq!(seven.logins, vec![TwitchLogin("seven_tv".into())]);
+    let other = &history[&AccountId(501)];
+    assert_eq!(other.battles, 2, "501 is kept in 7's battles and left out of the one it recorded");
+    assert_eq!(other.logins, vec![TwitchLogin("viewer_a".into()), TwitchLogin("viewer_b".into())]);
 }
 
 /// Two matches for account 501: arena 100 as RAIN, then the later arena 101 as

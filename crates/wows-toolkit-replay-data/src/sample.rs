@@ -50,6 +50,7 @@ fn base_row(db_id: i64, team_id: i64, relation: Relation, is_self: bool) -> Play
         is_hidden_profile: false,
         connection: None,
         twitch_candidates: Vec::new(),
+        twitch_history: None,
         fire_chance: None,
         is_test_ship: false,
         manual_stat_hide_toggle: false,

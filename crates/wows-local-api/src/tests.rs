@@ -21,6 +21,7 @@ use crate::current_match::ShipRef;
 use crate::current_match::StatsStatus;
 use crate::current_match::Team;
 use crate::current_match::TwitchCandidate;
+use crate::current_match::TwitchHistory;
 use crate::feed::FeedMessage;
 use crate::feed::transition;
 use crate::ship::Ship;
@@ -59,6 +60,7 @@ fn battle(started_second: i64, in_progress: bool) -> CurrentMatch {
         is_bot: Some(false),
         met_before: Some(AccountId(500_100)),
         twitch_candidates: vec![TwitchCandidate { login: "recorder_tv".to_owned(), minutes: vec![-3, 1] }],
+        twitch_history: None,
         stats: Some(PlayerStats {
             status: "ok".to_owned(),
             battles: Some(4210),
@@ -96,6 +98,11 @@ fn battle(started_second: i64, in_progress: bool) -> CurrentMatch {
         is_bot: None,
         met_before: None,
         twitch_candidates: Vec::new(),
+        twitch_history: Some(TwitchHistory {
+            logins: vec!["unscanned_tv".to_owned()],
+            battles: 2,
+            last_seen: Timestamp::from_second(1_779_900_000).expect("a valid timestamp"),
+        }),
         stats: None,
     };
 

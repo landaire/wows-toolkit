@@ -24,10 +24,13 @@ use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_replay_insights::timeline::HealthSnapshot;
 use wows_replay_insights::timeline::ShipShotTimeline;
+use wows_replays::types::AccountId;
 use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_toolkit_config::ReplaySettings;
 use wows_toolkit_config::index::query;
+use wows_toolkit_config::index::rows::TwitchDetection;
+use wows_toolkit_config::index::rows::TwitchLogin;
 use wows_toolkit_config::queries;
 use wows_toolkit_replay_data::columns::ColumnArrangement;
 use wows_toolkit_replay_data::columns::ReplayColumn;
@@ -1168,6 +1171,32 @@ fn a_player_seen_in_twitch_chat_gets_the_chip() {
     settle_in_real_time(&mut window);
 
     assert!(window.by_test_id("player-twitch").is_some(), "the row seen in chat carries the chip");
+}
+
+/// A player the chat of an earlier battle named, and this battle's did not, gets the history mark
+/// from the matches kept by account.
+#[test]
+fn a_player_seen_in_twitch_chat_before_gets_the_history_mark() {
+    let (mut window, workspace) = open();
+    let services = workspace.services;
+    let runtime = services.runtime().expect("the runtime is up");
+    let pool = runtime.block_on(wows_toolkit_config::test_pool());
+    let settings = runtime.block_on(StartupSettings::load(&pool));
+    services.settings.adopt(settings, pool.clone());
+    let model = sample_model();
+    let earlier = TwitchDetection {
+        account_id: AccountId(2),
+        login: TwitchLogin("viewer_tv".to_owned()),
+        battle_at: model.timestamp - jiff::SignedDuration::from_hours(24),
+    };
+    runtime.block_on(query::record_twitch_detections(&pool, &[earlier])).expect("the match is written");
+
+    super::panel::tests::seed_next_panel(model);
+    workspace.open(PathBuf::from("battle.wowsreplay"), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+
+    assert!(window.by_test_id("player-twitch-history").is_some(), "the row matched before carries the mark");
+    assert!(window.by_test_id("player-twitch").is_none(), "this battle's chat named nobody");
 }
 
 /// The tab empty, with a replay open, and playing it back, in both themes, for review. Reads the

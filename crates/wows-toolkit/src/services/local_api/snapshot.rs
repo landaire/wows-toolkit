@@ -15,10 +15,13 @@ use wows_local_api::current_match::ShipRef;
 use wows_local_api::current_match::StatsStatus;
 use wows_local_api::current_match::Team;
 use wows_local_api::current_match::TwitchCandidate;
+use wows_local_api::current_match::TwitchHistory;
 use wows_local_api::ship::ShipImages;
 use wows_local_api::ship::ShipIndex;
 use wows_replays::analyzer::arena_scan::ArenaState;
 use wows_replays::analyzer::decoder::PlayerStateData;
+use wows_replays::types::AccountId;
+use wows_toolkit_config::index::rows::TwitchHistory as IndexedTwitchHistory;
 use wows_toolkit_replay_data::load::LoadedGameData;
 use wows_toolkit_viewmodel::match_stats::PlayerStatsOut;
 use wows_toolkit_viewmodel::match_stats::PlayerStatsStatus;
@@ -47,6 +50,15 @@ pub struct MatchSources<'a> {
     pub metadata: Option<&'a LoadedGameData>,
     pub stats: &'a StatsState,
     pub twitch: &'a HashMap<String, Vec<SniperCandidate>>,
+    /// The earlier battles' Twitch chat matches, by account.
+    pub twitch_history: &'a HashMap<AccountId, IndexedTwitchHistory>,
+}
+
+/// What the Twitch chat says of one roster row: this battle's candidates and the earlier battles'
+/// matches.
+struct RowTwitch {
+    candidates: Vec<TwitchCandidate>,
+    history: Option<TwitchHistory>,
 }
 
 /// The game translation key of a map, from its resource name.
@@ -60,7 +72,7 @@ pub fn scenario_key(scenario: &str) -> String {
 }
 
 pub fn current_match(sources: MatchSources<'_>) -> CurrentMatch {
-    let MatchSources { live, in_progress, roster, arena, metadata, stats, twitch } = sources;
+    let MatchSources { live, in_progress, roster, arena, metadata, stats, twitch, twitch_history } = sources;
     let translate = |key: &str| metadata?.provider().localized_name_from_id(&TranslationKey::new(key));
     let map_key = map_key(&live.map_name);
     let scenario_key = scenario_key(&live.scenario);
@@ -77,7 +89,7 @@ pub fn current_match(sources: MatchSources<'_>) -> CurrentMatch {
         let figures = figures.zip(row.account_id).and_then(|(figures, account)| figures.get(&account));
         // Every row is made from one live player, under that player's name.
         let live = players_by_name.get(row.name.as_str()).copied().expect("every roster row is a live player");
-        roster_player(row, live, state, metadata, figures, rated, twitch)
+        roster_player(row, live, state, metadata, figures, rated, row_twitch(row, twitch, twitch_history))
     };
     let team = |rows: &[LiveRosterRow]| Team {
         average_win_rate: figures.and_then(|figures| team_average_win_rate(rows, figures, WinRateMode::Overall)),
@@ -122,6 +134,26 @@ pub fn current_match(sources: MatchSources<'_>) -> CurrentMatch {
     }
 }
 
+fn row_twitch(
+    row: &LiveRosterRow,
+    candidates: &HashMap<String, Vec<SniperCandidate>>,
+    history: &HashMap<AccountId, IndexedTwitchHistory>,
+) -> RowTwitch {
+    RowTwitch {
+        candidates: candidates
+            .get(&row.name)
+            .into_iter()
+            .flatten()
+            .map(|candidate| TwitchCandidate { login: candidate.login.clone(), minutes: candidate.minutes.clone() })
+            .collect(),
+        history: row.twitch_account().and_then(|account| history.get(&account)).map(|history| TwitchHistory {
+            logins: history.logins.iter().map(|login| login.0.clone()).collect(),
+            battles: history.battles,
+            last_seen: history.last_seen,
+        }),
+    }
+}
+
 fn roster_player(
     row: &LiveRosterRow,
     live: &LiveMatchPlayer,
@@ -129,7 +161,7 @@ fn roster_player(
     metadata: Option<&LoadedGameData>,
     figures: Option<&PlayerStatsOut>,
     rated: bool,
-    twitch: &HashMap<String, Vec<SniperCandidate>>,
+    twitch: RowTwitch,
 ) -> Player {
     let relation = if live.relation.is_self() {
         Relation::SelfPlayer
@@ -173,12 +205,8 @@ fn roster_player(
         clan,
         is_bot: state.map(PlayerStateData::is_bot),
         met_before: row.tracked,
-        twitch_candidates: twitch
-            .get(&row.name)
-            .into_iter()
-            .flatten()
-            .map(|candidate| TwitchCandidate { login: candidate.login.clone(), minutes: candidate.minutes.clone() })
-            .collect(),
+        twitch_candidates: twitch.candidates,
+        twitch_history: twitch.history,
         stats: figures.map(|figures| player_stats(figures, rated)),
     }
 }

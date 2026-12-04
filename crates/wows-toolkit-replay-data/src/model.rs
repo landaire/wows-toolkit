@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 use wows_core::pseudonym;
+use wows_core::pseudonym::NameDisplay;
 use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConnectionNote;
 use wows_replay_insights::battle_report::ConsumableResult;
@@ -44,9 +45,11 @@ use wows_replays::types::GameClock;
 use wows_replays::types::GameParamId;
 use wows_replays::types::Relation;
 use wows_replays::types::TeamId;
+use wows_toolkit_config::index::rows::TwitchHistory;
 use wows_toolkit_viewmodel::breakdown;
 use wows_toolkit_viewmodel::breakdown::BreakdownRow;
 use wows_toolkit_viewmodel::rating_breakdown::MatchContributionWithheld;
+use wows_toolkit_viewmodel::twitch;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wowsunpack::data::ResourceLoader;
 use wowsunpack::data::TranslationKey;
@@ -261,6 +264,11 @@ pub struct PlayerRow {
     /// [`ReplayReportModel::populate_twitch_candidates`] runs, which needs
     /// observations from the shared database that the report does not carry.
     pub twitch_candidates: Vec<SniperCandidate>,
+    /// The earlier battles in which this player was matched to a Twitch chat
+    /// login, all-time and without this one. `None` until
+    /// [`ReplayReportModel::populate_twitch_history`] runs, for a player never
+    /// matched, and always for bots and the self row.
+    pub twitch_history: Option<TwitchHistory>,
 }
 
 impl PlayerRow {
@@ -271,10 +279,13 @@ impl PlayerRow {
         self.manual_stat_hide_toggle || (!self.relation.is_self() && self.is_test_ship)
     }
 
-    /// Replaces the name and clan tag with their pseudonyms.
+    /// Replaces the name, the clan tag and the earlier Twitch logins with
+    /// their pseudonyms.
     pub fn anonymize(&mut self) {
         self.display_name = pseudonym::player_name(&self.display_name);
         self.clan_tag = self.clan_tag.as_deref().map(bracketed_pseudonym_tag);
+        self.twitch_history =
+            self.twitch_history.as_ref().map(|history| twitch::shown_history(history, NameDisplay::Pseudonym));
     }
 }
 
@@ -403,6 +414,12 @@ fn bracketed_pseudonym_tag(tag: &str) -> String {
     let bare = tag.strip_prefix('[').and_then(|inner| inner.strip_suffix(']')).unwrap_or(tag);
 
     format!("[{}]", pseudonym::clan_tag(bare))
+}
+
+/// Whether `row` can carry earlier Twitch chat matches: bots share account 0,
+/// and the self row is named by their own chat.
+fn shows_twitch_history(row: &PlayerRow) -> bool {
+    !row.is_bot && !row.is_self && row.db_id.raw() != 0
 }
 
 /// A replay's player table: rows plus the outcome and the active column set.
@@ -622,6 +639,21 @@ impl ReplayReportModel {
             let seen = observations.iter().map(|(login, at)| (login.as_str(), *at));
             row.twitch_candidates =
                 wows_toolkit_viewmodel::twitch::sniper_candidates(seen, &row.display_name, self.timestamp);
+        }
+    }
+
+    /// The accounts whose earlier Twitch chat matches the table shows: every
+    /// row but the bots, which share account 0, and the self row, whom their
+    /// own chat names.
+    pub fn twitch_history_accounts(&self) -> Vec<AccountId> {
+        self.rows.iter().filter(|row| shows_twitch_history(row)).map(|row| row.db_id).collect()
+    }
+
+    /// Puts each row's earlier Twitch chat matches on it, from `history` keyed
+    /// by account.
+    pub fn populate_twitch_history(&mut self, history: &HashMap<AccountId, TwitchHistory>) {
+        for row in &mut self.rows {
+            row.twitch_history = shows_twitch_history(row).then(|| history.get(&row.db_id).cloned()).flatten();
         }
     }
 
@@ -953,6 +985,7 @@ impl PlayerRow {
             is_hidden_profile: np.is_hidden_profile,
             connection: np.connection.clone(),
             twitch_candidates: Vec::new(),
+            twitch_history: None,
         }
     }
 }
@@ -1190,10 +1223,47 @@ mod tests {
         assert!(model.rows[1].twitch_candidates.is_empty(), "a row nobody named is not flagged");
     }
 
-    /// Anonymizing swaps every shown name and tag, keeps a clanless row
-    /// clanless, and leaves the Twitch matches made against the real names.
+    /// Earlier Twitch matches land on the rows of the accounts they name, and
+    /// never on a bot or the self row, whose accounts are not even asked for.
     #[test]
-    fn anonymizing_swaps_names_and_tags_and_keeps_twitch_matches() {
+    fn twitch_history_reaches_only_the_rows_it_can_describe() {
+        use wows_toolkit_config::index::rows::TwitchLogin;
+
+        let battle_at = jiff::Timestamp::from_second(1_700_000_000).expect("a valid instant");
+        let mut model = ReplayReportModel {
+            self_team: TeamId::from(0i64),
+            rows: vec![
+                test_support::base_row(1, Relation::new(0), true),
+                test_support::base_row(2, Relation::new(2), false),
+                test_support::base_row(3, Relation::new(2), false),
+                PlayerRow { is_bot: true, ..test_support::base_row(0, Relation::new(2), false) },
+            ],
+            battle_result: None,
+            match_contribution_withheld: None,
+            columns: ReplayColumn::ALL.to_vec(),
+            map: "Test Map".to_string(),
+            chat: Vec::new(),
+            context: MatchContext::default(),
+            economics: None,
+            timestamp: battle_at,
+        };
+        assert_eq!(model.twitch_history_accounts(), [AccountId(2), AccountId(3)]);
+
+        let earlier =
+            TwitchHistory { battles: 2, logins: vec![TwitchLogin("viewer".to_owned())], last_seen: battle_at };
+        let history: HashMap<AccountId, TwitchHistory> =
+            [AccountId(0), AccountId(1), AccountId(2)].into_iter().map(|account| (account, earlier.clone())).collect();
+        model.populate_twitch_history(&history);
+
+        let carried: Vec<bool> = model.rows.iter().map(|row| row.twitch_history.is_some()).collect();
+        assert_eq!(carried, [false, true, false, false], "only the matched player who is neither self nor a bot");
+    }
+
+    /// Anonymizing swaps every shown name and tag and every earlier Twitch
+    /// login, keeps a clanless row clanless, and leaves the Twitch matches
+    /// made against the real names.
+    #[test]
+    fn anonymizing_swaps_names_tags_and_earlier_twitch_logins_and_keeps_twitch_matches() {
         let battle_at = jiff::Timestamp::from_second(1_700_000_000).expect("a valid instant");
         let mut model = ReplayReportModel {
             self_team: TeamId::from(0i64),
@@ -1222,6 +1292,11 @@ mod tests {
             economics: None,
         };
         model.populate_twitch_candidates(&[("harvey_635".to_string(), battle_at)]);
+        model.rows[1].twitch_history = Some(TwitchHistory {
+            battles: 1,
+            logins: vec![wows_toolkit_config::index::rows::TwitchLogin("somebody_tv".to_string())],
+            last_seen: battle_at,
+        });
 
         model.anonymize();
 
@@ -1232,6 +1307,12 @@ mod tests {
         assert_eq!(model.context.player_name, model.rows[0].display_name, "the header names the same pseudonym");
         assert_eq!(model.context.clan_tag.as_deref(), Some(fake_tag.as_str()));
         assert_eq!(model.rows[0].twitch_candidates.len(), 1, "the Twitch match made on the real name stays");
+        let earlier = model.rows[1].twitch_history.as_ref().expect("the earlier match stays");
+        assert_eq!(
+            earlier.logins.iter().map(|login| login.0.as_str()).collect::<Vec<_>>(),
+            [pseudonym::player_name("somebody_tv")],
+            "under its login's pseudonym"
+        );
     }
 
     /// The fixture battle as `game_type`/`match_group`, rated against expected

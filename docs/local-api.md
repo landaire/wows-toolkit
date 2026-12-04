@@ -223,6 +223,7 @@ the lookup it asks for is sent.
         "is_bot": false,
         "met_before": 500100,
         "twitch_candidates": [{ "login": "recorder_tv", "minutes": [-3, 1] }],
+        "twitch_history": null,
         "stats": {
           "status": "ok",
           "battles": 4210,
@@ -253,6 +254,9 @@ the lookup it asks for is sent.
 - `met_before`: the account the replay index has seen under this name before, or `null`.
 - `twitch_candidates`: Twitch chat logins resembling the player's name that chatted around the
   battle, with the minutes relative to its start.
+- `twitch_history`: the earlier battles in which a login matched the player, not counting this
+  one, as `{ "logins": [...], "battles": 2, "last_seen": "2026-05-20T18:40:00Z" }`. `null` for a
+  player never matched, for bots, for yourself, and until the player's account is known.
 - `stats.status`: `ok`, `hidden` or `unavailable`, as the statistics service reports it.
 
 ### `GET /api/v1/last-match`

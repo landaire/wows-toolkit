@@ -32,6 +32,8 @@ use wows_replays::analyzer::battle_controller::ConnectionChangeKind;
 use wows_replays::analyzer::decoder::DeathCause;
 use wows_replays::types::AccountId;
 use wows_replays::types::EntityId;
+use wows_toolkit_config::index::rows::TwitchHistory;
+use wows_toolkit_config::index::rows::TwitchLogin;
 use wows_toolkit_replay_data::damage_mix::DamageKind;
 use wows_toolkit_replay_data::damage_mix::DamageLine;
 use wows_toolkit_replay_data::sample::sample_model;
@@ -807,6 +809,56 @@ fn each_twitch_login_in_the_menu_is_marked_as_a_copy() {
         let item = window.bounds(item).expect("the item has a box");
         assert!(copies.iter().any(|icon| item.contains(icon.origin)), "{login} shows the copy icon");
     }
+}
+
+fn earlier_twitch(login: &str) -> TwitchHistory {
+    TwitchHistory {
+        battles: 2,
+        logins: vec![TwitchLogin(login.to_owned())],
+        last_seen: jiff::Timestamp::from_second(1_700_000_000).expect("a valid timestamp"),
+    }
+}
+
+/// A player this battle's chat did not name, but earlier battles' chat did, carries the mark with
+/// a clock, which says so on hover and copies the login as the regular mark does.
+#[test]
+fn a_player_seen_only_in_earlier_battles_carries_the_twitch_history_mark() {
+    let mut model = sample_model();
+    let row = model.rows.iter_mut().find(|row| row.db_id.raw() == 2).expect("the sample has player 2");
+    row.twitch_history = Some(earlier_twitch("viewer_tv"));
+    let (mut window, _) = open_table_over(Drawing::Recorded, Scheme::Dark, model, false);
+
+    assert!(window.by_test_id("player-twitch").is_none(), "no login was in this battle's chat");
+    let chip = window.by_test_id("player-twitch-history").expect("the row carries the history mark");
+    assert_eq!(window.all_by_attribute("data-icon", "twitch-history").len(), 1, "drawn with its own icon");
+    assert!(window.all_by_attribute("data-icon", "twitch").is_empty(), "and not the regular one");
+
+    window.hover(chip).expect("the mark takes the pointer");
+    window.advance(landaire_ui::TOOLTIP_DELAY + Duration::from_millis(150));
+    let tips = window.texts_by_class("lui-tooltip");
+    let not_now = t!("ui-twitch-history_not_now").into_owned();
+    assert!(
+        tips.iter().any(|tip| tip.contains("viewer_tv") && tip.contains("2 battles") && tip.contains(&not_now)),
+        "the hover names the login, the earlier battles, and that this one's chat did not: {tips:?}"
+    );
+
+    window.click(chip).expect("the mark takes a click");
+    window.advance(Duration::from_millis(100));
+    assert_eq!(window.clipboard_text().as_deref(), Some("viewer_tv"), "a click copies the login");
+}
+
+/// This battle's chat naming the player keeps the regular mark, whatever earlier battles said.
+#[test]
+fn a_twitch_match_in_this_battle_keeps_the_regular_mark() {
+    let mut model = sample_model();
+    let row = model.rows.iter_mut().find(|row| row.db_id.raw() == 2).expect("the sample has player 2");
+    row.twitch_candidates = vec![SniperCandidate { login: "viewer_tv".to_owned(), minutes: vec![3] }];
+    row.twitch_history = Some(earlier_twitch("viewer_tv"));
+    let (window, _) = open_table_over(Drawing::Recorded, Scheme::Dark, model, false);
+
+    assert!(window.by_test_id("player-twitch").is_some(), "the regular mark is shown");
+    assert!(window.by_test_id("player-twitch-history").is_none(), "and the history mark is not");
+    assert_eq!(window.all_by_attribute("data-icon", "twitch").len(), 1);
 }
 
 /// A Twitch lookup that names one player changes that row alone: every other row keeps its cells.

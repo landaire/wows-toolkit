@@ -52,6 +52,8 @@ use super::rows::ShipFacet;
 use super::rows::SourceId;
 use super::rows::SourceKind;
 use super::rows::TwitchChatter;
+use super::rows::TwitchDetection;
+use super::rows::TwitchHistory;
 use super::rows::TwitchLogin;
 use super::rows::TwitchSightings;
 use super::rows::VehicleRelation;
@@ -885,6 +887,27 @@ pub async fn prune_twitch_observations(pool: &SqlitePool, older_than_unix: i64) 
     Ok(result.rows_affected())
 }
 
+/// Record the Twitch chat matches made while a battle was live. A match
+/// already recorded for that account, battle and login is ignored.
+pub async fn record_twitch_detections(pool: &SqlitePool, detections: &[TwitchDetection]) -> Result<(), IndexError> {
+    if detections.is_empty() {
+        return Ok(());
+    }
+
+    let mut tx = pool.begin().await?;
+    for detection in detections {
+        sqlx::query("INSERT OR IGNORE INTO twitch_detection (account_id, battle_at, login) VALUES (?1, ?2, ?3)")
+            .bind(detection.account_id.raw())
+            .bind(detection.battle_at.as_second())
+            .bind(&detection.login.0)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+
+    Ok(())
+}
+
 /// Incremental write with trusted results; see [`upsert_record_with_mode`].
 pub async fn upsert_record(pool: &SqlitePool, r: &ReplayRecord) -> Result<(), IndexError> {
     upsert_record_with_mode(pool, r, IndexWriteMode::Incremental, ResultsWrite::Store).await
@@ -1565,6 +1588,79 @@ fn push_twitch_sightings(qb: &mut QueryBuilder<'_, Sqlite>, filter: &MatchFilter
         }
         qb.push(")");
     }
+}
+
+/// The battles other than the one that started at `excluding_battle_at` in
+/// which each of `accounts` was matched to a Twitch chat login, all-time.
+///
+/// Reads the matches the index made from replays and the ones recorded while
+/// a battle was live; a battle in both counts once, named by its start time.
+/// A recording account is left out of the battles it recorded, where chat
+/// lists the broadcaster and matches them against their own name, and kept
+/// where it was another account's opponent. The live writer never records
+/// the recording player. Account 0 and flags stored without a login are left
+/// out. An empty `accounts` asks nothing and queries nothing.
+pub async fn twitch_history(
+    pool: &SqlitePool,
+    accounts: &[AccountId],
+    excluding_battle_at: Timestamp,
+) -> Result<HashMap<AccountId, TwitchHistory>, IndexError> {
+    if accounts.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("");
+    push_twitch_history(&mut qb, accounts, excluding_battle_at);
+
+    let rows = qb.build().fetch_all(pool).await?;
+    let mut seen: HashMap<AccountId, (BTreeSet<Timestamp>, BTreeSet<TwitchLogin>)> = HashMap::new();
+    for row in &rows {
+        let second = row.try_get::<i64, _>("battle_at")?;
+        let Ok(battle_at) = Timestamp::from_second(second) else {
+            tracing::warn!("a Twitch match at second {second} is not a timestamp; skipping it");
+            continue;
+        };
+        let account = AccountId::from(row.try_get::<i64, _>("account_id")?);
+        let (battles, logins) = seen.entry(account).or_default();
+        battles.insert(battle_at);
+        logins.insert(TwitchLogin(row.try_get("login")?));
+    }
+
+    Ok(seen
+        .into_iter()
+        .filter_map(|(account, (battles, logins))| {
+            let last_seen = *battles.last()?;
+            Some((account, TwitchHistory { battles: battles.len(), logins: logins.into_iter().collect(), last_seen }))
+        })
+        .collect())
+}
+
+/// The [`twitch_history`] select. The roster side keeps the predicates of the
+/// partial index `idx_vehicle_twitch`, as [`push_twitch_sightings`] does.
+fn push_twitch_history(qb: &mut QueryBuilder<'_, Sqlite>, accounts: &[AccountId], excluding_battle_at: Timestamp) {
+    qb.push(
+        "SELECT v.account_id, v.sniper_twitch_login AS login, m.timestamp AS battle_at \
+           FROM indexed_vehicle v JOIN indexed_match m ON m.arena_id = v.arena_id \
+          WHERE v.is_stream_sniper = 1 AND v.sniper_twitch_login IS NOT NULL AND v.account_id <> 0 \
+            AND NOT EXISTS (SELECT 1 FROM replay_record r \
+                             WHERE r.arena_id = v.arena_id AND r.self_account_id = v.account_id)",
+    );
+    push_account_list(qb, "v.account_id", accounts);
+    qb.push(" AND m.timestamp <> ").push_bind(excluding_battle_at.as_second());
+
+    qb.push(" UNION SELECT d.account_id, d.login, d.battle_at FROM twitch_detection d WHERE d.account_id <> 0");
+    push_account_list(qb, "d.account_id", accounts);
+    qb.push(" AND d.battle_at <> ").push_bind(excluding_battle_at.as_second());
+}
+
+/// ` AND <column> IN (<accounts>)`, each account bound.
+fn push_account_list(qb: &mut QueryBuilder<'_, Sqlite>, column: &str, accounts: &[AccountId]) {
+    qb.push(format!(" AND {column} IN ("));
+    let mut sep = qb.separated(", ");
+    for account in accounts {
+        sep.push_bind(account.raw());
+    }
+    qb.push(")");
 }
 
 /// The encounters in which an account shared a division with the replay's self
@@ -2400,5 +2496,19 @@ mod twitch_plan_tests {
             !bounded.iter().any(|step| step.starts_with("SCAN v") && !step.contains("idx_vehicle_twitch")),
             "a bounded period must not scan the roster table: {bounded:?}"
         );
+    }
+
+    /// The history read reaches the roster rows of the accounts asked about
+    /// through the partial index, and the live matches through their key.
+    #[tokio::test]
+    async fn the_history_read_scans_neither_table() {
+        let pool = crate::test_pool().await;
+        let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("EXPLAIN QUERY PLAN ");
+        push_twitch_history(&mut qb, &[AccountId(501), AccountId(502)], Timestamp::from_second(1000).unwrap());
+        let rows = qb.build().fetch_all(&pool).await.expect("the plan reads");
+        let plan: Vec<String> = rows.iter().map(|row| row.get::<String, _>("detail")).collect();
+
+        assert!(plan.iter().any(|step| step.contains("idx_vehicle_twitch")), "{plan:?}");
+        assert!(!plan.iter().any(|step| step.starts_with("SCAN v") || step.starts_with("SCAN d")), "{plan:?}");
     }
 }

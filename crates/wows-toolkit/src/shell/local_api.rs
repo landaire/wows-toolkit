@@ -105,15 +105,18 @@ impl Shell {
                     let live_match = live_match.as_ref()?;
                     model.stats.with(|stats| {
                         model.twitch.with(|twitch| {
-                            Some(snapshot::current_match(MatchSources {
-                                live: live_match,
-                                in_progress,
-                                roster: &roster,
-                                arena: arena.as_deref(),
-                                metadata: metadata.as_deref(),
-                                stats,
-                                twitch,
-                            }))
+                            model.twitch_history.with(|twitch_history| {
+                                Some(snapshot::current_match(MatchSources {
+                                    live: live_match,
+                                    in_progress,
+                                    roster: &roster,
+                                    arena: arena.as_deref(),
+                                    metadata: metadata.as_deref(),
+                                    stats,
+                                    twitch,
+                                    twitch_history,
+                                }))
+                            })
                         })
                     })
                 })

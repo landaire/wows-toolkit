@@ -14,6 +14,7 @@ use landaire_ui::TooltipTriggerProps;
 use wows_core::pseudonym::NameDisplay;
 use wows_core::rating_scope::RatingScope;
 use wows_replays::types::AccountId;
+use wows_toolkit_config::index::rows::TwitchHistory;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::replay_dir::scan_folder;
 use wows_toolkit_replay_data::replay_folder::ReplayFolder;
@@ -41,6 +42,7 @@ use wows_toolkit_viewmodel::player_tracker::live::win_rate_hover;
 use wows_toolkit_viewmodel::player_tracker::shipbuilds_player_url;
 use wows_toolkit_viewmodel::player_tracker::tracked::TrackedPlayer;
 use wows_toolkit_viewmodel::player_tracker::wows_numbers_player_url;
+use wows_toolkit_viewmodel::twitch;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wowsunpack::data::ResourceLoader;
 use wowsunpack::game_params::types::GameParamProvider;
@@ -140,6 +142,8 @@ struct RosterContext {
     annotations: HashMap<AccountId, PlayerAnnotation>,
     count_division_mates: bool,
     twitch: HashMap<String, Vec<SniperCandidate>>,
+    /// The earlier battles' Twitch chat matches, by account.
+    twitch_history: HashMap<AccountId, TwitchHistory>,
     view_mode: CurrentMatchViewMode,
     /// The selected scope. It colours the rows and picks the team averages in either view.
     mode: WinRateMode,
@@ -497,6 +501,7 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
             annotations: model.services.annotations.with(Clone::clone),
             count_division_mates: model.show_division_mates.get(),
             twitch: live.twitch.get(),
+            twitch_history: live.twitch_history.get(),
             view_mode: model.view_mode.get(),
             mode: model.win_rate_mode.get(),
             class_icons: live.class_icons.get(),
@@ -672,6 +677,11 @@ fn RosterRow(
     };
     let met_hover = StoredValue::new(met_hover);
     let candidates = context.twitch.get(&row.name).cloned().filter(|candidates| !candidates.is_empty());
+    // Earlier battles' matches show only where this battle's chat named nobody.
+    let history = match candidates {
+        Some(_) => None,
+        None => row.twitch_account().and_then(|account| context.twitch_history.get(&account).cloned()),
+    };
     let ship = ship_cell(side, index, &row, detailed);
     let class = class_icon_cell(&row, &context.class_icons);
 
@@ -684,7 +694,7 @@ fn RosterRow(
             a11y:label = name.clone()
         ) {
             {class}
-            {twitch_chip(side, index, candidates, shell)}
+            {twitch_chip(side, index, candidates, history, context.names, shell)}
             {name_cell(side, index, &row, account, context.names)}
             {ship}
             {cells}
@@ -758,21 +768,55 @@ fn name_cell(
     })
 }
 
+/// The logins a Twitch chip copies, how it is drawn, and what its hover says.
+struct LoginChip {
+    logins: Vec<String>,
+    glyph: Glyph,
+    /// The test id's stem: `twitch` for this battle's matches, `twitch-history` for earlier ones.
+    kind: &'static str,
+    hover: String,
+}
+
 /// The possible-stream-sniper chip. One candidate copies on click; several open a picker,
-/// because copying an arbitrary one of them would be a guess.
-fn twitch_chip(side: &'static str, index: usize, candidates: Option<Vec<SniperCandidate>>, shell: Shell) -> AnyView {
-    let Some(candidates) = candidates else {
-        return AnyView::new(view! { box(class = "wt-tracker-roster-col--chip") });
+/// because copying an arbitrary one of them would be a guess. A player this battle's chat did not
+/// name, but earlier battles' chat did, carries the logo with a clock, which copies the same way;
+/// its logins follow `names`, as the Players list's do.
+fn twitch_chip(
+    side: &'static str,
+    index: usize,
+    candidates: Option<Vec<SniperCandidate>>,
+    history: Option<TwitchHistory>,
+    names: NameDisplay,
+    shell: Shell,
+) -> AnyView {
+    let chip = match (candidates, history) {
+        (Some(candidates), _) => LoginChip {
+            logins: candidates.iter().map(|candidate| candidate.login.clone()).collect(),
+            glyph: Glyph::Twitch,
+            kind: "twitch",
+            hover: sniper_hover_text(&candidates),
+        },
+        (None, Some(history)) => {
+            let shown = twitch::shown_history(&history, names);
+            LoginChip {
+                logins: shown.logins.iter().map(|login| login.0.clone()).collect(),
+                glyph: Glyph::TwitchHistory,
+                kind: "twitch-history",
+                hover: twitch::history_hover_text(&shown),
+            }
+        }
+        (None, None) => return AnyView::new(view! { box(class = "wt-tracker-roster-col--chip") }),
     };
-    let hover = StoredValue::new(sniper_hover_text(&candidates));
-    let test_id = StoredValue::new(format!("tracker-twitch-{side}-{index}"));
+    let LoginChip { logins, glyph, kind, hover } = chip;
+    let hover = StoredValue::new(hover);
+    let test_id = StoredValue::new(format!("tracker-{kind}-{side}-{index}"));
     let copy = move |login: String| {
         shell.copy_text(login.clone());
         shell.toasts().ok(t!("ui-twitch-copied", name = login).into_owned());
     };
 
-    if let [only] = candidates.as_slice() {
-        let login = StoredValue::new(only.login.clone());
+    if let [only] = logins.as_slice() {
+        let login = StoredValue::new(only.clone());
         return AnyView::new(view! {
             Tooltip {
                 TooltipTrigger(class = "wt-tracker-roster-col--chip") {
@@ -784,7 +828,7 @@ fn twitch_chip(side: &'static str, index: usize, candidates: Option<Vec<SniperCa
                         a11y:label = hover.get_value(),
                         on:click = move |_| copy(login.get_value())
                     ) {
-                        AppIcon(glyph = Glyph::Twitch)
+                        AppIcon(glyph = glyph)
                     }
                 }
                 TooltipContent(class = "wt-tracker-pre") {{hover.get_value()}}
@@ -792,7 +836,7 @@ fn twitch_chip(side: &'static str, index: usize, candidates: Option<Vec<SniperCa
         });
     }
 
-    let logins = StoredValue::new(candidates.iter().map(|candidate| candidate.login.clone()).collect::<Vec<String>>());
+    let logins = StoredValue::new(logins);
     AnyView::new(view! {
         Tooltip {
             TooltipTrigger(class = "wt-tracker-roster-col--chip") {
@@ -804,12 +848,12 @@ fn twitch_chip(side: &'static str, index: usize, candidates: Option<Vec<SniperCa
                         attr:data-testid = test_id.get_value(),
                         a11y:label = hover.get_value()
                     ) {
-                        AppIcon(glyph = Glyph::Twitch)
+                        AppIcon(glyph = glyph)
                     }
                     DropdownMenuContent {
                         for entry in move || logins.get_value().into_iter().enumerate().collect::<Vec<_>>(), key = |entry: &(usize, String)| entry.clone() {
                             MenuItem(
-                                attr:data-testid = format!("tracker-twitch-pick-{side}-{index}-{}", entry.0),
+                                attr:data-testid = format!("tracker-{kind}-pick-{side}-{index}-{}", entry.0),
                                 a11y:label = entry.1.clone(),
                                 on_select = {
                                     let login = entry.1.clone();

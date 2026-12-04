@@ -456,6 +456,26 @@ pub struct TwitchSightings {
     pub logins: Vec<TwitchLogin>,
 }
 
+/// A player whose name matched a Twitch chat login while their battle was live.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchDetection {
+    pub account_id: AccountId,
+    pub login: TwitchLogin,
+    /// When the battle started, which names the battle.
+    pub battle_at: Timestamp,
+}
+
+/// The earlier battles in which an account was matched to a Twitch chat login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TwitchHistory {
+    /// Distinct battles with a match.
+    pub battles: usize,
+    /// The logins matched, sorted and distinct. Never empty.
+    pub logins: Vec<TwitchLogin>,
+    /// When the latest of those battles started.
+    pub last_seen: Timestamp,
+}
+
 /// A distinct player seen in the index (for palette/Search facets).
 #[derive(Debug, Clone)]
 pub struct PlayerFacet {
