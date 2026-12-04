@@ -635,6 +635,33 @@ fn a_split_keeps_an_open_replays_view() {
     assert_eq!(workspace.read_failure_for_test(&path), Some(read), "and the file was not read again");
 }
 
+/// A battle opened while another tab of the window is shown, as "Autoload Latest Replay" does
+/// when one lands, takes the place of the replay on show and is read then, not once the replays
+/// tab is shown again.
+#[test]
+fn a_replay_opened_behind_another_tab_is_read_at_once() {
+    let (mut window, workspace) = open();
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let earlier = dir.path().join("earlier.wowsreplay");
+    let landed = dir.path().join("landed.wowsreplay");
+    std::fs::write(&earlier, b"not a replay").expect("the replay is written");
+    std::fs::write(&landed, b"not a replay either").expect("the replay is written");
+    workspace.open(earlier.clone(), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+
+    workspace.shell.select(crate::shell::tabs::TabKey::App(crate::shell::tabs::AppTab::PlayerTracker));
+    settle_in_real_time(&mut window);
+    workspace.open(landed.clone(), OpenTarget::ShowingTab);
+    settle_in_real_time(&mut window);
+
+    assert_eq!(workspace.open_replays(), std::slice::from_ref(&landed), "the landed battle took the tab");
+    assert!(workspace.read_failure_for_test(&landed).is_some(), "the replay was read behind the other tab");
+
+    workspace.shell.select(crate::shell::tabs::TabKey::App(crate::shell::tabs::AppTab::ReplayInspector));
+    settle_in_real_time(&mut window);
+    assert!(laid_out(&window, "replay-panel-failed"), "the replay shows once its tab is selected");
+}
+
 /// A watched battle closes when the host closes its replay, and every one closes when the session
 /// ends: neither has anything more to show.
 #[test]

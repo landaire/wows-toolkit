@@ -575,6 +575,20 @@ fn an_autoloaded_arrival_glows_but_is_not_tagged() {
     assert!(!landed.glows(&window), "once");
 }
 
+/// "Autoload Latest Replay" opens a battle that lands while another tab of the window is shown.
+#[test]
+fn a_battle_landing_behind_another_tab_is_autoloaded() {
+    let (mut window, control) = open();
+    set_autoload(&mut window, control, true);
+    control.shell().select(crate::shell::tabs::TabKey::App(crate::shell::tabs::AppTab::PlayerTracker));
+    settle_in_real_time(&mut window);
+
+    let landed = Landed::new(&mut window, control);
+    settle_in_real_time(&mut window);
+
+    assert_eq!(workspace().open_replays(), std::slice::from_ref(&landed.path), "the battle opened as it landed");
+}
+
 /// The shell drawn on the graphics device, with the replays tab's browser and simulated directory
 /// watches. `None` on a machine with no graphics device.
 fn open_on_device() -> Option<(HeadlessWindow, BrowserControl)> {
