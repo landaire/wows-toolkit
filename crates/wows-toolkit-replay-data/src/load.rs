@@ -42,6 +42,7 @@
 //! `serde_json::Value::Null`, which the downstream resolvers already treat as
 //! "no overrides"; only a warning is logged.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::io::Read as _;
 use std::path::Path;
@@ -817,30 +818,34 @@ impl GameDataCache {
         if wows_data_mgr::dump::dump_exists(&dump_base, &version_str, build) {
             return;
         }
+        let dump_dir = wows_data_mgr::dump::dump_dir(&dump_base, &version_str, build);
+        if !claim_auto_dump(&dump_dir) {
+            return;
+        }
 
         // On a thread of its own: this walks the whole install and writes
         // gigabytes, and nothing waits for the result.
-        std::thread::Builder::new()
-            .name("auto-dump-game-data".to_owned())
-            .spawn(move || {
-                match wows_data_mgr::dump::dump_renderer_data(
-                    &wows_dir,
-                    build,
-                    &version_str,
-                    &dump_base,
-                    None,
-                    true,
-                    wows_data_mgr::dump::ArmorExtraction::Skip,
-                ) {
-                    Ok(()) => {
-                        tracing::info!(build, version = %version_str, "auto-dump: the build is now cached");
-                        copy_constants_into_dump(&dump_base, &version_str, build);
-                    }
-                    Err(err) => tracing::warn!(build, version = %version_str, error = ?err, "auto-dump failed"),
+        let spawned = std::thread::Builder::new().name("auto-dump-game-data".to_owned()).spawn(move || {
+            match wows_data_mgr::dump::dump_renderer_data(
+                &wows_dir,
+                build,
+                &version_str,
+                &dump_base,
+                None,
+                true,
+                wows_data_mgr::dump::ArmorExtraction::Skip,
+            ) {
+                Ok(()) => {
+                    tracing::info!(build, version = %version_str, "auto-dump: the build is now cached");
+                    copy_constants_into_dump(&dump_base, &version_str, build);
                 }
-            })
-            .map(|_| ())
-            .unwrap_or_else(|err| tracing::warn!(error = %err, "auto-dump: no thread to dump on"));
+                Err(err) => tracing::warn!(build, version = %version_str, error = ?err, "auto-dump failed"),
+            }
+        });
+        if let Err(err) = spawned {
+            AUTO_DUMPS_CLAIMED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&dump_dir);
+            tracing::warn!(error = %err, "auto-dump: no thread to dump on");
+        }
     }
 
     fn load_build_checked(
@@ -886,6 +891,18 @@ struct CacheStorage {
     dump_base: Option<PathBuf>,
     /// The `auto_dump_game_data` setting.
     auto_dump: bool,
+}
+
+/// Dump directories an auto-dump has been started for in this process.
+///
+/// Process-wide rather than per cache, as a settings change replaces the cache
+/// while a dump the old one started is still writing. Entries stay for the life
+/// of the process, so a failed dump is not repeated for every replay opened.
+static AUTO_DUMPS_CLAIMED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// Whether the caller is the first in this process to auto-dump into `dump_dir`.
+fn claim_auto_dump(dump_dir: &Path) -> bool {
+    AUTO_DUMPS_CLAIMED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(dump_dir.to_path_buf())
 }
 
 /// Puts this app's versioned constants in the dump beside the build, so a later
@@ -2042,6 +2059,30 @@ dumped_at = "2026-01-01T00:00:00Z"
         assert!(matches!(cache.get_or_load_build(7), Err(ReplayLoadError::UnsupportedVersion { build: 7, .. })));
         assert!(matches!(cache.get_or_load_build(7), Err(ReplayLoadError::UnsupportedVersion { build: 7, .. })));
         assert!(cache.loaded.lock().unwrap().is_empty(), "a failed build's slot should not linger in the cache");
+    }
+
+    /// Every replay opened on the installed build asks for a dump, many at
+    /// once while a replay list loads. Only one may write it.
+    #[test]
+    fn concurrent_auto_dump_requests_start_one_dump() {
+        let dump_dir = std::env::temp_dir().join("wt-replay-data-load-test-auto-dump-claim");
+        let barrier = std::sync::Barrier::new(16);
+        let claimed = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..16)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        claim_auto_dump(&dump_dir)
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().expect("a claiming thread panicked"))
+                .filter(|won| *won)
+                .count()
+        });
+        assert_eq!(claimed, 1);
     }
 
     /// A decoder fault ends the parse with an error naming it, on the caller's thread, rather
