@@ -642,7 +642,7 @@ pub fn has_unindexed_replays(
 /// The replays of `folder`, newest first. The game's own plain directory is walked as
 /// [`replays_under`] walks it.
 fn folder_replays(folder: &ReplayFolder) -> Vec<PathBuf> {
-    if !folder.is_overlaid() && !folder.lists_subfolders() {
+    if folder.is_single_dir() {
         return replays_under(folder.path());
     }
 

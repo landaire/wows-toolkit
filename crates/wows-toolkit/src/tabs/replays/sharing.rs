@@ -420,7 +420,7 @@ pub fn battles_in(dir: &Path) -> Vec<PathBuf> {
 /// The finished battles of `folder`, at the real paths they are read from. A plain directory is
 /// read as [`battles_in`] reads it.
 pub fn battles_of(folder: &ReplayFolder) -> Vec<PathBuf> {
-    if !folder.is_overlaid() {
+    if folder.is_single_dir() {
         return battles_in(folder.path());
     }
 

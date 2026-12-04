@@ -3,6 +3,7 @@
 //! The launcher runs a read-only install from an overlay whose writes land in a separate upper
 //! directory, so the replays of such an install are spread over two real directories. While its
 //! versioned folders setting is on, the game writes to `replays/<version>` instead of `replays`.
+//! The replays of every version folder and of `replays` itself are listed as one folder.
 
 use std::collections::BTreeMap;
 use std::collections::HashSet;
@@ -64,8 +65,9 @@ pub struct WatchPlan {
 /// the change it made to the folder the game sees.
 pub(crate) struct MergedView {
     files: InstallFiles,
-    relative: PathBuf,
-    known: BTreeMap<OsString, PathBuf>,
+    members: Vec<PathBuf>,
+    /// Keyed by the replay's path relative to the install.
+    known: BTreeMap<PathBuf, PathBuf>,
 }
 
 /// The directories of a folder listed with its subdirectories that hold listed replays, so the
@@ -87,8 +89,11 @@ struct InstallFolder {
     install_dir: PathBuf,
     runtime_dirs: Option<RuntimeDirs>,
     files: InstallFiles,
-    /// `replays`, or `replays/<version>`.
+    /// `replays`, or `replays/<version>`: where the game writes.
     relative: PathBuf,
+    /// Every directory the folder's replays are listed from, relative to the install: `relative`
+    /// first, then `replays` and each version folder in it.
+    members: Vec<PathBuf>,
     /// The game's versioned folders setting, when it could be read.
     versioned: Option<bool>,
     /// The overlay record the launcher writes on the first launch from an overlay. `None` without
@@ -179,11 +184,14 @@ impl ReplayFolder {
 
     /// The finished replays the folder holds, each at the real path to read it from.
     pub fn replay_files(&self) -> Vec<PathBuf> {
-        match self.overlay() {
-            Some((files, relative)) => overlay_replays(files, relative).into_values().collect(),
-            None if self.lists_subfolders() => nested_replays(&self.path),
-            None => plain_replays(&self.path),
+        if let Some(install) = self.overlay() {
+            return overlay_members(&install.files, &install.members).into_values().collect();
         }
+        if self.lists_subfolders() {
+            return nested_replays(&self.path);
+        }
+
+        self.member_dirs().iter().flatten().flat_map(|dir| plain_replays(dir)).collect()
     }
 
     /// Whether the replays in the folder's subdirectories are the folder's too: a directory the
@@ -192,12 +200,30 @@ impl ReplayFolder {
         self.install.is_none()
     }
 
-    /// The real directories that hold the folder's entries, upper first.
+    /// Whether the folder's replays are the plain entries of [`Self::path`] alone: an install read
+    /// in place with no version folder besides the one the game writes to.
+    pub fn is_single_dir(&self) -> bool {
+        self.install
+            .as_ref()
+            .is_some_and(|install| matches!(install.files, InstallFiles::Direct { .. }) && install.members.len() == 1)
+    }
+
+    /// The real directories that hold the folder's entries, upper first within each member.
     pub fn content_dirs(&self) -> Vec<PathBuf> {
-        match &self.install {
-            Some(install) => install.files.layer_dirs(&install.relative).unwrap_or_else(|_| vec![self.path.clone()]),
-            None => vec![self.path.clone()],
-        }
+        self.member_dirs().into_iter().flatten().collect()
+    }
+
+    /// The real directories of each directory the folder is listed from, upper first.
+    fn member_dirs(&self) -> Vec<Vec<PathBuf>> {
+        let Some(install) = &self.install else {
+            return vec![vec![self.path.clone()]];
+        };
+
+        install
+            .members
+            .iter()
+            .map(|member| install.files.layer_dirs(member).unwrap_or_else(|_| vec![install.install_dir.join(member)]))
+            .collect()
     }
 
     /// Whether the folder spans the layers of an overlay.
@@ -239,41 +265,51 @@ impl ReplayFolder {
         others
     }
 
-    /// `path`'s file name, the names of each content directory, and the one that holds `path`.
+    /// `path`'s file name, the names of each layer of the member directory that holds it, and the
+    /// layer that holds `path`.
     fn locate<'a>(&self, path: &'a Path) -> Option<(&'a OsStr, Vec<LayerNames>, usize)> {
         let (Some(name), Some(parent)) = (path.file_name(), path.parent()) else {
             return None;
         };
         let respelled = self.install.as_ref().map_or(&[][..], |install| install.respelled.as_slice());
-        let layers: Vec<LayerNames> = self
-            .content_dirs()
-            .into_iter()
-            .map(|named| {
-                let resolved = respelled.iter().find(|dir| dir.named == named).map(|dir| dir.resolved.clone());
-                LayerNames { named, resolved }
-            })
-            .collect();
-        let held = layers.iter().position(|names| names.holds(parent))?;
 
-        Some((name, layers, held))
+        for dirs in self.member_dirs() {
+            let layers: Vec<LayerNames> = dirs
+                .into_iter()
+                .map(|named| {
+                    let resolved = respelled.iter().find(|dir| dir.named == named).map(|dir| dir.resolved.clone());
+                    LayerNames { named, resolved }
+                })
+                .collect();
+            if let Some(held) = layers.iter().position(|names| names.holds(parent)) {
+                return Some((name, layers, held));
+            }
+        }
+
+        None
     }
 
-    /// Where a battle in progress keeps its two halves. A half that does not exist yet is named
-    /// where the game will write it: in an overlay every game write lands in the upper directory.
+    /// Where a battle in progress keeps its two halves. The game writes it to the folder of the
+    /// version it runs, which the folders on disk do not name: a client preloaded for the next
+    /// version may add that version's folder before it runs. The member whose arena info was
+    /// written last holds the battle; with none, it is named where the game writes now.
     pub fn live_source(&self) -> LiveSource {
-        let Some((files, relative)) = self.overlay() else {
-            return LiveSource::in_dir(&self.path);
-        };
-        let InstallFiles::Overlay { upper, .. } = files else {
+        let Some(install) = &self.install else {
             return LiveSource::in_dir(&self.path);
         };
 
-        let resolve = |name: &str| {
-            let relative = relative.join(name);
-            files.resolve_read(&relative).ok().flatten().unwrap_or_else(|| upper.join(&relative))
-        };
+        let written = |source: &LiveSource| std::fs::metadata(&source.arena_info).and_then(|meta| meta.modified()).ok();
+        let newest = install
+            .members
+            .iter()
+            .map(|member| install.live_source_in(member))
+            .filter_map(|source| Some((written(&source)?, source)))
+            .max_by_key(|(modified, _)| *modified);
 
-        LiveSource { arena_info: resolve(ARENA_INFO_FILE), stream: resolve(LIVE_STREAM_FILE) }
+        match newest {
+            Some((_, source)) => source,
+            None => install.live_source_in(&install.relative),
+        }
     }
 
     /// What a watch of the folder registers.
@@ -296,13 +332,23 @@ impl ReplayFolder {
             }
         }
 
-        if versioned {
-            for dir in install.files.layer_dirs(Path::new("replays")).into_iter().flatten() {
-                if dir.is_dir() {
-                    targets.version_parents.push(dir);
-                } else {
-                    targets.awaited.extend(first_missing(&dir));
+        // The other members hold replays of earlier versions; one missing from a layer has
+        // nothing to watch there.
+        for member in install.members.iter().filter(|member| **member != install.relative) {
+            for dir in install.files.layer_dirs(member).into_iter().flatten() {
+                if dir.is_dir() && !targets.contents.contains(&dir) {
+                    targets.contents.push(dir);
                 }
+            }
+        }
+
+        // A version folder joins the folder whatever the setting says: a client preloaded for the
+        // next version may add one before the setting is read from it.
+        for dir in install.files.layer_dirs(Path::new("replays")).into_iter().flatten() {
+            if dir.is_dir() {
+                targets.version_parents.push(dir);
+            } else if versioned {
+                targets.awaited.extend(first_missing(&dir));
             }
         }
 
@@ -323,10 +369,10 @@ impl ReplayFolder {
 
     /// The watch of the folder, ready to start. Lists the folder; blocks.
     pub fn watch_plan(&self) -> WatchPlan {
-        let merged = self.overlay().map(|(files, relative)| MergedView {
-            files: files.clone(),
-            relative: relative.to_path_buf(),
-            known: overlay_replays(files, relative),
+        let merged = self.overlay().map(|install| MergedView {
+            files: install.files.clone(),
+            members: install.members.clone(),
+            known: overlay_members(&install.files, &install.members),
         });
         let subfolders = self.lists_subfolders().then(|| Subfolders {
             holding: nested_replays(&self.path)
@@ -339,10 +385,10 @@ impl ReplayFolder {
         WatchPlan { targets: self.watch_targets(), merged, subfolders }
     }
 
-    fn overlay(&self) -> Option<(&InstallFiles, &Path)> {
+    fn overlay(&self) -> Option<&InstallFolder> {
         let install = self.install.as_ref()?;
         match &install.files {
-            InstallFiles::Overlay { .. } => Some((&install.files, install.relative.as_path())),
+            InstallFiles::Overlay { .. } => Some(install),
             InstallFiles::Direct { .. } => None,
         }
     }
@@ -393,7 +439,10 @@ impl WatchTargets {
             return true;
         }
 
-        path.parent().is_some_and(|parent| self.version_parents.iter().any(|dir| dir == parent)) && path.is_dir()
+        let named_for_version = path.file_name().is_some_and(|name| VersionFolder::parse(name).is_some());
+        let in_parent = path.parent().is_some_and(|parent| self.version_parents.iter().any(|dir| dir == parent));
+
+        named_for_version && in_parent && path.is_dir()
     }
 }
 
@@ -442,15 +491,15 @@ impl MergedView {
         }
 
         if seen == Seen::Written {
-            return match self.known.get(name) {
-                Some(known) if known == path => vec![DirChange::Changed(path.to_path_buf())],
-                _ => Vec::new(),
-            };
+            if self.known.values().any(|known| known == path) {
+                return vec![DirChange::Changed(path.to_path_buf())];
+            }
+            return Vec::new();
         }
 
         // A creation or removal in either layer may be a whiteout or a copy up, so the folder is
         // listed again rather than the event taken at its word.
-        let now = overlay_replays(&self.files, &self.relative);
+        let now = overlay_members(&self.files, &self.members);
         let changes = merged_changes(&self.known, &now);
         self.known = now;
 
@@ -470,13 +519,30 @@ impl InstallFolder {
         let inputs = Inputs::read(&files, record.as_deref());
         let versioned = versioned_setting(&files);
         let relative = folder_relative(&files, versioned);
-        let respelled = respelled_dirs(&files, &relative);
+        let members = folder_members(&files, &relative);
+        let respelled = members.iter().flat_map(|member| respelled_dirs(&files, member)).collect();
 
-        InstallFolder { install_dir, runtime_dirs, files, relative, versioned, record, respelled, inputs }
+        InstallFolder { install_dir, runtime_dirs, files, relative, members, versioned, record, respelled, inputs }
     }
 
     fn path(&self) -> PathBuf {
         self.install_dir.join(&self.relative)
+    }
+
+    /// Where a battle in progress written to `member` keeps its two halves. A half that does not
+    /// exist yet is named where the game will write it: in an overlay every game write lands in
+    /// the upper directory.
+    fn live_source_in(&self, member: &Path) -> LiveSource {
+        let InstallFiles::Overlay { upper, .. } = &self.files else {
+            return LiveSource::in_dir(&self.install_dir.join(member));
+        };
+
+        let resolve = |name: &str| {
+            let relative = member.join(name);
+            self.files.resolve_read(&relative).ok().flatten().unwrap_or_else(|| upper.join(&relative))
+        };
+
+        LiveSource { arena_info: resolve(ARENA_INFO_FILE), stream: resolve(LIVE_STREAM_FILE) }
     }
 }
 
@@ -661,6 +727,29 @@ fn folder_relative(files: &InstallFiles, versioned: Option<bool>) -> PathBuf {
     }
 }
 
+/// `relative`, then `replays` and every version folder in it in version order, each once.
+fn folder_members(files: &InstallFiles, relative: &Path) -> Vec<PathBuf> {
+    let replays = Path::new("replays");
+    // An unreadable `replays` holds no version folder to add; the watch reports it.
+    let entries = files.list_dir(replays).unwrap_or_default();
+    let mut versions: Vec<(VersionFolder, OsString)> = entries
+        .into_iter()
+        .filter(|entry| entry.path.is_dir())
+        .filter_map(|entry| Some((VersionFolder::parse(&entry.name)?, entry.name)))
+        .collect();
+    versions.sort();
+
+    let mut members = vec![relative.to_path_buf()];
+    let others = std::iter::once(replays.to_path_buf()).chain(versions.into_iter().map(|(_, name)| replays.join(name)));
+    for member in others {
+        if !members.contains(&member) {
+            members.push(member);
+        }
+    }
+
+    members
+}
+
 /// The version `preferences.xml` says the game last ran.
 fn last_run_version(files: &InstallFiles) -> Option<VersionFolder> {
     let path = files.resolve_read(Path::new("preferences.xml")).ok().flatten()?;
@@ -717,9 +806,19 @@ fn overlay_replays(files: &InstallFiles, relative: &Path) -> BTreeMap<OsString, 
         .collect()
 }
 
+/// The finished replays of every member of an overlaid folder, by path relative to the install.
+fn overlay_members(files: &InstallFiles, members: &[PathBuf]) -> BTreeMap<PathBuf, PathBuf> {
+    members
+        .iter()
+        .flat_map(|member| {
+            overlay_replays(files, member).into_iter().map(move |(name, path)| (member.join(name), path))
+        })
+        .collect()
+}
+
 /// What changed between two listings: a file gone or moved to another layer is removed before
 /// its new path appears.
-fn merged_changes(before: &BTreeMap<OsString, PathBuf>, after: &BTreeMap<OsString, PathBuf>) -> Vec<DirChange> {
+fn merged_changes<K: Ord>(before: &BTreeMap<K, PathBuf>, after: &BTreeMap<K, PathBuf>) -> Vec<DirChange> {
     let mut changes = Vec::new();
     for (name, path) in before {
         if after.get(name) != Some(path) {
@@ -948,5 +1047,41 @@ mod tests {
 
         assert_eq!(folder.replay_files(), [root.join("replays/a.wowsreplay")]);
         assert!(!folder.watch_targets().nested);
+    }
+
+    /// A client preloaded for the next version adds that version's folder before it runs. The
+    /// replays of every version folder and of `replays` itself stay listed, and the battle in
+    /// progress is read from the folder the running client writes it to.
+    #[test]
+    fn every_version_folder_is_listed_and_the_battle_is_read_where_it_is_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write(&root.join("bin/100/res/engine_config.xml"), &engine_config(true));
+        write(&root.join("replays/before.wowsreplay"), "a");
+        write(&root.join("replays/13.11.0.0/played.wowsreplay"), "b");
+        write(&root.join("replays/13.11.0.0/tempArenaInfo.json"), "{}");
+        write(&root.join("replays/kept/other.wowsreplay"), "c");
+        fs::create_dir_all(root.join("replays/13.12.0.0")).unwrap();
+
+        let folder = ReplayFolder::from_install(root, None);
+        let mut listed: Vec<PathBuf> =
+            folder.replay_files().iter().map(|path| path.strip_prefix(root).unwrap().to_path_buf()).collect();
+        listed.sort();
+
+        assert_eq!(folder.path(), root.join("replays/13.12.0.0"));
+        assert_eq!(
+            listed,
+            [PathBuf::from("replays/13.11.0.0/played.wowsreplay"), PathBuf::from("replays/before.wowsreplay")]
+        );
+        assert!(!folder.is_single_dir());
+        assert_eq!(folder.live_source().arena_info, root.join("replays/13.11.0.0").join(ARENA_INFO_FILE));
+
+        let mut watched = folder.watch_targets().contents;
+        watched.sort();
+        assert_eq!(
+            watched,
+            [root.join("replays"), root.join("replays/13.11.0.0"), root.join("replays/13.12.0.0")],
+            "every member is watched"
+        );
     }
 }
