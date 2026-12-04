@@ -23,6 +23,7 @@ use wows_toolkit_viewmodel::player_tracker::EncounterSeverity;
 use wows_toolkit_viewmodel::player_tracker::PlayerRow;
 use wows_toolkit_viewmodel::player_tracker::SortColumn;
 use wows_toolkit_viewmodel::player_tracker::SortOrder;
+use wows_toolkit_viewmodel::player_tracker::annotations::AnnotationEdit;
 use wows_toolkit_viewmodel::player_tracker::clans::ClanRow;
 use wows_toolkit_viewmodel::player_tracker::encounter_severity;
 use wows_toolkit_viewmodel::player_tracker::history;
@@ -35,10 +36,11 @@ use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::UnsyncCallback;
 use zgui::reactive::prelude::Get;
-use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::GetValue;
+use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
+use zgui::reactive::prelude::WithValue;
 use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::ForProps;
@@ -328,11 +330,8 @@ fn PlayerListRow(model: TrackerModel, shell: Shell, index: usize) -> impl IntoVi
 fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow, names: NameDisplay) -> impl IntoView {
     let account = row.facet.account_id;
     let open = Signal::derive(move || model.expanded_players.with(|expanded| expanded.contains(&account)));
-    let note = Signal::derive(move || {
-        model
-            .tracked
-            .with(|tracked| tracked.get(&account).map(|player| player.notes.clone()).filter(|note| !note.is_empty()))
-    });
+    let annotation = Signal::derive(move || model.services.annotations.annotation(account));
+    let note = Signal::derive(move || annotation.with(|annotation| annotation.as_ref()?.note.clone()));
     // Both counts are read in the tone the in-range one deserves: how often you have met someone
     // lately is what the ramp warns about.
     let tone = severity(row.encounters_in_range);
@@ -340,7 +339,30 @@ fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow
     let clan = names.clan_tag(&row.facet.clan).into_owned();
     // Kept by its name or its tag; whichever the filter did not match is drawn plain.
     let (name_marks, clan_marks) = model.query.with_untracked(|query| (marks(query, &name), marks(query, &clan)));
+    let shown_name = StoredValue::new(name.clone());
+    let name_marks = StoredValue::new_local(name_marks);
+    // A nickname leads, with the in-game name the filter matches beside it.
+    let name_cell = move || {
+        let nickname = annotation.with(|annotation| annotation.as_ref()?.shown_nickname(names).map(str::to_owned));
+        let real_class = if nickname.is_some() { "wt-tracker-truncate wt-tracker-dim" } else { "wt-tracker-truncate" };
+        let nickname = nickname.map(|nickname| {
+            AnyView::new(view! {
+                text(class = "wt-tracker-truncate", attr:data-testid = format!("tracker-nickname-{}", account.raw())) {{nickname}}
+            })
+        });
+        view! {
+            {nickname}
+            MarkedText(class = real_class, text = shown_name.get_value(), ranges = name_marks.get_value())
+        }
+    };
     let twitch = row.twitch.clone();
+    let caret = view! {
+        ExpandCaret(
+            test_id = format!("tracker-player-expand-{}", account.raw()),
+            open = open,
+            on_toggle = move || model.toggle_player_expanded(account)
+        )
+    };
 
     view! {
         column(
@@ -352,12 +374,8 @@ fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow
             row(class = "wt-tracker-cells") {
                 MarkedText(class = "wt-tracker-col--clan wt-tracker-dim", text = clan, ranges = clan_marks)
                 row(class = "wt-tracker-col--name") {
-                    ExpandCaret(
-                        test_id = format!("tracker-player-expand-{}", account.raw()),
-                        open = open,
-                        on_toggle = move || model.toggle_player_expanded(account)
-                    )
-                    MarkedText(class = "wt-tracker-truncate", text = name, ranges = name_marks)
+                    {caret}
+                    {name_cell}
                     TwitchMark(account = account, sightings = twitch, names = names)
                 }
                 text(class = "wt-tracker-col--count", class = TABULAR_CLASS, attr:data-severity = tone.clone()) {{count_text(row.total_encounters)}}
@@ -452,7 +470,9 @@ fn PlayerDetail(model: TrackerModel, shell: Shell, account: AccountId) -> impl I
             for line in move || lines.get(), key = |line: &String| line.clone() {
                 text(class = "wt-tracker-dim wt-tracker-small") {{line}}
             }
-            if move || model.editing_note.get() == Some(account) {
+            // The editors wait for the stored annotations, so a note not yet read is not typed over.
+            if move || model.editing_note.get() == Some(account) && model.services.annotations.is_read() {
+                NicknameEditor(model = model, account = account)
                 NoteEditor(model = model, account = account)
             } else {
                 text(class = "wt-tracker-dim wt-tracker-small") {{move || { locale.track(); t!("ui-player_tracker-notes_hint").into_owned() }}}
@@ -465,8 +485,12 @@ fn PlayerDetail(model: TrackerModel, shell: Shell, account: AccountId) -> impl I
 /// database.
 #[component]
 fn NoteEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
-    let value = RwSignal::new_local(model.note_for(account));
-    let commit = move || model.store_note(account, value.get_untracked());
+    let opened = model.note_for(account);
+    // An account without a note opens on an empty field.
+    let value = RwSignal::new_local(opened.clone().unwrap_or_default());
+    let written = StoredValue::new(AnnotationEdit::Note(opened));
+    let commit = move || commit_edit(model, account, written, value.with_untracked(|text| AnnotationEdit::note(text)));
+    let annotations = model.services.annotations;
 
     view! {
         column(class = "wt-tracker-note") {
@@ -484,7 +508,7 @@ fn NoteEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
                 on:focus_out = move |_| commit()
             )
             box(class = "wt-tracker-note__status") {
-                {move || model.note_error.get().map(|reason| view! {
+                {move || annotations.error().map(|reason| view! {
                     text(class = "wt-tracker-note__error wt-tracker-small", attr:data-testid = "tracker-note-error") {
                         {t!("ui-player_tracker-note_not_saved", reason = reason).into_owned()}
                     }
@@ -492,6 +516,43 @@ fn NoteEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
             }
         }
     }
+}
+
+/// The nickname field, saved as the note field is. Blank text clears the nickname.
+#[component]
+fn NicknameEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
+    let opened = model.nickname_for(account);
+    // An account without a nickname opens on an empty field.
+    let value = RwSignal::new_local(opened.clone().unwrap_or_default());
+    let written = StoredValue::new(AnnotationEdit::Nickname(opened));
+    let commit =
+        move || commit_edit(model, account, written, value.with_untracked(|text| AnnotationEdit::nickname(text)));
+
+    view! {
+        Input(
+            value = value,
+            placeholder = t!("ui-player_tracker-nickname_hint").into_owned(),
+            label = t!("ui-player_tracker-nickname_hint").into_owned(),
+            class = "wt-tracker-note__field",
+            attr:data-testid = "tracker-nickname-input",
+            on:key_down = move |ev| {
+                if ev.key == Key::Named(NamedKey::Enter) {
+                    commit();
+                }
+            },
+            on:focus_out = move |_| commit()
+        )
+    }
+}
+
+/// Writes `edit` unless the field holds what it opened on or last wrote: a field left as it was
+/// must not put that copy over an edit made elsewhere.
+fn commit_edit(model: TrackerModel, account: AccountId, written: StoredValue<AnnotationEdit>, edit: AnnotationEdit) {
+    if written.with_value(|written| *written == edit) {
+        return;
+    }
+    written.set_value(edit.clone());
+    model.store_annotation(account, edit);
 }
 
 /// The Clans section.
@@ -609,35 +670,60 @@ fn ClanMembers(
     members: Vec<(AccountId, usize)>,
     names: NameDisplay,
 ) -> impl IntoView {
-    let named: Vec<(AccountId, String, usize)> = model.tracked.with_untracked(|tracked| {
-        members
-            .iter()
-            .map(|(account, matches)| {
-                // A member recorded under no name is still worth a row: the id is what the search needs.
-                let name = tracked
-                    .get(account)
-                    .map(|player| player.last_name.as_str())
-                    .filter(|name| !name.is_empty())
-                    .map_or_else(|| account.raw().to_string(), |name| names.player_name(name).into_owned());
-                (*account, name, *matches)
+    // Read under tracking, so a nickname set while the clan is open shows in its list.
+    let named = move || {
+        model.tracked.with(|tracked| {
+            model.services.annotations.with(|annotations| {
+                members
+                    .iter()
+                    .map(|(account, matches)| {
+                        // A member recorded under no name is still worth a row: the id is what the search needs.
+                        let name = tracked
+                            .get(account)
+                            .map(|player| player.last_name.as_str())
+                            .filter(|name| !name.is_empty())
+                            .map_or_else(|| account.raw().to_string(), |name| names.player_name(name).into_owned());
+                        let nickname = annotations
+                            .get(account)
+                            .and_then(|annotation| annotation.shown_nickname(names))
+                            .map(str::to_owned);
+                        ClanMember { account: *account, nickname, name, matches: *matches }
+                    })
+                    .collect::<Vec<_>>()
             })
-            .collect()
-    });
+        })
+    };
 
     view! {
         column(class = "wt-tracker-detail wt-tracker-detail--clan") {
-            for member in move || named.clone(), key = |member: &(AccountId, String, usize)| member.0.raw() {
+            for member in move || named(), key = |member: &ClanMember| (member.account.raw(), member.nickname.clone(), member.name.clone()) {
                 row(class = "wt-tracker-member") {
                     IconButton(
                         glyph = Glyph::Search,
                         hover = t!("ui-player_tracker-find_matches").into_owned(),
-                        test_id = format!("tracker-find-member-{}", member.0.raw()),
-                        on_press = move || TrackerModel::find_player_matches(shell, member.0)
+                        test_id = format!("tracker-find-member-{}", member.account.raw()),
+                        on_press = move || TrackerModel::find_player_matches(shell, member.account)
                     )
-                    text(class = "wt-tracker-small") {{member.1.clone()}}
-                    text(class = "wt-tracker-small wt-tracker-dim") {{t!("ui-player_tracker-clan_member_matches", count = member.2).into_owned()}}
+                    // A nickname leads, with the in-game name beside it.
+                    row(style = "gap: 4px") {
+                        {member.nickname.clone().map(|nickname| AnyView::new(view! {
+                            text(class = "wt-tracker-small", attr:data-testid = format!("tracker-member-nickname-{}", member.account.raw())) {{nickname}}
+                        }))}
+                        text(class = "wt-tracker-small", class:wt-tracker-dim = member.nickname.is_some()) {{member.name.clone()}}
+                    }
+                    text(class = "wt-tracker-small wt-tracker-dim") {{t!("ui-player_tracker-clan_member_matches", count = member.matches).into_owned()}}
                 }
             }
         }
     }
+}
+
+/// One member of an opened clan, as its list shows them.
+#[derive(Clone)]
+struct ClanMember {
+    account: AccountId,
+    /// The reader's nickname, where one is shown.
+    nickname: Option<String>,
+    name: String,
+    matches: usize,
 }

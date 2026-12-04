@@ -13,6 +13,7 @@ use landaire_ui::text_on;
 use wows_replay_insights::battle_report::ConnectionDrop;
 use wows_replay_insights::battle_report::ConnectionNote;
 use wows_replay_insights::battle_report::TimeOffline;
+use wows_replays::types::AccountId;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::columns::BattleOutcome;
 use wows_toolkit_replay_data::columns::CaptainPointsTier;
@@ -28,6 +29,7 @@ use wows_toolkit_replay_data::model::SkillWarning;
 use wows_toolkit_replay_data::model::separate_number;
 use wows_toolkit_replay_data::team_totals::TeamScale;
 use wows_toolkit_replay_data::team_totals::TeamSide;
+use wows_toolkit_viewmodel::player_tracker::annotations::PlayerAnnotation;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wt_translations::t;
 use zgui::elements::Focus;
@@ -504,7 +506,14 @@ fn name_cell(row: &TableRow, cx: TableCx) -> AnyView {
         })
     });
     let name_color = player.is_abuser.then(|| player_color(PlayerColorKind::Abuser).to_owned());
-    let name = player.display_name.clone();
+    let display_name = player.display_name.clone();
+    // Bots share account 0, and pseudonyms are for showing the table to others.
+    let annotated = !player.is_bot;
+    let name = move || {
+        let annotation =
+            annotated.then(|| cx.annotations.annotation(db_id)).flatten().filter(|_| !cx.names.get().is_pseudonym());
+        annotated_name(&display_name, name_color.clone(), db_id, annotation)
+    };
     let hidden = player.is_hidden_profile.then(|| {
         let tip = t!("ui-replay-player-hidden_profile").into_owned();
         AnyView::new(view! {
@@ -531,13 +540,7 @@ fn name_cell(row: &TableRow, cx: TableCx) -> AnyView {
                 {species}
                 {division}
                 {clan}
-                field(
-                    class = "wt-pt-text",
-                    style:color = name_color,
-                    attr:data-testid = format!("player-name-text-{}", db_id.raw()),
-                    tabindex = Focus::Programmatic,
-                    state:read_only
-                ) {{name}}
+                {name}
                 box(class = "wt-pt-fill") {}
                 {hidden}
                 {twitch}
@@ -546,6 +549,50 @@ fn name_cell(row: &TableRow, cx: TableCx) -> AnyView {
             {actions}
         }
     })
+}
+
+/// The player's name, or the reader's nickname for them with the in-game name as its hover, then
+/// the note mark when the reader wrote one.
+fn annotated_name(
+    name: &str,
+    color: Option<String>,
+    db_id: AccountId,
+    annotation: Option<PlayerAnnotation>,
+) -> AnyView {
+    let (nickname, note) = annotation.map_or((None, None), |annotation| (annotation.nickname, annotation.note));
+    let real_name = nickname.is_some().then(|| t!("ui-player_tracker-real_name_hover", name = name).into_owned());
+    let shown = nickname.unwrap_or_else(|| name.to_owned());
+    let field = AnyView::new(view! {
+        field(
+            class = "wt-pt-text",
+            style:color = color,
+            attr:data-testid = format!("player-name-text-{}", db_id.raw()),
+            tabindex = Focus::Programmatic,
+            state:read_only
+        ) {{shown}}
+    });
+    let field = match real_name {
+        Some(real_name) => AnyView::new(view! {
+            Tooltip {
+                TooltipTrigger {{field}}
+                TooltipContent {{real_name.clone()}}
+            }
+        }),
+        None => field,
+    };
+    let note = note.map(|note| {
+        let label = note.clone();
+        AnyView::new(view! {
+            Tooltip {
+                TooltipTrigger {
+                    AppIcon(glyph = Glyph::NotebookPen, label = label, attr:data-testid = format!("player-note-{}", db_id.raw()))
+                }
+                TooltipContent {{note.clone()}}
+            }
+        })
+    });
+
+    AnyView::new(view! { {field} {note} })
 }
 
 enum ConnectionHistory {

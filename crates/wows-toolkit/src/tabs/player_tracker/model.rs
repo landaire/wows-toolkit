@@ -1,11 +1,9 @@
-//! The tracker's state: the period, sorts and filter it remembers, the players and notes it reads
-//! from the config database, and which rows are opened.
+//! The tracker's state: the period, sorts and filter it remembers, the players it reads from the
+//! config database, and which rows are opened.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
 
-use futures::StreamExt;
-use futures::channel::mpsc;
 use jiff::Timestamp;
 use sqlx::sqlite::SqlitePool;
 use wows_core::pseudonym::NameDisplay;
@@ -26,6 +24,8 @@ use wows_toolkit_viewmodel::player_tracker::SortColumn;
 use wows_toolkit_viewmodel::player_tracker::TRACKER_SETTINGS_KEY;
 use wows_toolkit_viewmodel::player_tracker::TimePeriod;
 use wows_toolkit_viewmodel::player_tracker::TrackerSettings;
+use wows_toolkit_viewmodel::player_tracker::annotations::AnnotationEdit;
+use wows_toolkit_viewmodel::player_tracker::annotations::PlayerIdentity;
 use wows_toolkit_viewmodel::player_tracker::clans::ClanRow;
 use wows_toolkit_viewmodel::player_tracker::clans::build_clan_breakdown;
 use wows_toolkit_viewmodel::player_tracker::clans::visible_clans;
@@ -99,13 +99,6 @@ impl ViewEdits {
     }
 }
 
-/// One note to write, in the order the notes were kept.
-struct NoteWrite {
-    pool: SqlitePool,
-    pending: tracked::Pending,
-    written: HashMap<AccountId, TrackedPlayer>,
-}
-
 /// The tracker tab's state, as one `Copy` handle.
 #[derive(Clone, Copy)]
 pub struct TrackerModel {
@@ -118,7 +111,7 @@ pub struct TrackerModel {
     pub query: Memo<FilterQuery>,
     /// Everyone the index returned for the period, unfiltered.
     pub players: RwSignal<Vec<PlayerFacet>, LocalStorage>,
-    /// Notes and encounters kept against the players met.
+    /// Encounters kept against the players met.
     pub tracked: RwSignal<HashMap<AccountId, TrackedPlayer>, LocalStorage>,
     /// The period's battles in which each player was matched to a Twitch chat login.
     pub twitch: RwSignal<HashMap<AccountId, TwitchSightings>, LocalStorage>,
@@ -141,12 +134,8 @@ pub struct TrackerModel {
     /// Opened rows, keyed by identity so a re-sort carries the open state with the row.
     pub expanded_players: RwSignal<HashSet<AccountId>, LocalStorage>,
     pub expanded_clans: RwSignal<HashSet<String>, LocalStorage>,
-    /// The account whose note is open for editing.
+    /// The account whose nickname and note are open for editing.
     pub editing_note: RwSignal<Option<AccountId>, LocalStorage>,
-    /// Why the last note did not save; `None` after a successful write.
-    pub note_error: RwSignal<Option<String>, LocalStorage>,
-    /// Feeds the one task that writes notes, so two saves of one note land in order.
-    note_writes: StoredValue<mpsc::UnboundedSender<NoteWrite>, LocalStorage>,
     /// The tab's scope. Work started from a menu or a dialog runs here, so it is not cancelled
     /// when the menu or dialog closes.
     owner: StoredValue<Owner, LocalStorage>,
@@ -213,25 +202,6 @@ impl TrackerModel {
         );
         let settings = services.settings;
         let names = Memo::new(move |_| settings.name_display());
-
-        let note_error = RwSignal::new_local(None);
-        let (note_writes, mut writes) = mpsc::unbounded::<NoteWrite>();
-        spawn_local(async move {
-            while let Some(write) = writes.next().await {
-                let NoteWrite { pool, pending, written } = write;
-                let saved = services.on_tokio(async move { store::save(&pool, &pending, &written).await }).await;
-                let failed = match saved {
-                    Ok(Ok(())) => None,
-                    Ok(Err(err)) => Some(err.to_string()),
-                    Err(err) => Some(err.to_string()),
-                };
-                if let Some(reason) = &failed {
-                    tracing::warn!("player tracker: the note was not saved: {reason}");
-                }
-                note_error.set(failed);
-            }
-        });
-
         Self {
             services,
             period,
@@ -256,8 +226,6 @@ impl TrackerModel {
             expanded_players: RwSignal::new_local(HashSet::new()),
             expanded_clans: RwSignal::new_local(HashSet::new()),
             editing_note: RwSignal::new_local(None),
-            note_error,
-            note_writes: StoredValue::new_local(note_writes),
             owner: StoredValue::new_local(owner),
             rows,
             clans,
@@ -274,7 +242,8 @@ impl TrackerModel {
         self.owner.with_value(|owner| owner.with(|| spawn_local(work)));
     }
 
-    /// Reads the saved view back, then the notes and the index. Called once the database is open.
+    /// Reads the saved view back, then the tracked players and the index. Called once the database
+    /// is open.
     pub fn start(self, pool: SqlitePool) {
         let services = self.services;
         let read = pool.clone();
@@ -312,7 +281,7 @@ impl TrackerModel {
         });
     }
 
-    /// Reads the saved notes and view modes. The first read of the session also
+    /// Reads the tracked players and view modes. The first read of the session also
     /// marks the index's division encounters, which a tracker recorded before they were marked
     /// lacks. A read that a later `generation` overtook is dropped, as it may predate a battle
     /// the later one saw.
@@ -352,12 +321,7 @@ impl TrackerModel {
                     self.view_mode.set(modes.current_match_view_mode);
                     self.show_division_mates.set(modes.show_division_mates);
                 }
-                // Left unloaded rather than shown as empty: a note written from here would then
-                // be the only row an account has.
-                Ok(Err(err)) => {
-                    tracing::warn!("player tracker: the stored players could not be read: {err}");
-                    self.note_error.set(Some(err.to_string()));
-                }
+                Ok(Err(err)) => tracing::warn!("player tracker: the stored players could not be read: {err}"),
                 Err(err) => tracing::warn!("player tracker: the read did not run: {err}"),
             }
         });
@@ -368,7 +332,7 @@ impl TrackerModel {
         self.generation.get_value()
     }
 
-    /// Reads the players met in the period, and the notes, again.
+    /// Reads the players met in the period, and the tracked players, again.
     pub fn refresh(self, pool: SqlitePool) {
         self.read_index(pool, Reading::Shown);
     }
@@ -618,7 +582,7 @@ impl TrackerModel {
         });
     }
 
-    /// Opens `account`'s note for editing, in the row's own detail block.
+    /// Opens `account`'s nickname and note for editing, in the row's own detail block.
     pub fn edit_note(self, account: AccountId) {
         self.editing_note.set(Some(account));
         self.expanded_players.update(|expanded| {
@@ -626,48 +590,41 @@ impl TrackerModel {
         });
     }
 
-    pub fn note_for(self, account: AccountId) -> String {
-        self.tracked
-            .with_untracked(|tracked| tracked.get(&account).map(|player| player.notes.clone()).unwrap_or_default())
+    pub fn note_for(self, account: AccountId) -> Option<String> {
+        self.services
+            .annotations
+            .with_untracked(|annotations| annotations.get(&account).and_then(|annotation| annotation.note.clone()))
     }
 
-    /// Keeps `note` against `account` and writes that one row.
-    pub fn store_note(self, account: AccountId, note: String) {
-        let unchanged = self.tracked.with_untracked(|tracked| match tracked.get(&account) {
-            Some(player) => player.notes == note,
-            // An empty note about a player nothing else is recorded for is not worth an entry.
-            None => note.is_empty(),
-        });
-        if unchanged {
-            return;
-        }
+    pub fn nickname_for(self, account: AccountId) -> Option<String> {
+        self.services
+            .annotations
+            .with_untracked(|annotations| annotations.get(&account).and_then(|annotation| annotation.nickname.clone()))
+    }
 
-        // The name the index knows, so the note is legible in a list
-        // keyed on the stored name.
+    /// Keeps `edit` against `account`.
+    pub fn store_annotation(self, account: AccountId, edit: AnnotationEdit) {
+        self.services.annotations.edit(account, self.identity(account), edit);
+    }
+
+    /// The name and clan the row an annotation creates is stored under: the index's latest, else
+    /// the tracker's. An account neither knows is stored unnamed until a battle names it.
+    fn identity(self, account: AccountId) -> PlayerIdentity {
         let facet = self.players.with_untracked(|players| {
             players
                 .iter()
                 .find(|facet| facet.account_id == account)
-                .map(|facet| (facet.latest_name.clone(), facet.clan.clone()))
+                .map(|facet| PlayerIdentity { name: facet.latest_name.clone(), clan: facet.clan.clone() })
         });
-        let mut written = HashMap::new();
-        self.tracked.update(|tracked| {
-            let entry = tracked.entry(account).or_insert_with(|| {
-                let (last_name, clan) = facet.unwrap_or_default();
-                TrackedPlayer { last_name, clan, ..TrackedPlayer::new(account) }
-            });
-            entry.notes = note;
-            written.insert(account, entry.clone());
+        let identity = facet.or_else(|| {
+            self.tracked.with_untracked(|tracked| {
+                tracked
+                    .get(&account)
+                    .map(|player| PlayerIdentity { name: player.last_name.clone(), clan: player.clan.clone() })
+            })
         });
 
-        let Some(pool) = self.pool() else { return };
-        let mut pending = tracked::Pending::default();
-        pending.note_changed(account);
-        self.note_writes.with_value(|writes| {
-            if writes.unbounded_send(NoteWrite { pool, pending, written }).is_err() {
-                tracing::warn!("player tracker: the note writer has stopped; the note was not saved");
-            }
-        });
+        identity.unwrap_or_default()
     }
 
     /// Forgets every tracked player once the delete has landed, so a failed write does not leave
@@ -677,7 +634,11 @@ impl TrackerModel {
         let services = self.services;
         self.spawn(async move {
             match services.on_tokio(async move { wows_toolkit_config::tracker::clear_tracker(&pool).await }).await {
-                Ok(Ok(())) => self.tracked.set(HashMap::new()),
+                Ok(Ok(())) => {
+                    self.tracked.set(HashMap::new());
+                    // The clear took every nickname and note with the rows.
+                    services.annotations.read_saved();
+                }
                 Ok(Err(err)) => tracing::error!("player tracker: the tracker was not cleared: {err}"),
                 Err(err) => tracing::error!("player tracker: the clear did not complete: {err}"),
             }

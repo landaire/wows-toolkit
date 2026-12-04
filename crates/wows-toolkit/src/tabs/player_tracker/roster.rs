@@ -21,6 +21,8 @@ use wows_toolkit_viewmodel::formatting::separate_number;
 use wows_toolkit_viewmodel::match_stats::PlayerStatsOut;
 use wows_toolkit_viewmodel::match_stats::PlayerStatsStatus;
 use wows_toolkit_viewmodel::personal_rating::PersonalRatingCategory;
+use wows_toolkit_viewmodel::player_tracker::annotations::PlayerAnnotation;
+use wows_toolkit_viewmodel::player_tracker::annotations::shown_name;
 use wows_toolkit_viewmodel::player_tracker::history;
 use wows_toolkit_viewmodel::player_tracker::live::CurrentMatchViewMode;
 use wows_toolkit_viewmodel::player_tracker::live::DebugReplayChoice;
@@ -132,6 +134,8 @@ pub fn sniper_hover_text(candidates: &[SniperCandidate]) -> String {
 struct RosterContext {
     stats: Option<HashMap<AccountId, PlayerStatsOut>>,
     met: HashMap<AccountId, TrackedPlayer>,
+    /// The reader's nicknames and notes, by account.
+    annotations: HashMap<AccountId, PlayerAnnotation>,
     count_division_mates: bool,
     twitch: HashMap<String, Vec<SniperCandidate>>,
     view_mode: CurrentMatchViewMode,
@@ -467,6 +471,7 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
         let context = RosterContext {
             stats: live.stats.with(|stats| stats.players().cloned()),
             met: model.tracked.get(),
+            annotations: model.services.annotations.with(Clone::clone),
             count_division_mates: model.show_division_mates.get(),
             twitch: live.twitch.get(),
             view_mode: model.view_mode.get(),
@@ -609,11 +614,16 @@ fn RosterRow(
     context: RosterContext,
     shell: Shell,
 ) -> impl IntoView {
-    let shown_name = context.names.player_name(&row.name);
+    // The scan's account, else the tracker's join by name, names whose annotation applies.
+    let annotation = row.account_id.or(row.tracked).and_then(|account| context.annotations.get(&account));
+    let shown_name = shown_name(context.names, &row.name, annotation);
     let name = match row.clan.as_deref() {
         Some(clan) => format!("[{}] {shown_name}", context.names.clan_tag(clan)),
         None => shown_name.clone().into_owned(),
     };
+    let real_name = annotation
+        .and_then(|annotation| annotation.shown_nickname(context.names))
+        .map(|_| t!("ui-player_tracker-real_name_hover", name = row.name.as_str()).into_owned());
     // A row whose account the scan never named cannot be looked up at all, which is a different
     // absence from a player the service had no data for.
     let player = row.account_id.and_then(|id| context.stats.as_ref()?.get(&id));
@@ -640,7 +650,7 @@ fn RosterRow(
         _ => t!("ui-player_tracker-never_encountered").into_owned(),
     };
     let met_hover = StoredValue::new(met_hover);
-    let note = tracked.map(|tracked| tracked.notes.clone()).filter(|notes| !notes.trim().is_empty());
+    let note = annotation.and_then(|annotation| annotation.note.clone());
     let candidates = context.twitch.get(&row.name).cloned().filter(|candidates| !candidates.is_empty());
     let ship = ship_cell(side, index, &row, detailed);
     let class = class_icon_cell(&row, &context.class_icons);
@@ -656,7 +666,7 @@ fn RosterRow(
             {class}
             {notes_mark(side, index, note)}
             {twitch_chip(side, index, candidates, shell)}
-            text(class = "wt-tracker-roster-col--name", attr:data-tint = tint_name(row.tint)) {{name}}
+            {name_cell(&name, real_name, row.tint)}
             {ship}
             {cells}
             Tooltip {
@@ -700,6 +710,27 @@ fn class_icon_cell(row: &LiveRosterRow, icons: &HashMap<ClassIconKey, ImageBytes
                 )
             }
             TooltipContent {{class.get_value()}}
+        }
+    })
+}
+
+/// The row's name, with the in-game name as its hover when `real_name` says a nickname stands in
+/// for it.
+fn name_cell(name: &str, real_name: Option<String>, tint: PlayerTint) -> AnyView {
+    let Some(real_name) = real_name else {
+        let name = name.to_owned();
+        return AnyView::new(
+            view! { text(class = "wt-tracker-roster-col--name", attr:data-tint = tint_name(tint)) {{name}} },
+        );
+    };
+    let name = StoredValue::new(name.to_owned());
+    let real_name = StoredValue::new(real_name);
+    AnyView::new(view! {
+        Tooltip {
+            TooltipTrigger(class = "wt-tracker-roster-col--name") {
+                text(class = "wt-tracker-truncate", attr:data-tint = tint_name(tint), a11y:label = real_name.get_value()) {{name.get_value()}}
+            }
+            TooltipContent {{real_name.get_value()}}
         }
     })
 }

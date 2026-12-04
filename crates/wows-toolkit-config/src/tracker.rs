@@ -14,6 +14,7 @@ use sqlx::QueryBuilder;
 use sqlx::Row;
 use sqlx::Sqlite;
 use sqlx::SqlitePool;
+use sqlx::sqlite::SqliteRow;
 use wows_core::game_types::AccountId;
 use wows_core::game_types::ArenaId;
 
@@ -26,6 +27,8 @@ pub struct TrackedPlayerRow {
     pub clan_id: Option<i64>,
     pub clan: String,
     pub notes: String,
+    /// `None` for an account the reader gave no nickname.
+    pub nickname: Option<String>,
 }
 
 /// One encounter, keyed by whichever of the two keys the table holds.
@@ -58,14 +61,18 @@ pub struct TrackerRows {
 /// another process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayerFields {
-    /// Every field, for the import and for a bulk rewrite: there is no other
-    /// copy to lose.
+    /// Every field, for a bulk rewrite: there is no other copy to lose.
     All,
+    /// The identity and the note, for the import of the stored blob. The blob
+    /// carries no nickname, so a nickname set before the import stays.
+    IdentityAndNote,
     /// The identity a battle reports: name, clan, and the aliases that fall out
-    /// of a name change. Leaves the note alone.
+    /// of a name change. Leaves the note and the nickname alone.
     Identity,
     /// The note alone.
     Note,
+    /// The nickname alone.
+    Nickname,
     /// Nothing. The row is written only so an encounter has a player to belong
     /// to, and an existing row keeps every field it has.
     None,
@@ -157,6 +164,16 @@ pub async fn load_tracker(pool: &SqlitePool) -> Result<TrackerRows, sqlx::Error>
     load_rows(&mut connection, TrackerScope::All).await
 }
 
+/// The players the reader wrote a note or a nickname for, without their aliases
+/// or encounters.
+pub async fn load_annotated_players(pool: &SqlitePool) -> Result<Vec<TrackedPlayerRow>, sqlx::Error> {
+    let mut query: QueryBuilder<'_, Sqlite> = QueryBuilder::new(PLAYER_SELECT);
+    query.push(" WHERE notes <> '' OR nickname IS NOT NULL");
+    let rows = query.build().fetch_all(pool).await?;
+
+    rows.iter().map(player_row).collect()
+}
+
 /// Which tracked accounts a read covers.
 #[derive(Debug, Clone, Copy)]
 pub enum TrackerScope<'a> {
@@ -209,20 +226,10 @@ async fn load_rows(
 ) -> Result<TrackerRows, sqlx::Error> {
     let mut rows = TrackerRows::default();
 
-    let players = scoped("SELECT account_id, last_name, clan_id, clan, notes FROM tracked_player", scope)
-        .build()
-        .fetch_all(&mut *connection)
-        .await?;
+    let players = scoped(PLAYER_SELECT, scope).build().fetch_all(&mut *connection).await?;
     rows.players.reserve(players.len());
-    for row in players {
-        rows.players.push(TrackedPlayerRow {
-            account_id: AccountId(row.try_get::<i64, _>("account_id")?),
-            last_name: row.try_get("last_name")?,
-            // The column is NOT NULL and stores 0 for a player outside any clan.
-            clan_id: Some(row.try_get::<i64, _>("clan_id")?).filter(|id| *id != 0),
-            clan: row.try_get("clan")?,
-            notes: row.try_get("notes")?,
-        });
+    for row in &players {
+        rows.players.push(player_row(row)?);
     }
 
     let names =
@@ -267,6 +274,21 @@ async fn load_rows(
     }
 
     Ok(rows)
+}
+
+/// Every column of `tracked_player`, in the order [`player_row`] reads.
+const PLAYER_SELECT: &str = "SELECT account_id, last_name, clan_id, clan, notes, nickname FROM tracked_player";
+
+fn player_row(row: &SqliteRow) -> Result<TrackedPlayerRow, sqlx::Error> {
+    Ok(TrackedPlayerRow {
+        account_id: AccountId(row.try_get::<i64, _>("account_id")?),
+        last_name: row.try_get("last_name")?,
+        // The column is NOT NULL and stores 0 for a player outside any clan.
+        clan_id: Some(row.try_get::<i64, _>("clan_id")?).filter(|id| *id != 0),
+        clan: row.try_get("clan")?,
+        notes: row.try_get("notes")?,
+        nickname: row.try_get("nickname")?,
+    })
 }
 
 /// Applies `write` in one transaction, so a save either lands whole or not at
@@ -371,7 +393,14 @@ async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Re
 
     // Grouped by what each write stands behind, so a conflict restates those
     // columns and no others.
-    for fields in [PlayerFields::All, PlayerFields::Identity, PlayerFields::Note, PlayerFields::None] {
+    for fields in [
+        PlayerFields::All,
+        PlayerFields::IdentityAndNote,
+        PlayerFields::Identity,
+        PlayerFields::Note,
+        PlayerFields::Nickname,
+        PlayerFields::None,
+    ] {
         let players: Vec<&TrackedPlayerWrite> = write.players.iter().filter(|player| player.fields == fields).collect();
         if players.is_empty() {
             continue;
@@ -384,7 +413,7 @@ async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Re
         // After the player rows, which the alias rows point at. An alias set
         // belongs to the identity, so only a writer speaking for the identity
         // replaces it.
-        if matches!(fields, PlayerFields::All | PlayerFields::Identity) {
+        if matches!(fields, PlayerFields::All | PlayerFields::IdentityAndNote | PlayerFields::Identity) {
             for chunk in players.chunks(BATCH) {
                 let mut qb: QueryBuilder<'_, Sqlite> =
                     QueryBuilder::new("DELETE FROM tracked_player_name WHERE account_id IN (");
@@ -453,19 +482,25 @@ async fn upsert_players(
         return Ok(());
     }
     let mut qb: QueryBuilder<'_, Sqlite> =
-        QueryBuilder::new("INSERT INTO tracked_player (account_id, last_name, clan_id, clan, notes) ");
+        QueryBuilder::new("INSERT INTO tracked_player (account_id, last_name, clan_id, clan, notes, nickname) ");
     qb.push_values(players, |mut row, player| {
         row.push_bind(player.row.account_id.raw())
             .push_bind(player.row.last_name.as_str())
             .push_bind(player.row.clan_id.unwrap_or(0))
             .push_bind(player.row.clan.as_str())
-            .push_bind(player.row.notes.as_str());
+            .push_bind(player.row.notes.as_str())
+            .push_bind(player.row.nickname.as_deref());
     });
     // The identity is one fact across three columns, so they move together or
     // not at all.
     const IDENTITY: &str = "last_name=excluded.last_name, clan_id=excluded.clan_id, clan=excluded.clan";
     match fields {
         PlayerFields::All => {
+            qb.push(" ON CONFLICT(account_id) DO UPDATE SET ")
+                .push(IDENTITY)
+                .push(", notes=excluded.notes, nickname=excluded.nickname");
+        }
+        PlayerFields::IdentityAndNote => {
             qb.push(" ON CONFLICT(account_id) DO UPDATE SET ").push(IDENTITY).push(", notes=excluded.notes");
         }
         PlayerFields::Identity => {
@@ -473,6 +508,9 @@ async fn upsert_players(
         }
         PlayerFields::Note => {
             qb.push(" ON CONFLICT(account_id) DO UPDATE SET notes=excluded.notes");
+        }
+        PlayerFields::Nickname => {
+            qb.push(" ON CONFLICT(account_id) DO UPDATE SET nickname=excluded.nickname");
         }
         // The row existing is the whole point, and SQLite has no empty SET.
         PlayerFields::None => {
@@ -547,6 +585,7 @@ mod tests {
                 clan_id: Some(7),
                 clan: "RAIN".to_owned(),
                 notes: notes.to_owned(),
+                nickname: None,
             },
             names: vec!["OldName".to_owned()],
             fields: PlayerFields::All,
@@ -713,6 +752,47 @@ mod tests {
         assert_eq!(rows.players[0].clan, "NEW", "the clan and its id move together");
         assert_eq!(rows.players[0].clan_id, Some(99));
         assert_eq!(rows.names, vec![(AccountId(1), "Player1".to_owned())], "the displaced name became the alias");
+    }
+
+    /// A nickname write and a note write each move their own column only, and
+    /// the annotated read keeps a player either one names.
+    #[tokio::test]
+    async fn a_nickname_and_a_note_write_stay_out_of_each_others_columns() {
+        let pool = crate::test_pool().await;
+        apply_tracker_write(
+            &pool,
+            &TrackerWrite { players: vec![player(1, "camps"), player(2, "")], ..TrackerWrite::default() },
+        )
+        .await
+        .expect("the first write lands");
+
+        let mut nickname = player_with(1, "stale note", PlayerFields::Nickname);
+        nickname.row.nickname = Some("Camper".to_owned());
+        apply_tracker_write(&pool, &TrackerWrite { players: vec![nickname], ..TrackerWrite::default() })
+            .await
+            .expect("the nickname write lands");
+
+        let rows = load_tracker(&pool).await.expect("the tables read back");
+        let first = rows.players.iter().find(|row| row.account_id == AccountId(1)).expect("the player is stored");
+        assert_eq!(first.nickname.as_deref(), Some("Camper"));
+        assert_eq!(first.notes, "camps", "a nickname write does not carry a note");
+
+        let note = player_with(1, "reworded", PlayerFields::Note);
+        apply_tracker_write(&pool, &TrackerWrite { players: vec![note], ..TrackerWrite::default() })
+            .await
+            .expect("the note write lands");
+
+        let rows = load_tracker(&pool).await.expect("the tables read back");
+        let first = rows.players.iter().find(|row| row.account_id == AccountId(1)).expect("the player is stored");
+        assert_eq!(first.notes, "reworded");
+        assert_eq!(first.nickname.as_deref(), Some("Camper"), "a note write does not carry a nickname");
+
+        let annotated = load_annotated_players(&pool).await.expect("the annotated players read back");
+        assert_eq!(
+            annotated.iter().map(|row| row.account_id).collect::<Vec<_>>(),
+            vec![AccountId(1)],
+            "a player with neither a note nor a nickname is left out"
+        );
     }
 
     /// An import folds into rows that are already there rather than replacing

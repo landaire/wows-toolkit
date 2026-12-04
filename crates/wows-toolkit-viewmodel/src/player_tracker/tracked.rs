@@ -164,6 +164,9 @@ pub struct TrackedPlayer {
     pub arena_ids: EncounterSet<ArenaId>,
     #[serde(default)]
     pub notes: String,
+    /// The name the reader gave this player, shown in place of the in-game one.
+    #[serde(default)]
+    pub nickname: Option<String>,
     /// Which of this player's encounters were division ones. Per encounter, not
     /// per account: divisioning with someone once hides those battles and
     /// leaves every other meeting with them on the tables.
@@ -183,6 +186,7 @@ impl TrackedPlayer {
             timestamps: EncounterSet::default(),
             arena_ids: EncounterSet::default(),
             notes: String::new(),
+            nickname: None,
             division_encounters: DivisionEncounters::default(),
         }
     }
@@ -277,6 +281,8 @@ pub struct Pending {
     identities: HashSet<AccountId>,
     /// Accounts whose note was edited here.
     notes: HashSet<AccountId>,
+    /// Accounts whose nickname was edited here.
+    nicknames: HashSet<AccountId>,
     arenas: HashSet<(AccountId, ArenaId)>,
     timestamps: HashSet<(AccountId, Timestamp)>,
 }
@@ -293,6 +299,13 @@ impl Pending {
     pub fn note_changed(&mut self, account: AccountId) {
         if !self.everything {
             self.notes.insert(account);
+        }
+    }
+
+    /// This account's nickname was set or cleared.
+    pub fn nickname_changed(&mut self, account: AccountId) {
+        if !self.everything {
+            self.nicknames.insert(account);
         }
     }
 
@@ -325,6 +338,7 @@ impl Pending {
         self.everything = true;
         self.identities.clear();
         self.notes.clear();
+        self.nicknames.clear();
         self.arenas.clear();
         self.timestamps.clear();
     }
@@ -333,6 +347,7 @@ impl Pending {
         !self.everything
             && self.identities.is_empty()
             && self.notes.is_empty()
+            && self.nicknames.is_empty()
             && self.arenas.is_empty()
             && self.timestamps.is_empty()
     }
@@ -355,6 +370,7 @@ impl Pending {
         }
         self.identities.retain(|account| !written.identities.contains(account));
         self.notes.retain(|account| !written.notes.contains(account));
+        self.nicknames.retain(|account| !written.nicknames.contains(account));
         self.arenas.retain(|key| !written.arenas.contains(key));
         self.timestamps.retain(|key| !written.timestamps.contains(key));
     }
@@ -369,6 +385,10 @@ impl Pending {
 
     pub(crate) fn changed_notes(&self) -> impl Iterator<Item = AccountId> + '_ {
         self.notes.iter().copied()
+    }
+
+    pub(crate) fn changed_nicknames(&self) -> impl Iterator<Item = AccountId> + '_ {
+        self.nicknames.iter().copied()
     }
 
     pub(crate) fn changed_arenas(&self) -> impl Iterator<Item = (AccountId, ArenaId)> + '_ {

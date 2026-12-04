@@ -1170,6 +1170,15 @@ ui-player_tracker-copy_wg_id = Click to copy the WG ID
 ui-player_tracker-copied_wg_id = Copied WG ID { $id }
 ui-player_tracker-aliases_hover = Also known as: { $names }
 ui-player_tracker-notes_hint = Notes on this player
+ui-player_tracker-nickname_hint = Nickname shown in place of the in-game name
+ui-player_tracker-real_name_hover = In-game name: { $name }
+ui-player_tracker-annotation_title = Nickname and note for { $name }
+ui-player_tracker-set_nickname = Set Nickname...
+ui-player_tracker-change_nickname = Change Nickname...
+ui-player_tracker-clear_nickname = Clear Nickname
+ui-player_tracker-add_note = Add Note...
+ui-player_tracker-edit_note = Edit Note...
+ui-player_tracker-save_annotation = Save
 ui-player_tracker-arena_count = { $count ->
     [one] { $count } match recorded
    *[other] { $count } matches recorded

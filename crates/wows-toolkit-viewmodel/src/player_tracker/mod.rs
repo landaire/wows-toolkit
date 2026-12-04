@@ -4,6 +4,7 @@
 //! The rows come from the shared replay index; this decides what the table
 //! shows of them.
 
+pub mod annotations;
 pub mod clans;
 pub mod history;
 pub mod live;

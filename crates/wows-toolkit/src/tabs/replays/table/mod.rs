@@ -1,6 +1,7 @@
 //! The replay's player table: one row per player under a header that sorts, resizes, reorders
 //! and pins the columns, with the reader's arrangement kept between sessions.
 
+mod annotation;
 mod arrangement;
 mod art;
 mod cells;
@@ -29,6 +30,7 @@ use landaire_ui::RowMode;
 use landaire_ui::Selection;
 use landaire_ui::SortDirection;
 use landaire_ui::Toasts;
+use wows_core::pseudonym::NameDisplay;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::columns::StoredArrangement;
 use wows_toolkit_replay_data::columns::cell_value;
@@ -85,8 +87,10 @@ use zgui_ui::ButtonVariant;
 
 use crate::game_art::GameArt;
 use crate::services::GameDataState;
+use crate::services::PlayerAnnotations;
 use crate::services::Services;
 use crate::shell::Appearance;
+use crate::shell::Shell;
 use crate::tabs::replays::table::arrangement::Columns;
 use crate::tabs::replays::table::arrangement::column_id;
 use crate::theme::palette_choice;
@@ -270,6 +274,13 @@ struct TableCx {
     theme: Signal<landaire_ui::ThemeChoice, LocalStorage>,
     /// Whether a row opens a detail region.
     expandable: bool,
+    /// The reader's nicknames and notes.
+    annotations: PlayerAnnotations,
+    /// How names are shown. Under pseudonyms the nicknames and notes stay hidden as well.
+    names: Memo<NameDisplay>,
+    /// The main window's shell, which hosts the nickname and note dialog. `None` in another
+    /// window, which then offers no editing.
+    main_shell: Option<Shell>,
 }
 
 impl TableCx {
@@ -464,6 +475,9 @@ pub fn PlayerTable(
         art,
         theme,
         expandable: detail.is_some(),
+        annotations: services.annotations,
+        names: Memo::new(move |_| services.settings.name_display()),
+        main_shell: use_local_context::<Shell>(),
     };
 
     let layout =

@@ -4,6 +4,7 @@
 //! them is [`TrackedPlayer`].
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::collections::hash_map::Entry;
 
 use jiff::Timestamp;
@@ -49,6 +50,7 @@ fn players_from_rows(rows: tracker::TrackerRows) -> HashMap<AccountId, TrackedPl
                 timestamps: Default::default(),
                 arena_ids: Default::default(),
                 notes: row.notes,
+                nickname: row.nickname,
                 division_encounters: Default::default(),
             };
             (row.account_id, player)
@@ -137,18 +139,21 @@ pub fn write_for(pending: &Pending, players: &HashMap<AccountId, TrackedPlayer>)
         return write;
     }
 
-    // What each account's row is being written for. An account named by both an
-    // identity change and a note edit is written once, for both.
-    let mut fields: HashMap<AccountId, tracker::PlayerFields> = HashMap::new();
-    for account in pending.changed_identities() {
-        fields.insert(account, tracker::PlayerFields::Identity);
+    // One row write per field the change speaks for, so each restates its own
+    // columns and no others. An account named by none of them but holding an
+    // encounter still needs its row to exist.
+    let mut written: HashSet<AccountId> = HashSet::new();
+    let field_changes = pending
+        .changed_identities()
+        .map(|account| (account, tracker::PlayerFields::Identity))
+        .chain(pending.changed_notes().map(|account| (account, tracker::PlayerFields::Note)))
+        .chain(pending.changed_nicknames().map(|account| (account, tracker::PlayerFields::Nickname)));
+    for (account, fields) in field_changes {
+        let Some(player) = players.get(&account) else { continue };
+        write.players.push(player_write(player, fields));
+        written.insert(account);
     }
-    for account in pending.changed_notes() {
-        let entry = fields.entry(account).or_insert(tracker::PlayerFields::Note);
-        if *entry == tracker::PlayerFields::Identity {
-            *entry = tracker::PlayerFields::All;
-        }
-    }
+    let mut carried: HashSet<AccountId> = HashSet::new();
 
     for (account, arena_id) in pending.changed_arenas() {
         let Some(player) = players.get(&account) else { continue };
@@ -157,7 +162,9 @@ pub fn write_for(pending: &Pending, players: &HashMap<AccountId, TrackedPlayer>)
         }
         // The row has to exist for the encounter to point at, but this write
         // speaks for no field of it unless something else already did.
-        fields.entry(account).or_insert(tracker::PlayerFields::None);
+        if !written.contains(&account) {
+            carried.insert(account);
+        }
         write.arenas.push(tracker::EncounterRow {
             account_id: account,
             key: arena_id,
@@ -170,7 +177,9 @@ pub fn write_for(pending: &Pending, players: &HashMap<AccountId, TrackedPlayer>)
         if !player.timestamps.contains(&timestamp) {
             continue;
         }
-        fields.entry(account).or_insert(tracker::PlayerFields::None);
+        if !written.contains(&account) {
+            carried.insert(account);
+        }
         write.timestamps.push(tracker::EncounterRow {
             account_id: account,
             key: timestamp,
@@ -178,9 +187,9 @@ pub fn write_for(pending: &Pending, players: &HashMap<AccountId, TrackedPlayer>)
         });
     }
 
-    for (account, fields) in fields {
+    for account in carried {
         if let Some(player) = players.get(&account) {
-            write.players.push(player_write(player, fields));
+            write.players.push(player_write(player, tracker::PlayerFields::None));
         }
     }
 
@@ -189,13 +198,14 @@ pub fn write_for(pending: &Pending, players: &HashMap<AccountId, TrackedPlayer>)
 
 /// The whole tracker as rows to fold into what is stored, for the import.
 ///
-/// Every field of every account, since the blob is the only copy of them, but
-/// not a replacement: rows the blob does not name are someone else's and stay.
+/// Every field the blob carries, since it is the only copy of them, but not a
+/// replacement: rows the blob does not name are someone else's and stay, and so
+/// does a nickname, which the blob never held.
 fn import_write(players: &HashMap<AccountId, TrackedPlayer>) -> tracker::TrackerWrite {
     let mut write = tracker::TrackerWrite::default();
     write.players.reserve(players.len());
     for player in players.values() {
-        write.players.push(player_write(player, tracker::PlayerFields::All));
+        write.players.push(player_write(player, tracker::PlayerFields::IdentityAndNote));
         for arena_id in player.arena_ids.iter() {
             write.arenas.push(tracker::EncounterRow {
                 account_id: player.db_id,
@@ -224,6 +234,7 @@ fn player_write(player: &TrackedPlayer, fields: tracker::PlayerFields) -> tracke
             clan_id: player.clan_id,
             clan: player.clan.clone(),
             notes: player.notes.clone(),
+            nickname: player.nickname.clone(),
         },
         names: player.names.iter().cloned().collect(),
     }
@@ -620,6 +631,27 @@ mod tests {
         let left: Option<String> =
             queries::try_get_setting(&pool, tracked::SETTING_KEY).await.expect("the settings read");
         assert!(left.is_none(), "so there is nothing left to import on the next launch");
+    }
+
+    /// The blob carries a note but no nickname, so importing it over a player
+    /// the reader already nicknamed takes the note and keeps the nickname.
+    #[tokio::test]
+    async fn an_import_keeps_a_nickname_set_before_it() {
+        let pool = pool().await;
+        let mut players = HashMap::new();
+        players.insert(AccountId(1), TrackedPlayer { nickname: Some("Camper".to_owned()), ..tracked_player(1) });
+        let mut pending = Pending::default();
+        pending.nickname_changed(AccountId(1));
+        save(&pool, &pending, &players).await.expect("the nickname lands");
+
+        let blob = r#"{"tracked_players":{"1":{"last_name":"FromBlob","db_id":1,"names":[],"clan_id":0,
+            "clan":"","timestamps":[],"arena_ids":[],"notes":"camps"}}}"#;
+        queries::set_setting(&pool, tracked::SETTING_KEY, &blob.to_owned()).await.expect("the blob stores");
+        import_blob_once(&pool).await.expect("the import runs");
+
+        let read = load(&pool).await.expect("the tables read back");
+        assert_eq!(read[&AccountId(1)].notes, "camps", "the blob's note is imported");
+        assert_eq!(read[&AccountId(1)].nickname.as_deref(), Some("Camper"), "the nickname survives the import");
     }
 
     /// A mark for a battle the tracker never recorded writes no encounter row:

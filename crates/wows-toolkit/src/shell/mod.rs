@@ -136,6 +136,7 @@ use crate::windows::tactics::TacticsHost;
 pub use crate::shell::dialogs::DialogHandle;
 pub use crate::shell::dialogs::Dialogs;
 pub use crate::shell::dialogs::HostedDialogProps;
+pub use crate::shell::dialogs::focus_when_bound;
 
 const SHEET: &str = "wt-shell";
 

@@ -4,6 +4,7 @@
 //! [`Services`] is provided once, by `shell::AppRoot`, and is a `Copy` handle: read it with
 //! [`Services::current`] in a component's body and move it into closures.
 
+mod annotations;
 pub mod constants;
 mod error;
 mod game_data;
@@ -29,6 +30,7 @@ use crate::i18n::Locale;
 use crate::services::constants::ConstantsUpdates;
 use crate::services::mcp::Mcp;
 
+pub use crate::services::annotations::PlayerAnnotations;
 pub use crate::services::error::TokioError;
 pub use crate::services::game_data::GameData;
 pub use crate::services::game_data::GameDataRequest;
@@ -63,6 +65,7 @@ pub struct Services {
     pub constants: ConstantsUpdates,
     pub mcp: Mcp,
     pub session: Session,
+    pub annotations: PlayerAnnotations,
 }
 
 impl Services {
@@ -81,6 +84,7 @@ impl Services {
             mcp: Mcp::new(),
             // The run starts as the services are made, which is before any window shows.
             session: Session::new(settings, runtime, AppOpened::now()),
+            annotations: PlayerAnnotations::new(settings, runtime),
         };
         provide_local_context(services);
 

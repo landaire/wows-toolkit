@@ -501,7 +501,22 @@ fn a_players_note_opens_from_its_row_and_keeps_what_is_typed() {
     tracker.window.type_text("camps the cap");
     tracker.window.press_key(NamedKey::Enter, Modifiers::NONE);
     tracker.settle();
-    assert_eq!(tracker.model.note_for(AccountId(8)), "camps the cap", "Enter keeps the note");
+    assert_eq!(tracker.model.note_for(AccountId(8)).as_deref(), Some("camps the cap"), "Enter keeps the note");
+}
+
+#[test]
+fn a_nickname_typed_beside_the_note_leads_the_players_row() {
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    tracker.seed_two_players();
+
+    tracker.press("tracker-note-7");
+    tracker.press("tracker-nickname-input");
+    tracker.window.type_text("Camper");
+    tracker.window.press_key(NamedKey::Enter, Modifiers::NONE);
+    tracker.settle();
+
+    assert_eq!(tracker.model.nickname_for(AccountId(7)).as_deref(), Some("Camper"), "Enter keeps the nickname");
+    assert!(tracker.has("tracker-nickname-7"), "the row shows the nickname");
 }
 
 #[test]
