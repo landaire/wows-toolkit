@@ -3,6 +3,8 @@ use std::io::Read;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
 
 use indicatif::ProgressBar;
 use indicatif::ProgressStyle;
@@ -206,6 +208,18 @@ pub fn delete_old_versions(output_base: &Path) -> usize {
     deleted
 }
 
+/// Held by every in-process dump and collection of the store.
+///
+/// A dump stores its objects long before its `metadata.toml` names them, so a
+/// collection running meanwhile would delete them as unreferenced. Dumps also
+/// hold it against each other, as two dumps of one build delete and rewrite the
+/// same directory, and two spellings of a cache path can name the same one.
+static STORE_WRITER: Mutex<()> = Mutex::new(());
+
+fn lock_store_writer() -> MutexGuard<'static, ()> {
+    STORE_WRITER.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Dump game data with content-addressed deduplication.
 ///
 /// Every file (VFS content, translation catalogs, derived artifacts) is
@@ -224,6 +238,7 @@ pub fn dump_renderer_data(
     allow_existing: bool,
     armor_extraction: ArmorExtraction,
 ) -> Result<(), Report> {
+    let _writer = lock_store_writer();
     let output_dir = dump_dir(output_base, version_str, build);
     let cas_root = cas::cas_root(output_base);
 
@@ -1286,6 +1301,7 @@ pub fn reindex_builds(output_base: &Path, only_build: Option<u32>) -> Result<BTr
 /// tree or the derived artifacts). Aborts without deleting anything if any
 /// build's metadata cannot be read, so in-use objects are never removed.
 pub fn gc_cas(output_base: &Path) -> Result<(), Report> {
+    let _writer = lock_store_writer();
     let index = BuildsIndex::load(&output_base.join("builds.toml"))?;
     let cas_root = cas::cas_root(output_base);
 
@@ -1593,6 +1609,7 @@ fn verify_builds_audited(
 /// removing anything if any metadata file cannot be read, so in-use objects are
 /// never deleted. Returns the number of objects removed.
 pub fn gc_unreferenced(output_base: &Path) -> Result<usize, Report> {
+    let _writer = lock_store_writer();
     let cas_root = cas::cas_root(output_base);
     if !cas_root.exists() {
         return Ok(0);
