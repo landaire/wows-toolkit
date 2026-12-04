@@ -44,11 +44,13 @@ pub enum ChartableStat {
     SurvivalRate,
     TorpedoesSpotted,
     Heals,
+    FreeXp,
+    NetCredits,
 }
 
 impl ChartableStat {
     /// Every statistic, alphabetical by name.
-    pub const ALL: [ChartableStat; 23] = [
+    pub const ALL: [ChartableStat; 25] = [
         Self::AntiAirDamage,
         Self::BaseXp,
         Self::CapturePoints,
@@ -59,9 +61,11 @@ impl ChartableStat {
         Self::Fires,
         Self::Floods,
         Self::Frags,
+        Self::FreeXp,
         Self::Heals,
         Self::Hits,
         Self::MatchContribution,
+        Self::NetCredits,
         Self::PersonalRating,
         Self::PlanesKilled,
         Self::PotentialDamage,
@@ -100,6 +104,8 @@ impl ChartableStat {
             Self::SurvivalRate => "SurvivalRate",
             Self::TorpedoesSpotted => "TorpedoesSpotted",
             Self::Heals => "Heals",
+            Self::FreeXp => "FreeXp",
+            Self::NetCredits => "NetCredits",
         }
     }
 
@@ -140,6 +146,8 @@ impl ChartableStat {
             Self::SurvivalRate => "stat-survival_rate",
             Self::TorpedoesSpotted => "stat-torpedoes_spotted",
             Self::Heals => "ui-replay-column-heals",
+            Self::FreeXp => "stat-free_xp",
+            Self::NetCredits => "stat-net_credits",
         }
     }
 
@@ -169,8 +177,8 @@ impl ChartableStat {
     }
 
     /// This game's value. Absent when the statistic is not a per-game one, and when the game did
-    /// not record it: match contribution outside Random and Ranked, or a figure an older row or
-    /// replay lacks.
+    /// not record it: match contribution outside Random and Ranked, credits in a battle type that
+    /// pays none, or a figure an older row or replay lacks.
     pub fn of_game(self, game: &PerGameStat) -> Option<f64> {
         let details = &game.details;
         let count = |value: Option<u64>| value.map(|value| value as f64);
@@ -198,6 +206,8 @@ impl ChartableStat {
             Self::TimeLived => details.time_lived.map(|time| time.as_secs_f64()),
             Self::TorpedoesSpotted => count(details.torpedoes_spotted),
             Self::Heals => details.heals.map(f64::from),
+            Self::FreeXp => details.free_xp.map(|experience| experience.value() as f64),
+            Self::NetCredits => details.net_credits.map(|credits| credits.value() as f64),
             Self::WinRate | Self::SurvivalRate | Self::PersonalRating => None,
         }
     }
@@ -629,6 +639,8 @@ pub fn value_axis_label(stat: ChartableStat, mode: ChartMode, running: bool, com
 
 #[cfg(test)]
 mod tests {
+    use wows_replay_insights::battle_report::NetCredits;
+
     use super::super::BattleDetails;
     use super::super::PerGameStat;
     use super::super::per_ship_performance;
@@ -974,6 +986,23 @@ mod tests {
 
         let ships = per_ship_performance(&refs);
         assert_eq!(bar_series(&ships, ChartableStat::SurvivalRate)[0].value, 100.0 / 3.0);
+    }
+
+    /// A battle that cost more than it earned plots below zero, and pulls the ship's average down.
+    #[test]
+    fn net_credits_plot_a_loss_as_a_negative_value() {
+        let paid = |time: &str, net: i64| PerGameStat {
+            details: BattleDetails { net_credits: Some(NetCredits::new(net)), ..BattleDetails::default() },
+            ..game("Yamato", time, 1, 0, true)
+        };
+        let games = [paid("t1", 40_000), game("Yamato", "t2", 1, 0, true), paid("t3", -60_000)];
+        let refs: Vec<&PerGameStat> = games.iter().collect();
+
+        let line: Vec<f64> = line_series(&refs, ChartableStat::NetCredits).iter().map(|point| point.value).collect();
+        assert_eq!(line, [40_000.0, -60_000.0]);
+
+        let ships = per_ship_performance(&refs);
+        assert_eq!(bar_series(&ships, ChartableStat::NetCredits)[0].value, -10_000.0);
     }
 
     /// Match contribution rates Random and Ranked battles alone, so another battle's stored

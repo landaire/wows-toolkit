@@ -1037,6 +1037,9 @@ ui-stats-best_frags = Best: { $ship } ({ $count ->
    *[other] { $count } kills
 })
 ui-stats-max_damage = Max DMG: { $ship } ({ $damage })
+ui-stats-total_free_xp = Free XP: { $xp }
+ui-stats-total_gross_credits = Credits Earned: { $credits }
+ui-stats-total_net_credits = Net Credits: { $credits }
 ui-stats-copy_markdown = Copy as Markdown
 ui-stats-copy_image = Copy as Image
 ui-stats-copy_image_done = Chart copied to clipboard

@@ -173,7 +173,9 @@ pub(super) fn value_text(stat: ChartableStat, value: f64, locale: &str) -> Strin
         | ChartableStat::PlanesKilled
         | ChartableStat::AntiAirDamage
         | ChartableStat::TorpedoesSpotted
-        | ChartableStat::Heals => separate_number(value.round() as i64, Some(locale)),
+        | ChartableStat::Heals
+        | ChartableStat::FreeXp
+        | ChartableStat::NetCredits => separate_number(value.round() as i64, Some(locale)),
     }
 }
 

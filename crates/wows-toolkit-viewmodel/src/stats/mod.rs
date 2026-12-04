@@ -29,10 +29,15 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::Serialize;
 use wows_core::units::Km;
+use wows_replay_insights::battle_report::CreditEarnings;
+use wows_replay_insights::battle_report::Economics;
+use wows_replay_insights::battle_report::NetCredits;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
 use wows_replays::analyzer::battle_controller::BattleResult;
 use wows_replays::types::GameParamId;
+use wowsunpack::game_params::types::Credits;
+use wowsunpack::game_params::types::Experience;
 use wowsunpack::rating_scope::RatingScope;
 
 use crate::personal_rating::PersonalRatingCategory;
@@ -164,12 +169,20 @@ pub struct BattleDetails {
     pub torpedoes_spotted: Option<u64>,
     /// Repair Party charges used. `None` for a ship that carries none.
     pub heals: Option<u32>,
+
+    /// Free experience the battle paid. `None` also when the battle type pays none.
+    pub free_xp: Option<Experience>,
+    /// Credits earned before the battle's costs. `None` also when the battle type pays none.
+    pub gross_credits: Option<Credits>,
+    pub net_credits: Option<NetCredits>,
 }
 
 impl BattleDetails {
-    /// The figures `player`'s results carry.
-    pub fn from_player(player: &NormalizedPlayer) -> Self {
+    /// The figures `player`'s results carry, with the recording player's `economics`, which only
+    /// that player's own results hold.
+    pub fn from_player(player: &NormalizedPlayer, economics: Option<&Economics>) -> Self {
         let results = player.server_results.as_ref();
+        let credits = economics.and_then(|economics| economics.credits.as_ref());
 
         Self {
             potential_damage: player.potential_damage(),
@@ -196,6 +209,9 @@ impl BattleDetails {
             survived: player.survived,
             torpedoes_spotted: results.and_then(|results| results.torpedoes_spotted),
             heals: player.heal_count,
+            free_xp: economics.and_then(|economics| economics.experience).and_then(|experience| experience.free),
+            gross_credits: credits.map(|credits| credits.gross),
+            net_credits: credits.map(CreditEarnings::net),
         }
     }
 
@@ -220,6 +236,9 @@ impl BattleDetails {
             survived: row.survived,
             torpedoes_spotted: count(row.torpedoes_spotted),
             heals: row.heals.and_then(|heals| u32::try_from(heals).ok()),
+            free_xp: count(row.free_xp).map(Experience::new),
+            gross_credits: count(row.gross_credits).map(Credits::new),
+            net_credits: row.net_credits.map(NetCredits::new),
         }
     }
 }
@@ -304,7 +323,7 @@ impl PerGameStat {
                 })
                 .collect(),
             match_contribution: player.match_contribution.as_ref().map(|rating| rating.mc.round() as i64),
-            details: BattleDetails::from_player(player),
+            details: BattleDetails::from_player(player, report.economics.as_ref()),
         })
     }
 
@@ -327,6 +346,9 @@ impl PerGameStat {
             survived,
             torpedoes_spotted,
             heals,
+            free_xp,
+            gross_credits,
+            net_credits,
         } = self.to_details_row();
 
         SessionStatRow {
@@ -364,6 +386,9 @@ impl PerGameStat {
             survived,
             torpedoes_spotted,
             heals,
+            free_xp,
+            gross_credits,
+            net_credits,
         }
     }
 
@@ -386,6 +411,9 @@ impl PerGameStat {
             survived: self.details.survived,
             torpedoes_spotted: self.details.torpedoes_spotted.map(|value| value as i64),
             heals: self.details.heals.map(i64::from),
+            free_xp: self.details.free_xp.map(|experience| experience.value() as i64),
+            gross_credits: self.details.gross_credits.map(|credits| credits.value() as i64),
+            net_credits: self.details.net_credits.map(NetCredits::value),
         }
     }
 
@@ -450,15 +478,37 @@ pub struct SessionSummary {
     /// Best single game, with the ship that did it. `None` with no games.
     pub best_frags: Option<(GameParamId, i64)>,
     pub best_damage: Option<(GameParamId, u64)>,
+
+    /// Totals over the games that recorded each figure. `None` when no game did.
+    pub total_free_xp: Option<Experience>,
+    pub total_gross_credits: Option<Credits>,
+    pub total_net_credits: Option<NetCredits>,
 }
 
 impl SessionSummary {
     pub fn from_games(games: &[&PerGameStat]) -> Self {
+        let details = || games.iter().map(|game| &game.details);
+
         Self {
             records: RecordBreakdown::from_games(games.iter().copied()),
             total_frags: games.iter().map(|game| game.frags).sum(),
             best_frags: games.iter().map(|game| (game.ship_id, game.frags)).max_by_key(|entry| entry.1),
             best_damage: games.iter().map(|game| (game.ship_id, game.damage)).max_by_key(|entry| entry.1),
+            total_free_xp: details()
+                .filter_map(|details| details.free_xp)
+                .map(Experience::value)
+                .reduce(|total, experience| total + experience)
+                .map(Experience::new),
+            total_gross_credits: details()
+                .filter_map(|details| details.gross_credits)
+                .map(Credits::value)
+                .reduce(|total, credits| total + credits)
+                .map(Credits::new),
+            total_net_credits: details()
+                .filter_map(|details| details.net_credits)
+                .map(NetCredits::value)
+                .reduce(|total, credits| total + credits)
+                .map(NetCredits::new),
         }
     }
 }
@@ -1165,6 +1215,9 @@ mod tests {
             survived: Some(false),
             torpedoes_spotted: Some(5),
             heals: Some(2),
+            free_xp: Some(Experience::new(95)),
+            gross_credits: Some(Credits::new(187_500)),
+            net_credits: Some(NetCredits::new(-12_500)),
         };
         let recorded = PerGameStat { details, ..game("Yamato", "2026-01-01 10:00:00", 1, 0, true, false, "pvp") };
         assert_eq!(PerGameStat::from_row(recorded.to_row()), recorded);
@@ -1186,6 +1239,9 @@ mod tests {
             survived: None,
             torpedoes_spotted: None,
             heals: None,
+            free_xp: None,
+            gross_credits: None,
+            net_credits: None,
             ..recorded.to_row()
         };
         assert_eq!(PerGameStat::from_row(row), older);
@@ -1543,6 +1599,46 @@ mod tests {
         assert_eq!(summary.best_frags.map(|(_, frags)| frags), Some(5));
         assert_eq!(summary.best_damage.map(|(_, damage)| damage), Some(90_000));
         assert_eq!(summary.total_frags, 7);
+    }
+
+    fn paid(free_xp: Option<u64>, gross: Option<u64>, net: Option<i64>) -> PerGameStat {
+        let details = BattleDetails {
+            free_xp: free_xp.map(Experience::new),
+            gross_credits: gross.map(Credits::new),
+            net_credits: net.map(NetCredits::new),
+            ..BattleDetails::default()
+        };
+
+        PerGameStat { details, ..result_of(true, false, false, 0, 0) }
+    }
+
+    /// A game that did not record a figure adds nothing to its total, and a net loss lowers it.
+    #[test]
+    fn the_economic_totals_sum_the_games_that_recorded_them() {
+        let games = [
+            paid(Some(120), Some(200_000), Some(60_000)),
+            paid(None, None, None),
+            paid(Some(80), Some(90_000), Some(-75_000)),
+            paid(None, Some(10_000), Some(-2_000)),
+        ];
+        let refs: Vec<&PerGameStat> = games.iter().collect();
+        let summary = SessionSummary::from_games(&refs);
+
+        assert_eq!(summary.total_free_xp, Some(Experience::new(200)));
+        assert_eq!(summary.total_gross_credits, Some(Credits::new(300_000)));
+        assert_eq!(summary.total_net_credits, Some(NetCredits::new(-17_000)));
+    }
+
+    /// With no game recording a figure its total is absent, not zero.
+    #[test]
+    fn an_economic_total_no_game_recorded_is_absent() {
+        let games = [paid(None, None, None), paid(None, Some(10_000), Some(4_000))];
+        let refs: Vec<&PerGameStat> = games.iter().collect();
+        let summary = SessionSummary::from_games(&refs);
+
+        assert_eq!(summary.total_free_xp, None);
+        assert_eq!(summary.total_gross_credits, Some(Credits::new(10_000)));
+        assert_eq!(SessionSummary::from_games(&[]).total_net_credits, None);
     }
 
     /// Most-earned first is what the roundup reads down, so the count decides

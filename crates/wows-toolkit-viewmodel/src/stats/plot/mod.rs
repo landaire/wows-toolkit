@@ -725,20 +725,23 @@ fn paint_bars(plot: &Plot<'_>, frame: &Frame, colors: PlotColors, canvas: &mut d
 
     for (bar, rect) in plot.bars.iter().zip(frame.bar_rects(plot)) {
         let centre = rect.x + rect.width * 0.5;
-        let top = rect.y;
+        // A negative bar hangs below the zero line, so its name goes above the line and its value
+        // below the bar's end, where neither overlaps it.
+        let negative = bar.value < 0.0;
         canvas.fill(rect, PlotColor::from(bar.color), 0.0);
 
         // A label per bar is unreadable once the bars are thinner than the names, so they are
         // dropped rather than overlapped.
         if slot >= 48.0 {
             let label_width = canvas.measure(&bar.label, TICK_FONT);
-            let origin = PlotPoint::new(centre - label_width * 0.5, baseline + 4.0);
-            canvas.text(origin, &bar.label, TICK_FONT, colors.text);
+            let y = if negative { baseline - (TICK_FONT + 4.0) } else { baseline + 4.0 };
+            canvas.text(PlotPoint::new(centre - label_width * 0.5, y), &bar.label, TICK_FONT, colors.text);
         }
         if plot.show_values {
             let label = format_value(bar.value);
             let label_width = canvas.measure(&label, TICK_FONT);
-            let origin = PlotPoint::new(centre - label_width * 0.5, top - (TICK_FONT + 4.0));
+            let y = if negative { rect.bottom() + 4.0 } else { rect.y - (TICK_FONT + 4.0) };
+            let origin = PlotPoint::new(centre - label_width * 0.5, y);
             canvas.text(origin, &label, TICK_FONT, value_color(plot, colors, bar.value, PlotColor::from(bar.color)));
         }
     }
@@ -1246,6 +1249,42 @@ mod tests {
         assert!(drawn[0].height > drawn[1].height * 1.9, "heights follow the values");
         assert!(canvas.texts.iter().any(|text| text == "Shima"));
         assert!(canvas.lines.is_empty(), "a bar chart draws no line");
+    }
+
+    /// A negative bar's value is written below its end and its name above the zero line, so a
+    /// chart of net credits keeps every label next to its bar.
+    #[test]
+    fn a_negative_bar_is_labelled_beyond_its_end() {
+        let bars = [
+            ChartBar { label: "Yamato".into(), value: 40_000.0, color: Rgb { r: 1, g: 2, b: 3 } },
+            ChartBar { label: "Shima".into(), value: -20_000.0, color: Rgb { r: 3, g: 2, b: 1 } },
+        ];
+        let plot = Plot {
+            series: &[],
+            bars: &bars,
+            x_label: "Ship",
+            y_label: "Net credits",
+            show_values: true,
+            value_tone: ValueTone::Series,
+            view: PlotView::default(),
+        };
+        let mut canvas = Recorder::default();
+
+        draw(&plot, PlotRect::new(0.0, 0.0, 600.0, 300.0), grey(), &mut canvas);
+
+        let drawn: Vec<&PlotRect> = canvas.fills.iter().filter(|rect| rect.width > 1.0 && rect.height > 1.0).collect();
+        let (rising, hanging) = (drawn[0], drawn[1]);
+        // Axis ticks can read the same as a value; only labels inside the plot area count.
+        let origin_of = |label: &str| {
+            let inside = |at: &usize| canvas.texts[*at] == label && canvas.text_origins[*at].x >= LEFT_GUTTER;
+            let at = (0..canvas.texts.len()).find(inside).expect("the label is drawn");
+            canvas.text_origins[at]
+        };
+        let zero = hanging.y;
+        assert!((rising.bottom() - zero).abs() < 0.5, "both bars meet at the zero line");
+        assert!(origin_of(&format_value(-20_000.0)).y >= hanging.bottom(), "the value sits below the bar");
+        assert!(origin_of("Shima").y < zero, "the name sits above the zero line");
+        assert!(origin_of(&format_value(40_000.0)).y < rising.y, "a rising bar's value stays above it");
     }
 
     /// A win rate's value label takes its band's colour rather than its bar's, so a plotted win

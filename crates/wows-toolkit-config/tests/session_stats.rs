@@ -47,6 +47,10 @@ fn row() -> SessionStatRow {
         survived: Some(false),
         torpedoes_spotted: Some(5),
         heals: None,
+        free_xp: Some(95),
+        gross_credits: Some(187_500),
+        // A battle that cost more than it earned.
+        net_credits: Some(-12_500),
     }
 }
 
@@ -62,7 +66,8 @@ async fn a_written_game_reads_back_with_every_detail() {
     assert_eq!(format!("{:?}", SessionStatRow { id: 0, ..stored }), format!("{:?}", row()));
 }
 
-/// A row an older build wrote names none of the detail columns, and reads with all of them absent.
+/// A row an older build wrote names none of the detail or economics columns, and reads with all of
+/// them absent.
 #[tokio::test]
 async fn a_row_written_before_the_details_reads_them_as_absent() {
     let pool = mem_pool().await;
@@ -91,6 +96,9 @@ async fn a_row_written_before_the_details_reads_them_as_absent() {
         old.time_lived_secs,
         old.torpedoes_spotted,
         old.heals,
+        old.free_xp,
+        old.gross_credits,
+        old.net_credits,
     ];
     assert!(details.iter().all(Option::is_none), "{old:?}");
     assert_eq!(old.distance_km, None);
@@ -118,6 +126,9 @@ fn reread_details() -> SessionStatDetails {
         survived: Some(true),
         torpedoes_spotted: Some(6),
         heals: Some(2),
+        free_xp: Some(110),
+        gross_credits: Some(240_000),
+        net_credits: Some(41_000),
     }
 }
 
@@ -142,6 +153,9 @@ async fn updating_a_games_details_fills_them_and_keeps_the_rest() {
         survived: None,
         torpedoes_spotted: None,
         heals: None,
+        free_xp: None,
+        gross_credits: None,
+        net_credits: None,
         ..row()
     };
     queries::add_session_stat(&pool, &recorded).await.expect("the game is written");
@@ -170,6 +184,9 @@ async fn updating_a_games_details_fills_them_and_keeps_the_rest() {
         survived: details.survived,
         torpedoes_spotted: details.torpedoes_spotted,
         heals: details.heals,
+        free_xp: details.free_xp,
+        gross_credits: details.gross_credits,
+        net_credits: details.net_credits,
         ..row()
     };
     assert_eq!(format!("{:?}", SessionStatRow { id: 0, ..stored }), format!("{expected:?}"));

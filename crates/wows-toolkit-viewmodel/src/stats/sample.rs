@@ -9,11 +9,14 @@ use std::time::Duration;
 use jiff::Span;
 use jiff::civil::DateTime;
 use wows_core::units::Km;
+use wows_replay_insights::battle_report::NetCredits;
 use wows_replays::types::GameParamId;
 use wowsunpack::data::ResourceLoader;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::game_params::translations::translate_achievement_description;
 use wowsunpack::game_params::translations::translate_achievement_name;
+use wowsunpack::game_params::types::Credits;
+use wowsunpack::game_params::types::Experience;
 use wowsunpack::game_params::types::GameParamProvider;
 use wowsunpack::game_params::types::ParamData;
 use wowsunpack::game_params::types::Species;
@@ -204,7 +207,7 @@ pub fn sample_games(
             let progress = day as f64 / DAYS as f64;
             let form = (rng.normal() * 0.45).exp() * (0.85 + 0.3 * progress);
             let mut game = sample_game(&mut rng, ship, rating, &pool, form, in_division, at);
-            game.details = sample_details(&mut detail_rng, ship.class, &game, form);
+            game.details = sample_details(&mut detail_rng, ship, &game, form);
             games.push(game);
             at = at.checked_add(Span::new().minutes(18 + rng.below(10) as i64)).unwrap_or(at);
         }
@@ -294,13 +297,17 @@ fn sample_game(
 }
 
 /// Made-up figures for the rest of a game's results, in proportion to its damage and form.
-fn sample_details(rng: &mut SplitMix, class: Species, game: &PerGameStat, form: f64) -> BattleDetails {
+fn sample_details(rng: &mut SplitMix, ship: &SampleShip, game: &PerGameStat, form: f64) -> BattleDetails {
     let damage = game.damage as f64;
     let survived = rng.chance((0.3 * form).clamp(0.1, 0.7));
     let full_battle = 1_200.0;
     let time_lived = if survived { full_battle } else { full_battle * (0.25 + 0.7 * rng.unit()) };
     let planes_killed = rng.poisson(2.5 * form) as u64;
-    let carries_heal = matches!(class, Species::Battleship | Species::Cruiser);
+    let carries_heal = matches!(ship.class, Species::Battleship | Species::Cruiser);
+    // Income follows damage and experience; the running cost grows with the tier, so a poor
+    // high-tier game loses credits.
+    let gross_credits = (damage * 1.5) as u64 + game.base_xp.unsigned_abs() * 30;
+    let battle_cost = u64::from(ship.tier * ship.tier) * 1_500;
 
     BattleDetails {
         potential_damage: Some((damage * (8.0 + 12.0 * rng.unit())) as u64),
@@ -318,6 +325,9 @@ fn sample_details(rng: &mut SplitMix, class: Species, game: &PerGameStat, form: 
         survived: Some(survived),
         torpedoes_spotted: Some(rng.poisson(0.8) as u64),
         heals: carries_heal.then(|| rng.poisson(1.5).min(4) as u32),
+        free_xp: Some(Experience::new(game.raw_xp.unsigned_abs() / 20)),
+        gross_credits: Some(Credits::new(gross_credits)),
+        net_credits: Some(NetCredits::new(gross_credits as i64 - battle_cost as i64)),
     }
 }
 

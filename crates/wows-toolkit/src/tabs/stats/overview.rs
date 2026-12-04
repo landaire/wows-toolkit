@@ -300,10 +300,11 @@ pub(super) fn loaded_build(services: Services) -> Option<Arc<wows_toolkit_replay
     }
 }
 
-/// The record, the rating and the session's best games on one wrapping line.
+/// The record, the rating, the session's best games and its earnings on one wrapping line.
 ///
 /// The record and its win rate count Random and Ranked battles, broken down on hover, and are
 /// left out with none: a rate over the other modes would not be the one the rating sits beside.
+/// An earnings total sums the games that recorded it, and is left out when none did.
 fn summary_line(computed: &Computed) -> AnyView {
     let summary = &computed.summary;
     let locale = wt_translations::locale();
@@ -356,28 +357,43 @@ fn summary_line(computed: &Computed) -> AnyView {
             }
         })
     });
+    let number = |value| wows_toolkit_viewmodel::formatting::separate_number(value, Some(locale));
     let frags = t!("ui-stats-frags", count = summary.total_frags).into_owned();
     let best_frags = summary
         .best_frags
         .map(|(ship, count)| t!("ui-stats-best_frags", ship = computed.ship_name(ship), count = count).into_owned());
     let best_damage = summary.best_damage.map(|(ship, damage)| {
-        let damage = wows_toolkit_viewmodel::formatting::separate_number(damage, Some(locale));
-        t!("ui-stats-max_damage", ship = computed.ship_name(ship), damage = damage).into_owned()
+        t!("ui-stats-max_damage", ship = computed.ship_name(ship), damage = number(damage)).into_owned()
     });
-    let facts: Vec<AnyView> = [Some(frags), best_frags, best_damage]
-        .into_iter()
-        .flatten()
-        .map(|fact| {
-            let rule = separator(led);
-            led = true;
-            AnyView::new(view! {
-                row(class = "wt-stats-summary__fact") {
-                    {rule}
-                    text {{fact}}
-                }
-            })
+    let free_xp = summary.total_free_xp.map(|xp| t!("ui-stats-total_free_xp", xp = number(xp.value())).into_owned());
+    let gross_credits = summary
+        .total_gross_credits
+        .map(|credits| t!("ui-stats-total_gross_credits", credits = number(credits.value())).into_owned());
+    let net_credits = summary.total_net_credits.map(|credits| {
+        let credits = wows_toolkit_viewmodel::formatting::separate_number(credits.value(), Some(locale));
+        t!("ui-stats-total_net_credits", credits = credits).into_owned()
+    });
+    let facts: Vec<AnyView> = [
+        ("stats-overview-frags", Some(frags)),
+        ("stats-overview-best-frags", best_frags),
+        ("stats-overview-best-damage", best_damage),
+        ("stats-overview-free-xp", free_xp),
+        ("stats-overview-gross-credits", gross_credits),
+        ("stats-overview-net-credits", net_credits),
+    ]
+    .into_iter()
+    .filter_map(|(test_id, fact)| Some((test_id, fact?)))
+    .map(|(test_id, fact)| {
+        let rule = separator(led);
+        led = true;
+        AnyView::new(view! {
+            row(class = "wt-stats-summary__fact", attr:data-testid = test_id) {
+                {rule}
+                text {{fact}}
+            }
         })
-        .collect();
+    })
+    .collect();
 
     AnyView::new(view! {
         row(class = "wt-stats-summary", attr:data-testid = "stats-overview-summary") {

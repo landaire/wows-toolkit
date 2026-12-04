@@ -1565,9 +1565,18 @@ mod alt_perspective_tests {
 mod session_stat_tests {
     use crate::test_support::fixture_normalized_battle_report;
     use wows_replay_insights::battle_report::AchievementResult;
+    use wows_replay_insights::battle_report::CreditEarnings;
+    use wows_replay_insights::battle_report::Economics;
+    use wows_replay_insights::battle_report::ExperienceEarnings;
+    use wows_replay_insights::battle_report::NetCredits;
+    use wows_replay_insights::battle_report::OperatingCosts;
+    use wows_replay_insights::battle_report::PremiumAccount;
     use wows_replays::analyzer::battle_controller::BattleResult;
     use wows_replays::types::GameParamId;
     use wows_toolkit_viewmodel::stats::PerGameStat;
+    use wowsunpack::game_params::types::Credits;
+    use wowsunpack::game_params::types::Doubloons;
+    use wowsunpack::game_params::types::Experience;
 
     /// The game writes `DD.MM.YYYY HH:MM:SS`, which the stored row carries
     /// verbatim so rows dedupe on the same string.
@@ -1641,8 +1650,65 @@ mod session_stat_tests {
                 0,
             ),
             heals: None,
+            free_xp: None,
+            gross_credits: None,
+            net_credits: None,
         }
         ");
+    }
+
+    /// A battle that paid 94,000 credits and cost 105,000 to run.
+    fn economics() -> Economics {
+        Economics {
+            premium: PremiumAccount::None,
+            credits: Some(CreditEarnings {
+                base: Credits::new(60_000),
+                battle: Credits::new(60_000),
+                bonuses: Credits::new(35_000),
+                compensation: Credits::new(0),
+                penalty: Credits::new(1_000),
+                gross: Credits::new(94_000),
+                costs: OperatingCosts {
+                    service: Credits::new(90_000),
+                    resupply: Credits::new(15_000),
+                    camouflage: Credits::new(0),
+                    signals: Credits::new(0),
+                    economic_bonuses: Credits::new(0),
+                    doubloons: Doubloons::new(0),
+                },
+            }),
+            experience: Some(ExperienceEarnings {
+                base: Experience::new(1_200),
+                ship: Experience::new(1_800),
+                free: Some(Experience::new(90)),
+                commander: Some(Experience::new(1_800)),
+            }),
+        }
+    }
+
+    /// The recording player's free experience, credits earned and net credits are kept, a loss
+    /// as a negative net.
+    #[test]
+    fn the_row_carries_the_recording_players_earnings() {
+        let mut report = fixture_normalized_battle_report();
+        report.economics = Some(economics());
+        let stat = PerGameStat::from_report(&report, GAME_TIME, &named).expect("the report names a self player");
+
+        assert_eq!(stat.details.free_xp, Some(Experience::new(90)));
+        assert_eq!(stat.details.gross_credits, Some(Credits::new(94_000)));
+        assert_eq!(stat.details.net_credits, Some(NetCredits::new(-11_000)));
+    }
+
+    /// A battle type that pays no credits records none, and keeps the experience it paid.
+    #[test]
+    fn a_battle_that_pays_no_credits_records_none() {
+        let mut report = fixture_normalized_battle_report();
+        report.economics = Some(Economics { credits: None, ..economics() });
+        let stat = PerGameStat::from_report(&report, GAME_TIME, &named).expect("the report names a self player");
+
+        assert_eq!(stat.details.gross_credits, None);
+        assert_eq!(stat.details.net_credits, None);
+        assert_eq!(stat.details.free_xp, Some(Experience::new(90)));
     }
 
     /// The date is rewritten so a string sort is a chronological one; the

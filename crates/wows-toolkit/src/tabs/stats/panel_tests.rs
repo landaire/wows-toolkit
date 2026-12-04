@@ -14,6 +14,7 @@ use landaire_ui::test_support::Drawing;
 use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
+use wows_replay_insights::battle_report::NetCredits;
 use wows_replays::types::GameParamId;
 use wows_toolkit_replay_data::load::LoadedGameData;
 use wows_toolkit_replay_data::test_support::FIXTURE_PR_SHIP_ID;
@@ -27,6 +28,8 @@ use wows_toolkit_viewmodel::stats::PerGameStat;
 use wows_toolkit_viewmodel::stats::PerformanceInfo;
 use wows_toolkit_viewmodel::stats::SerializableAchievement;
 use wowsunpack::game_params::provider::GameMetadataProvider;
+use wowsunpack::game_params::types::Credits;
+use wowsunpack::game_params::types::Experience;
 use wowsunpack::game_params::types::Param;
 use wowsunpack::game_params::types::ParamData;
 use wowsunpack::game_params::types::Species;
@@ -630,6 +633,42 @@ fn the_overview_shows_each_ships_mean_match_contribution_in_its_band() {
     let band = rating_band_name(McStats::category(mc.average));
     assert_eq!(band_of(&window, &format!("stats-overview-mc-{YAMATO}")), Some(band));
     assert!(window.by_test_id("stats-overview-battle-impact").is_some(), "the summary gives the session's MC");
+}
+
+fn earnings(free_xp: Option<u64>, gross: Option<u64>, net: Option<i64>) -> BattleDetails {
+    BattleDetails {
+        free_xp: free_xp.map(Experience::new),
+        gross_credits: gross.map(Credits::new),
+        net_credits: net.map(NetCredits::new),
+        ..BattleDetails::default()
+    }
+}
+
+/// The summary totals the free XP and credits of the games that recorded them, a net loss
+/// included, and names no total that no game recorded.
+#[test]
+fn the_overview_totals_the_earnings_the_games_recorded() {
+    let Opened { mut window, handles, .. } = open(Panel::Overview, Drawing::Recorded, Appearance::Dark, None);
+    assert!(window.by_test_id("stats-overview-summary").is_some());
+    assert!(window.by_test_id("stats-overview-free-xp").is_none(), "the evening recorded no earnings");
+    assert!(window.by_test_id("stats-overview-net-credits").is_none());
+
+    let mut games = evening().to_vec();
+    games[0].details = earnings(Some(120), Some(200_000), Some(60_000));
+    games[2].details = earnings(Some(80), Some(90_000), Some(-75_000));
+    games[4].details = earnings(None, Some(10_000), Some(-2_000));
+    handles.games.set(games.into());
+    settle(&mut window);
+
+    let facts = window.texts_by_class("wt-stats-summary__fact");
+    let expected = [
+        t!("ui-stats-total_free_xp", xp = "200").into_owned(),
+        t!("ui-stats-total_gross_credits", credits = "300,000").into_owned(),
+        t!("ui-stats-total_net_credits", credits = "-17,000").into_owned(),
+    ];
+    for total in expected {
+        assert!(facts.contains(&total), "{total:?} is not among {facts:?}");
+    }
 }
 
 /// Writes `window` to `target/zgui-shots/<name>.png`.

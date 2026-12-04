@@ -173,6 +173,13 @@ pub struct SessionStatRow {
     pub survived: Option<bool>,
     pub torpedoes_spotted: Option<i64>,
     pub heals: Option<i64>,
+
+    /// The battle's free experience and credits. `None` when the results did not carry them, or
+    /// the row was written before the columns existed.
+    pub free_xp: Option<i64>,
+    pub gross_credits: Option<i64>,
+    /// Signed: a battle can cost more than it earns.
+    pub net_credits: Option<i64>,
 }
 
 /// What identifies one recorded game, the rule [`add_session_stat`] dedupes on: the moment the
@@ -203,6 +210,10 @@ pub struct SessionStatDetails {
     pub survived: Option<bool>,
     pub torpedoes_spotted: Option<i64>,
     pub heals: Option<i64>,
+
+    pub free_xp: Option<i64>,
+    pub gross_credits: Option<i64>,
+    pub net_credits: Option<i64>,
 }
 
 /// Load all session stats ordered by sort_key.
@@ -241,9 +252,9 @@ where
          damage, spotting_damage, frags, raw_xp, base_xp, is_win, is_loss, is_draw, is_div, achievements, \
          match_contribution, match_contribution_version, potential_damage, received_damage, hits, fires, \
          floods, citadels, crits, distance_km, capture_points, planes_killed, anti_air_damage, \
-         time_lived_secs, survived, torpedoes_spotted, heals) \
+         time_lived_secs, survived, torpedoes_spotted, heals, free_xp, gross_credits, net_credits) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, \
-         ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)",
+         ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)",
     )
     .bind(&row.sort_key)
     .bind(&row.ship_name)
@@ -278,6 +289,9 @@ where
     .bind(row.survived)
     .bind(row.torpedoes_spotted)
     .bind(row.heals)
+    .bind(row.free_xp)
+    .bind(row.gross_credits)
+    .bind(row.net_credits)
     .execute(executor)
     .await?;
     Ok(())
@@ -293,12 +307,14 @@ where
     let result = sqlx::query(
         "UPDATE session_stats SET potential_damage = ?3, received_damage = ?4, hits = ?5, fires = ?6, \
          floods = ?7, citadels = ?8, crits = ?9, distance_km = ?10, capture_points = ?11, planes_killed = ?12, \
-         anti_air_damage = ?13, time_lived_secs = ?14, survived = ?15, torpedoes_spotted = ?16, heals = ?17 \
+         anti_air_damage = ?13, time_lived_secs = ?14, survived = ?15, torpedoes_spotted = ?16, heals = ?17, \
+         free_xp = ?18, gross_credits = ?19, net_credits = ?20 \
          WHERE game_time = ?1 AND player_id = ?2 AND (potential_damage IS NOT ?3 OR received_damage IS NOT ?4 \
          OR hits IS NOT ?5 OR fires IS NOT ?6 OR floods IS NOT ?7 OR citadels IS NOT ?8 OR crits IS NOT ?9 \
          OR distance_km IS NOT ?10 OR capture_points IS NOT ?11 OR planes_killed IS NOT ?12 \
          OR anti_air_damage IS NOT ?13 OR time_lived_secs IS NOT ?14 OR survived IS NOT ?15 \
-         OR torpedoes_spotted IS NOT ?16 OR heals IS NOT ?17)",
+         OR torpedoes_spotted IS NOT ?16 OR heals IS NOT ?17 OR free_xp IS NOT ?18 OR gross_credits IS NOT ?19 \
+         OR net_credits IS NOT ?20)",
     )
     .bind(&details.key.game_time)
     .bind(details.key.player_id)
@@ -317,6 +333,9 @@ where
     .bind(details.survived)
     .bind(details.torpedoes_spotted)
     .bind(details.heals)
+    .bind(details.free_xp)
+    .bind(details.gross_credits)
+    .bind(details.net_credits)
     .execute(executor)
     .await?;
 
