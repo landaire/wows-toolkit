@@ -3,7 +3,9 @@
 //!
 //! zgui owns the texture: an `Rgba8Unorm` texture the size of the element, sampled as stored. The
 //! scene is drawn through its `Rgba8UnormSrgb` view, so the hardware encodes the shader's linear
-//! output and the texture holds sRGB bytes, which is what zgui composites.
+//! output and the texture holds sRGB bytes, which is what zgui composites. A device that cannot
+//! view a texture in another format, such as any GL device, draws into it as stored and the shader
+//! encodes instead.
 //!
 //! The pipeline is compiled once per device generation on a thread of its own, and shared by
 //! every viewport through a thread-local registry. The renderers hold the device and the registry
@@ -40,11 +42,17 @@ use super::state::ViewCx;
 /// The format of the texture zgui allocates for the viewport.
 const TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// The view the scene is drawn through, so the hardware encodes it.
+/// The view the scene is drawn through where the device allows one, so the hardware encodes it.
 const VIEW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-/// The target the pipeline renders for.
-const COLOR_TARGET: SceneColorTarget = SceneColorTarget::Srgb(VIEW_FORMAT);
+/// The target the pipeline renders for on the texture `cx` holds.
+fn color_target(cx: &SurfaceRenderCx<'_>) -> SceneColorTarget {
+    if cx.view_formats.contains(&VIEW_FORMAT) {
+        SceneColorTarget::Srgb(VIEW_FORMAT)
+    } else {
+        SceneColorTarget::ShaderEncoded(TEXTURE_FORMAT)
+    }
+}
 
 /// What the device registry knows of zgui's current device.
 #[derive(Default)]
@@ -130,12 +138,13 @@ fn current_device(cx: &SurfaceRenderCx<'_>, waiter: &SurfaceInvalidator) -> Devi
         build.waiters.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(waiter.clone());
         let (device, queue) = (cx.device.clone(), cx.queue.clone());
         let info = cx.adapter_info.clone();
+        let color = color_target(cx);
         let generation = cx.generation;
         let thread_build = Arc::clone(&build);
         let (thread_device, thread_queue) = (device.clone(), queue.clone());
         let spawned = std::thread::Builder::new().name("armor-viewport-pipeline".to_owned()).spawn(move || {
             let compiled = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                GpuPipeline::new(&thread_device, &thread_queue, COLOR_TARGET)
+                GpuPipeline::new(&thread_device, &thread_queue, color)
             }))
             .map_err(|panic| {
                 panic
@@ -269,7 +278,7 @@ impl ViewportRenderer {
     /// background shows through. `None` when nothing of a scene was drawn.
     fn draw(&mut self, cx: &mut SurfaceRenderCx<'_>, shown: bool) -> Option<()> {
         let view = cx.texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(VIEW_FORMAT),
+            format: Some(color_target(cx).format()),
             ..wgpu::TextureViewDescriptor::default()
         });
         let scene = self.state.read_untracked(ViewportModel::scene).flatten().filter(|_| shown);
