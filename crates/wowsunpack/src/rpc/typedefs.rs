@@ -144,12 +144,14 @@ pub enum ArgType {
         inner: Box<ArgType>,
     },
 
-    /// A `USER_TYPE` (a converter-backed custom type). Its value streams as the
-    /// bare `inner` network type (transparent, no length prefix), but for
-    /// exposed-method index ordering BigWorld treats every USER_TYPE as
-    /// variable-size (its converter's stream size is unbounded) — so it sorts
-    /// into the variable region regardless of the inner's fixed size. Conflating
-    /// it with the plain inner type shifts every later exposed-method id.
+    /// A `USER_TYPE` (a converter-backed custom type). The converter writes the
+    /// value as a string, which streams length-prefixed. `inner` is the type the
+    /// def declares, which the converter's bytes follow for most types but not
+    /// all: GUN_DIRECTIONS declares UINT16 and packs a u32, and the nullable
+    /// converters write nothing for None. For exposed-method index ordering
+    /// BigWorld treats every USER_TYPE as variable-size, so it sorts into the
+    /// variable region regardless of the inner's fixed size. Conflating it with
+    /// the plain inner type shifts every later exposed-method id.
     UserType(Box<ArgType>),
 }
 
@@ -478,12 +480,18 @@ impl ArgType {
                 Ok(ArgValue::Tuple(values))
             }
             Self::Named { inner, .. } => inner.parse_value(input),
-            // A length-prefixed string holding the inner value
             Self::UserType(inner) => {
-                let mut data = parse_length_prefixed_bytes(input)?;
-                match **inner {
-                    Self::Primitive(PrimitiveType::Blob) => Ok(ArgValue::Blob(data)),
-                    _ => inner.parse_value(&mut data),
+                let payload = parse_length_prefixed_bytes(input)?;
+                if matches!(inner.peeled(), Self::Primitive(PrimitiveType::Blob)) {
+                    return Ok(ArgValue::Blob(payload));
+                }
+                // Bytes the declared type does not account for exactly, such as an
+                // empty None or a packed GUN_DIRECTIONS, are kept as written. The
+                // length prefix keeps the stream aligned either way.
+                let mut rest = payload;
+                match inner.parse_value(&mut rest) {
+                    Ok(value) if rest.is_empty() => Ok(value),
+                    _ => Ok(ArgValue::Blob(payload)),
                 }
             }
         }
@@ -545,13 +553,13 @@ pub fn parse_type(arg: &roxmltree::Node, aliases: &HashMap<String, ArgType>) -> 
     } else if t == "BLOB" {
         ArgType::Primitive(PrimitiveType::Blob)
     } else if t == "USER_TYPE" {
-        // A USER_TYPE's value streams as the network type declared by its inner
-        // <Type> (e.g. FLAT_VECTOR streams as VECTOR2, GUN_DIRECTIONS as UINT16),
-        // transparently with no length prefix. But for exposed-method index
-        // ordering BigWorld treats every USER_TYPE as variable-size, so it must
-        // be wrapped (not collapsed to the inner) to sort into the variable
-        // region. Without an inner <Type> the type is converter-defined and
-        // opaque, streamed as a length-prefixed blob (already variable).
+        // A USER_TYPE's value streams length-prefixed and holds the network type
+        // declared by its inner <Type> when the converter writes that type. For
+        // exposed-method index ordering BigWorld treats every USER_TYPE as
+        // variable-size, so it must be wrapped (not collapsed to the inner) to
+        // sort into the variable region. Without an inner <Type> the type is
+        // converter-defined and opaque, streamed as a length-prefixed blob
+        // (already variable).
         match child_by_name(arg, "Type") {
             Some(inner) => ArgType::UserType(Box::new(parse_type(&inner, aliases))),
             None => ArgType::Primitive(PrimitiveType::Blob),
@@ -827,27 +835,41 @@ mod test {
     }
 
     #[test]
-    fn user_type_is_variable_for_ordering_but_parses_as_inner() {
-        // A USER_TYPE whose inner streams as a fixed VECTOR2. On the wire its
-        // value is the bare inner (transparent, 8 bytes, no length prefix), but
-        // for exposed-method ordering BigWorld classifies USER_TYPE as variable
-        // (its converter's stream size is unbounded), so sort_size must be
-        // INFINITY. Getting this wrong sorts USER_TYPE methods into the
-        // fixed-size region and shifts every later exposed-method id.
-        let spec = "<Type>USER_TYPE<Type>VECTOR2</Type></Type>";
-        let doc = roxmltree::Document::parse(spec).unwrap();
-        let root = doc.root_element();
+    fn user_type_is_variable_for_ordering_and_streams_length_prefixed() {
+        // A USER_TYPE whose inner is a fixed VECTOR2 (FLAT_VECTOR). For
+        // exposed-method ordering BigWorld classifies USER_TYPE as variable (its
+        // converter's stream size is unbounded), so sort_size must be INFINITY.
+        // Getting this wrong sorts USER_TYPE methods into the fixed-size region
+        // and shifts every later exposed-method id.
         let aliases = HashMap::new();
-        let t = parse_type(&root, &aliases);
+        let parse = |spec: &str| parse_type(&roxmltree::Document::parse(spec).unwrap().root_element(), &aliases);
+        let vector = parse("<Type>USER_TYPE<Type>VECTOR2</Type></Type>");
 
-        assert_eq!(t.sort_size(), INFINITY, "USER_TYPE is variable-size for ordering");
+        assert_eq!(vector.sort_size(), INFINITY, "USER_TYPE is variable-size for ordering");
 
-        // Length byte, then the inner VECTOR2's 8 bytes.
-        let data = [8, 0, 0, 0x80, 0x3f, 0, 0, 0, 0x40]; // (1.0, 2.0)
+        // Length byte, then the inner VECTOR2's 8 bytes, then the next value.
+        let data = [8, 0, 0, 0x80, 0x3f, 0, 0, 0, 0x40, 0xaa]; // (1.0, 2.0)
         let mut input = &data[..];
-        let result = t.parse_value(&mut input).unwrap();
-        assert!(input.is_empty(), "all 9 bytes consumed");
-        assert_eq!(result, ArgValue::Vector2((1.0, 2.0)));
+        assert_eq!(vector.parse_value(&mut input).unwrap(), ArgValue::Vector2((1.0, 2.0)));
+        assert_eq!(input, [0xaa], "only the length-prefixed value is consumed");
+
+        // A nullable converter writes nothing for None.
+        let nullable = parse("<Type>USER_TYPE<Type>VECTOR3</Type></Type>");
+        let mut input = &[0u8, 0xaa][..];
+        assert_eq!(nullable.parse_value(&mut input).unwrap(), ArgValue::Blob(&[]));
+        assert_eq!(input, [0xaa]);
+
+        // GUN_DIRECTIONS declares UINT16 and packs a u32.
+        let gun_directions = parse("<Type>USER_TYPE<Type>UINT16</Type></Type>");
+        let mut input = &[4u8, 0x55, 0x55, 0, 0, 0xaa][..];
+        assert_eq!(gun_directions.parse_value(&mut input).unwrap(), ArgValue::Blob(&[0x55, 0x55, 0, 0]));
+        assert_eq!(input, [0xaa]);
+
+        // A declared BLOB is the converter's bytes, with no second length prefix.
+        let zipped = parse("<Type>USER_TYPE<Type>BLOB</Type></Type>");
+        let mut input = &[2u8, 1, 0, 0xaa][..];
+        assert_eq!(zipped.parse_value(&mut input).unwrap(), ArgValue::Blob(&[1, 0]));
+        assert_eq!(input, [0xaa]);
     }
 
     #[test]
