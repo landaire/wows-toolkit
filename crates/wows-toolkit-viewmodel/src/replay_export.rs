@@ -837,8 +837,11 @@ mod tests {
     fn an_export_carries_the_recording_players_economics() {
         let exported = Match { economics: Some(economics()), ..document(Vec::new()) }.stripped();
 
+        // Compared as values: map order differs between builds that enable serde_json's
+        // `preserve_order` and builds that do not.
         let json = serde_json::to_value(&exported).expect("the export serializes");
-        insta::assert_snapshot!(serde_json::to_string_pretty(&json["economics"]).expect("the economics serialize"));
+        assert_eq!(json["economics"], serde_json::to_value(economics()).expect("the economics serialize"));
+        assert_eq!(json["economics"]["credits"]["net"], -18600, "the derived net is written");
     }
 
     #[test]
