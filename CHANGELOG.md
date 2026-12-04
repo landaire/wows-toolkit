@@ -18,6 +18,13 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Generate a stats card from the replays selected in the replay list
 - *(toolkit)* Show the nicknames and notes given to players in the Replay Inspector
 - *(toolkit)* List the replays of every game version in one replays folder, and hide replays of versions that have no game data installed or cached, with a listing option to show them
+- *(toolkit)* Show the recording player's credits and experience in the Replay Inspector header: a Net Credits tile first in the row, whose hover breaks down base credits, premium, bonuses, compensation, penalty, each operating cost, battle cost, and ship, free and commander XP, computed as the game client computes its post-battle screen
+- *(toolkit)* Search replays by `base-credits`, `gross-credits` (`credits`), `battle-cost` (`cost`), `net-credits` (`net`), `ship-xp` and `free-xp`, and show credits earned, battle cost and net credits on a replay's hover card. Indexed replays are read again once to fill them in
+- *(toolkit)* Add the recording player's economics to the replay JSON export, the local API's replay summaries and results, and the MCP replay search
+- *(toolkit)* Total the free XP, credits earned and net credits of the games in the Stats tab's Overview, and chart free XP and net credits
+- *(toolkit)* List the ships a player destroyed, with the armament and time, on their Kills cell's hover and in the row's expanded Kills column, and name who destroyed a player, with what and when, on their name's hover
+- *(toolkit)* Give a player a nickname or note by right-clicking their name in the Replay Inspector, its chat and header, the Player Tracker and Current Match, with a pencil beside the name when a note is set
+- *(toolkit)* Keep Twitch chat matches per account, including those found during a live battle, and mark a player seen in Twitch chat in earlier battles but not this one with a clock-badged Twitch icon whose hover names the logins, the battles and when they were last seen
 - *(wows-query)* Summarize `quantity_values` over every class when its group names no class, with each class's own statistics in `by_class`, so the slowest shells of a tier can be found across classes
 - *(wows-query)* Name the ships that do not defeat the plate in `penetration_search` as `failing`, each with its strongest weapon of that ammo and its penetration
 - *(wows-query)* Run jq filters over JSON values in the sandboxed worker with `jq_worker::evaluate_json`, alongside stored GameParams entries with `jq_worker::evaluate`

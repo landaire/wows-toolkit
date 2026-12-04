@@ -4,6 +4,37 @@ Player-facing highlights for each release. New entries are generated from `Relea
 commit trailers via `cliff-release.toml`; see that file for the convention. The full,
 per-commit history lives in `CHANGELOG.md`.
 
+## 1.1.3
+
+### Replay Inspector
+
+- See what a battle earned you. The header now opens with a **Net Credits** tile. Hover it for the full breakdown: base credits, premium, bonuses, service, ammunition and consumables, signals, camouflage and battle cost, plus ship, free and commander XP. The figures are worked out the same way as the game's post-battle screen.
+- Hover a player's **Kills** to see which ships they destroyed, and with what: main battery AP, torpedoes, fire, ramming and so on. Expanding the row's Kills column shows the same list.
+- Hover a player's name to see who destroyed them, with which armament and when.
+- Right-click a player's name almost anywhere in the app to give them a nickname or a note. A pencil beside the name shows a note is set, and hovering it shows the note. The Replay Inspector, chat, the Player Tracker and Current Match all show your notes.
+- Players seen in Twitch chat in an earlier battle, but not in this one, are marked with a Twitch icon that has a small clock. Hover it to see the Twitch login, how many battles and when they were last seen. Players seen in this battle's chat keep the regular Twitch icon.
+- Hover a ship's line under a damage column to see that ship's damage split by type again.
+- An opened replay is read again once the game finishes writing it, so a battle that ended while you were on another tab still gets its results.
+- Fixed opening a replay in the game from the replay list and the Replay Inspector.
+
+### Replay list and Search
+
+- Search replays by what they earned: `net-credits`, `credits` (credits earned), `cost` (battle cost), `base-credits`, `ship-xp` and `free-xp`. For example, `net<0` finds battles that lost credits. Existing replays are read again once to fill these in.
+- A replay's hover card shows credits earned, battle cost and net credits.
+- One replays folder lists the replays of every game version. Replays of versions that have no game data are hidden, and a listing option shows them.
+- Make a stats card from the replays selected in the replay list.
+
+### Player Tracker and Stats
+
+- The Stats overview shows the total free XP, credits earned and net credits of the games in view. Free XP and net credits can also be charted.
+- Current Match labels its figures as Random battle statistics in every battle type other than Random battles, since those are the statistics it shows.
+
+### Other
+
+- Programs on your computer can read the current and last battle, ship details and pictures, game translations and your indexed replays through a local API, turned on in **Settings > Local API**. Replay results and summaries include what the battle earned. See the [local API documentation](https://github.com/landaire/wows-toolkit/blob/v1.1.3/docs/local-api.md).
+- The replay JSON export includes the recording player's credits and experience.
+- The app opens on machines that fall back to OpenGL instead of crashing at startup.
+
 ## 1.1.2
 
 ### Replay Inspector
