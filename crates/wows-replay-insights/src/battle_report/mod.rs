@@ -456,7 +456,8 @@ pub struct NormalizedBattleReport {
     pub metadata: MatchMetadata,
     pub players: Vec<NormalizedPlayer>,
     /// The recording player's credits and experience. `None` when the replay
-    /// carries no private results or the build's constants do not name them.
+    /// carries no private results, the build's constants do not name them, or
+    /// the constants carry a malformed economics layout.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub economics: Option<Economics>,
     /// Kept from the packet stream so match contribution can be rated once the
@@ -502,8 +503,12 @@ impl NormalizedBattleReport {
         attribute_received_damage(&mut players);
         compute_inverse_percentages(&mut players);
 
-        let economics =
-            resolved_results.as_ref().and_then(|r| r.get("privateDataList")).and_then(Economics::from_private_results);
+        let economics = resolved_results.as_ref().and_then(|r| r.get("privateDataList")).and_then(|private| {
+            let layout = EconomicsLayout::from_constants(constants)
+                .inspect_err(|e| tracing::warn!("battle results economics not read: {e}"))
+                .ok()?;
+            Economics::from_private_results(private, &layout)
+        });
 
         let metadata = MatchMetadata {
             map: report.map_name().to_string(),

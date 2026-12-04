@@ -3,7 +3,8 @@
 //!
 //! The arithmetic follows the client's `calculateTotalRewards`, which builds
 //! the "Credits and XP" tab of the post-battle window from the same data, so
-//! the figures match what the game showed for the battle.
+//! the figures match what the game showed for the battle. The modifier groups
+//! and premium type ids come from the constants as an [`EconomicsLayout`].
 
 use serde_json::Value;
 use wowsunpack::game_params::types::Credits;
@@ -27,25 +28,14 @@ impl NetCredits {
 }
 
 /// The account's premium status during the battle, the server's
-/// `premium_type`.
+/// `premium_type` as `PREMIUM_TYPE` numbers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub enum PremiumAccount {
     None,
-    /// Premium shared across Wargaming games.
+    /// Premium shared across Wargaming games, the client's `COMMON`.
     Wargaming,
-    /// Premium for World of Warships alone.
+    /// Premium for World of Warships alone, the client's `WOWS`.
     Warships,
-}
-
-impl PremiumAccount {
-    fn from_raw(raw: i64) -> Option<Self> {
-        match raw {
-            0 => Some(Self::None),
-            1 => Some(Self::Wargaming),
-            2 => Some(Self::Warships),
-            _ => None,
-        }
-    }
 }
 
 /// Operating costs deducted after the battle. Each one is zero when the
@@ -152,6 +142,84 @@ pub struct Economics {
     pub experience: Option<ExperienceEarnings>,
 }
 
+/// The client constants that shape the private economic results beyond the
+/// field lists `resolve_battle_results` applies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EconomicsLayout<'a> {
+    /// `REWARD_MODIFIER_TYPES.RANGE`, the modifier groups within each
+    /// `subtotal_economics` currency.
+    modifier_groups: Vec<&'a str>,
+    /// `PREMIUM_TYPE`.
+    premium_types: PremiumTypeIds,
+}
+
+impl<'a> EconomicsLayout<'a> {
+    /// Reads the layout from `constants.json`.
+    pub fn from_constants(constants: &'a Value) -> Result<Self, EconomicsLayoutError> {
+        const MODIFIER_TYPES_KEY: &str = "REWARD_MODIFIER_TYPES";
+        const PREMIUM_TYPE_KEY: &str = "PREMIUM_TYPE";
+
+        let modifier_groups = match constants.get(MODIFIER_TYPES_KEY) {
+            Some(types) => Self::parse_modifier_groups(types)
+                .ok_or(EconomicsLayoutError::MalformedKey { key: MODIFIER_TYPES_KEY })?,
+            // Published constants omit the key. Every build through 15.11 has these groups.
+            None => vec!["base", "mod", "sse"],
+        };
+
+        let premium_types = match constants.get(PREMIUM_TYPE_KEY) {
+            Some(types) => {
+                PremiumTypeIds::parse(types).ok_or(EconomicsLayoutError::MalformedKey { key: PREMIUM_TYPE_KEY })?
+            }
+            // Published constants omit the key. Every build through 15.11 numbers them so.
+            None => PremiumTypeIds { none: 0, common: 1, wows: 2 },
+        };
+
+        Ok(Self { modifier_groups, premium_types })
+    }
+
+    fn parse_modifier_groups(types: &'a Value) -> Option<Vec<&'a str>> {
+        types.get("RANGE")?.as_array()?.iter().map(Value::as_str).collect()
+    }
+}
+
+/// Why the constants yield no [`EconomicsLayout`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum EconomicsLayoutError {
+    #[error("constants key {key} is malformed")]
+    MalformedKey { key: &'static str },
+}
+
+/// The server's `premium_type` id of each account status, the client's
+/// `PREMIUM_TYPE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PremiumTypeIds {
+    none: i64,
+    common: i64,
+    wows: i64,
+}
+
+impl PremiumTypeIds {
+    fn parse(types: &Value) -> Option<Self> {
+        let id = |name: &str| types.get(name)?.as_i64();
+        let ids = Self { none: id("NONE")?, common: id("COMMON")?, wows: id("WOWS")? };
+
+        // Two statuses sharing an id would leave `premium_type` ambiguous.
+        (ids.none != ids.common && ids.none != ids.wows && ids.common != ids.wows).then_some(ids)
+    }
+
+    fn account(&self, id: i64) -> Option<PremiumAccount> {
+        if id == self.none {
+            Some(PremiumAccount::None)
+        } else if id == self.common {
+            Some(PremiumAccount::Wargaming)
+        } else if id == self.wows {
+            Some(PremiumAccount::Warships)
+        } else {
+            None
+        }
+    }
+}
+
 /// One factor entry of a `subtotal_economics` group, the server's
 /// `[name, factor, applied, value]`.
 struct RewardModifier {
@@ -181,12 +249,12 @@ struct Subtotal {
 }
 
 impl Subtotal {
-    /// Reads the client's three modifier groups: `mod` (bonuses and
-    /// signals), `base` (daily win and clan bonuses) and `sse` (missions).
-    fn parse(group: &Value) -> Option<Self> {
+    /// Reads every modifier of the layout's `modifier_groups`. `None` when a
+    /// group is missing, as the client subscripts each group directly.
+    fn parse(group: &Value, modifier_groups: &[&str]) -> Option<Self> {
         let mut modifiers = Vec::new();
-        for kind in ["mod", "base", "sse"] {
-            for item in group.get(kind)?.as_array()? {
+        for kind in modifier_groups {
+            for item in group.get(*kind)?.as_array()? {
                 modifiers.push(RewardModifier::parse(item)?);
             }
         }
@@ -229,14 +297,16 @@ struct PrivateEconomics<'a> {
     init: &'a Value,
     common: &'a Value,
     subtotal: &'a Value,
+    modifier_groups: &'a [&'a str],
 }
 
 impl<'a> PrivateEconomics<'a> {
-    fn of(private: &'a Value) -> Option<Self> {
+    fn of(private: &'a Value, modifier_groups: &'a [&'a str]) -> Option<Self> {
         Some(Self {
             init: private.get("init_economics").filter(|v| v.is_object())?,
             common: private.get("common_economics").filter(|v| v.is_object())?,
             subtotal: private.get("subtotal_economics").filter(|v| v.is_object())?,
+            modifier_groups,
         })
     }
 
@@ -257,7 +327,7 @@ impl<'a> PrivateEconomics<'a> {
     }
 
     fn subtotal(&self, currency: &str) -> Option<Subtotal> {
-        Subtotal::parse(self.subtotal.get(currency)?)
+        Subtotal::parse(self.subtotal.get(currency)?, self.modifier_groups)
     }
 
     /// The premium factor for credits (`premium_credits_factor`) or
@@ -355,11 +425,11 @@ impl Economics {
     /// Reads the economics from the resolved `privateDataList` object. `None`
     /// when the results carry no private part, on a build whose constants do
     /// not name its economic fields, or when a field is malformed.
-    pub fn from_private_results(private: &Value) -> Option<Self> {
-        let economics = PrivateEconomics::of(private)?;
+    pub fn from_private_results(private: &Value, layout: &EconomicsLayout<'_>) -> Option<Self> {
+        let economics = PrivateEconomics::of(private, &layout.modifier_groups)?;
 
         let raw_premium = private.get("premium_type")?.as_i64()?;
-        let Some(premium) = PremiumAccount::from_raw(raw_premium) else {
+        let Some(premium) = layout.premium_types.account(raw_premium) else {
             tracing::warn!("battle results name an unknown premium type {raw_premium}");
             return None;
         };
@@ -379,6 +449,22 @@ impl Economics {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The economics layout keys of build 13533378's constants.
+    fn build_constants() -> Value {
+        json!({
+            "REWARD_MODIFIER_TYPES": {"BASE_SSE": "base", "RANGE": ["base", "mod", "sse"], "MODIFIERS": "mod", "SSE_TASK": "sse"},
+            "PREMIUM_TYPE": {"NONE": 0, "COMMON": 1, "WOWS": 2}
+        })
+    }
+
+    fn economics_with(private: &Value, constants: &Value) -> Option<Economics> {
+        Economics::from_private_results(private, &EconomicsLayout::from_constants(constants).expect("layout parses"))
+    }
+
+    fn economics(private: &Value) -> Option<Economics> {
+        economics_with(private, &build_constants())
+    }
 
     /// A resolved `privateDataList` from a build 13533378 battle, trimmed to the
     /// fields the economics read.
@@ -427,7 +513,7 @@ mod tests {
 
     #[test]
     fn warships_premium_battle_matches_the_client_arithmetic() {
-        let economics = Economics::from_private_results(&private_results(2)).expect("economics parse");
+        let economics = economics(&private_results(2)).expect("economics parse");
         let credits = economics.credits.expect("the battle pays credits");
         let experience = economics.experience.expect("the battle pays experience");
 
@@ -447,7 +533,7 @@ mod tests {
         let mut private = private_results(0);
         private["init_economics"]["credits"] = json!(1000);
 
-        let credits = Economics::from_private_results(&private).unwrap().credits.unwrap();
+        let credits = economics(&private).unwrap().credits.unwrap();
 
         assert_eq!(credits.gross, Credits::new(1100));
         assert_eq!(credits.net(), NetCredits::new(1100 - 231490));
@@ -458,7 +544,7 @@ mod tests {
         let mut private = private_results(2);
         private["common_economics"]["signals_applied"] = json!(false);
 
-        let credits = Economics::from_private_results(&private).unwrap().credits.unwrap();
+        let credits = economics(&private).unwrap().credits.unwrap();
 
         assert_eq!(credits.costs.signals, Credits::new(0));
         assert_eq!(credits.battle_cost(), Credits::new(63490));
@@ -469,7 +555,7 @@ mod tests {
         let mut private = private_results(2);
         private["common_economics"]["credits_enabled"] = json!(false);
 
-        let economics = Economics::from_private_results(&private).unwrap();
+        let economics = economics(&private).unwrap();
 
         assert_eq!(economics.credits, None);
         assert!(economics.experience.is_some());
@@ -479,16 +565,16 @@ mod tests {
     fn amounts_beyond_any_real_battle_are_rejected() {
         let mut private = private_results(2);
         private["init_economics"]["exp_penalty"] = json!(i64::MIN);
-        assert_eq!(Economics::from_private_results(&private), None);
+        assert_eq!(economics(&private), None);
 
         let mut private = private_results(2);
         private["subtotal_economics"]["credits"]["mod"] = json!([[1, 1e300, true, 0]]);
-        assert_eq!(Economics::from_private_results(&private), None);
+        assert_eq!(economics(&private), None);
     }
 
     #[test]
     fn serializes_with_the_derived_credit_totals() {
-        let economics = Economics::from_private_results(&private_results(2)).unwrap();
+        let economics = economics(&private_results(2)).unwrap();
 
         assert_eq!(
             serde_json::to_value(economics).unwrap(),
@@ -507,5 +593,65 @@ mod tests {
                 "experience": { "base": 1822, "ship": 7669, "free": 904, "commander": 7970 }
             })
         );
+    }
+
+    #[test]
+    fn constants_without_layout_keys_read_like_build_13533378() {
+        for premium_type in 0..=2 {
+            let private = private_results(premium_type);
+            assert_eq!(economics_with(&private, &json!({})), economics(&private));
+        }
+    }
+
+    #[test]
+    fn premium_type_ids_follow_the_constants() {
+        let mut constants = build_constants();
+        constants["PREMIUM_TYPE"] = json!({"NONE": 0, "COMMON": 2, "WOWS": 1});
+
+        let wargaming = economics_with(&private_results(2), &constants).unwrap();
+        assert_eq!(wargaming.premium, PremiumAccount::Wargaming);
+        assert_eq!(wargaming.experience.unwrap().ship, Experience::new(6970));
+
+        let warships = economics_with(&private_results(1), &constants).unwrap();
+        assert_eq!(warships.premium, PremiumAccount::Warships);
+        assert_eq!(warships.experience.unwrap().ship, Experience::new(7669));
+    }
+
+    #[test]
+    fn modifier_groups_follow_the_constants() {
+        let mut constants = build_constants();
+        constants["REWARD_MODIFIER_TYPES"]["RANGE"] = json!(["sse", "base"]);
+
+        let credits = economics_with(&private_results(2), &constants).unwrap().credits.unwrap();
+        assert_eq!(credits.bonuses, Credits::new(0));
+        assert_eq!(credits.gross, Credits::new(464450));
+
+        // A group the results lack leaves the subtotal unreadable.
+        constants["REWARD_MODIFIER_TYPES"]["RANGE"] = json!(["base", "mod", "sse", "bonus"]);
+        assert_eq!(economics_with(&private_results(2), &constants), None);
+    }
+
+    #[test]
+    fn malformed_layout_keys_are_rejected() {
+        let modifier_types = EconomicsLayoutError::MalformedKey { key: "REWARD_MODIFIER_TYPES" };
+        let premium_type = EconomicsLayoutError::MalformedKey { key: "PREMIUM_TYPE" };
+        let cases = [
+            (json!({"REWARD_MODIFIER_TYPES": "base"}), modifier_types),
+            (json!({"REWARD_MODIFIER_TYPES": {"BASE_SSE": "base"}}), modifier_types),
+            (json!({"REWARD_MODIFIER_TYPES": {"RANGE": ["base", 1, "sse"]}}), modifier_types),
+            (json!({"PREMIUM_TYPE": [0, 1, 2]}), premium_type),
+            (json!({"PREMIUM_TYPE": {"NONE": 0, "COMMON": 1}}), premium_type),
+            (json!({"PREMIUM_TYPE": {"NONE": 0, "COMMON": "1", "WOWS": 2}}), premium_type),
+            (json!({"PREMIUM_TYPE": {"NONE": 0, "COMMON": 1, "WOWS": 1}}), premium_type),
+        ];
+
+        for (constants, error) in cases {
+            assert_eq!(EconomicsLayout::from_constants(&constants), Err(error), "{constants}");
+        }
+    }
+
+    #[test]
+    fn unknown_premium_type_yields_no_economics() {
+        assert_eq!(economics(&private_results(3)), None);
     }
 }
