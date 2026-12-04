@@ -143,16 +143,15 @@ fn current_device(cx: &SurfaceRenderCx<'_>, waiter: &SurfaceInvalidator) -> Devi
         let thread_build = Arc::clone(&build);
         let (thread_device, thread_queue) = (device.clone(), queue.clone());
         let spawned = std::thread::Builder::new().name("armor-viewport-pipeline".to_owned()).spawn(move || {
-            let compiled = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                GpuPipeline::new(&thread_device, &thread_queue, color)
-            }))
-            .map_err(|panic| {
-                panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|reason| (*reason).to_owned()))
-                    .unwrap_or_else(|| "the pipeline compile panicked".to_owned())
-            });
+            let compiled =
+                std::panic::catch_unwind(AssertUnwindSafe(|| GpuPipeline::new(&thread_device, &thread_queue, color)))
+                    .map_err(|panic| {
+                        panic
+                            .downcast_ref::<String>()
+                            .cloned()
+                            .or_else(|| panic.downcast_ref::<&str>().map(|reason| (*reason).to_owned()))
+                            .unwrap_or_else(|| "the pipeline compile panicked".to_owned())
+                    });
             tracing::info!(
                 "armor viewport renders on zgui's device: {} ({:?}, {:?}, driver {}), generation {generation}",
                 info.name,
