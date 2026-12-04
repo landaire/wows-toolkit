@@ -304,7 +304,10 @@ fn on_browser_event(workspace: ReplayWorkspace, arrivals: Arrivals, offer: GameD
         ReplayBrowserEvent::BuildsMissing(missing) => offer.offer(shell, missing),
         ReplayBrowserEvent::BuildsListed(builds) => workspace.mappings.fetch_missing(workspace, builds),
         ReplayBrowserEvent::CheckGameData(missing) => offer.check(shell, missing),
-        ReplayBrowserEvent::ConstantsImported { .. } => workspace.reparse_all(ReparseCause::GameDataArrived),
+        ReplayBrowserEvent::ConstantsImported { build } => {
+            workspace.mappings.replaced(build);
+            workspace.reparse_all(ReparseCause::GameDataArrived);
+        }
     }
 }
 

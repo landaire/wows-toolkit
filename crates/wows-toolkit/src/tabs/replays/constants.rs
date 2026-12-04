@@ -35,11 +35,19 @@ pub struct ResultMappings {
     /// Builds already reported as read through the wrong mapping, so a second replay on the same
     /// build does not say it again.
     mismatched: StoredValue<BTreeSet<u32>, LocalStorage>,
+    /// Builds whose cached mapping was found to fit this session. A battle on one of them that
+    /// still reads as mismatched cannot be helped by asking again, and asking would re-read every
+    /// open battle in a loop.
+    fitted: StoredValue<BTreeSet<u32>, LocalStorage>,
 }
 
 impl ResultMappings {
     pub fn new() -> Self {
-        Self { asked: StoredValue::new_local(BTreeSet::new()), mismatched: StoredValue::new_local(BTreeSet::new()) }
+        Self {
+            asked: StoredValue::new_local(BTreeSet::new()),
+            mismatched: StoredValue::new_local(BTreeSet::new()),
+            fitted: StoredValue::new_local(BTreeSet::new()),
+        }
     }
 
     /// Brings the mapping of each of `builds` up to date: the cached one when it fits the build,
@@ -104,6 +112,7 @@ impl ResultMappings {
                 // again on a later scan, and a later mismatch on it tries again.
                 let released = |build: &u32| reserved.contains(build) && !answered.contains(build);
                 self.asked.update_value(|asked| asked.retain(|build| !released(build)));
+                self.fitted.update_value(|known| known.extend(fitted.iter().copied()));
                 // A mismatch can be resolved by constants another writer cached since it was
                 // reported, which reads as `Cached` here.
                 let settled = self.mismatched.try_update_value(|mismatched| {
@@ -128,10 +137,24 @@ impl ResultMappings {
         });
     }
 
+    /// Forgets what this session found of `build`'s mapping, which was replaced on disk by hand.
+    pub fn replaced(self, build: u32) {
+        self.fitted.update_value(|fitted| {
+            fitted.remove(&build);
+        });
+        self.mismatched.update_value(|mismatched| {
+            mismatched.remove(&build);
+        });
+    }
+
     /// Says that a battle was read through the wrong mapping, and brings the build's mapping up to
     /// date. What is on disk is kept until one that fits replaces it: a mapping imported by hand is
     /// the only one some builds have.
     pub fn recover(self, workspace: ReplayWorkspace, build: u32, version: Option<String>) {
+        if self.fitted.with_value(|fitted| fitted.contains(&build)) {
+            tracing::warn!(build, "constants: a battle reads as mismatched although the cached mapping fits");
+            return;
+        }
         let first = self.mismatched.try_update_value(|mismatched| mismatched.insert(build)).unwrap_or(false);
         if !first {
             return;

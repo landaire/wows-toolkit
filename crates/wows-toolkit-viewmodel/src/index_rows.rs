@@ -83,9 +83,13 @@ pub fn constants_fit(
 ///
 /// Preference order is what the app reads from disk: the build's dump-local
 /// copy, then the versioned storage cache, then the copy embedded in this
-/// executable. Approximate constants still decode stable result fields, but
-/// their positional roster maps are removed so the replay parser uses its
-/// version-specific layout instead.
+/// executable. The first of them that fits wins. A dump can serve a newer
+/// build it was not taken from, and its mapping must not shadow a fitting one
+/// fetched into the cache: the mapping service judges only the cache, so the
+/// two would disagree for as long as that dump is installed. With none that
+/// fits, the first one present is used. Approximate constants still decode
+/// stable result fields, but their positional roster maps are removed so the
+/// replay parser uses its version-specific layout instead.
 pub fn resolve_replay_constants(
     dump_constants: Option<serde_json::Value>,
     cached_constants: Option<serde_json::Value>,
@@ -93,15 +97,25 @@ pub fn resolve_replay_constants(
     build: u32,
     version: Option<wowsunpack::data::Version>,
 ) -> (serde_json::Value, ConstantsFit) {
-    let mut chosen = dump_constants.or(cached_constants).unwrap_or_else(|| fallback.clone());
-    let fit = constants_fit(&chosen, build, version);
-    if fit == ConstantsFit::Mismatched
-        && let Some(constants) = chosen.as_object_mut()
-    {
+    let fits = |constants: &serde_json::Value| constants_fit(constants, build, version) == ConstantsFit::Matched;
+
+    let fitting = match (dump_constants, cached_constants) {
+        (Some(dump), _) if fits(&dump) => Ok(dump),
+        (_, Some(cached)) if fits(&cached) => Ok(cached),
+        (dump, cached) => Err(dump.or(cached)),
+    };
+    let mut chosen = match fitting {
+        Ok(constants) => return (constants, ConstantsFit::Matched),
+        Err(_) if fits(fallback) => return (fallback.clone(), ConstantsFit::Matched),
+        Err(Some(constants)) => constants,
+        Err(None) => fallback.clone(),
+    };
+
+    if let Some(constants) = chosen.as_object_mut() {
         constants.remove("PLAYER_NUM_MEMBER_MAP");
         constants.remove("BOT_NUM_MEMBER_MAP");
     }
-    (chosen, fit)
+    (chosen, ConstantsFit::Mismatched)
 }
 
 /// What a replay carries that its normalized report does not.
@@ -385,5 +399,25 @@ mod constants_fit_tests {
         assert!(chosen.get("PLAYER_NUM_MEMBER_MAP").is_none());
         assert!(chosen.get("BOT_NUM_MEMBER_MAP").is_none());
         assert_eq!(chosen["CONSUMABLE_IDS"]["DAMAGE_CONTROL"], 1);
+    }
+
+    /// A dump that serves a newer build than it was taken from must not shadow
+    /// a fitting mapping fetched into the cache.
+    #[test]
+    fn a_fitting_cached_mapping_wins_over_a_stale_dump() {
+        let stale_dump = declared("15.8", 0, 12_000_000);
+        let fetched = declared("15.9", 0, 13_357_625);
+        let replay_version = Version::from_client_exe("15,9,0,13357625");
+
+        let (chosen, fit) = super::resolve_replay_constants(
+            Some(stale_dump),
+            Some(fetched.clone()),
+            &json!({}),
+            13_357_625,
+            Some(replay_version),
+        );
+
+        assert_eq!(fit, ConstantsFit::Matched);
+        assert_eq!(chosen, fetched);
     }
 }
