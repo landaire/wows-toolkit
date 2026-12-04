@@ -638,6 +638,7 @@ fn ClanRowView(model: TrackerModel, shell: Shell, index: usize, row: ClanRow, na
 }
 
 /// The members met from a clan, most-met first, each offering to look up their matches.
+#[allow(clippy::redundant_closure, reason = "the view macro's `for` takes a closure literal")]
 #[component]
 fn ClanMembers(
     model: TrackerModel,

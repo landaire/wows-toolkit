@@ -213,6 +213,7 @@ pub fn CurrentMatchSection(model: TrackerModel) -> impl IntoView {
     }
 }
 
+#[allow(clippy::redundant_closure, reason = "the view macro's `for` takes a closure literal")]
 #[component]
 fn SessionMatchPicker(live: LiveModel) -> impl IntoView {
     let services = Services::current();
