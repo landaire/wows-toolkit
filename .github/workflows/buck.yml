@@ -157,10 +157,11 @@ jobs:
           nix develop --command buck2 run //ci:lint -- --target "$lint"
 
       # The crates' tests, and the checks over the repository's own pins and
-      # manifests.
+      # manifests. wows-toolkit's tests open a window each and take about ten
+      # minutes on the runner, which is the executor's default limit.
       - name: Test
         if: matrix.phase == 'checks'
-        run: nix develop --command buck2 test $(jq -r '.tests | join(" ")' affected.json)
+        run: nix develop --command buck2 test $(jq -r '.tests | join(" ")' affected.json) -- --timeout 1800
 
       # Queries only: the builds and hermetic checks above cover the aliases.
       - name: Build-graph tests
