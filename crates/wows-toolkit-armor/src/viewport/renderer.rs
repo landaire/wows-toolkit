@@ -44,8 +44,24 @@ struct Uniforms {
 override ENCODE_SRGB: bool = false;
 
 // How many times the frame's pull distance this pipeline draws surfaces
-// nearer the eye, without moving them on screen.
+// nearer the eye, without moving them on screen. Set only for the stage that
+// applies the pull: the vertex stage through the clip position, or
+// `fs_pulled` through the fragment depth.
 override PULL_SCALE: f32 = 0.0;
+
+// Reversed depth with no far plane: depth is `near / distance`. A pulled
+// surface stores the depth of a point nearer by `pull`, tapered toward
+// nothing at the near plane. The taper keeps depth below 1 and in the order
+// of distance, and a larger pull nearer at every distance. A point nearer than
+// the near plane is not pulled, so it is still clipped.
+fn pulled_distance(near: f32, distance: f32) -> f32 {
+    let pull = PULL_SCALE * uniforms.draw.y;
+    if (pull > 0.0 && distance > near) {
+        let past_near = distance - near;
+        return distance - pull * past_near / (past_near + pull);
+    }
+    return distance;
+}
 
 fn srgb_encode(linear: vec3<f32>) -> vec3<f32> {
     let clamped = clamp(linear, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -85,24 +101,22 @@ struct VertexOutput {
     @location(2) position_vs: vec3<f32>,
     @location(3) uv: vec2<f32>,
     @location(4) tangent_vs: vec4<f32>,
+    // x: the near distance, y: the distance from the eye, before any pull.
+    @location(5) depth_terms: vec2<f32>,
 };
 
 @vertex
 fn vs_main(in: VertexInput) -> VertexOutput {
     var out: VertexOutput;
     out.clip_position = uniforms.mvp * vec4(in.position, 1.0);
-    // Reversed depth with no far plane: z is the near distance and w the
-    // distance from the eye, so depth is z / w. A pulled surface stores the
-    // depth of a point nearer by `pull`, tapered toward nothing at the near
-    // plane. The taper keeps depth below 1 and in the order of distance, and
-    // a larger pull nearer at every distance. A vertex nearer than the near
-    // plane keeps its depth, so it is still clipped.
-    let pull = PULL_SCALE * uniforms.draw.y;
+    // z is the near distance and w the distance from the eye.
     let near = out.clip_position.z;
     let distance = out.clip_position.w;
-    if (pull > 0.0 && distance > near) {
-        let past_near = distance - near;
-        let pulled = distance - pull * past_near / (past_near + pull);
+    out.depth_terms = vec2(near, distance);
+    // An unpulled vertex, such as one nearer than the near plane, keeps the
+    // projected depth.
+    let pulled = pulled_distance(near, distance);
+    if (pulled < distance) {
         out.clip_position.z = near * distance / pulled;
     }
     out.normal_vs = (uniforms.model_view * vec4(in.normal, 0.0)).xyz;
@@ -128,8 +142,8 @@ fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, encoded: vec2<f32>) -> vec3<f
     return normalize(t * xy.x + b * xy.y + n * z);
 }
 
-@fragment
-fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+// The fragment's color. Discards a sample under the material's alpha cutoff.
+fn shade(in: VertexOutput, front_facing: bool) -> vec4<f32> {
     // Sample texture and multiply with vertex color.
     // Non-textured meshes bind a 1x1 white fallback, so this is a passthrough.
     // Maps are sampled before the discard, where derivatives are defined, and
@@ -197,6 +211,29 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
         color = srgb_encode(color);
     }
     return vec4(color, base_color.a * uniforms.draw.x);
+}
+
+@fragment
+fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    return shade(in, front_facing);
+}
+
+struct PulledOutput {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
+// The pull applied through the fragment depth, for a backend whose clip depth
+// cannot carry it: GL maps clip depth to [-1, 1] in the shader, which leaves
+// reversed float depth too coarse to tell apart pulls a hundredth of each
+// other. One depth per pixel rather than per sample.
+@fragment
+fn fs_pulled(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> PulledOutput {
+    var out: PulledOutput;
+    out.color = shade(in, front_facing);
+    let near = in.depth_terms.x;
+    out.depth = near / pulled_distance(near, in.depth_terms.y);
+    return out;
 }
 "#;
 
@@ -354,9 +391,16 @@ impl GpuPipeline {
             cull_mode: None, // Double-sided
             ..Default::default()
         };
+        // GL maps clip depth in the shader, which the pull cannot survive; there the fragment
+        // stage writes the depth. Elsewhere the vertex stage pulls, so depth stays per sample.
+        let pull_in_fragment = device.adapter_info().backend == wgpu::Backend::Gl;
         let make_pipeline = |state: PipelineState| {
-            let vertex_constants = [("PULL_SCALE", state.pull_scale)];
-            let fragment_constants = [("ENCODE_SRGB", encode_srgb)];
+            let (vertex_pull, fragment_pull, fragment_entry) = match (pull_in_fragment, state.pull_scale > 0.0) {
+                (true, true) => (0.0, state.pull_scale, "fs_pulled"),
+                _ => (state.pull_scale, 0.0, "fs_main"),
+            };
+            let vertex_constants = [("PULL_SCALE", vertex_pull)];
+            let fragment_constants = [("ENCODE_SRGB", encode_srgb), ("PULL_SCALE", fragment_pull)];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(state.label),
                 layout: Some(&pipeline_layout),
@@ -371,7 +415,7 @@ impl GpuPipeline {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(fragment_entry),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: color.format(),
                         blend: Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -911,7 +955,7 @@ struct PipelineState {
     label: &'static str,
     depth_write: bool,
     compare: wgpu::CompareFunction,
-    /// The shader's `PULL_SCALE`.
+    /// The shader's `PULL_SCALE`, given to the stage that applies it.
     pull_scale: f64,
     color_writes: wgpu::ColorWrites,
 }

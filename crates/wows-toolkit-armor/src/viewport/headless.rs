@@ -30,9 +30,9 @@ pub struct HeadlessDevice {
 
 impl HeadlessDevice {
     /// The first adapter wgpu offers, with no surface, and the pipeline
-    /// rendering into `color`.
+    /// rendering into `color`. `WGPU_BACKEND` limits the backends tried.
     pub fn new(color: SceneColorTarget) -> Result<Self, HeadlessDeviceError> {
-        let instance = wgpu::Instance::default();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: false,
@@ -338,20 +338,20 @@ mod tests {
         middle.clone().flat_map(|y| middle.clone().map(move |x| pixels[(y * side + x) as usize])).collect()
     }
 
-    /// Renders a blue opaque ship model square with a red armor square over
-    /// it at `armor_z`, rippling `ripple` either side, and returns the
-    /// middle of the frame.
-    fn armor_over_model(headless: &HeadlessDevice, armor_z: f32, ripple: f32) -> Vec<[u8; 4]> {
+    /// Renders a blue opaque ship model square `size` wide with a red armor
+    /// square over it at `armor_z`, rippling `ripple` either side, and
+    /// returns the middle of the frame.
+    fn armor_over_model(headless: &HeadlessDevice, size: f32, armor_z: f32, ripple: f32) -> Vec<[u8; 4]> {
         const SIDE: u32 = 128;
 
         let mut viewport = Viewport3D::new();
         viewport.lighting.enabled = false;
-        let (model, indices) = rippled_square(2.0, 0.0, 1, 0.0, [0.0, 0.0, 0.8, 1.0]);
+        let (model, indices) = rippled_square(size, 0.0, 1, 0.0, [0.0, 0.0, 0.8, 1.0]);
         let model = viewport.add_non_pickable_mesh(&headless.device, &model, &indices, LAYER_DEFAULT);
         viewport.set_lit(model, true);
-        let (armor, indices) = rippled_square(2.0, armor_z, 16, ripple, [0.8, 0.0, 0.0, 1.0]);
+        let (armor, indices) = rippled_square(size, armor_z, 16, ripple, [0.8, 0.0, 0.0, 1.0]);
         viewport.add_mesh(&headless.device, &armor, &indices, LAYER_ARMOR);
-        viewport.camera = facing_camera(2.0);
+        viewport.camera = facing_camera(size);
 
         let rgba = headless.render_rgba(&viewport, TargetSize::new(SIDE, SIDE).expect("a nonzero size"));
 
@@ -372,7 +372,7 @@ mod tests {
     fn armor_on_the_model_tints_it_evenly() {
         let headless = HeadlessDevice::new(SRGB_TARGET).expect("a wgpu adapter is available");
 
-        let on_surface = armor_over_model(&headless, 0.0, 0.01);
+        let on_surface = armor_over_model(&headless, 2.0, 0.0, 0.01);
         let first = on_surface[0];
         eprintln!("armor on the model {first:?}");
         let uneven = on_surface.iter().find(|pixel| pixel.iter().zip(&first).any(|(a, b)| a.abs_diff(*b) > 2));
@@ -380,9 +380,29 @@ mod tests {
         let [r, _, b, _] = first;
         assert!(r > 100 && b > 100, "both the armor and the model show: {first:?}");
 
-        let inside = armor_over_model(&headless, -0.2, 0.0);
+        let inside = armor_over_model(&headless, 2.0, -0.2, 0.0);
         let [r, _, b, _] = inside[0];
         assert!(r < 20 && b > 200, "the model hides armor inside it: {:?}", inside[0]);
+    }
+
+    /// Armor on the model still tints it in a scene a thousand units across,
+    /// where depth is coarse. The GL backend is the one that loses it there:
+    /// run with `WGPU_BACKEND=gl` as well.
+    ///
+    /// Needs a real GPU adapter. Run with:
+    ///
+    /// ```text
+    /// cargo test -p wows-toolkit-armor -- --ignored --nocapture armor_tints_the_model_in_a_large_scene
+    /// ```
+    #[test]
+    #[ignore = "needs a real GPU adapter; see the doc comment for the run command"]
+    fn armor_tints_the_model_in_a_large_scene() {
+        let headless = HeadlessDevice::new(SRGB_TARGET).expect("a wgpu adapter is available");
+
+        let middle = armor_over_model(&headless, 1000.0, 0.0, 0.0);
+        let untinted = middle.iter().find(|[r, ..]| *r < 100);
+
+        assert!(untinted.is_none(), "the armor is missing from {untinted:?}");
     }
 
     /// Of two translucent plates one behind the other, only the nearer is
