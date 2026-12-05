@@ -78,7 +78,8 @@ fn adopt_install(control: BrowserControl, replays: &[&str]) -> tempfile::TempDir
     let wows = std::fs::canonicalize(dir.path()).expect("the directory resolves").join("wows");
     for name in FIXTURES {
         let build = scanned(name).listed.build.expect("the fixture names its build");
-        std::fs::create_dir_all(wows.join("bin").join(build.to_string())).expect("the build directory is made");
+        let idx = wows.join("bin").join(build.to_string()).join("idx");
+        std::fs::create_dir_all(idx).expect("the build directory is made");
     }
     let replays_dir = wows.join("replays");
     std::fs::create_dir_all(&replays_dir).expect("the replays directory is made");

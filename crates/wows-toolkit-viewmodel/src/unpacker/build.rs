@@ -77,7 +77,7 @@ mod tests {
     fn builds_are_listed_newest_first() {
         let dir = std::env::temp_dir().join(format!("wt-vm-builds-{}", std::process::id()));
         for build in ["100", "300", "200", "not-a-build"] {
-            std::fs::create_dir_all(dir.join("bin").join(build)).unwrap();
+            std::fs::create_dir_all(dir.join("bin").join(build).join("idx")).unwrap();
         }
         let builds = list_builds(&dir).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
