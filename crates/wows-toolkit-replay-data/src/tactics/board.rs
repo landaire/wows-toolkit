@@ -804,20 +804,14 @@ impl Board {
             self.notices.push(BoardNotice::ScanNeedsGameData);
             return None;
         };
-        let Some(loaded) = game_data.newest_loaded() else {
+        if game_data.newest_loaded().is_none() {
             self.notices.push(BoardNotice::ScanNeedsGameData);
             return None;
-        };
+        }
         self.scan_cancelled = Arc::new(AtomicBool::new(false));
         self.scanning = Some(ScanProgress { read: 0, total: None });
         self.changed();
-        Some(ScanJob {
-            dir,
-            loaded,
-            game_data,
-            known: self.layouts.clone(),
-            cancelled: Arc::clone(&self.scan_cancelled),
-        })
+        Some(ScanJob { dir, game_data, known: self.layouts.clone(), cancelled: Arc::clone(&self.scan_cancelled) })
     }
 
     /// Takes a report from the walk that is running.

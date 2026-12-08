@@ -4,6 +4,7 @@
 //! battle that used them. Each is written once: a machine with a year of replays pays for this
 //! walk once and never again.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,18 +15,17 @@ use wows_replay_insights::cap_layout::CapLayout;
 use wows_replay_insights::cap_layout::CapLayoutDb;
 use wows_replay_insights::cap_layout::CapLayoutKey;
 use wows_replays::game_constants::GameConstants;
-use wowsunpack::game_params::provider::GameMetadataProvider;
+use wows_toolkit_services::supervision::PanicReport;
+use wowsunpack::data::Version;
 
 use crate::load::GameDataCache;
 use crate::load::LoadedGameData;
-use crate::load::loaded_build_constants;
+use crate::load::decode_constants;
 use crate::tactics::ScanProgress;
 
 /// A walk the board has asked for, to run off the UI thread.
 pub struct ScanJob {
     pub(super) dir: PathBuf,
-    /// The newest open build, which every replay is read through.
-    pub(super) loaded: Arc<LoadedGameData>,
     pub(super) game_data: GameDataCache,
     /// What the board already held when the walk was asked for.
     pub(super) known: CapLayoutDb,
@@ -46,18 +46,16 @@ impl ScanJob {
     /// Reads every replay, reporting as it goes. Stops early once the board has gone.
     pub fn run(self, mut report: impl FnMut(ScanProgress)) -> ScanOutcome {
         let mut found = self.known;
-        // Resolved here rather than when the walk was asked for: it reads the
-        // build's constants files.
-        let constants = loaded_build_constants(&self.loaded, &self.game_data);
         let files = replay_files(&self.dir);
         let total = files.len();
         report(ScanProgress { read: 0, total: Some(total) });
+        let mut builds = HashMap::new();
         let mut fresh = Vec::new();
         for (read, path) in files.iter().enumerate() {
             if self.cancelled.load(Ordering::Relaxed) {
                 break;
             }
-            if let Some(layout) = layout_of(path, self.loaded.provider(), &constants, &found) {
+            if let Some(layout) = layout_of(path, &self.game_data, &mut builds, &found) {
                 let kept = layout.clone();
                 if found.insert(layout) {
                     fresh.push(kept);
@@ -67,6 +65,12 @@ impl ScanJob {
         }
         ScanOutcome { found, fresh, total }
     }
+}
+
+/// A build the walk decodes replays with, and its constants.
+struct BuildReader {
+    loaded: Arc<LoadedGameData>,
+    constants: GameConstants,
 }
 
 /// Every replay under `dir`, in a stable order.
@@ -111,10 +115,14 @@ pub fn replay_files(dir: &Path) -> Vec<PathBuf> {
 /// The replay's own metadata says which layout it used, so a battle on a layout already recorded
 /// is not parsed at all: that is the difference between a walk that takes seconds and one that
 /// takes an hour.
+///
+/// A replay is decoded with the build it was recorded on, since another build numbers the entity
+/// methods differently. `builds` holds each build once it has been asked for, `None` for one that
+/// cannot be opened.
 fn layout_of(
     path: &Path,
-    provider: &GameMetadataProvider,
-    constants: &GameConstants,
+    game_data: &GameDataCache,
+    builds: &mut HashMap<u32, Option<BuildReader>>,
     known: &CapLayoutDb,
 ) -> Option<CapLayout> {
     let replay = wows_replays::ReplayFile::from_file(path).ok()?;
@@ -122,5 +130,32 @@ fn layout_of(
     if known.contains(&key) {
         return None;
     }
-    wows_replay_insights::cap_layout::extract_cap_layout_from_replay(path, provider, Some(constants))
+    let version = Version::try_from_client_exe(&replay.meta.clientVersionFromExe)?;
+    let build = version.build_number()?;
+    let reader = builds
+        .entry(build)
+        .or_insert_with(|| match game_data.get_or_load_build_for(build, Some(&version)) {
+            Ok(loaded) => {
+                let constants = decode_constants(&loaded, build, version, game_data);
+                Some(BuildReader { loaded, constants })
+            }
+            Err(err) => {
+                tracing::warn!(build, error = %err, "tactics scan: the replays of a build that cannot be opened are skipped");
+                None
+            }
+        })
+        .as_ref()?;
+    // A decoder fault ends this replay's read, not the walk.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wows_replay_insights::cap_layout::extract_cap_layout_from_replay(
+            path,
+            &**reader.loaded.provider(),
+            Some(&reader.constants),
+        )
+    }))
+    .unwrap_or_else(|payload| {
+        let report = PanicReport::caught(payload.as_ref());
+        tracing::warn!(path = %path.display(), %report, "tactics scan: a replay could not be read");
+        None
+    })
 }
