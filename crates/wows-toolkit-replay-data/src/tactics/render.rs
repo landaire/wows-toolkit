@@ -51,7 +51,12 @@ impl FrameRequest {
         // Under the markers, so a ship is not buried under its own circles.
         commands.extend(ship_ranges(&self.annotations, &self.game_data, self.version, map.space_size as f32));
         // Over the zones, so a line drawn across one is not buried under it.
-        commands.extend(self.annotations.iter().flat_map(wt_collab_client::geometry::annotation_commands));
+        let space_size = Some(map.space_size as f32);
+        commands.extend(self.annotations.iter().flat_map(|annotation| {
+            let mut drawn = wt_collab_client::geometry::annotation_commands(annotation);
+            drawn.extend(wt_collab_client::geometry::measurement_commands(annotation, space_size));
+            drawn
+        }));
         match self.art.as_ref() {
             Some(art) => crate::minimap_preview::render_map_art(
                 &format!("board-{}", self.board_id),
