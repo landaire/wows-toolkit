@@ -77,6 +77,9 @@ const CSS: &str = css!(
         inset: 0;
         pointer-events: none;
     }
+    .wt-tactics-map__frame {
+        pointer-events: none;
+    }
     .wt-tactics-map__handle {
         position: absolute;
         width: 10px;
@@ -249,7 +252,10 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
                         }
                     }
                 ) {
-                    FrameView(sink = sink)
+                    // Presses land on the map element itself: it captures the pointer, and a
+                    // release under capture activates only the element pressed, which a double
+                    // click needs.
+                    FrameView(sink = sink, class = "wt-tactics-map__frame")
                     box(class = "wt-tactics-map__overlay") {
                         {move || rotation_handle(model)}
                         {move || peer_cursors(model)}

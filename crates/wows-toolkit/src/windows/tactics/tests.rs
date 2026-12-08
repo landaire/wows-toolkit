@@ -477,6 +477,24 @@ fn the_wheel_zooms_as_the_renderer_does() {
     assert!(zoom < 1.5, "and turned away it zooms back out: {zoom}");
 }
 
+/// A double click on the map puts the whole map back.
+#[test]
+fn a_double_click_puts_the_whole_map_back() {
+    let mut board = BoardWindow::open();
+    board.set_map();
+    board.model.update(|board| board.drawn(Some((768.0, 768.0))));
+    board.settle();
+    let map = board.window.by_test_id("tactics-map").expect("the map is drawn");
+    board.window.wheel(map, -50.0).expect("the map takes the wheel");
+    board.settle();
+    assert!(board.model.with_untracked(|board| board.view().zoom()) > 1.0, "the wheel zoomed in");
+
+    board.window.double_click(map).expect("the map takes a double click");
+    board.settle();
+    let zoom = board.model.with_untracked(|board| board.view().zoom());
+    assert!((zoom - 1.0).abs() < 1e-4, "the whole map is shown again: {zoom}");
+}
+
 /// The board's window from a real install, set on a map with a capture point added and a line
 /// drawn, in both palettes. Reads the install named by `WT_WOWS_DIR`.
 #[test]
