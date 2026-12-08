@@ -6,6 +6,8 @@ use egui::Color32;
 use egui::Stroke;
 use egui::TextureHandle;
 use egui_phosphor::regular as icons;
+use wt_collab_protocol::protocol::MAX_TEXT_SIZE;
+use wt_collab_protocol::protocol::MIN_TEXT_SIZE;
 
 use crate::interaction::PRESET_COLORS;
 use crate::types::Annotation;
@@ -510,6 +512,17 @@ pub fn draw_annotation_edit_popup(
                 });
             }
 
+            if let Annotation::Text { size, .. } = &mut ann.annotations[sel_idx] {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Text size").small());
+                    let old = *size;
+                    ui.add(egui::DragValue::new(size).speed(1.0).range(MIN_TEXT_SIZE..=MAX_TEXT_SIZE));
+                    if *size != old {
+                        actions.push(EditPopupAction::Updated);
+                    }
+                });
+            }
+
             // Color picker (for non-ship annotations)
             let is_ship = matches!(ann.annotations[sel_idx], Annotation::Ship { .. });
             if !is_ship {
@@ -523,7 +536,8 @@ pub fn draw_annotation_edit_popup(
                         Annotation::Triangle { color, .. } => color,
                         Annotation::Arrow { color, .. } => color,
                         Annotation::Measurement { color, .. } => color,
-                        _ => unreachable!(),
+                        Annotation::Text { color, .. } => color,
+                        Annotation::Ship { .. } => return,
                     };
                     let old_color = *color_ref;
                     egui::color_picker::color_edit_button_srgba(ui, color_ref, egui::color_picker::Alpha::Opaque);

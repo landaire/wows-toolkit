@@ -39,6 +39,7 @@ use wt_collab_client::drawing::Drawn;
 use wt_collab_client::drawing::Held;
 use wt_collab_client::drawing::Selection;
 use wt_collab_client::drawing::Stroke;
+use wt_collab_client::drawing::TEXT_SIZE_STEP;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::protocol::CursorAt;
 use wt_collab_client::protocol::MAX_TACTICS_BOARDS;
@@ -221,6 +222,14 @@ impl SeenCursor {
     }
 }
 
+/// Words being typed onto the map, before they are placed.
+#[derive(Clone, Debug, PartialEq)]
+struct PendingText {
+    /// Where the words go, in map units: the middle of the text.
+    at: [f32; 2],
+    words: String,
+}
+
 /// The board itself.
 pub struct Board {
     game_data: Option<GameDataCache>,
@@ -313,6 +322,12 @@ pub struct Board {
     moving: Option<([f32; 2], Vec<Annotation>)>,
     /// A turn in progress: which shape, and how it stood before the handle was taken hold of.
     turning: Option<(usize, Annotation)>,
+    /// The text the reader is typing, from the click that opened its field until it is placed or
+    /// abandoned.
+    writing: Option<PendingText>,
+    /// Whether the press under way placed a pending text. Its release is then not a click of the
+    /// text tool, which would open another field at once.
+    pressed_past_text: bool,
     redraw: bool,
     notices: Vec<BoardNotice>,
     /// Counts changes, so a view can tell the board moved without comparing it.
@@ -377,6 +392,8 @@ impl Board {
             picked: Selection::default(),
             moving: None,
             turning: None,
+            writing: None,
+            pressed_past_text: false,
             redraw: false,
             notices: Vec::new(),
             revision: 0,
@@ -561,6 +578,54 @@ impl Board {
         self.drawing.width()
     }
 
+    /// How tall the next text is, in minimap units.
+    pub fn text_size(&self) -> f32 {
+        self.drawing.text_size()
+    }
+
+    /// Where the field for the text being typed goes, in the element's pixels: the point the
+    /// reader clicked. `None` with no text being typed, or with its point scrolled off.
+    pub fn writing_at(&self) -> Option<ElementPos> {
+        let at = self.writing.as_ref()?.at;
+        self.element_point((at[0], at[1]))
+    }
+
+    /// The words typed so far. `None` with no text being typed.
+    pub fn typed_words(&self) -> Option<&str> {
+        self.writing.as_ref().map(|pending| pending.words.as_str())
+    }
+
+    /// Takes the words typed so far.
+    ///
+    /// Not counted as a change: the field shows what is typed itself, and rebuilding the views at
+    /// every key would take the field out from under the reader.
+    pub fn set_typed_words(&mut self, words: String) {
+        if let Some(pending) = self.writing.as_mut() {
+            pending.words = words;
+        }
+    }
+
+    /// Places the words typed, in the ink and at the height in hand, as one step to take back.
+    /// Blank words place nothing.
+    pub fn place_text(&mut self) {
+        let Some(pending) = self.writing.take() else { return };
+        self.changed();
+        if self.collab.annotations_locked() {
+            return;
+        }
+        let Some(text) = self.drawing.text(pending.at, &pending.words) else { return };
+        self.remember();
+        self.add_shape(text);
+        self.redraw();
+    }
+
+    /// Drops the text being typed without placing it.
+    pub fn abandon_text(&mut self) {
+        if self.writing.take().is_some() {
+            self.changed();
+        }
+    }
+
     pub fn no_art(&self) -> bool {
         self.no_art
     }
@@ -705,6 +770,7 @@ impl Board {
         if !self.collab.may_steer() || self.collab.annotations_locked() {
             return;
         }
+        self.abandon_text();
         let read = match preset::load_preset(name) {
             Ok(read) => read,
             Err(why) => {
@@ -1111,6 +1177,7 @@ impl Board {
     /// The art comes with it: the peer who opened the board may be on a build this one does not
     /// have, and a board nobody can draw is not shared.
     pub fn adopt_session_board(&mut self, board: SessionBoard) {
+        self.abandon_text();
         self.board_id = board.board_id;
         self.owner = Some(board.owner_user_id);
         let link = self.joining.take().unwrap_or_else(|| self.collab.clone());
@@ -1312,6 +1379,7 @@ impl Board {
             self.permissions = Some(permissions);
             if permissions.locked {
                 self.drawing.cancel();
+                self.writing = None;
                 self.turning = None;
                 self.moving = None;
             }
@@ -1488,6 +1556,7 @@ impl Board {
 
     /// Takes up a tool, or puts it down again when it is already in hand.
     pub fn set_tool(&mut self, tool: Tool) {
+        self.abandon_text();
         if self.collab.annotations_locked() {
             return;
         }
@@ -1504,6 +1573,7 @@ impl Board {
 
     /// Takes up a tool by its chord, whatever is in hand.
     fn set_shortcut_tool(&mut self, tool: Tool) {
+        self.abandon_text();
         if self.collab.annotations_locked() {
             return;
         }
@@ -1537,6 +1607,7 @@ impl Board {
 
     /// Takes up the ship the reader picked, so the next click places it.
     pub fn pick_ship(&mut self, ship: &ShipChoice) {
+        self.abandon_text();
         if self.collab.annotations_locked() {
             return;
         }
@@ -1661,6 +1732,24 @@ impl Board {
         self.changed();
     }
 
+    /// Makes the next text taller or shorter, within what a session accepts.
+    pub fn step_text_size(&mut self, by: f32) {
+        if self.collab.annotations_locked() {
+            return;
+        }
+        self.drawing.set_text_size(self.drawing.text_size() + by);
+        self.changed();
+    }
+
+    /// `[` and `]` step the text size while the text tool is in hand, and the nib otherwise.
+    fn step_pen(&mut self, by: f32) {
+        if *self.drawing.tool() == Tool::Text {
+            self.step_text_size(by * TEXT_SIZE_STEP);
+        } else {
+            self.step_nib(by);
+        }
+    }
+
     /// Takes everything drawn off the board, leaving the capture points.
     pub fn clear_annotations(&mut self) {
         if self.collab.annotations_locked() || self.collab.annotation_count() == 0 {
@@ -1679,18 +1768,30 @@ impl Board {
         match self.drawing.handle(stroke, &self.shapes()) {
             Some(Drawn::Added(annotation)) => self.add_shape(annotation),
             Some(Drawn::Erased(index)) => self.collab.erase_annotation(index),
-            _ => {}
+            Some(Drawn::Write { at }) => self.writing = Some(PendingText { at, words: String::new() }),
+            None => {}
         }
         self.redraw();
     }
 
     /// A primary press on the map.
     pub fn pointer_down(&mut self, at: ElementPos, held: Modifiers) {
+        // A press anywhere on the map ends the typing, as a click outside a field does, and does
+        // nothing else: the reader is putting the words down, not starting on the next thing.
+        if self.writing.is_some() {
+            self.place_text();
+            self.pressed_past_text = true;
+            return;
+        }
         // A tool in hand takes the drag: a reader drawing a line is not asking to move the
         // capture point under it.
         if self.has_tool() {
             let Some(point) = self.map_point(at) else { return };
-            self.remember();
+            // The press of the text tool only opens a field; the step to take back is taken when
+            // the words are placed.
+            if *self.drawing.tool() != Tool::Text {
+                self.remember();
+            }
             self.stroke(Stroke::Began { at: [point.0, point.1] });
             return;
         }
@@ -1771,6 +1872,7 @@ impl Board {
 
     /// What opening the map's menu does to the board: the tool and placement are put down.
     pub fn menu_opened(&mut self) {
+        self.abandon_text();
         if *self.drawing.tool() != Tool::None {
             self.set_tool(Tool::None);
         }
@@ -1894,6 +1996,7 @@ impl Board {
         self.panning = None;
         self.moving = None;
         self.turning = None;
+        self.pressed_past_text = false;
         let held = self.finish_cap_drag();
         // A shape part way through is abandoned rather than finished somewhere the reader did not
         // put it.
@@ -1924,6 +2027,11 @@ impl Board {
 
     /// A primary release on the map.
     pub fn pointer_up(&mut self, at: ElementPos) {
+        // A release while words are being typed came from a press in their field: a press on the
+        // map would have placed them.
+        if std::mem::take(&mut self.pressed_past_text) || self.writing.is_some() {
+            return;
+        }
         self.panning = None;
         self.moving = None;
         self.turning = None;
@@ -1952,10 +2060,11 @@ impl Board {
 
     /// The board's keyboard chords.
     ///
-    /// The modifier with Z takes a change back and with Y or Shift+Z puts it back; with 1..7 and M
-    /// it selects drawing tools. Escape puts the tool down, or with no tool in hand puts down the
-    /// selection and placing a capture point; `[` and `]` step the nib, and Delete erases what is
-    /// picked out. `true` when the key was one of these.
+    /// The modifier with Z takes a change back and with Y or Shift+Z puts it back; with 1..7, M
+    /// and T it selects drawing tools. Escape drops a text being typed, then puts the tool down,
+    /// or with no tool in hand puts down the selection and placing a capture point; `[` and `]`
+    /// step the text size while the text tool is in hand and the nib otherwise, and Delete erases
+    /// what is picked out. `true` when the key was one of these.
     pub fn key(&mut self, key: BoardKey<'_>, held: Modifiers) -> bool {
         if held.secondary {
             let BoardKey::Text(text) = key else { return false };
@@ -1971,8 +2080,8 @@ impl Board {
         }
         match key {
             BoardKey::Escape => self.escape(),
-            BoardKey::Text("[") if self.has_tool() => self.step_nib(-1.0),
-            BoardKey::Text("]") if self.has_tool() => self.step_nib(1.0),
+            BoardKey::Text("[") if self.has_tool() => self.step_pen(-1.0),
+            BoardKey::Text("]") if self.has_tool() => self.step_pen(1.0),
             // What is picked out is what a delete is about: a drawn shape if one is picked, and the
             // capture point otherwise.
             BoardKey::Delete | BoardKey::Backspace if !self.picked.picked().is_empty() => self.erase_picked(),
@@ -1982,9 +2091,13 @@ impl Board {
         true
     }
 
-    /// Puts down the tool in hand, or with none in hand whatever is picked out or selected, as
-    /// Escape does.
+    /// Drops a text being typed; failing that puts down the tool in hand, or with none in hand
+    /// whatever is picked out or selected, as Escape does.
     fn escape(&mut self) {
+        if self.writing.is_some() {
+            self.abandon_text();
+            return;
+        }
         if self.has_tool() {
             self.set_tool(Tool::None);
             return;
@@ -2005,6 +2118,7 @@ impl Board {
         if !self.collab.may_steer() || self.map.as_ref() == Some(&map) {
             return;
         }
+        self.abandon_text();
         // A peer's board set on another map becomes a new board, which every peer drops from a
         // full session; the reader would be left on a board nobody else sees.
         if self.is_a_peers() && self.collab.session_boards_full() {
@@ -2067,6 +2181,7 @@ impl Board {
     /// Only this app's own: closing the window on a board a peer shared would take it off their
     /// board too.
     pub fn close(&mut self) {
+        self.abandon_text();
         self.scan_cancelled.store(true, Ordering::Relaxed);
         if !self.is_a_peers() {
             self.collab.close_board();

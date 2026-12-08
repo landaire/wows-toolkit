@@ -120,6 +120,12 @@ pub enum PresetAnnotation {
         color: [u8; 4],
         width: f32,
     },
+    Text {
+        pos: [f32; 2],
+        text: String,
+        color: [u8; 4],
+        size: f32,
+    },
 }
 
 impl PresetAnnotation {
@@ -163,6 +169,9 @@ impl PresetAnnotation {
             Annotation::Measurement { start, end, color, width } => {
                 Self::Measurement { start: *start, end: *end, color: *color, width: *width }
             }
+            Annotation::Text { pos, text, color, size } => {
+                Self::Text { pos: *pos, text: text.clone(), color: *color, size: *size }
+            }
         }
     }
 
@@ -205,6 +214,9 @@ impl PresetAnnotation {
             }
             Self::Measurement { start, end, color, width } => {
                 Annotation::Measurement { start: *start, end: *end, color: *color, width: *width }
+            }
+            Self::Text { pos, text, color, size } => {
+                Annotation::Text { pos: *pos, text: text.clone(), color: *color, size: *size }
             }
         }
     }
@@ -370,6 +382,16 @@ mod tests {
         assert_eq!(config.vis_coeff, 0.9);
         assert!(config.range_filter.detection && config.range_filter.radar);
         assert!(!config.range_filter.torpedo);
+    }
+
+    /// Text is written to disk and read back with its words, ink and size.
+    #[test]
+    fn text_round_trips_through_a_preset_file() {
+        let placed =
+            Annotation::Text { pos: [10.0, 20.0], text: "B cap".to_owned(), color: [1, 2, 3, 255], size: 18.0 };
+        let written = serde_json::to_string(&PresetAnnotation::from_annotation(&placed)).expect("it writes");
+        let read: PresetAnnotation = serde_json::from_str(&written).expect("it reads");
+        assert_eq!(read.to_annotation(), placed);
     }
 
     /// A preset written before the coefficients existed reads as stock rather

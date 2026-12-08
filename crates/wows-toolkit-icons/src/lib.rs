@@ -88,6 +88,7 @@ macro_rules! glyph_list {
             Trophy => "trophy",
             Twitch => "twitch",
             TwitchHistory => "twitch-history",
+            Type => "type",
             Users => "users",
             VenetianMask => "venetian-mask",
             X => "x",

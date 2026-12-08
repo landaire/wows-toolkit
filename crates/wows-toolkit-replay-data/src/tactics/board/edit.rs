@@ -1,7 +1,10 @@
-//! Changing the one shape the reader has picked out alone: its ink, size and fill, or a placed
-//! ship's side. Each change goes through the board's link, so a session sees it.
+//! Changing the one shape the reader has picked out alone: its ink, size and fill, a placed
+//! ship's side, or a text's words. Each change goes through the board's link, so a session sees
+//! it.
 
 use wows_minimap_renderer::MINIMAP_SIZE;
+use wt_collab_client::drawing::clamp_text_size;
+use wt_collab_client::drawing::fit_text;
 use wt_collab_client::types::Annotation;
 
 use crate::tactics::WORLD_UNITS_PER_KM;
@@ -33,6 +36,9 @@ pub enum PickedShape {
     Outline { color: [u8; 4], size: ShapeSize, filled: bool },
     /// A freehand stroke, line, arrow or measurement.
     Stroke { color: [u8; 4] },
+    /// Words, by their height in minimap units. The words themselves are
+    /// [`Board::picked_words`].
+    Text { color: [u8; 4], size: f32 },
 }
 
 impl Board {
@@ -58,9 +64,19 @@ impl Board {
             | Annotation::Line { color, .. }
             | Annotation::Arrow { color, .. }
             | Annotation::Measurement { color, .. } => PickedShape::Stroke { color },
+            Annotation::Text { color, size, .. } => PickedShape::Text { color, size },
         };
 
         Some(picked)
+    }
+
+    /// The words of the picked text. `None` unless one text is picked out alone.
+    pub fn picked_words(&self) -> Option<String> {
+        let index = self.picked.single()?;
+        match self.collab.annotation_at(index)? {
+            Annotation::Text { text, .. } => Some(text),
+            _ => None,
+        }
     }
 
     /// Draws the picked shape in `ink`. A ship has no ink of its own.
@@ -73,7 +89,8 @@ impl Board {
             | Annotation::Rectangle { color, .. }
             | Annotation::Triangle { color, .. }
             | Annotation::Arrow { color, .. }
-            | Annotation::Measurement { color, .. } => *color = ink,
+            | Annotation::Measurement { color, .. }
+            | Annotation::Text { color, .. } => *color = ink,
         });
     }
 
@@ -116,6 +133,35 @@ impl Board {
         self.change_picked(|annotation| {
             if let Annotation::Ship { friendly, .. } = annotation {
                 *friendly = on;
+            }
+        });
+    }
+
+    /// Sets the picked text's height, held to the range a session accepts. The next text is
+    /// written at the same height, so a run of labels matches the one just adjusted.
+    pub fn set_picked_text_size(&mut self, size: f32) {
+        if self.collab.annotations_locked() || !matches!(self.picked_shape(), Some(PickedShape::Text { .. })) {
+            return;
+        }
+        let held = clamp_text_size(size);
+        self.change_picked(|annotation| {
+            if let Annotation::Text { size, .. } = annotation {
+                *size = held;
+            }
+        });
+        if self.drawing.text_size() != held {
+            self.drawing.set_text_size(held);
+            self.changed();
+        }
+    }
+
+    /// Rewrites the picked text. Blank words are refused and the old ones kept: a text with no
+    /// words would be nothing on the map to pick out again.
+    pub fn set_picked_words(&mut self, words: &str) {
+        let Some(fitted) = fit_text(words) else { return };
+        self.change_picked(|annotation| {
+            if let Annotation::Text { text, .. } = annotation {
+                *text = fitted;
             }
         });
     }

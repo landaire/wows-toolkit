@@ -495,11 +495,12 @@ pub enum BoardTool {
     Triangle,
     Measurement,
     Eraser,
+    Text,
 }
 
 impl BoardTool {
     /// The tools in the order the toolbar offers them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Arrow,
         Self::Freehand,
         Self::Line,
@@ -507,6 +508,7 @@ impl BoardTool {
         Self::Rectangle,
         Self::Triangle,
         Self::Measurement,
+        Self::Text,
         Self::Eraser,
     ];
 
@@ -524,6 +526,7 @@ impl BoardTool {
             Self::Triangle => Tool::Triangle { filled: false },
             Self::Measurement => Tool::Measurement,
             Self::Eraser => Tool::Eraser,
+            Self::Text => Tool::Text,
         }
     }
 
@@ -537,6 +540,7 @@ impl BoardTool {
             Self::Triangle => "ui-renderer-annotations-tool_triangle",
             Self::Measurement => "ui-renderer-annotations-tool_measurement",
             Self::Eraser => "ui-renderer-annotations-tool_eraser",
+            Self::Text => "ui-renderer-annotations-tool_text",
         }
     }
 
@@ -551,6 +555,7 @@ impl BoardTool {
             Self::Triangle => "7",
             Self::Measurement => "M",
             Self::Eraser => "3",
+            Self::Text => "T",
         }
     }
 

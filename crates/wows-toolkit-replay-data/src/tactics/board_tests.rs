@@ -16,12 +16,16 @@ use wt_collab_client::SessionState;
 use wt_collab_client::TacticsBoardSessionState;
 use wt_collab_client::TacticsMapInfo;
 use wt_collab_client::UserCursor;
+use wt_collab_client::drawing::DEFAULT_TEXT_SIZE;
+use wt_collab_client::drawing::TEXT_SIZE_STEP;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::peer::LocalAnnotationEvent;
 use wt_collab_client::peer::LocalEvent;
 use wt_collab_client::protocol::CursorAt;
 use wt_collab_client::protocol::CursorScope;
 use wt_collab_client::protocol::MAX_TACTICS_BOARDS;
+use wt_collab_client::protocol::MAX_TEXT_SIZE;
+use wt_collab_client::protocol::MIN_TEXT_SIZE;
 use wt_collab_client::types::Annotation;
 
 use crate::drawing_style::INKS;
@@ -390,4 +394,158 @@ fn a_picked_ship_changes_side() {
 
     assert_eq!(board.picked_shape(), Some(PickedShape::Ship { friendly: false }));
     assert!(matches!(told_shapes(&sent)[..], [Annotation::Ship { friendly: false, .. }]), "the session is told");
+}
+
+/// A board with the text tool in hand, in `ink`.
+fn board_writing(ink: [u8; 4]) -> Board {
+    let mut board = board_at_minimap_size();
+    board.set_ink(ink);
+    board.set_tool(Tool::Text);
+
+    board
+}
+
+/// A click with the text tool opens a field where it landed; Enter places the words in the ink
+/// and at the height in hand, as one step to take back.
+#[test]
+fn a_text_is_typed_where_the_click_landed() {
+    let ink = INKS[2].rgba;
+    let mut board = board_writing(ink);
+    board.key(BoardKey::Text("]"), Modifiers::default());
+    let at = ElementPos { x: 300.0, y: 200.0 };
+
+    click(&mut board, at);
+    assert_eq!(board.writing_at(), Some(at), "the field opens at the click");
+    assert_eq!(board.typed_words(), Some(""));
+    assert!(!board.can_undo(), "opening the field changes nothing");
+
+    board.set_typed_words("Push A".to_owned());
+    board.place_text();
+
+    let size = DEFAULT_TEXT_SIZE + TEXT_SIZE_STEP;
+    assert_eq!(
+        board.shapes(),
+        vec![Annotation::Text { pos: [300.0, 200.0], text: "Push A".to_owned(), color: ink, size }]
+    );
+    assert_eq!(board.typed_words(), None, "the field closes");
+    assert_eq!(*board.tool(), Tool::Text, "the tool stays in hand");
+    board.undo();
+    assert!(board.shapes().is_empty(), "one undo takes the text back");
+    assert!(!board.can_undo());
+}
+
+/// Blank words place nothing and leave nothing to take back.
+#[test]
+fn blank_words_place_nothing() {
+    let mut board = board_writing(INKS[0].rgba);
+    click(&mut board, ElementPos { x: 300.0, y: 200.0 });
+    board.set_typed_words("   ".to_owned());
+    board.place_text();
+
+    assert!(board.shapes().is_empty());
+    assert_eq!(board.typed_words(), None);
+    assert!(!board.can_undo());
+}
+
+/// A press on the map while a field is open places what was typed there and does nothing else:
+/// no second field opens where the press landed.
+#[test]
+fn a_press_on_the_map_places_the_open_text() {
+    let mut board = board_writing(INKS[0].rgba);
+    click(&mut board, ElementPos { x: 300.0, y: 200.0 });
+    board.set_typed_words("Hold".to_owned());
+
+    click(&mut board, ElementPos { x: 500.0, y: 500.0 });
+
+    assert!(matches!(&board.shapes()[..], [Annotation::Text { pos: [300.0, 200.0], text, .. }] if text == "Hold"));
+    assert_eq!(board.typed_words(), None, "the press opened no field of its own");
+}
+
+/// Escape drops the text being typed and keeps the tool in hand.
+#[test]
+fn escape_abandons_the_text() {
+    let mut board = board_writing(INKS[0].rgba);
+    click(&mut board, ElementPos { x: 300.0, y: 200.0 });
+    board.set_typed_words("Gone".to_owned());
+
+    board.key(BoardKey::Escape, Modifiers::default());
+
+    assert!(board.shapes().is_empty());
+    assert_eq!(board.typed_words(), None);
+    assert_eq!(*board.tool(), Tool::Text);
+}
+
+/// A press in the field itself never reaches the board, but its release bubbles to the map: it
+/// keeps what was typed rather than opening a fresh field there.
+#[test]
+fn a_release_from_the_field_keeps_the_words() {
+    let mut board = board_writing(INKS[0].rgba);
+    let at = ElementPos { x: 300.0, y: 200.0 };
+    click(&mut board, at);
+    board.set_typed_words("Hold".to_owned());
+
+    board.pointer_up(ElementPos { x: 310.0, y: 200.0 });
+
+    assert_eq!(board.typed_words(), Some("Hold"));
+    assert_eq!(board.writing_at(), Some(at));
+}
+
+/// The brackets step the next text's height while the text tool is in hand, within what a session
+/// accepts, and leave the nib alone.
+#[test]
+fn the_brackets_step_the_text_size() {
+    let mut board = board_writing(INKS[0].rgba);
+    let nib = board.nib();
+    for _ in 0..100 {
+        board.key(BoardKey::Text("["), Modifiers::default());
+    }
+    assert_eq!(board.text_size(), MIN_TEXT_SIZE);
+    board.key(BoardKey::Text("]"), Modifiers::default());
+    assert_eq!(board.text_size(), MIN_TEXT_SIZE + TEXT_SIZE_STEP);
+    assert_eq!(board.nib(), nib, "the nib is untouched");
+}
+
+/// Places "Push A" at `at` and picks it out with the tool put down.
+fn place_and_pick_text(board: &mut Board, at: ElementPos) {
+    click(board, at);
+    board.set_typed_words("Push A".to_owned());
+    board.place_text();
+    board.set_tool(Tool::Text);
+    click(board, at);
+}
+
+/// A picked text's height is held to what a session accepts, each change is one step to take
+/// back, and the next text is written at the height last set.
+#[test]
+fn a_picked_texts_size_is_clamped_and_carried() {
+    let mut board = board_writing(INKS[0].rgba);
+    let at = ElementPos { x: 300.0, y: 200.0 };
+    place_and_pick_text(&mut board, at);
+    assert_eq!(board.picked_shape(), Some(PickedShape::Text { color: INKS[0].rgba, size: DEFAULT_TEXT_SIZE }));
+
+    board.set_picked_text_size(1000.0);
+    assert_eq!(board.picked_shape(), Some(PickedShape::Text { color: INKS[0].rgba, size: MAX_TEXT_SIZE }));
+    assert_eq!(board.text_size(), MAX_TEXT_SIZE, "the next text matches");
+
+    board.set_picked_text_size(0.0);
+    assert_eq!(board.picked_shape(), Some(PickedShape::Text { color: INKS[0].rgba, size: MIN_TEXT_SIZE }));
+
+    board.undo();
+    assert!(matches!(board.shapes()[..], [Annotation::Text { size: MAX_TEXT_SIZE, .. }]), "one step back");
+}
+
+/// A picked text's words are rewritten, but not to nothing.
+#[test]
+fn a_picked_texts_words_refuse_blank() {
+    let mut board = board_writing(INKS[0].rgba);
+    place_and_pick_text(&mut board, ElementPos { x: 300.0, y: 200.0 });
+
+    board.set_picked_words("  ");
+    assert_eq!(board.picked_words().as_deref(), Some("Push A"), "blank words keep the old ones");
+
+    board.set_picked_words(" Hold B ");
+    assert_eq!(board.picked_words().as_deref(), Some("Hold B"));
+    board.undo();
+    assert_eq!(board.picked_words(), None, "the undo puts the pick down");
+    assert!(matches!(&board.shapes()[..], [Annotation::Text { text, .. }] if text == "Push A"));
 }

@@ -1,5 +1,5 @@
 //! The edit popup beside a single picked shape: the shape's size,
-//! ink and fill, a placed ship's side, and a button that erases it.
+//! ink and fill, a text's words, a placed ship's side, and a button that erases it.
 
 use landaire_ui::ColorPickerProps;
 use landaire_ui::Decimals;
@@ -16,6 +16,7 @@ use wows_toolkit_replay_data::replay_render::annotate::SizeUnit;
 use wows_toolkit_replay_data::replay_render::annotate::shape_color;
 use wows_toolkit_replay_data::replay_render::annotate::shape_filled;
 use wows_toolkit_replay_data::replay_render::annotate::shape_size;
+use wows_toolkit_replay_data::replay_render::annotate::shape_words;
 use wt_collab_client::geometry::ENEMY_COLOR;
 use wt_collab_client::geometry::FRIENDLY_COLOR;
 use wt_collab_client::types::Annotation;
@@ -23,8 +24,13 @@ use wt_translations::t;
 use zgui::component;
 use zgui::css;
 use zgui::reactive::Memo;
+use zgui::reactive::RenderEffect;
+use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
+use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
+use zgui::reactive::prelude::GetUntracked;
+use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::view;
@@ -33,11 +39,14 @@ use zgui::view::IntoView;
 use zgui::view::NodeRef;
 use zgui::view::ShowProps;
 use zgui::view::install_stylesheet;
+use zgui::vocab::Key;
+use zgui::vocab::NamedKey;
 use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
 use zgui_ui::CheckboxProps;
 use zgui_ui::Checked;
+use zgui_ui::InputProps;
 use zgui_ui::LabelProps;
 use zgui_ui_primitives::Binding;
 
@@ -62,6 +71,7 @@ const CSS: &str = css!(
     .wt-renderer-shape-edit__field { display: flex; align-items: center; gap: 6px; }
     .wt-renderer-shape-edit__label.wt-renderer-shape-edit__label { flex: 1; color: var(--lui-color-text-dim); }
     .wt-renderer-shape-edit__size { width: 104px; }
+    .wt-renderer-shape-edit__words { width: 140px; }
     .wt-renderer-shape-edit__delete.wt-renderer-shape-edit__delete { color: var(--lui-color-danger); }"
 );
 
@@ -118,6 +128,8 @@ pub fn ShapeEditPopup(session: RendererSession) -> impl IntoView {
 /// The fields `annotation`'s kind of shape offers, each reading the picked shape as it now is.
 #[component]
 fn ShapeFields(session: RendererSession, picked: Memo<Option<PickedShape>>, annotation: Annotation) -> impl IntoView {
+    let words =
+        shape_words(&annotation).map(|_| AnyView::new(view! { WordsField(session = session, picked = picked) }));
     let size = shape_size(&annotation).map(|_| {
         let space_size = session.track_untracked().map(|track| track.space_size).filter(|size| *size > 0.0);
         let unit = SizeUnit::for_shape(&annotation, space_size);
@@ -133,6 +145,7 @@ fn ShapeFields(session: RendererSession, picked: Memo<Option<PickedShape>>, anno
     let label = delete.clone();
 
     view! {
+        {words}
         {size}
         {color}
         {filled}
@@ -167,21 +180,98 @@ fn SizeField(session: RendererSession, picked: Memo<Option<PickedShape>>, unit: 
         // Nothing to show once the shape has gone, and the popup goes with it.
         size.map_or(0.0, |size| f64::from(unit.shown(size)))
     });
+    let resize = move |next: f64| edit(session, ShapeEdit::Size(unit.size(next as f32)));
     let range = unit.range();
     let bounds =
         NumberRange::new(f64::from(unit.step())).with_min(f64::from(*range.start())).with_max(f64::from(*range.end()));
-    let named = t!("ui-renderer-annotations-size").into_owned();
+    let decimals = Decimals(unit.decimals());
+    let field = match unit {
+        SizeUnit::TextHeight => {
+            let named = t!("ui-renderer-annotations-text_size").into_owned();
+            AnyView::new(view! {
+                text(class = "wt-renderer-shape-edit__label") {{named.clone()}}
+                NumberInput(
+                    value = Binding::controlled(shown, resize),
+                    range = bounds,
+                    decimals = decimals,
+                    label = named,
+                    decrement_label = t!("ui-renderer-annotations-smaller_text").into_owned(),
+                    increment_label = t!("ui-renderer-annotations-larger_text").into_owned(),
+                    class = "wt-renderer-shape-edit__size",
+                    attr:data-testid = "replay-renderer-shape-size"
+                )
+            })
+        }
+        SizeUnit::Km { .. } | SizeUnit::Minimap => {
+            let named = t!("ui-renderer-annotations-size").into_owned();
+            AnyView::new(view! {
+                text(class = "wt-renderer-shape-edit__label") {{named.clone()}}
+                NumberInput(
+                    value = Binding::controlled(shown, resize),
+                    range = bounds,
+                    decimals = decimals,
+                    label = named,
+                    class = "wt-renderer-shape-edit__size",
+                    attr:data-testid = "replay-renderer-shape-size"
+                )
+            })
+        }
+    };
+
+    view! {
+        row(class = "wt-renderer-shape-edit__field") {
+            {field}
+        }
+    }
+}
+
+/// What a text says. Enter writes the words typed; blank words are refused, and the words the
+/// text keeps come back.
+#[component]
+fn WordsField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> impl IntoView {
+    let current = Memo::new(move |_| {
+        picked.with(|picked| picked.as_ref().and_then(|picked| shape_words(&picked.annotation).map(str::to_owned)))
+    });
+    // Built only for a text, which has words.
+    let typed = RwSignal::new_local(current.get_untracked().unwrap_or_default());
+    let restore = move || {
+        if let Some(words) = current.get_untracked() {
+            typed.set(words);
+        }
+    };
+    // A peer's change or an undo shows the words the text now has.
+    let following = RenderEffect::new(move |_| {
+        if let Some(words) = current.get() {
+            typed.set(words);
+        }
+    });
+    on_cleanup_local(move || drop(following));
+    let named = t!("ui-renderer-annotations-text").into_owned();
 
     view! {
         row(class = "wt-renderer-shape-edit__field") {
             text(class = "wt-renderer-shape-edit__label") {{named.clone()}}
-            NumberInput(
-                value = Binding::controlled(shown, move |next: f64| edit(session, ShapeEdit::Size(unit.size(next as f32)))),
-                range = bounds,
-                decimals = Decimals(unit.decimals()),
+            Input(
+                value = typed,
                 label = named,
-                class = "wt-renderer-shape-edit__size",
-                attr:data-testid = "replay-renderer-shape-size"
+                class = "wt-renderer-shape-edit__words",
+                attr:data-testid = "replay-renderer-shape-words",
+                on:key_down = move |ev| {
+                    match ev.key {
+                        Key::Named(NamedKey::Enter) => {
+                            edit(session, ShapeEdit::Words(typed.get_untracked()));
+                            restore();
+                            ev.prevent_default();
+                        }
+                        Key::Named(NamedKey::Escape) => {
+                            restore();
+                            ev.prevent_default();
+                        }
+                        _ => {}
+                    }
+                    // Every key typed here is the field's: none of the renderer's chords act on it.
+                    ev.stop_propagation();
+                }
             )
         }
     }

@@ -1757,6 +1757,7 @@ ui-renderer-annotations-tool_circle = Circle
 ui-renderer-annotations-tool_rectangle = Rectangle
 ui-renderer-annotations-tool_triangle = Triangle
 ui-renderer-annotations-tool_measurement = Measurement
+ui-renderer-annotations-tool_text = Text
 ui-renderer-annotations-tool_eraser = Eraser
 ui-renderer-annotations-action_undo = Undo
 ui-renderer-annotations-action_multi_select = Multi-select
@@ -1771,6 +1772,11 @@ ui-renderer-annotations-color = Color
 ui-renderer-annotations-custom_ink = Custom ink
 ui-renderer-annotations-filled = Filled
 ui-renderer-annotations-locked = Annotations locked by host
+ui-renderer-annotations-text = Words
+ui-renderer-annotations-text_hint = Type, then press Enter
+ui-renderer-annotations-text_size = Text size
+ui-renderer-annotations-smaller_text = Smaller text
+ui-renderer-annotations-larger_text = Larger text
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Display Settings

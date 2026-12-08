@@ -206,7 +206,7 @@ fn the_popover_follows_the_egui_order() {
         placed.into_iter().map(|(_, name)| name).collect()
     };
 
-    let tools = ["select", "arrow", "freehand", "line", "circle", "rectangle", "triangle", "measure", "eraser"];
+    let tools = ["select", "arrow", "freehand", "line", "circle", "rectangle", "triangle", "measure", "text", "eraser"];
     assert_eq!(reading_order(&tools, "replay-renderer-tool-"), tools, "the tools read as egui's do");
 
     let inks = ["white", "gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"];
@@ -770,4 +770,91 @@ fn locked_annotations_refuse_the_tools() {
     window.drag_from(window_point(session, (200.0, 200.0)), window_point(session, (320.0, 260.0)), 4);
     settle(&mut window);
     assert_eq!(session.collab.with_untracked(CollabLink::annotation_count), 0, "nothing was drawn");
+}
+
+/// With the text tool in hand a click on the map opens a field there, focused; the words typed in
+/// it reach none of the renderer's keys, and Enter places them as one text and keeps the tool.
+/// Escape abandons the next words.
+#[test]
+fn the_text_tool_places_what_is_typed() {
+    let (mut window, session) = open();
+    let texts = || {
+        session.collab.with_untracked(|link| {
+            link.annotations()
+                .into_iter()
+                .filter(|annotation| matches!(annotation, Annotation::Text { .. }))
+                .collect::<Vec<_>>()
+        })
+    };
+    click(&mut window, "replay-renderer-tools-toggle");
+    click(&mut window, "replay-renderer-tool-text");
+    assert_eq!(tool(session), Tool::Text);
+    click(&mut window, "replay-renderer-tools-toggle");
+    assert!(window.by_test_id("replay-renderer-text-entry").is_none(), "no field until the map is clicked");
+
+    window.click_at(window_point(session, (300.0, 300.0)));
+    settle(&mut window);
+    assert!(window.by_test_id("replay-renderer-text-entry").is_some(), "the click opens the field");
+    window.type_text("Push A");
+    settle(&mut window);
+    assert!(!session.playback.with_untracked(|playback| playback.is_playing()), "the space stays with the field");
+    window.press_key(NamedKey::Enter, Modifiers::NONE);
+    settle(&mut window);
+    assert!(window.by_test_id("replay-renderer-text-entry").is_none(), "Enter closes the field");
+    let placed = texts();
+    let [Annotation::Text { text, pos, .. }] = &placed[..] else { panic!("one text is placed: {placed:?}") };
+    assert_eq!(text, "Push A");
+    assert!((pos[0] - 300.0).abs() < 2.0 && (pos[1] - 300.0).abs() < 2.0, "where the click was: {pos:?}");
+    assert_eq!(tool(session), Tool::Text, "the tool stays in hand");
+
+    window.click_at(window_point(session, (500.0, 400.0)));
+    settle(&mut window);
+    window.type_text("Hold");
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert!(window.by_test_id("replay-renderer-text-entry").is_none(), "Escape closes the field");
+    assert_eq!(texts().len(), 1, "and places nothing");
+    assert_eq!(tool(session), Tool::Text, "the tool is still in hand");
+}
+
+/// A picked text's popup offers its words and its size. Words typed there replace the old ones on
+/// Enter, and the keys that erase them do not erase the text; the larger step makes the next text
+/// as large.
+#[test]
+fn the_edit_popup_rewords_a_picked_text() {
+    let (mut window, session) = open();
+    let first = || session.collab.with_untracked(|link| link.annotation_at(0));
+    session.collab.with_untracked(|link| {
+        link.add_annotation(Annotation::Text {
+            pos: [300.0, 400.0],
+            text: "Hold".to_owned(),
+            color: [255; 4],
+            size: 14.0,
+        });
+    });
+    settle(&mut window);
+    window.click_at(window_point(session, (300.0, 400.0)));
+    settle(&mut window);
+    assert!(window.by_test_id("replay-renderer-shape-color").is_some(), "its ink is offered");
+
+    click(&mut window, "replay-renderer-shape-words");
+    window.press_key(NamedKey::End, Modifiers::NONE);
+    for _ in 0..4 {
+        window.press_key(NamedKey::Backspace, Modifiers::NONE);
+    }
+    window.type_text("Go");
+    window.press_key(NamedKey::Enter, Modifiers::NONE);
+    settle(&mut window);
+    assert!(matches!(first(), Some(Annotation::Text { ref text, .. }) if text == "Go"), "reworded: {:?}", first());
+
+    let larger = window.by_label(&t!("ui-renderer-annotations-larger_text")).expect("the size steps");
+    window.click(larger).expect("the step has a box");
+    settle(&mut window);
+    assert!(matches!(first(), Some(Annotation::Text { size, .. }) if size == 16.0), "one step larger: {:?}", first());
+    assert_eq!(
+        session.annotator.with_untracked(|annotator| annotator.drawing().text_size()),
+        16.0,
+        "as the next text is"
+    );
+    assert_eq!(session.annotator.with_untracked(|annotator| annotator.undo_depth()), 2, "one step per change");
 }

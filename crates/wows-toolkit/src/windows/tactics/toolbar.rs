@@ -1,7 +1,7 @@
 //! The board's toolbar rows: what it is set on, the ship picker, the range circles, the presets
 //! and the scan above; the capture point and drawing tools below; the picked ship's own hull,
 //! modifiers and circles while one placed ship is picked out alone; and the picked shape's ink,
-//! size, fill or side while one shape is picked out alone.
+//! size, fill, side or words while one shape is picked out alone.
 
 use landaire_ui::Decimals;
 use landaire_ui::EscapeClears;
@@ -39,8 +39,12 @@ use wows_toolkit_replay_data::tactics::radius_km;
 use wows_toolkit_replay_data::tactics::shortcut_modifier_name;
 use wows_toolkit_replay_data::tactics::team_color;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
+use wt_collab_client::drawing::TEXT_SIZE_STEP;
+use wt_collab_client::drawing::Tool;
 use wt_collab_client::geometry::ENEMY_COLOR;
 use wt_collab_client::geometry::FRIENDLY_COLOR;
+use wt_collab_client::protocol::MAX_TEXT_SIZE;
+use wt_collab_client::protocol::MIN_TEXT_SIZE;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
@@ -747,6 +751,7 @@ enum ShapeControls {
         in_km: bool,
     },
     Stroke,
+    Text,
 }
 
 impl ShapeControls {
@@ -755,6 +760,7 @@ impl ShapeControls {
             PickedShape::Ship { .. } => Self::Ship,
             PickedShape::Outline { size, .. } => Self::Outline { in_km: matches!(size, ShapeSize::Km(_)) },
             PickedShape::Stroke { .. } => Self::Stroke,
+            PickedShape::Text { .. } => Self::Text,
         }
     }
 }
@@ -788,6 +794,13 @@ fn ShapeEdit(model: BoardModel) -> impl IntoView {
                     )
                 }),
                 Some(ShapeControls::Stroke) => AnyView::new(view! { ShapeInks(model = model, picked = picked, locked = locked) }),
+                Some(ShapeControls::Text) => AnyView::new(view! {
+                    ShapeInks(model = model, picked = picked, locked = locked)
+                    Rule()
+                    PickedTextSize(model = model, picked = picked, locked = locked)
+                    Rule()
+                    PickedWords(model = model, locked = locked)
+                }),
                 None => AnyView::new(()),
             }}
             Rule()
@@ -813,7 +826,9 @@ fn ShapeInks(
 ) -> impl IntoView {
     let color = Memo::new(move |_| {
         picked.with(|shape| match shape {
-            Some(PickedShape::Outline { color, .. } | PickedShape::Stroke { color }) => Some(*color),
+            Some(
+                PickedShape::Outline { color, .. } | PickedShape::Stroke { color } | PickedShape::Text { color, .. },
+            ) => Some(*color),
             _ => None,
         })
     });
@@ -899,6 +914,96 @@ fn ShapeSizeInput(
                     increment_label = t!("ui-tactics-shape_larger").into_owned(),
                     class = "wt-tactics-toolbar__size",
                     attr:data-testid = "tactics-shape-size"
+                )
+            }
+        }
+    }
+}
+
+/// The picked text's height, stepped up and down. The next text is written at the height set
+/// here too.
+#[component]
+fn PickedTextSize(
+    model: BoardModel,
+    picked: Memo<Option<PickedShape>>,
+    locked: Signal<bool, LocalStorage>,
+) -> impl IntoView {
+    // As the outline's size: the row shows its last height until it unmounts.
+    let size = Memo::new(move |previous: Option<&f32>| {
+        let text = picked.with(|shape| match shape {
+            Some(PickedShape::Text { size, .. }) => Some(*size),
+            _ => None,
+        });
+        text.or(previous.copied()).unwrap_or(MIN_TEXT_SIZE)
+    });
+    let step = move |by: f32| model.update(|board| board.set_picked_text_size(size.get_untracked() + by));
+
+    view! {
+        row(class = "wt-tactics-toolbar__group") {
+            text(class = "wt-tactics-toolbar__label") {{t!("ui-renderer-annotations-text_size").into_owned()}}
+            Tip(tip = t!("ui-renderer-annotations-smaller_text").into_owned()) {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Xs,
+                    disabled = Signal::derive_local(move || locked.get() || size.get() <= MIN_TEXT_SIZE),
+                    a11y:label = t!("ui-renderer-annotations-smaller_text").into_owned(),
+                    attr:data-testid = "tactics-shape-text-smaller",
+                    on:click = move |_| step(-TEXT_SIZE_STEP)
+                ) {"-"}
+            }
+            text(class = "wt-tactics-toolbar__nib", attr:data-testid = "tactics-shape-text-size") {{move || format!("{:.0}", size.get())}}
+            Tip(tip = t!("ui-renderer-annotations-larger_text").into_owned()) {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Xs,
+                    disabled = Signal::derive_local(move || locked.get() || size.get() >= MAX_TEXT_SIZE),
+                    a11y:label = t!("ui-renderer-annotations-larger_text").into_owned(),
+                    attr:data-testid = "tactics-shape-text-larger",
+                    on:click = move |_| step(TEXT_SIZE_STEP)
+                ) {"+"}
+            }
+        }
+    }
+}
+
+/// The picked text's words, rewritten when Enter is pressed. Words refused for being blank are
+/// put back to the ones the text still has.
+#[component]
+fn PickedWords(model: BoardModel, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+    let words = Memo::new(move |_| model.with(|board| board.picked_words()).unwrap_or_default());
+    // What is typed, with the words it was typed over. It is shown only while the text still has
+    // those words, so a change from elsewhere replaces a draft rather than hiding behind it.
+    let draft = RwSignal::new_local(None::<(String, String)>);
+    let shown = Signal::derive_local(move || {
+        let current = words.get();
+        draft
+            .with(|draft| draft.as_ref().filter(|(over, _)| *over == current).map(|(_, typed)| typed.clone()))
+            .unwrap_or(current)
+    });
+    let label = t!("ui-renderer-annotations-text").into_owned();
+
+    view! {
+        row(class = "wt-tactics-toolbar__group") {
+            text(class = "wt-tactics-toolbar__label") {{label.clone()}}
+            Typing {
+                Input(
+                    value = Binding::controlled(shown, move |typed: String| draft.set(Some((words.get_untracked(), typed)))),
+                    disabled = locked,
+                    label = label,
+                    class = "wt-tactics-toolbar__search",
+                    attr:data-testid = "tactics-shape-words",
+                    on:key_down = move |ev| {
+                        if ev.key != Key::Named(NamedKey::Enter) {
+                            return;
+                        }
+                        // A draft typed over words a peer has since changed is not written over theirs.
+                        if let Some((over, typed)) = draft.get_untracked()
+                            && over == words.get_untracked()
+                        {
+                            model.update(|board| board.set_picked_words(&typed));
+                        }
+                        draft.set(None);
+                    }
                 )
             }
         }
@@ -1267,6 +1372,9 @@ fn CapTools(model: BoardModel) -> impl IntoView {
 fn DrawTools(model: BoardModel) -> impl IntoView {
     let locked = Signal::derive_local(move || model.with(|board| board.annotations_locked()));
     let nib = Memo::new(move |_| model.with(|board| board.nib()));
+    // With the text tool in hand the stepper sets how tall the next text is rather than the nib.
+    let writing = Memo::new(move |_| model.with(|board| *board.tool() == Tool::Text));
+    let text_size = Memo::new(move |_| model.with(|board| board.text_size()));
     let can_undo = Signal::derive_local(move || model.with(|board| board.can_undo() && !board.annotations_locked()));
     let can_redo = Signal::derive_local(move || model.with(|board| board.can_redo() && !board.annotations_locked()));
     let has_drawing = Memo::new(move |_| model.with(|board| board.annotation_count() > 0));
@@ -1285,28 +1393,55 @@ fn DrawTools(model: BoardModel) -> impl IntoView {
                 InkButton(model = model, ink = ink, locked = locked)
             }
             Rule()
-            row(class = "wt-tactics-toolbar__group") {
-                text(class = "wt-tactics-toolbar__label") {{t!("ui-renderer-annotations-nib").into_owned()}}
-                Tip(tip = t!("ui-renderer-annotations-thinner").into_owned()) {
-                    Button(
-                        variant = ButtonVariant::Outline,
-                        size = ButtonSize::Xs,
-                        disabled = Signal::derive_local(move || locked.get() || nib.get() <= MIN_NIB),
-                        a11y:label = t!("ui-renderer-annotations-thinner").into_owned(),
-                        attr:data-testid = "tactics-nib-down",
-                        on:click = move |_| model.update(|board| board.step_nib(-1.0))
-                    ) {"-"}
+            if move || writing.get() {
+                row(class = "wt-tactics-toolbar__group") {
+                    text(class = "wt-tactics-toolbar__label") {{t!("ui-renderer-annotations-text_size").into_owned()}}
+                    Tip(tip = t!("ui-renderer-annotations-smaller_text").into_owned()) {
+                        Button(
+                            variant = ButtonVariant::Outline,
+                            size = ButtonSize::Xs,
+                            disabled = Signal::derive_local(move || locked.get() || text_size.get() <= MIN_TEXT_SIZE),
+                            a11y:label = t!("ui-renderer-annotations-smaller_text").into_owned(),
+                            attr:data-testid = "tactics-text-size-down",
+                            on:click = move |_| model.update(|board| board.step_text_size(-TEXT_SIZE_STEP))
+                        ) {"-"}
+                    }
+                    text(class = "wt-tactics-toolbar__nib", attr:data-testid = "tactics-text-size") {{move || format!("{:.0}", text_size.get())}}
+                    Tip(tip = t!("ui-renderer-annotations-larger_text").into_owned()) {
+                        Button(
+                            variant = ButtonVariant::Outline,
+                            size = ButtonSize::Xs,
+                            disabled = Signal::derive_local(move || locked.get() || text_size.get() >= MAX_TEXT_SIZE),
+                            a11y:label = t!("ui-renderer-annotations-larger_text").into_owned(),
+                            attr:data-testid = "tactics-text-size-up",
+                            on:click = move |_| model.update(|board| board.step_text_size(TEXT_SIZE_STEP))
+                        ) {"+"}
+                    }
                 }
-                text(class = "wt-tactics-toolbar__nib", attr:data-testid = "tactics-nib") {{move || format!("{:.0}", nib.get())}}
-                Tip(tip = t!("ui-renderer-annotations-thicker").into_owned()) {
-                    Button(
-                        variant = ButtonVariant::Outline,
-                        size = ButtonSize::Xs,
-                        disabled = Signal::derive_local(move || locked.get() || nib.get() >= MAX_NIB),
-                        a11y:label = t!("ui-renderer-annotations-thicker").into_owned(),
-                        attr:data-testid = "tactics-nib-up",
-                        on:click = move |_| model.update(|board| board.step_nib(1.0))
-                    ) {"+"}
+            } else {
+                row(class = "wt-tactics-toolbar__group") {
+                    text(class = "wt-tactics-toolbar__label") {{t!("ui-renderer-annotations-nib").into_owned()}}
+                    Tip(tip = t!("ui-renderer-annotations-thinner").into_owned()) {
+                        Button(
+                            variant = ButtonVariant::Outline,
+                            size = ButtonSize::Xs,
+                            disabled = Signal::derive_local(move || locked.get() || nib.get() <= MIN_NIB),
+                            a11y:label = t!("ui-renderer-annotations-thinner").into_owned(),
+                            attr:data-testid = "tactics-nib-down",
+                            on:click = move |_| model.update(|board| board.step_nib(-1.0))
+                        ) {"-"}
+                    }
+                    text(class = "wt-tactics-toolbar__nib", attr:data-testid = "tactics-nib") {{move || format!("{:.0}", nib.get())}}
+                    Tip(tip = t!("ui-renderer-annotations-thicker").into_owned()) {
+                        Button(
+                            variant = ButtonVariant::Outline,
+                            size = ButtonSize::Xs,
+                            disabled = Signal::derive_local(move || locked.get() || nib.get() >= MAX_NIB),
+                            a11y:label = t!("ui-renderer-annotations-thicker").into_owned(),
+                            attr:data-testid = "tactics-nib-up",
+                            on:click = move |_| model.update(|board| board.step_nib(1.0))
+                        ) {"+"}
+                    }
                 }
             }
             Rule()
@@ -1364,6 +1499,7 @@ fn tool_glyph(tool: BoardTool) -> Glyph {
         BoardTool::Triangle => Glyph::Triangle,
         BoardTool::Measurement => Glyph::Ruler,
         BoardTool::Eraser => Glyph::Eraser,
+        BoardTool::Text => Glyph::Type,
     }
 }
 

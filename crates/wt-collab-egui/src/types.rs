@@ -62,14 +62,65 @@ impl From<&wt_collab_protocol::protocol::WireCapPoint> for CapPointView {
 /// A single annotation on the map, using egui types for rendering.
 #[derive(Clone)]
 pub enum Annotation {
-    Ship { pos: Vec2, yaw: f32, species: String, friendly: bool, config: Option<AnnotationShipConfig> },
-    FreehandStroke { points: Vec<Vec2>, color: Color32, width: f32 },
-    Line { start: Vec2, end: Vec2, color: Color32, width: f32 },
-    Circle { center: Vec2, radius: f32, color: Color32, width: f32, filled: bool },
-    Rectangle { center: Vec2, half_size: Vec2, rotation: f32, color: Color32, width: f32, filled: bool },
-    Triangle { center: Vec2, radius: f32, rotation: f32, color: Color32, width: f32, filled: bool },
-    Arrow { points: Vec<Vec2>, color: Color32, width: f32 },
-    Measurement { start: Vec2, end: Vec2, color: Color32, width: f32 },
+    Ship {
+        pos: Vec2,
+        yaw: f32,
+        species: String,
+        friendly: bool,
+        config: Option<AnnotationShipConfig>,
+    },
+    FreehandStroke {
+        points: Vec<Vec2>,
+        color: Color32,
+        width: f32,
+    },
+    Line {
+        start: Vec2,
+        end: Vec2,
+        color: Color32,
+        width: f32,
+    },
+    Circle {
+        center: Vec2,
+        radius: f32,
+        color: Color32,
+        width: f32,
+        filled: bool,
+    },
+    Rectangle {
+        center: Vec2,
+        half_size: Vec2,
+        rotation: f32,
+        color: Color32,
+        width: f32,
+        filled: bool,
+    },
+    Triangle {
+        center: Vec2,
+        radius: f32,
+        rotation: f32,
+        color: Color32,
+        width: f32,
+        filled: bool,
+    },
+    Arrow {
+        points: Vec<Vec2>,
+        color: Color32,
+        width: f32,
+    },
+    Measurement {
+        start: Vec2,
+        end: Vec2,
+        color: Color32,
+        width: f32,
+    },
+    /// `pos` is the centre and `size` the text height, both in minimap units.
+    Text {
+        pos: Vec2,
+        text: String,
+        color: Color32,
+        size: f32,
+    },
 }
 
 // ─── Annotation Ship Config ─────────────────────────────────────────────────
@@ -325,6 +376,12 @@ pub fn wire_to_local(ca: wire::Annotation) -> Annotation {
             color: Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3]),
             width,
         },
+        wire::Annotation::Text { pos, text, color, size } => Annotation::Text {
+            pos: Vec2::new(pos[0], pos[1]),
+            text,
+            color: Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3]),
+            size,
+        },
     }
 }
 
@@ -383,6 +440,9 @@ pub fn local_to_wire(a: &Annotation) -> wire::Annotation {
             color: color.to_array(),
             width: *width,
         },
+        Annotation::Text { pos, text, color, size } => {
+            wire::Annotation::Text { pos: [pos.x, pos.y], text: text.clone(), color: color.to_array(), size: *size }
+        }
     }
 }
 
@@ -426,5 +486,19 @@ pub fn ship_short_name(species: &str) -> &str {
         "AirCarrier" => "CV",
         "Submarine" => "SS",
         _ => species,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_survives_wire_round_trip() {
+        let sent =
+            wire::Annotation::Text { pos: [12.5, 300.0], text: "push B".into(), color: [10, 200, 30, 255], size: 18.0 };
+        let local = wire_to_local(sent.clone());
+        assert!(matches!(&local, Annotation::Text { text, size, .. } if text == "push B" && *size == 18.0));
+        assert_eq!(local_to_wire(&local), sent);
     }
 }

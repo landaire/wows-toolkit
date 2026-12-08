@@ -70,10 +70,13 @@ use wowsunpack::game_params::types::Species;
 use wowsunpack::game_types::AdvantageLevel;
 use wt_collab_client::AnnotationSyncState;
 use wt_collab_client::SessionState;
+use wt_collab_client::drawing::DEFAULT_TEXT_SIZE;
 use wt_collab_client::drawing::Stroke;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::peer::LocalAnnotationEvent;
 use wt_collab_client::peer::LocalEvent;
+use wt_collab_client::protocol::MAX_TEXT_SIZE;
+use wt_collab_client::protocol::MIN_TEXT_SIZE;
 use wt_collab_client::types::Annotation;
 use wt_collab_client::types::PlacedShipRanges;
 
@@ -298,6 +301,7 @@ fn the_tool_shortcuts_are_the_egui_boards() {
     assert_eq!(tool_for_key("6"), Some(Tool::Rectangle { filled: false }));
     assert_eq!(tool_for_key("7"), Some(Tool::Triangle { filled: false }));
     assert_eq!(tool_for_key("m"), Some(Tool::Measurement));
+    assert_eq!(tool_for_key("t"), Some(Tool::Text));
     assert_eq!(tool_for_key("8"), None, "a key that is not a tool takes nothing up");
 }
 
@@ -2665,6 +2669,158 @@ fn an_edit_changes_the_picked_shape() {
     assert!(!annotator.edit_picked(&link, ShapeEdit::Color([0, 0, 0, 255])), "a ship is tinted by its side");
     assert!(annotator.edit_picked(&link, ShapeEdit::Friendly(false)));
     assert!(matches!(link.annotation_at(1), Some(Annotation::Ship { friendly: false, .. })), "it changed sides");
+}
+
+/// A click with the text tool opens words at the clicked point; placing them adds one text in the
+/// ink and size in hand, kept for undo, and the tool stays in hand. Blank words place nothing.
+#[test]
+fn a_click_with_the_text_tool_opens_words_to_place() {
+    let link = CollabLink::default();
+    let mut view = painted();
+    let mut annotator = Annotator::new();
+    let ink = [230, 50, 50, 255];
+    annotator.set_ink(ink);
+    annotator.take_up(Tool::Text);
+    let at = window_point(&view, (300.0, 300.0)).expect("a point the viewport is showing");
+    let click = |annotator: &mut Annotator, view: &mut MapView| {
+        assert_eq!(press(annotator, &link, view, at), PointerDown::Stroked, "the tool has the press");
+        assert_eq!(annotator.pointer_up(&link, view, DEFAULT_MAP_ORIGIN, at), PointerUp::Nothing);
+        assert_eq!(annotator.click(&link, view, DEFAULT_MAP_ORIGIN, at, false, 1), Click::Stroked);
+    };
+
+    click(&mut annotator, &mut view);
+    let pending = annotator.pending_text().expect("the click opens words to type").clone();
+    assert!((pending.at[0] - 300.0).abs() < 1.0 && (pending.at[1] - 300.0).abs() < 1.0, "{:?}", pending.at);
+    assert_eq!(pending.words, "", "nothing typed yet");
+    assert!(annotator.pending_text_point(&view, DEFAULT_MAP_ORIGIN).is_some(), "on screen");
+
+    assert!(annotator.set_pending_words("   ".to_owned()));
+    assert!(!annotator.place_text(&link), "blank words place nothing");
+    assert_eq!(link.annotation_count(), 0);
+    assert!(annotator.pending_text().is_none(), "and the words are closed");
+    assert!(!annotator.can_undo(), "with nothing to undo");
+
+    click(&mut annotator, &mut view);
+    assert!(annotator.set_pending_words("Push A".to_owned()));
+    assert!(annotator.place_text(&link));
+    let [Annotation::Text { pos, text, color, size }] = &link.annotations()[..] else {
+        panic!("one text is placed: {:?}", link.annotations());
+    };
+    assert_eq!((text.as_str(), *color, *size), ("Push A", ink, DEFAULT_TEXT_SIZE), "in the ink and size in hand");
+    assert_eq!(*pos, pending.at, "where the click was");
+    assert_eq!(annotator.drawing().tool(), &Tool::Text, "the tool stays in hand");
+    assert_eq!(annotator.undo_depth(), 1, "one change");
+    assert!(annotator.undo(&link));
+    assert_eq!(link.annotation_count(), 0, "undone");
+}
+
+/// A press on the map while words are being typed places them and does nothing else: the click
+/// that ends it opens no new words.
+#[test]
+fn a_press_while_typing_places_the_words() {
+    let link = CollabLink::default();
+    let mut view = painted();
+    let mut annotator = Annotator::new();
+    annotator.take_up(Tool::Text);
+    let at = window_point(&view, (300.0, 300.0)).expect("a point the viewport is showing");
+    let elsewhere = window_point(&view, (500.0, 400.0)).expect("and another");
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, at, false, 1), Click::Stroked);
+    annotator.set_pending_words("Hold".to_owned());
+
+    assert_eq!(press(&mut annotator, &link, &mut view, elsewhere), PointerDown::Wrote);
+    assert!(!view.is_panning(), "the press does not pan");
+    assert_eq!(annotator.pointer_up(&link, &view, DEFAULT_MAP_ORIGIN, elsewhere), PointerUp::Nothing);
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, elsewhere, false, 1), Click::Ignored);
+    assert!(annotator.pending_text().is_none(), "no new words are opened");
+    assert!(
+        matches!(&link.annotations()[..], [Annotation::Text { text, pos, .. }] if text == "Hold" && (pos[0] - 300.0).abs() < 1.0),
+        "the words are placed where they were typed: {:?}",
+        link.annotations()
+    );
+
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, elsewhere, false, 1), Click::Stroked);
+    assert!(annotator.pending_text().is_some(), "the next click opens words again");
+}
+
+/// Escape abandons the words being typed and keeps the tool; taking up another tool abandons them
+/// too.
+#[test]
+fn escape_abandons_the_words() {
+    let link = CollabLink::default();
+    let view = painted();
+    let mut annotator = Annotator::new();
+    annotator.take_up(Tool::Text);
+    let at = window_point(&view, (300.0, 300.0)).expect("a point the viewport is showing");
+
+    annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, at, false, 1);
+    annotator.set_pending_words("Hold".to_owned());
+    assert!(annotator.escape());
+    assert!(annotator.pending_text().is_none(), "the words are gone");
+    assert_eq!(annotator.drawing().tool(), &Tool::Text, "the tool is still in hand");
+    assert_eq!(link.annotation_count(), 0, "and nothing was placed");
+
+    annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, at, false, 1);
+    annotator.take_up(Tool::Line);
+    assert!(annotator.pending_text().is_none(), "another tool abandons them");
+    assert!(!annotator.place_text(&link));
+}
+
+/// With the text tool in hand the size steps move the next text's size, within its range, and
+/// leave the nib alone; with another tool they move the nib.
+#[test]
+fn the_size_steps_move_the_text_size_with_the_text_tool() {
+    let mut annotator = Annotator::new();
+    let nib = annotator.drawing().width();
+    annotator.take_up(Tool::Text);
+
+    assert!(annotator.step_size_in_hand(true));
+    assert_eq!(annotator.drawing().text_size(), DEFAULT_TEXT_SIZE + 2.0);
+    assert_eq!(annotator.drawing().width(), nib, "the nib is left alone");
+    for _ in 0..40 {
+        annotator.step_size_in_hand(true);
+    }
+    assert_eq!(annotator.drawing().text_size(), MAX_TEXT_SIZE);
+    assert!(!annotator.step_size_in_hand(true), "no step past the largest");
+    for _ in 0..40 {
+        annotator.step_size_in_hand(false);
+    }
+    assert_eq!(annotator.drawing().text_size(), MIN_TEXT_SIZE);
+
+    annotator.take_up(Tool::Line);
+    assert!(annotator.step_size_in_hand(true));
+    assert_eq!(annotator.drawing().width(), nib + 1.0, "another tool steps the nib");
+    assert_eq!(annotator.drawing().text_size(), MIN_TEXT_SIZE);
+}
+
+/// A picked text takes a size within its range, which the next text is placed at too, an ink,
+/// and new words; blank words are refused. Each change is one undo step.
+#[test]
+fn a_picked_text_is_resized_and_reworded() {
+    let text = |words: &str, color: [u8; 4], size: f32| Annotation::Text {
+        pos: [300.0, 300.0],
+        text: words.to_owned(),
+        color,
+        size,
+    };
+    let link = CollabLink::default();
+    link.add_annotation(text("Hold", [255; 4], 14.0));
+    let mut annotator = Annotator::new();
+    annotator.pick_at(&link, [300.0, 300.0], false);
+    assert_eq!(SizeUnit::for_shape(&text("Hold", [255; 4], 14.0), Some(1400.0)), SizeUnit::TextHeight);
+
+    assert!(annotator.edit_picked(&link, ShapeEdit::Size(100.0)));
+    assert_eq!(link.annotation_at(0), Some(text("Hold", [255; 4], MAX_TEXT_SIZE)), "held to the largest");
+    assert_eq!(annotator.drawing().text_size(), MAX_TEXT_SIZE, "and the next text is as large");
+    assert!(annotator.edit_picked(&link, ShapeEdit::Color([230, 50, 50, 255])));
+    assert!(!annotator.edit_picked(&link, ShapeEdit::Words("  ".to_owned())), "blank words are refused");
+    assert!(annotator.edit_picked(&link, ShapeEdit::Words(" Go ".to_owned())));
+    assert_eq!(link.annotation_at(0), Some(text("Go", [230, 50, 50, 255], MAX_TEXT_SIZE)));
+    assert_eq!(annotator.undo_depth(), 3, "one step per change");
+    assert!(annotator.undo(&link));
+    assert_eq!(link.annotation_at(0), Some(text("Hold", [230, 50, 50, 255], MAX_TEXT_SIZE)), "the words are undone");
+
+    let next = annotator.drawing().text([100.0, 100.0], "Next");
+    assert!(matches!(next, Some(Annotation::Text { size, .. }) if size == MAX_TEXT_SIZE), "{next:?}");
 }
 
 /// A circle's size is read in kilometres on a map whose size is known:

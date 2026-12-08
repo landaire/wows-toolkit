@@ -14,14 +14,65 @@ use crate::protocol::CursorScope;
 /// may extend slightly beyond for off-edge drawings).
 #[derive(Clone, Debug, PartialEq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 pub enum Annotation {
-    Ship { pos: [f32; 2], yaw: f32, species: String, friendly: bool, config: Option<AnnotationShipConfig> },
-    FreehandStroke { points: Vec<[f32; 2]>, color: [u8; 4], width: f32 },
-    Line { start: [f32; 2], end: [f32; 2], color: [u8; 4], width: f32 },
-    Circle { center: [f32; 2], radius: f32, color: [u8; 4], width: f32, filled: bool },
-    Rectangle { center: [f32; 2], half_size: [f32; 2], rotation: f32, color: [u8; 4], width: f32, filled: bool },
-    Triangle { center: [f32; 2], radius: f32, rotation: f32, color: [u8; 4], width: f32, filled: bool },
-    Arrow { points: Vec<[f32; 2]>, color: [u8; 4], width: f32 },
-    Measurement { start: [f32; 2], end: [f32; 2], color: [u8; 4], width: f32 },
+    Ship {
+        pos: [f32; 2],
+        yaw: f32,
+        species: String,
+        friendly: bool,
+        config: Option<AnnotationShipConfig>,
+    },
+    FreehandStroke {
+        points: Vec<[f32; 2]>,
+        color: [u8; 4],
+        width: f32,
+    },
+    Line {
+        start: [f32; 2],
+        end: [f32; 2],
+        color: [u8; 4],
+        width: f32,
+    },
+    Circle {
+        center: [f32; 2],
+        radius: f32,
+        color: [u8; 4],
+        width: f32,
+        filled: bool,
+    },
+    Rectangle {
+        center: [f32; 2],
+        half_size: [f32; 2],
+        rotation: f32,
+        color: [u8; 4],
+        width: f32,
+        filled: bool,
+    },
+    Triangle {
+        center: [f32; 2],
+        radius: f32,
+        rotation: f32,
+        color: [u8; 4],
+        width: f32,
+        filled: bool,
+    },
+    Arrow {
+        points: Vec<[f32; 2]>,
+        color: [u8; 4],
+        width: f32,
+    },
+    Measurement {
+        start: [f32; 2],
+        end: [f32; 2],
+        color: [u8; 4],
+        width: f32,
+    },
+    /// One line of words centred on `pos`, `size` minimap units tall.
+    Text {
+        pos: [f32; 2],
+        text: String,
+        color: [u8; 4],
+        size: f32,
+    },
 }
 
 /// Optional ship assignment and configuration for Ship annotations.

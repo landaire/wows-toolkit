@@ -138,6 +138,17 @@ pub fn validate_annotation(ann: &Annotation) -> Result<(), ValidationError> {
                 return Err(ValidationError(format!("Measurement.width out of range: {width}")));
             }
         }
+        Annotation::Text { pos, text, size, .. } => {
+            check_position(pos, "Text.pos")?;
+            if text.trim().is_empty() {
+                return Err(ValidationError("Text.text is empty".to_owned()));
+            }
+            check_string_len(text, MAX_STRING_LEN, "Text.text")?;
+            check_finite(*size, "Text.size")?;
+            if !(MIN_TEXT_SIZE..=MAX_TEXT_SIZE).contains(size) {
+                return Err(ValidationError(format!("Text.size out of range: {size}")));
+            }
+        }
     }
     Ok(())
 }

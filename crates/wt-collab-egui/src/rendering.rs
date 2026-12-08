@@ -389,6 +389,11 @@ pub fn annotation_distance(ann: &Annotation, point: Vec2) -> f32 {
         Annotation::Triangle { center, radius, rotation, .. } => {
             geom::distance_to_triangle([center.x, center.y], *radius, *rotation, at)
         }
+        Annotation::Text { pos, text, size, .. } => {
+            let [left, top, right, bottom] = geom::text_box([pos.x, pos.y], text, *size);
+            let half_size = [(right - left) / 2.0, (bottom - top) / 2.0];
+            geom::distance_to_rotated_rect([pos.x, pos.y], half_size, 0.0, at)
+        }
     }
 }
 
@@ -576,6 +581,21 @@ pub fn render_annotation(
             });
             render_measurement_details(*start, *end, *color, *width, transform, map_space_size, painter);
         }
+        Annotation::Text { pos, text, color, size } => {
+            let font_size = transform.scale_distance(*size);
+            let outline = outline_for(*color);
+            let outline_d = (font_size * 0.1).clamp(1.0, 3.0);
+            draw_outlined_text(
+                painter,
+                minimap_vec2_to_screen(*pos, transform),
+                egui::Align2::CENTER_CENTER,
+                text,
+                &FontId::proportional(font_size),
+                *color,
+                outline,
+                outline_d,
+            );
+        }
     }
 }
 
@@ -632,12 +652,7 @@ pub fn render_measurement_details(
     let font_size = transform.scale_distance(3.5).max(9.0);
     let label_font = FontId::proportional(font_size);
 
-    let luma = 0.299 * color.r() as f32 + 0.587 * color.g() as f32 + 0.114 * color.b() as f32;
-    let outline_color = if luma > 128.0 {
-        Color32::from_rgba_unmultiplied(0, 0, 0, 200)
-    } else {
-        Color32::from_rgba_unmultiplied(255, 255, 255, 200)
-    };
+    let outline_color = outline_for(color);
 
     let tick_color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 200);
     let small_tick_screen = transform.scale_distance(3.0);
@@ -721,6 +736,16 @@ pub fn render_measurement_details(
             outline_color,
             outline_d,
         );
+    }
+}
+
+/// Outline color that contrasts with `color`.
+fn outline_for(color: Color32) -> Color32 {
+    let luma = 0.299 * color.r() as f32 + 0.587 * color.g() as f32 + 0.114 * color.b() as f32;
+    if luma > 128.0 {
+        Color32::from_rgba_unmultiplied(0, 0, 0, 200)
+    } else {
+        Color32::from_rgba_unmultiplied(255, 255, 255, 200)
     }
 }
 
@@ -1086,5 +1111,30 @@ pub fn annotation_screen_bounds(ann: &Annotation, transform: &MapTransform) -> R
             let b = minimap_vec2_to_screen(*end, transform);
             Rect::from_two_pos(a, b)
         }
+        Annotation::Text { pos, text, size, .. } => {
+            let [x0, y0, x1, y1] = wt_collab_protocol::geometry::text_box([pos.x, pos.y], text, *size);
+            Rect::from_two_pos(
+                minimap_vec2_to_screen(Vec2::new(x0, y0), transform),
+                minimap_vec2_to_screen(Vec2::new(x1, y1), transform),
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_distance_is_zero_inside_box_and_grows_outside() {
+        // "abcd" at size 10 spans x 88..112, y 95..105.
+        let text =
+            Annotation::Text { pos: Vec2::new(100.0, 100.0), text: "abcd".into(), color: Color32::RED, size: 10.0 };
+        assert_eq!(annotation_distance(&text, Vec2::new(100.0, 100.0)), 0.0);
+        assert_eq!(annotation_distance(&text, Vec2::new(111.0, 104.0)), 0.0);
+        let near = annotation_distance(&text, Vec2::new(114.0, 100.0));
+        let far = annotation_distance(&text, Vec2::new(122.0, 100.0));
+        assert!((near - 2.0).abs() < 1e-4);
+        assert!((far - 10.0).abs() < 1e-4);
     }
 }

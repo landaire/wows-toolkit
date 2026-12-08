@@ -94,6 +94,20 @@ pub fn distance_to_triangle(center: [f32; 2], radius: f32, rotation: f32, at: [f
     (0..3).map(|edge| distance_to_segment(at, corners[edge], corners[(edge + 1) % 3])).fold(f32::MAX, f32::min)
 }
 
+/// How wide a character of text is taken to be, as a share of its height.
+///
+/// The protocol has no fonts to measure with, so picking and placing a handle
+/// work on this estimate of the box the renderer draws.
+const TEXT_ADVANCE: f32 = 0.6;
+
+/// The box `text` of `size` drawn centred on `pos` is taken to fill, as left,
+/// top, right and bottom.
+pub fn text_box(pos: [f32; 2], text: &str, size: f32) -> [f32; 4] {
+    let half_width = text.chars().count() as f32 * size * TEXT_ADVANCE / 2.0;
+    let half_height = size / 2.0;
+    [pos[0] - half_width, pos[1] - half_height, pos[0] + half_width, pos[1] + half_height]
+}
+
 /// How far `at` is from `annotation`, in minimap space.
 pub fn annotation_distance(annotation: &Annotation, at: [f32; 2]) -> f32 {
     match annotation {
@@ -109,6 +123,11 @@ pub fn annotation_distance(annotation: &Annotation, at: [f32; 2]) -> f32 {
             distance_to_rotated_rect(*center, *half_size, *rotation, at)
         }
         Annotation::Triangle { center, radius, rotation, .. } => distance_to_triangle(*center, *radius, *rotation, at),
+        Annotation::Text { pos, text, size, .. } => {
+            let [left, top, right, bottom] = text_box(*pos, text, *size);
+            let half_size = [(right - left) / 2.0, (bottom - top) / 2.0];
+            distance_to_rotated_rect(*pos, half_size, 0.0, at)
+        }
     }
 }
 
@@ -367,6 +386,17 @@ pub fn annotation_commands(annotation: &Annotation) -> Vec<DrawCommand> {
             }
             commands
         }
+        Annotation::Text { pos, text, color, size } => vec![DrawCommand::Annotation {
+            shape: AnnotationShape::Label {
+                at: at(*pos),
+                text: text.clone(),
+                size: *size,
+                anchor: LabelAnchor::Center,
+            },
+            color: *color,
+            // A label has no stroke; the field is unread for it.
+            width: 1.0,
+        }],
     }
 }
 

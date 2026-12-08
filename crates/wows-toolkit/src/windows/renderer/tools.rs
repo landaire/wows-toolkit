@@ -26,8 +26,11 @@ use wows_toolkit_replay_data::ship_list::ShipChoice;
 use wows_toolkit_replay_data::ship_list::ShipList;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
+use wt_collab_client::drawing::TEXT_SIZE_STEP;
 use wt_collab_client::geometry::ENEMY_COLOR;
 use wt_collab_client::geometry::FRIENDLY_COLOR;
+use wt_collab_client::protocol::MAX_TEXT_SIZE;
+use wt_collab_client::protocol::MIN_TEXT_SIZE;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
@@ -281,9 +284,29 @@ fn SpeciesRow(session: RendererSession, friendly: bool) -> impl IntoView {
     }
 }
 
-/// How thick what is drawn is, and the two steps either way. The bracket keys move the same value.
+/// How thick what is drawn is, or with the text tool in hand how tall the next text is, and the
+/// two steps either way. The bracket keys move the same value.
 #[component]
 fn NibRow(session: RendererSession) -> impl IntoView {
+    let writes_text = Memo::new(move |_| session.annotator.with(Annotator::writes_text));
+    let row = move || {
+        if writes_text.get() {
+            AnyView::new(view! { TextSizeRow(session = session) })
+        } else {
+            AnyView::new(view! { StrokeRow(session = session) })
+        }
+    };
+
+    view! {
+        box {
+            {row}
+        }
+    }
+}
+
+/// How thick what is drawn is.
+#[component]
+fn StrokeRow(session: RendererSession) -> impl IntoView {
     let nib = move || session.annotator.with(|annotator| annotator.drawing().width());
     let step = move |by: f32| {
         session.annotate(|annotator, _| annotator.step_nib(by));
@@ -307,6 +330,37 @@ fn NibRow(session: RendererSession) -> impl IntoView {
                 glyph = "+",
                 disabled = Signal::derive_local(move || nib() >= MAX_NIB),
                 on_press = Rc::new(move || step(1.0))
+            )
+        }
+    }
+}
+
+/// How tall the next text is.
+#[component]
+fn TextSizeRow(session: RendererSession) -> impl IntoView {
+    let size = move || session.annotator.with(|annotator| annotator.drawing().text_size());
+    let step = move |by: f32| {
+        session.annotate(|annotator, _| annotator.step_text_size(by));
+    };
+    let shown = move || format!("{:.0}", size());
+
+    view! {
+        row(class = "wt-renderer-tools__row") {
+            text(class = "wt-renderer-tools__dim") {{t!("ui-renderer-annotations-text_size").into_owned()}}
+            NibStep(
+                label_key = "ui-renderer-annotations-smaller_text",
+                test_id = "replay-renderer-text-smaller",
+                glyph = "-",
+                disabled = Signal::derive_local(move || size() <= MIN_TEXT_SIZE),
+                on_press = Rc::new(move || step(-TEXT_SIZE_STEP))
+            )
+            text(class = "wt-renderer-tools__nib", attr:data-testid = "replay-renderer-text-size", a11y:label = shown) {{shown}}
+            NibStep(
+                label_key = "ui-renderer-annotations-larger_text",
+                test_id = "replay-renderer-text-larger",
+                glyph = "+",
+                disabled = Signal::derive_local(move || size() >= MAX_TEXT_SIZE),
+                on_press = Rc::new(move || step(TEXT_SIZE_STEP))
             )
         }
     }

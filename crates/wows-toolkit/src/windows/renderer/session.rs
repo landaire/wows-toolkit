@@ -1234,7 +1234,7 @@ impl RendererSession {
             })
             .unwrap_or(PointerDown::OffMap);
         match down {
-            PointerDown::Stroked => self.draw(),
+            PointerDown::Stroked | PointerDown::Wrote => self.draw(),
             PointerDown::Unclaimed => {
                 self.change_map(|map| map.start_pan(position));
             }
@@ -1939,10 +1939,10 @@ impl RendererSession {
                 self.annotate(|annotator, link| annotator.erase_picked(link));
             }
             Key::Character(text) if has_tool && text.as_str() == "[" => {
-                self.annotate(|annotator, _| annotator.step_nib(-1.0));
+                self.annotate(|annotator, _| annotator.step_size_in_hand(false));
             }
             Key::Character(text) if has_tool && text.as_str() == "]" => {
-                self.annotate(|annotator, _| annotator.step_nib(1.0));
+                self.annotate(|annotator, _| annotator.step_size_in_hand(true));
             }
             _ => return false,
         }

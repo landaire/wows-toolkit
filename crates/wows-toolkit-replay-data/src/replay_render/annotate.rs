@@ -17,10 +17,13 @@ use wt_collab_client::drawing::Drawn;
 use wt_collab_client::drawing::Held;
 use wt_collab_client::drawing::Selection;
 use wt_collab_client::drawing::Stroke;
+use wt_collab_client::drawing::TEXT_SIZE_STEP;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::drawing::annotation_bounds;
 use wt_collab_client::drawing::bearing;
 use wt_collab_client::drawing::can_rotate;
+use wt_collab_client::drawing::clamp_text_size;
+use wt_collab_client::drawing::fit_text;
 use wt_collab_client::drawing::move_annotation;
 use wt_collab_client::drawing::rotate_annotation;
 use wt_collab_client::geometry::annotation_commands;
@@ -28,6 +31,8 @@ use wt_collab_client::geometry::km_to_minimap_distance;
 use wt_collab_client::geometry::measurement_commands;
 use wt_collab_client::geometry::minimap_distance_to_km;
 use wt_collab_client::geometry::placed_ship_range_commands;
+use wt_collab_client::protocol::MAX_TEXT_SIZE;
+use wt_collab_client::protocol::MIN_TEXT_SIZE;
 use wt_collab_client::types::Annotation;
 use wt_collab_client::types::AnnotationShipConfig;
 use wt_collab_client::types::HullRanges;
@@ -140,6 +145,13 @@ pub const TOOLS: &[ToolButton] = &[
         tool: || Tool::Measurement,
     },
     ToolButton {
+        id: "replay-renderer-tool-text",
+        glyph: Glyph::Type,
+        label_key: "ui-renderer-annotations-tool_text",
+        chord: Some("Ctrl+T"),
+        tool: || Tool::Text,
+    },
+    ToolButton {
         id: "replay-renderer-tool-eraser",
         glyph: Glyph::Eraser,
         label_key: "ui-renderer-annotations-tool_eraser",
@@ -174,18 +186,21 @@ pub struct PickedShape {
 }
 
 /// A change the edit popup makes to the picked shape.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShapeEdit {
-    /// How big a circle, rectangle or triangle is, in minimap units, as [`shape_size`] reads it.
+    /// How big a circle, rectangle, triangle or text is, in minimap units, as [`shape_size`] reads
+    /// it.
     Size(f32),
     Color([u8; 4]),
     Filled(bool),
     /// Which side a placed ship is on.
     Friendly(bool),
+    /// What a text says. Words that are only space are refused.
+    Words(String),
 }
 
 /// What the edit popup reads a shape's size in: a circle in kilometres where the map's size is
-/// known, and anything else in minimap units.
+/// known, a text in the height of its letters, and anything else in minimap units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SizeUnit {
     /// `space_size` is the map's own, in world units.
@@ -193,6 +208,8 @@ pub enum SizeUnit {
         space_size: f32,
     },
     Minimap,
+    /// Letter height in minimap units, within the range the session accepts.
+    TextHeight,
 }
 
 impl SizeUnit {
@@ -200,6 +217,7 @@ impl SizeUnit {
     pub fn for_shape(annotation: &Annotation, space_size: Option<f32>) -> Self {
         match (annotation, space_size) {
             (Annotation::Circle { .. }, Some(space_size)) => Self::Km { space_size },
+            (Annotation::Text { .. }, _) => Self::TextHeight,
             _ => Self::Minimap,
         }
     }
@@ -209,6 +227,7 @@ impl SizeUnit {
         match self {
             Self::Km { .. } => 0.1..=20.0,
             Self::Minimap => 5.0..=500.0,
+            Self::TextHeight => MIN_TEXT_SIZE..=MAX_TEXT_SIZE,
         }
     }
 
@@ -217,6 +236,7 @@ impl SizeUnit {
         match self {
             Self::Km { .. } => 0.1,
             Self::Minimap => 1.0,
+            Self::TextHeight => TEXT_SIZE_STEP,
         }
     }
 
@@ -224,7 +244,7 @@ impl SizeUnit {
     pub fn decimals(self) -> u8 {
         match self {
             Self::Km { .. } => 1,
-            Self::Minimap => 0,
+            Self::Minimap | Self::TextHeight => 0,
         }
     }
 
@@ -232,7 +252,7 @@ impl SizeUnit {
     pub fn shown(self, size: f32) -> f32 {
         match self {
             Self::Km { space_size } => minimap_distance_to_km(size, space_size),
-            Self::Minimap => size,
+            Self::Minimap | Self::TextHeight => size,
         }
     }
 
@@ -240,7 +260,7 @@ impl SizeUnit {
     pub fn size(self, shown: f32) -> f32 {
         match self {
             Self::Km { space_size } => km_to_minimap_distance(shown, space_size),
-            Self::Minimap => shown,
+            Self::Minimap | Self::TextHeight => shown,
         }
     }
 }
@@ -256,6 +276,8 @@ pub enum PointerDown {
     Turning,
     /// A move of the picked shapes began.
     Moving,
+    /// The text being typed was placed, and the press does nothing more.
+    Wrote,
     /// Nothing here wants it, so it may pan the map.
     Unclaimed,
 }
@@ -320,10 +342,23 @@ pub struct Annotator {
     picked: Selection,
     moving: Option<Move>,
     turning: Option<Turn>,
+    /// Text whose words are being typed, from a click with the text tool until it is placed or
+    /// abandoned.
+    writing: Option<PendingText>,
+    /// Whether the last press placed the text being typed, so the click that ends it is not
+    /// taken as a click of the text tool as well.
+    press_placed_text: bool,
     /// What the session held before each change this end made, newest last.
     /// Bounded: a session left open all evening must not grow a history of
     /// every stroke in it.
     history: Vec<Vec<Held>>,
+}
+
+/// Text being typed: where it goes, in map space, and the words so far.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingText {
+    pub at: [f32; 2],
+    pub words: String,
 }
 
 /// Where a move of the picked shapes began, in map space, and what they
@@ -348,6 +383,8 @@ impl Annotator {
             picked: Selection::default(),
             moving: None,
             turning: None,
+            writing: None,
+            press_placed_text: false,
             history: Vec::new(),
         }
     }
@@ -400,8 +437,9 @@ impl Annotator {
         PointerLook::Grab
     }
 
-    /// Takes up `tool`, dropping whatever was half-drawn.
+    /// Takes up `tool`, dropping whatever was half-drawn and any text being typed.
     pub fn take_up(&mut self, tool: Tool) {
+        self.writing = None;
         self.drawing.set_tool(tool);
     }
 
@@ -417,9 +455,12 @@ impl Annotator {
         self.take_up(chosen);
     }
 
-    /// Puts down the tool in hand, or with none in hand what is picked out, as Escape does.
-    /// Returns whether there was either.
+    /// Abandons the text being typed; otherwise puts down the tool in hand, or with none in hand
+    /// what is picked out, as Escape does. Returns whether there was any of these.
     pub fn escape(&mut self) -> bool {
+        if self.abandon_text() {
+            return true;
+        }
         if self.has_tool() {
             self.take_up(Tool::None);
             return true;
@@ -460,6 +501,67 @@ impl Annotator {
         self.drawing.set_width(width);
 
         true
+    }
+
+    /// Whether the text tool is in hand, which is when the size steps move the text size rather
+    /// than the nib.
+    pub fn writes_text(&self) -> bool {
+        *self.drawing.tool() == Tool::Text
+    }
+
+    /// Makes the next text taller or shorter by `step`, within the range the session accepts.
+    /// Returns whether it changed.
+    pub fn step_text_size(&mut self, step: f32) -> bool {
+        let was = self.drawing.text_size();
+        self.drawing.set_text_size(was + step);
+
+        (self.drawing.text_size() - was).abs() >= f32::EPSILON
+    }
+
+    /// One step of the size of what the tool in hand draws, `larger` or smaller: the text size
+    /// with the text tool in hand, the nib otherwise. Returns whether it changed.
+    pub fn step_size_in_hand(&mut self, larger: bool) -> bool {
+        let sign = if larger { 1.0 } else { -1.0 };
+        if self.writes_text() { self.step_text_size(sign * TEXT_SIZE_STEP) } else { self.step_nib(sign) }
+    }
+
+    /// The text being typed, while there is one.
+    pub fn pending_text(&self) -> Option<&PendingText> {
+        self.writing.as_ref()
+    }
+
+    /// Where the text being typed goes, in element pixels, while that point is on screen.
+    pub fn pending_text_point(&self, view: &MapView, map_origin: (f32, f32)) -> Option<ElementPoint> {
+        let pending = self.writing.as_ref()?;
+        view.element_point((pending.at[0], pending.at[1]), map_origin)
+    }
+
+    /// Sets the words of the text being typed. Returns whether there is one.
+    pub fn set_pending_words(&mut self, words: String) -> bool {
+        let Some(pending) = &mut self.writing else { return false };
+        pending.words = words;
+
+        true
+    }
+
+    /// Places the text being typed, in the ink and text size in hand, as one change. Returns
+    /// whether anything was placed: blank words, or a locked drawing, place nothing. Either way
+    /// the text is no longer being typed.
+    pub fn place_text(&mut self, link: &CollabLink) -> bool {
+        let Some(pending) = self.writing.take() else { return false };
+        if link.annotations_locked() {
+            return false;
+        }
+        let Some(text) = self.drawing.text(pending.at, &pending.words) else { return false };
+        self.remember(link);
+        link.add_annotation(text);
+
+        true
+    }
+
+    /// Abandons the text being typed. Returns whether there was one.
+    pub fn abandon_text(&mut self) -> bool {
+        self.writing.take().is_some()
     }
 
     /// Remembers what is drawn, before changing it. Alone or in a session: the store a link
@@ -537,6 +639,7 @@ impl Annotator {
                 self.remember(link);
                 link.erase_annotation(index);
             }
+            Some(Drawn::Write { at }) => self.writing = Some(PendingText { at, words: String::new() }),
             // The stroke carried a shape on without finishing one.
             None => {}
         }
@@ -619,16 +722,22 @@ impl Annotator {
 
     /// Changes the single picked shape as the edit popup asks. Returns whether it changed: an
     /// edit the shape does not take, or one that leaves it as it was, is not kept for undo.
+    ///
+    /// A text's new size becomes the size of the next text too.
     pub fn edit_picked(&mut self, link: &CollabLink, edit: ShapeEdit) -> bool {
         if link.annotations_locked() {
             return false;
         }
         let Some(index) = self.picked.single() else { return false };
         let Some(was) = link.annotation_at(index) else { return false };
+        let resized = matches!(edit, ShapeEdit::Size(_));
         let mut edited = was.clone();
         apply_edit(&mut edited, edit);
         if edited == was {
             return false;
+        }
+        if resized && let Annotation::Text { size, .. } = &edited {
+            self.drawing.set_text_size(*size);
         }
 
         self.remember(link);
@@ -679,10 +788,10 @@ impl Annotator {
 
     /// A press on the map at `position`.
     ///
-    /// A tool in hand takes the press: a reader dragging to draw is not
-    /// asking to pan the map under their line. Nor is one taking hold of a
-    /// rotation handle, or dragging what they have already picked out. While
-    /// the drawing is locked every press goes to the map.
+    /// A press while text is being typed places it and does nothing else. A tool in hand takes the
+    /// press: a reader dragging to draw is not asking to pan the map under their line. Nor is one
+    /// taking hold of a rotation handle, or dragging what they have already picked out. While the
+    /// drawing is locked every press goes to the map.
     pub fn pointer_down(
         &mut self,
         link: &CollabLink,
@@ -690,6 +799,11 @@ impl Annotator {
         map_origin: (f32, f32),
         position: WindowPoint,
     ) -> PointerDown {
+        self.press_placed_text = self.writing.is_some();
+        if self.press_placed_text {
+            self.place_text(link);
+            return PointerDown::Wrote;
+        }
         let Some(at) = view.map_point(position, map_origin) else { return PointerDown::OffMap };
         if link.annotations_locked() {
             return PointerDown::Unclaimed;
@@ -826,6 +940,9 @@ impl Annotator {
         add: bool,
         click_count: usize,
     ) -> Click {
+        if std::mem::take(&mut self.press_placed_text) {
+            return Click::Ignored;
+        }
         let at = view.map_point(position, map_origin);
         if link.annotations_locked() {
             return if click_count < 2 { Click::Ignored } else { Click::ResetView };
@@ -935,7 +1052,7 @@ pub fn resolve_placed_ships(annotations: &[Annotation], track: &Track, game_data
     placed
 }
 
-/// The tool a key takes up with ctrl held. `m` is the measurement.
+/// The tool a key takes up with ctrl held. `m` is the measurement and `t` the text.
 pub fn tool_for_key(key: &str) -> Option<Tool> {
     Some(match key {
         "1" => Tool::Arrow,
@@ -946,6 +1063,7 @@ pub fn tool_for_key(key: &str) -> Option<Tool> {
         "6" => Tool::Rectangle { filled: false },
         "7" => Tool::Triangle { filled: false },
         "m" => Tool::Measurement,
+        "t" => Tool::Text,
         _ => return None,
     })
 }
@@ -975,11 +1093,21 @@ pub fn places_ship(chosen: &Tool, species: &str, friendly: bool) -> bool {
 }
 
 /// How big a shape the edit popup resizes is, in minimap units: a circle's or triangle's radius,
-/// the mean of a rectangle's half sides. `None` for a shape with no size to set.
+/// the mean of a rectangle's half sides, a text's letter height. `None` for a shape with no size
+/// to set.
 pub fn shape_size(annotation: &Annotation) -> Option<f32> {
     match annotation {
         Annotation::Circle { radius, .. } | Annotation::Triangle { radius, .. } => Some(*radius),
         Annotation::Rectangle { half_size, .. } => Some((half_size[0] + half_size[1]) / 2.0),
+        Annotation::Text { size, .. } => Some(*size),
+        _ => None,
+    }
+}
+
+/// What a text says. `None` for any other shape.
+pub fn shape_words(annotation: &Annotation) -> Option<&str> {
+    match annotation {
+        Annotation::Text { text, .. } => Some(text),
         _ => None,
     }
 }
@@ -994,7 +1122,8 @@ pub fn shape_color(annotation: &Annotation) -> Option<[u8; 4]> {
         | Annotation::Rectangle { color, .. }
         | Annotation::Triangle { color, .. }
         | Annotation::Arrow { color, .. }
-        | Annotation::Measurement { color, .. } => Some(*color),
+        | Annotation::Measurement { color, .. }
+        | Annotation::Text { color, .. } => Some(*color),
     }
 }
 
@@ -1035,6 +1164,19 @@ pub fn halo(annotation: &Annotation) -> Option<Annotation> {
             // Hollow, so the shape it is under is still read through it.
             *filled = false;
         }
+        // Text has no stroke to widen, so a hollow box around it says it is picked.
+        Annotation::Text { pos, text, size, .. } => {
+            const HALO_PAD: f32 = 3.0;
+            let [left, top, right, bottom] = wt_collab_client::geometry::text_box(*pos, text, *size);
+            return Some(Annotation::Rectangle {
+                center: *pos,
+                half_size: [(right - left) / 2.0 + HALO_PAD, (bottom - top) / 2.0 + HALO_PAD],
+                rotation: 0.0,
+                color: HALO_INK,
+                width: HALO_WIDTH,
+                filled: false,
+            });
+        }
     }
 
     Some(halo)
@@ -1055,6 +1197,12 @@ fn apply_edit(annotation: &mut Annotation, edit: ShapeEdit) {
                 half_size[1] *= ratio;
             }
         }
+        (Annotation::Text { size, .. }, ShapeEdit::Size(height)) => *size = clamp_text_size(height),
+        (Annotation::Text { text, .. }, ShapeEdit::Words(words)) => {
+            if let Some(words) = fit_text(&words) {
+                *text = words;
+            }
+        }
         (
             Annotation::FreehandStroke { color, .. }
             | Annotation::Line { color, .. }
@@ -1062,7 +1210,8 @@ fn apply_edit(annotation: &mut Annotation, edit: ShapeEdit) {
             | Annotation::Rectangle { color, .. }
             | Annotation::Triangle { color, .. }
             | Annotation::Arrow { color, .. }
-            | Annotation::Measurement { color, .. },
+            | Annotation::Measurement { color, .. }
+            | Annotation::Text { color, .. },
             ShapeEdit::Color(ink),
         ) => *color = ink,
         (

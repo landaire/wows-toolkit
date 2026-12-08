@@ -21,7 +21,7 @@ pub use wowsunpack::game_types::EntityId;
 ///
 /// Bump this whenever the wire format changes. Mismatched clients fail at the
 /// QUIC handshake instead of reaching rkyv deserialization.
-pub const COLLAB_ALPN: &[u8] = b"/wows-toolkit-collab/5";
+pub const COLLAB_ALPN: &[u8] = b"/wows-toolkit-collab/6";
 
 /// Retired ALPNs kept for protocol fixtures. They are not offered because this
 /// wire layout cannot project render options or frames to those schemas.
@@ -92,6 +92,10 @@ pub const MAX_STROKE_WIDTH: f32 = 100.0;
 
 /// Maximum annotation radius.
 pub const MAX_RADIUS: f32 = 2000.0;
+
+/// The range a text annotation's height is held to, in minimap units.
+pub const MIN_TEXT_SIZE: f32 = 6.0;
+pub const MAX_TEXT_SIZE: f32 = 48.0;
 
 /// Maximum peers in a session (bounded by the color palette).
 pub const MAX_PEERS: usize = 12;

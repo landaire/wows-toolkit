@@ -421,6 +421,7 @@ pub fn move_annotation(ann: &mut Annotation, delta: Vec2) {
             *start += delta;
             *end += delta;
         }
+        Annotation::Text { pos, .. } => *pos += delta,
     }
 }
 

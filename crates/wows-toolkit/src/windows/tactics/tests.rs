@@ -255,6 +255,7 @@ fn the_toolbar_follows_the_egui_order() {
         BoardTool::Rectangle,
         BoardTool::Triangle,
         BoardTool::Measurement,
+        BoardTool::Text,
         BoardTool::Eraser,
     ]
     .into_iter()
@@ -278,6 +279,40 @@ fn the_nib_steps_within_its_range() {
     board.press("tactics-nib-up");
     board.press("tactics-nib-up");
     assert_eq!(board.model.with_untracked(|board| board.nib()), 3.0);
+}
+
+/// The text tool opens a field where the map is clicked: Enter places what was typed there, and
+/// Escape drops it.
+#[test]
+fn a_text_is_typed_onto_the_map() {
+    let mut board = BoardWindow::open();
+    board.set_map();
+    board.model.update(|board| board.drawn(Some((768.0, 768.0))));
+    board.settle();
+    board.press(&tool_id(BoardTool::Text));
+
+    board.press("tactics-map");
+    assert!(board.has("tactics-text-field"), "the click opens a field");
+    board.window.type_text("Push A");
+    board.settle();
+    board.window.press_key(NamedKey::Enter, Modifiers::NONE);
+    board.settle();
+    let shapes = board.model.with_untracked(|board| board.shapes());
+    assert!(
+        matches!(&shapes[..], [Annotation::Text { text, .. }] if text == "Push A"),
+        "Enter places the words: {shapes:?}"
+    );
+    assert!(!board.has("tactics-text-field"), "and closes the field");
+
+    board.press("tactics-map");
+    assert!(board.has("tactics-text-field"));
+    board.window.type_text("Gone");
+    board.settle();
+    board.window.press_key(NamedKey::Escape, Modifiers::NONE);
+    board.settle();
+    assert_eq!(board.model.with_untracked(|board| board.annotation_count()), 1, "Escape places nothing");
+    assert!(!board.has("tactics-text-field"), "and closes the field");
+    assert!(board.chosen(&tool_id(BoardTool::Text)), "the tool stays in hand");
 }
 
 /// Undo has nothing to take back on a fresh board, and the clear button waits for a drawing.

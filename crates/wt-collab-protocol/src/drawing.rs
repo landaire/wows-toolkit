@@ -7,7 +7,16 @@
 //! a drag are; this decides what they draw.
 
 use crate::geometry::smooth_freehand;
+use crate::protocol::MAX_STRING_LEN;
+use crate::protocol::MAX_TEXT_SIZE;
+use crate::protocol::MIN_TEXT_SIZE;
 use crate::types::Annotation;
+
+/// How tall new text is until the reader picks another size, in minimap units.
+pub const DEFAULT_TEXT_SIZE: f32 = 14.0;
+
+/// How far one press of a smaller or larger control moves a text's height, in minimap units.
+pub const TEXT_SIZE_STEP: f32 = 2.0;
 
 /// How far a drag has to travel before it has drawn anything, in minimap
 /// space. Below this it is a click that wobbled.
@@ -45,6 +54,8 @@ pub enum Tool {
     },
     Arrow,
     Measurement,
+    /// Words placed where the reader clicks, typed after the click.
+    Text,
 }
 
 /// What the pointer did, in minimap space.
@@ -70,14 +81,18 @@ pub enum Drawn {
     Added(Annotation),
     /// Rub out the annotation at this index.
     Erased(usize),
+    /// Ask the reader for the words of a text placed here.
+    Write { at: [f32; 2] },
 }
 
 /// The tool in hand and whatever it has drawn so far.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Drawing {
     tool: Tool,
     color: [u8; 4],
     width: f32,
+    /// How tall the next text is.
+    text_size: f32,
     /// Where a two-point tool was anchored.
     from: Option<[f32; 2]>,
     /// The run a freehand stroke or an arrow has built up.
@@ -89,7 +104,31 @@ pub struct Drawing {
 
 impl Drawing {
     pub fn new(color: [u8; 4], width: f32) -> Self {
-        Self { tool: Tool::None, color, width, from: None, points: Vec::new(), straight: false }
+        Self {
+            tool: Tool::None,
+            color,
+            width,
+            text_size: DEFAULT_TEXT_SIZE,
+            from: None,
+            points: Vec::new(),
+            straight: false,
+        }
+    }
+
+    pub fn text_size(&self) -> f32 {
+        self.text_size
+    }
+
+    /// Sets how tall the next text is, held to the range the session accepts.
+    pub fn set_text_size(&mut self, size: f32) {
+        self.text_size = clamp_text_size(size);
+    }
+
+    /// The text `words` placed at `at` in the ink and size in hand. `None` for
+    /// words that are only space, which would be nothing to see.
+    pub fn text(&self, at: [f32; 2], words: &str) -> Option<Annotation> {
+        let words = fit_text(words)?;
+        Some(Annotation::Text { pos: at, text: words, color: self.color, size: self.text_size })
     }
 
     pub fn tool(&self) -> &Tool {
@@ -160,6 +199,10 @@ impl Drawing {
             },
             Tool::Eraser => match stroke {
                 Stroke::Clicked { at } => nearest_within(existing, at, ERASE_REACH).map(Drawn::Erased),
+                _ => None,
+            },
+            Tool::Text => match stroke {
+                Stroke::Clicked { at } => Some(Drawn::Write { at }),
                 _ => None,
             },
             Tool::Freehand | Tool::Arrow => self.run(stroke),
@@ -290,7 +333,7 @@ impl Drawing {
                     filled: *filled,
                 })
             }
-            Tool::None | Tool::Freehand | Tool::Eraser | Tool::Arrow => None,
+            Tool::None | Tool::Freehand | Tool::Eraser | Tool::Arrow | Tool::Text => None,
         }
     }
 
@@ -311,6 +354,25 @@ impl Drawing {
 
 fn distance(a: [f32; 2], b: [f32; 2]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+/// `size` held to the range a text annotation may take.
+pub fn clamp_text_size(size: f32) -> f32 {
+    size.clamp(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+}
+
+/// `words` trimmed and cut to the length the session accepts, on a character
+/// boundary. `None` when nothing but space is left.
+pub fn fit_text(words: &str) -> Option<String> {
+    let words = words.trim();
+    if words.is_empty() {
+        return None;
+    }
+    let mut end = words.len().min(MAX_STRING_LEN);
+    while !words.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some(words[..end].trim_end().to_owned())
 }
 
 /// Which of `annotations` is nearest `at`, when one is within `reach`.
@@ -388,6 +450,7 @@ pub fn move_annotation(annotation: &mut Annotation, delta: [f32; 2]) {
         Annotation::Circle { center, .. }
         | Annotation::Rectangle { center, .. }
         | Annotation::Triangle { center, .. } => shift(center),
+        Annotation::Text { pos, .. } => shift(pos),
     }
 }
 
@@ -447,6 +510,7 @@ pub fn annotation_bounds(annotation: &Annotation) -> [f32; 4] {
         Annotation::Triangle { center, radius, rotation, .. } => {
             around(crate::geometry::triangle_corners(*center, *radius, *rotation))
         }
+        Annotation::Text { pos, text, size, .. } => crate::geometry::text_box(*pos, text, *size),
     }
 }
 
@@ -900,5 +964,54 @@ mod tests {
         assert_eq!(yaw, 1.5);
         assert_eq!(species, "Cruiser");
         assert!(friendly);
+    }
+
+    /// A click with the text tool asks for words there rather than drawing
+    /// anything, and a drag asks for nothing.
+    #[test]
+    fn a_text_click_asks_for_words() {
+        let mut text = drawing(Tool::Text);
+        assert_eq!(drag(&mut text, [0.0, 0.0], [50.0, 50.0]), None);
+        assert_eq!(text.handle(Stroke::Clicked { at: [30.0, 40.0] }, &[]), Some(Drawn::Write { at: [30.0, 40.0] }));
+    }
+
+    /// Words are placed in the ink and size in hand; blank words are nothing.
+    #[test]
+    fn words_take_the_ink_and_size_in_hand() {
+        let mut text = drawing(Tool::Text);
+        text.set_text_size(20.0);
+        assert_eq!(
+            text.text([1.0, 2.0], "  B cap  "),
+            Some(Annotation::Text { pos: [1.0, 2.0], text: "B cap".to_owned(), color: WHITE, size: 20.0 })
+        );
+        assert_eq!(text.text([1.0, 2.0], "   "), None);
+
+        text.set_text_size(1000.0);
+        assert_eq!(text.text_size(), MAX_TEXT_SIZE, "the size is held to what a peer accepts");
+    }
+
+    /// Words longer than a peer accepts are cut on a character boundary, so
+    /// they still pass validation.
+    #[test]
+    fn long_words_are_cut_to_what_a_peer_accepts() {
+        // One byte ahead of two-byte characters, so the cut falls inside one.
+        let words = format!("a{}", "\u{00e9}".repeat(MAX_STRING_LEN));
+        let fitted = fit_text(&words).expect("words remain");
+        assert!(fitted.len() <= MAX_STRING_LEN);
+        let placed = Annotation::Text { pos: [0.0, 0.0], text: fitted, color: WHITE, size: DEFAULT_TEXT_SIZE };
+        assert!(crate::validate_annotation(&placed).is_ok());
+    }
+
+    /// A press anywhere on the words picks them, and they move as one.
+    #[test]
+    fn words_are_picked_inside_their_box_and_moved() {
+        let mut words = Annotation::Text { pos: [100.0, 100.0], text: "ABCD".to_owned(), color: WHITE, size: 10.0 };
+        assert_eq!(crate::geometry::annotation_distance(&words, [110.0, 102.0]), 0.0);
+        assert_eq!(nearest_within(std::slice::from_ref(&words), [110.0, 102.0], PICK_REACH), Some(0));
+        assert!(!can_rotate(&words));
+
+        move_annotation(&mut words, [5.0, -5.0]);
+        let Annotation::Text { pos, .. } = &words else { panic!("still text") };
+        assert_eq!(*pos, [105.0, 95.0]);
     }
 }

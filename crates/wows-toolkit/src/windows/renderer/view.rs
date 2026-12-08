@@ -334,7 +334,7 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
         ) {
             FrameView(sink = sink, class = "wt-renderer__frame")
             ExportOverlay(session = session)
-            AnnotationOverlay(session = session)
+            AnnotationOverlay(session = session, root = root)
             HoverReadings(session = session)
         }
     }

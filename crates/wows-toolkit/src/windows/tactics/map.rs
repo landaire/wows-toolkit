@@ -1,4 +1,5 @@
-//! The map itself: the drawn frame, the pointer on it, its menu and the turning handle.
+//! The map itself: the drawn frame, the pointer on it, its menu, the turning handle and the field
+//! a text is typed into.
 
 use landaire_ui::LoadingProps;
 use wows_toolkit_replay_data::replay_render::view::SCROLL_LINE_PX;
@@ -17,9 +18,11 @@ use zgui::component;
 use zgui::css;
 use zgui::geom::CssPx;
 use zgui::reactive::Memo;
+use zgui::reactive::RenderEffect;
 use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::UnsyncCallback;
+use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::SetValue;
@@ -36,6 +39,7 @@ use zgui::vocab::PointerButton;
 use zgui_ui::ContextMenuContentProps;
 use zgui_ui::ContextMenuProps;
 use zgui_ui::ContextMenuTriggerProps;
+use zgui_ui::InputProps;
 use zgui_ui::MenuItemProps;
 use zgui_ui::MenuSeparatorProps;
 
@@ -115,6 +119,11 @@ const CSS: &str = css!(
         border-radius: 2px;
         font-size: 11px;
         background-color: rgba(0, 0, 0, 0.5);
+    }
+    .wt-tactics-map__writing {
+        position: absolute;
+        width: 200px;
+        pointer-events: auto;
     }"
 );
 
@@ -186,6 +195,9 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
         Some(ElementPos { x: position.x.0 - bounds.origin.x.0 / scale, y: position.y.0 - bounds.origin.y.0 / scale })
     };
     let aiming = move || model.with(|board| board.has_tool() || board.adding()).then(String::new);
+    // A memo, so the field is built again only when it moves: every other change to the board
+    // would otherwise take the field out from under the reader as they type.
+    let writing_at = Memo::new(move |_| model.with(|board| board.writing_at()));
     let sink = model.sink();
 
     let on_down = move |ev: &mut EventCx<'_, events::PointerDown>| {
@@ -259,6 +271,7 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
                     box(class = "wt-tactics-map__overlay") {
                         {move || rotation_handle(model)}
                         {move || peer_cursors(model)}
+                        {move || writing_at.get().map(|at| AnyView::new(view! { TextField(model = model, at = at) }))}
                     }
                 }
             }
@@ -284,6 +297,57 @@ fn rotation_handle(model: BoardModel) -> Option<AnyView> {
         box(class = "wt-tactics-map__stem", style:left = stem_left, style:top = stem_top, style:height = stem_height)
         box(class = "wt-tactics-map__handle", attr:data-testid = "tactics-rotation-handle", style:left = left, style:top = top)
     }))
+}
+
+/// The field the words of a text are typed into, over the map where the text goes.
+///
+/// Enter places the words and Escape drops them. Its keys are its own, kept from the board's
+/// chords, and a press on it is kept from the map, which would take it for a press that places the
+/// words. A release is not kept: a drag begun on the map may end over the field.
+#[component]
+fn TextField(model: BoardModel, at: ElementPos) -> impl IntoView {
+    let field = NodeRef::new();
+    // Ready for typing as it opens, since the click that opened it was the reader asking to type.
+    let focusing = RenderEffect::new(move |focused: Option<bool>| {
+        if focused == Some(true) || field.get().is_none() {
+            return false;
+        }
+        field.focus();
+        true
+    });
+    on_cleanup_local(move || drop(focusing));
+    // The words typed before the field moved, as when the map is zoomed under it.
+    let typed = model.with_untracked(|board| board.typed_words().map(str::to_owned)).unwrap_or_default();
+    let hint = t!("ui-renderer-annotations-text_hint").into_owned();
+
+    view! {
+        box(
+            class = "wt-tactics-map__writing",
+            style:left = format!("{}px", at.x),
+            style:top = format!("{}px", at.y),
+            on:pointer_down = move |ev| ev.stop_propagation(),
+            on:click = move |ev| ev.stop_propagation(),
+            on:double_click = move |ev| ev.stop_propagation(),
+            on:wheel = move |ev| ev.stop_propagation()
+        ) {
+            Input(
+                node_ref = field,
+                default_value = typed,
+                on_change = UnsyncCallback::new(move |words: String| model.update(|board| board.set_typed_words(words))),
+                placeholder = hint,
+                label = t!("ui-renderer-annotations-text").into_owned(),
+                attr:data-testid = "tactics-text-field",
+                on:key_down = move |ev| {
+                    match &ev.key {
+                        Key::Named(NamedKey::Enter) => model.update(|board| board.place_text()),
+                        Key::Named(NamedKey::Escape) => model.update(|board| board.abandon_text()),
+                        _ => {}
+                    }
+                    ev.stop_propagation();
+                }
+            )
+        }
+    }
 }
 
 /// Where the peers' pointers are on the map, each in that peer's color with their name.
