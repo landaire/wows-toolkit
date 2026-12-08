@@ -407,15 +407,18 @@ fn ModePicker(model: BoardModel) -> impl IntoView {
             model.update(|board| board.set_mode(mode.key));
         }
     };
+    // The list opens on a press as well as on typing: a mode is picked far more often than searched.
+    let open = RwSignal::new_local(false);
 
     view! {
         Typing {
             box(class = "wt-tactics-toolbar__mode") {
-                Combobox(value = Binding::controlled(chosen, choose)) {
+                Combobox(value = Binding::controlled(chosen, choose), open = open) {
                     ComboboxInput(
                         placeholder = t!("ui-tactics-mode").into_owned(),
                         label = t!("ui-tactics-mode").into_owned(),
-                        attr:data-testid = "tactics-mode-select"
+                        attr:data-testid = "tactics-mode-select",
+                        on:click = move |_| open.set(true)
                     )
                     ComboboxContent {
                         ComboboxItem(value = BLANK_MODE, text = t!("ui-replay-hover-blank_mode").into_owned()) {

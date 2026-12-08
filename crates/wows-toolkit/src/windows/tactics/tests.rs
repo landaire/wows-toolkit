@@ -17,6 +17,10 @@ use landaire_ui::test_support::WindowSize;
 use tokio::runtime::Runtime;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
+use wows_replay_insights::cap_layout::CapLayout;
+use wows_replay_insights::cap_layout::CapLayoutDb;
+use wows_replay_insights::cap_layout::CapLayoutKey;
+use wows_replay_insights::cap_layout::CapPointLayout;
 use wows_replays::types::GameParamId;
 use wows_toolkit_replay_data::drawing_style::INKS;
 use wows_toolkit_replay_data::load::GameDataCache;
@@ -36,6 +40,7 @@ use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
+use wowsunpack::game_params::types::BigWorldDistance;
 use wowsunpack::game_params::types::HullUpgradeConfig;
 use wowsunpack::game_params::types::Km;
 use wowsunpack::game_params::types::Meters;
@@ -44,6 +49,8 @@ use wowsunpack::game_params::types::ParamData;
 use wowsunpack::game_params::types::ShipConfigData;
 use wowsunpack::game_params::types::Species;
 use wowsunpack::game_params::types::Vehicle;
+use wowsunpack::game_types::ControlPointType;
+use wowsunpack::game_types::WorldPos2D;
 use wowsunpack::recognized::Recognized;
 use wowsunpack::vfs::MemoryFS;
 use wowsunpack::vfs::VfsPath;
@@ -53,6 +60,7 @@ use wt_collab_client::peer::LocalAnnotationEvent;
 use wt_collab_client::peer::LocalEvent;
 use wt_collab_client::types::Annotation;
 use wt_collab_client::types::AnnotationShipConfig;
+use wt_translations::t;
 use zgui::component;
 use zgui::reactive::Owner;
 use zgui::reactive::Signal;
@@ -493,6 +501,43 @@ fn a_double_click_puts_the_whole_map_back() {
     board.settle();
     let zoom = board.model.with_untracked(|board| board.view().zoom());
     assert!((zoom - 1.0).abs() < 1e-4, "the whole map is shown again: {zoom}");
+}
+
+/// A press on the mode picker lists the map's modes, and the blank entry clears the capture
+/// points.
+#[test]
+fn a_press_on_the_mode_picker_lists_the_modes() {
+    let key = CapLayoutKey { map_id: 1, scenario_config_id: 7 };
+    let point = CapPointLayout {
+        index: 0,
+        position: WorldPos2D { x: 0.0, z: 0.0 },
+        radius: BigWorldDistance::from(100.0),
+        cp_type: ControlPointType::Control,
+        team_id: -1,
+        initially_enabled: true,
+    };
+    let layout = CapLayout {
+        key: key.clone(),
+        map_name: "spaces/01_solomon_islands".to_owned(),
+        scenario: "Domination".to_owned(),
+        game_mode: 7,
+        points: vec![point],
+    };
+    let mut layouts = CapLayoutDb::default();
+    layouts.insert(layout);
+    let mut board = BoardWindow::open();
+    board.model.update(move |board| board.set_layouts(layouts));
+    board.set_map();
+    assert_eq!(board.model.with_untracked(|board| board.caps().len()), 1, "the map opens on its mode");
+
+    board.press("tactics-mode-select");
+    let blank = t!("ui-replay-hover-blank_mode").into_owned();
+    let entry = board.window.by_label(&blank).expect("the press lists the modes");
+    board.window.click(entry).expect("the blank entry can be pressed");
+    board.settle();
+
+    let (mode, caps) = board.model.with_untracked(|board| (board.mode().cloned(), board.caps().len()));
+    assert_eq!((mode, caps), (None, 0), "the blank entry clears the mode and its capture points");
 }
 
 /// The board's window from a real install, set on a map with a capture point added and a line
