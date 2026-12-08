@@ -54,6 +54,7 @@ use wt_collab_client::peer::LocalEvent;
 use wt_collab_client::types::Annotation;
 use wt_collab_client::types::AnnotationShipConfig;
 use zgui::component;
+use zgui::reactive::Owner;
 use zgui::reactive::Signal;
 use zgui::view;
 use zgui::view::IntoView;
@@ -644,4 +645,31 @@ fn a_picked_ship_takes_its_own_hull_modifiers_and_circles() {
         .collect();
     assert!(told.iter().any(|told| told.hull_name.as_deref() == Some(HULL_B)), "the session heard of each hull");
     assert_eq!(told.last(), Some(&config), "and the last thing it heard is the ship as it stands");
+}
+
+/// A draw asked for by a listener whose owner goes at once, as the map picker's row does when the
+/// picker closes, still lands on the board.
+#[test]
+fn a_draw_outlives_the_listener_that_asked_for_it() {
+    let mut board = BoardWindow::open();
+    let cache = two_hull_build();
+    board.model.update(move |board| board.set_game_data(Some(cache)));
+    board.settle();
+
+    let listener = Owner::new();
+    listener.with(|| {
+        board.model.update(|board| {
+            board.set_map(MapChoice {
+                map_id: Some(1),
+                space: "spaces/01_solomon_islands".into(),
+                label: "Solomon".into(),
+            })
+        })
+    });
+    listener.cleanup();
+
+    // The build ships no art for the map, which is what the finished draw reports.
+    let model = board.model;
+    board.wait_until(move || model.with_untracked(|board| board.no_art()));
+    assert!(board.has("tactics-no-art"));
 }

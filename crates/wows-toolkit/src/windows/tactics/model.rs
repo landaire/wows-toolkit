@@ -12,6 +12,7 @@ use wows_toolkit_replay_data::tactics::board::Redraw;
 use wows_toolkit_replay_data::tactics::render::FrameRequest;
 use wt_translations::t;
 use zgui::reactive::LocalStorage;
+use zgui::reactive::Owner;
 use zgui::reactive::RwSignal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::prelude::Get;
@@ -21,6 +22,7 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::WithValue;
+use zgui::task::Task;
 use zgui::task::blocking;
 use zgui::task::spawn_local;
 
@@ -47,6 +49,9 @@ pub struct BoardModel {
     /// Whether anything changed while one was in flight.
     stale: StoredValue<bool>,
     toasts: StoredValue<Option<Toasts>, LocalStorage>,
+    /// The window's owner, which the board's work runs under. A listener's owner can go before the
+    /// work does: a map picked from the picker closes it.
+    owner: StoredValue<Owner, LocalStorage>,
     services: Services,
     host: TacticsHost,
 }
@@ -60,6 +65,7 @@ impl BoardModel {
             rasterising: StoredValue::new(false),
             stale: StoredValue::new(false),
             toasts: StoredValue::new_local(Toasts::current()),
+            owner: StoredValue::new_local(Owner::current().expect("the board is made inside its window")),
             services,
             host,
         }
@@ -106,7 +112,7 @@ impl BoardModel {
             }
         }
         if let Some(art) = self.board.try_update_value(Board::take_announcement).flatten() {
-            spawn_local(async move {
+            self.spawn(async move {
                 let art = blocking(move || art.load()).await;
                 self.update(|board| board.finish_announce(art));
             });
@@ -124,7 +130,7 @@ impl BoardModel {
             return;
         }
         self.rasterising.set_value(true);
-        spawn_local(async move {
+        self.spawn(async move {
             let space = request.space().to_owned();
             let frame = blocking(move || request.rasterise()).await;
             // A frame of a map the board has since left would be read with the new map's
@@ -147,6 +153,11 @@ impl BoardModel {
                 }
             });
         });
+    }
+
+    /// Runs `work` under the board's window, whichever listener asked for it.
+    fn spawn(self, work: impl Future<Output = ()> + 'static) -> Task {
+        self.owner.with_value(|owner| owner.with(|| spawn_local(work)))
     }
 
     /// Shows `notice` in the board's window.
@@ -185,12 +196,12 @@ impl BoardModel {
         let runtime = services.runtime();
         // The walk reports itself as it goes rather than being polled.
         let (reports, mut progress) = futures::channel::mpsc::unbounded::<ScanProgress>();
-        spawn_local(async move {
+        self.spawn(async move {
             while let Some(step) = futures::StreamExt::next(&mut progress).await {
                 self.update(|board| board.scan_progress(step));
             }
         });
-        spawn_local(async move {
+        self.spawn(async move {
             let outcome = long_job(move || {
                 let outcome = job.run(|step| {
                     let _ = reports.unbounded_send(step);
