@@ -436,8 +436,39 @@ impl ShipAssets {
     /// Load a complete ship model, ready for export.
     pub fn load_ship(&self, name: &str, options: &ShipExportOptions) -> Result<ShipModelContext, Report> {
         let info = self.find_ship(name)?;
-        let vehicle = self.find_vehicle(&info.model_dir).ok();
-        self.load_ship_inner(info, vehicle, options)
+        let param = self.metadata.game_param_by_index(&info.param_index);
+        let vehicle = param.as_ref().and_then(|p| p.vehicle()).or_else(|| self.find_vehicle(&info.model_dir).ok());
+        let ship_param_name = param.as_ref().map(|p| p.name().to_string());
+        self.load_ship_inner(info, vehicle, ship_param_name, options)
+    }
+
+    /// Load a complete ship model using its GameParams index (e.g. "PJSB018").
+    ///
+    /// Resolves the exact param and vehicle directly without heuristic
+    /// reverse-lookup by model path, so sister or clone ships sharing a model
+    /// directory keep their own permoflages and ship-group entries.
+    pub fn load_ship_by_param_index(
+        &self,
+        param_index: &str,
+        options: &ShipExportOptions,
+    ) -> Result<ShipModelContext, Report> {
+        let param = self
+            .metadata
+            .game_param_by_index(param_index)
+            .ok_or_else(|| rootcause::report!("Ship param '{param_index}' not found in GameParams"))?;
+        let vehicle =
+            param.vehicle().ok_or_else(|| rootcause::report!("GameParam '{param_index}' is not a Vehicle"))?;
+        let model_path = vehicle.model_path().ok_or_else(|| rootcause::report!("Vehicle has no model_path"))?;
+        let dir = model_path.rsplit_once('/').map(|(d, _)| d).unwrap_or(model_path);
+        let model_dir = dir.rsplit('/').next().unwrap_or(dir);
+        let info = ShipInfo {
+            model_dir: model_dir.to_string(),
+            display_name: self.metadata.localized_name_from_param(&param),
+            param_index: param.index().to_string(),
+        };
+        let ship_param_name = Some(param.name().to_string());
+
+        self.load_ship_inner(info, Some(vehicle), ship_param_name, options)
     }
 
     /// Load a ship using a [`Vehicle`] reference instead of a name lookup.
@@ -458,21 +489,37 @@ impl ShipAssets {
             .metadata
             .params()
             .iter()
-            .find(|p| p.vehicle().and_then(|v| v.model_path()).map(|mp| mp.contains(model_dir)).unwrap_or(false));
+            .find(|p| p.vehicle().is_some_and(|v| std::ptr::eq(v, vehicle)))
+            .or_else(|| {
+                self.metadata.params().iter().find(|p| {
+                    p.vehicle()
+                        .is_some_and(|v| v.model_path() == Some(model_path) && v.permoflages() == vehicle.permoflages())
+                })
+            })
+            .or_else(|| {
+                self.metadata.params().iter().find(|p| p.vehicle().and_then(|v| v.model_path()) == Some(model_path))
+            })
+            .or_else(|| {
+                self.metadata.params().iter().find(|p| {
+                    p.vehicle().and_then(|v| v.model_path()).map(|mp| mp.contains(model_dir)).unwrap_or(false)
+                })
+            });
 
         let info = ShipInfo {
             model_dir: model_dir.to_string(),
             display_name: param.and_then(|p| self.metadata.localized_name_from_param(p)),
             param_index: param.map(|p| p.index().to_string()).unwrap_or_default(),
         };
+        let ship_param_name = param.map(|p| p.name().to_string());
 
-        self.load_ship_inner(info, Some(vehicle), options)
+        self.load_ship_inner(info, Some(vehicle), ship_param_name, options)
     }
 
     fn load_ship_inner(
         &self,
         info: ShipInfo,
         vehicle: Option<&Vehicle>,
+        ship_param_name: Option<String>,
         options: &ShipExportOptions,
     ) -> Result<ShipModelContext, Report> {
         let db = self.db()?;
@@ -518,9 +565,9 @@ impl ShipAssets {
         let hull_models = hull.models.clone();
 
         // Resolve material-based camouflage schemes (ship-specific + universal + expendable).
-        let ship_index = self.find_ship_index(&info.model_dir);
+        let ship_index = ship_param_name.or_else(|| self.find_ship_index(&info.model_dir));
         let ship_idx = ship_index.as_deref();
-        let mut mat_camo_schemes = self.discover_mat_camo_schemes(&info.model_dir, ship_idx);
+        let mut mat_camo_schemes = self.discover_mat_camo_schemes(vehicle, &info.model_dir, ship_idx);
         mat_camo_schemes.extend(self.discover_universal_camo_schemes(ship_idx));
         mat_camo_schemes.extend(self.discover_expendable_camo_schemes(ship_idx));
         {
@@ -556,14 +603,22 @@ impl ShipAssets {
     ///
     /// Follows: Vehicle.permoflages → Exterior.camouflage → camouflages.xml entry.
     /// Returns owned `MatCamoScheme` data (no lifetimes).
-    fn discover_mat_camo_schemes(&self, model_dir: &str, ship_index: Option<&str>) -> Vec<MatCamoScheme> {
+    fn discover_mat_camo_schemes(
+        &self,
+        vehicle: Option<&Vehicle>,
+        model_dir: &str,
+        ship_index: Option<&str>,
+    ) -> Vec<MatCamoScheme> {
         let camo_db = match &self.camo_db {
             Some(db) => db,
             None => return Vec::new(),
         };
-        let vehicle = match self.find_vehicle(model_dir) {
-            Ok(v) => v,
-            Err(_) => return Vec::new(),
+        let vehicle = match vehicle {
+            Some(v) => v,
+            None => match self.find_vehicle(model_dir) {
+                Ok(v) => v,
+                Err(_) => return Vec::new(),
+            },
         };
 
         let mut result = Vec::new();
@@ -1909,25 +1964,9 @@ impl ShipModelContext {
                 source.scheme_info(*id).ok_or_else(|| Report::new(camo_textures::CamoDecodeError::UnknownId(*id)))?;
             let scheme = source.decode(*id)?;
             let bases = decode_png_map(&tex_set.base);
-            let applied = camo_composite::apply_scheme(&scheme, &info.uv_transforms, info.use_color_scheme, &bases);
-
-            for (stem, app) in applied {
-                let (image, uv) = match app {
-                    camo_composite::CamoApplication::CompositeOverBase { texture, uv } => {
-                        // No shader here, so resolve it now. A stem is only classified
-                        // this way when it has a base, so an absent one cannot happen.
-                        let Some(base) = bases.get(&stem) else {
-                            continue;
-                        };
-                        (camo_composite::flatten_over_base(&texture, &uv, base), UvTransform::default())
-                    }
-                    camo_composite::CamoApplication::Replace { texture, uv } => (texture, uv),
-                };
-                tex_set.base.insert(stem.clone(), encode_png(&image)?);
-                if uv.scale != [1.0, 1.0] || uv.offset != [0.0, 0.0] {
-                    tex_set.base_uv_transforms.insert(stem, [uv.scale[0], uv.scale[1], uv.offset[0], uv.offset[1]]);
-                }
-            }
+            let composited = composite_scheme_for_export(&scheme, &info, &bases)?;
+            tex_set.base.extend(composited.textures);
+            tex_set.base_uv_transforms.extend(composited.uv_transforms);
             // Stems the scheme does not cover keep their base albedo, which is what
             // the game does: an uncovered part reverts to stock.
             return Ok(tex_set);
@@ -1936,20 +1975,60 @@ impl ShipModelContext {
         let CamoSelection::Variants(ids) = &self.options.camos else {
             return Ok(tex_set);
         };
+        if ids.is_empty() {
+            return Ok(tex_set);
+        }
 
+        let infos = source.scheme_infos();
+        let bases = decode_png_map(&tex_set.base);
         for (slot, id) in ids.iter().enumerate() {
-            let info =
-                source.scheme_info(*id).ok_or_else(|| Report::new(camo_textures::CamoDecodeError::UnknownId(*id)))?;
-            let textures = source.decode(*id)?;
-            tex_set.camo_schemes.push((info.display_name.clone(), textures));
-            for (stem, xform) in &info.uv_transforms {
-                tex_set
-                    .tiled_uv_transforms
-                    .insert((slot, stem.clone()), [xform.scale[0], xform.scale[1], xform.offset[0], xform.offset[1]]);
+            let info = infos.get(id.0).ok_or_else(|| Report::new(camo_textures::CamoDecodeError::UnknownId(*id)))?;
+            let scheme = source.decode(*id)?;
+            let composited = composite_scheme_for_export(&scheme, info, &bases)?;
+            tex_set.camo_schemes.push((info.display_name.clone(), composited.textures));
+            for (stem, xform) in composited.uv_transforms {
+                tex_set.tiled_uv_transforms.insert((slot, stem), xform);
             }
         }
         Ok(tex_set)
     }
+}
+
+/// Composited camo PNGs and any remaining non-identity UV transforms, keyed by MFM stem.
+struct CompositedCamo {
+    textures: HashMap<String, Vec<u8>>,
+    uv_transforms: HashMap<String, [f32; 4]>,
+}
+
+/// Composite a decoded scheme against the base albedos so coverage passthrough
+/// and recolor detail survive in glTF, which has no camo shader.
+fn composite_scheme_for_export(
+    scheme: &camo_textures::SchemeTextures,
+    info: &camo_textures::CamoSchemeInfo,
+    bases: &HashMap<String, camo_composite::RgbaImageData>,
+) -> Result<CompositedCamo, Report> {
+    let applied = camo_composite::apply_scheme(scheme, &info.uv_transforms, info.use_color_scheme, bases);
+    let mut textures = HashMap::with_capacity(applied.len());
+    let mut uv_transforms = HashMap::new();
+
+    for (stem, app) in applied {
+        let (image, uv) = match app {
+            camo_composite::CamoApplication::CompositeOverBase { texture, uv } => {
+                // `apply_scheme` emits `CompositeOverBase` only when a base exists.
+                let Some(base) = bases.get(&stem) else {
+                    continue;
+                };
+                (camo_composite::flatten_over_base(&texture, &uv, base), UvTransform::default())
+            }
+            camo_composite::CamoApplication::Replace { texture, uv } => (texture, uv),
+        };
+        textures.insert(stem.clone(), encode_png(&image)?);
+        if uv.scale != [1.0, 1.0] || uv.offset != [0.0, 0.0] {
+            uv_transforms.insert(stem, [uv.scale[0], uv.scale[1], uv.offset[0], uv.offset[1]]);
+        }
+    }
+
+    Ok(CompositedCamo { textures, uv_transforms })
 }
 
 /// Decode a stem-to-PNG map into raw RGBA. A stem whose PNG will not decode is
@@ -2837,5 +2916,52 @@ mod tests {
             arc_clone_elapsed < vec_clone_elapsed,
             "an Arc clone must be a refcount bump, not a memcpy of the buffer it points to"
         );
+    }
+
+    #[test]
+    fn composite_scheme_for_export_flattens_coverage_and_keeps_opaque_tiling() {
+        fn solid_png(rgba: [u8; 4]) -> Vec<u8> {
+            let img = image::RgbaImage::from_pixel(2, 2, image::Rgba(rgba));
+            let mut out = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut out, image::ImageFormat::Png).expect("encode png");
+            out.into_inner()
+        }
+
+        let base = camo_composite::RgbaImageData {
+            width: 2,
+            height: 2,
+            pixels: [180u8, 40, 30, 255].into_iter().cycle().take(16).collect(),
+        };
+        let mut bases = HashMap::new();
+        bases.insert("HULL".to_string(), base.clone());
+        bases.insert("DECK".to_string(), base);
+
+        let mut scheme = camo_textures::SchemeTextures::new();
+        // Transparent zone-mask passthrough must reveal the base albedo.
+        scheme.insert("HULL".to_string(), solid_png([10, 20, 30, 0]));
+        // Opaque tiled replacement keeps its UV transform for the glTF sampler.
+        scheme.insert("DECK".to_string(), solid_png([50, 100, 150, 255]));
+
+        let mut uv_transforms = HashMap::new();
+        uv_transforms.insert("DECK".to_string(), UvTransform { scale: [4.0, 4.0], offset: [0.25, 0.5] });
+
+        let info = camo_textures::CamoSchemeInfo {
+            id: CamoSchemeId(0),
+            display_name: "Test".to_string(),
+            raw_name: "test".to_string(),
+            origin: gltf_export::CamoOrigin::ShipSpecific,
+            use_color_scheme: false,
+            uv_transforms,
+        };
+
+        let composited = composite_scheme_for_export(&scheme, &info, &bases).expect("composite");
+
+        let hull_rgba = image::load_from_memory(&composited.textures["HULL"]).expect("decode hull").to_rgba8();
+        assert_eq!(hull_rgba.get_pixel(0, 0).0, [180, 40, 30, 255], "passthrough texels flatten to base");
+        assert!(!composited.uv_transforms.contains_key("HULL"));
+
+        let deck_rgba = image::load_from_memory(&composited.textures["DECK"]).expect("decode deck").to_rgba8();
+        assert_eq!(deck_rgba.get_pixel(0, 0).0, [50, 100, 150, 255]);
+        assert_eq!(composited.uv_transforms.get("DECK"), Some(&[4.0, 4.0, 0.25, 0.5]));
     }
 }

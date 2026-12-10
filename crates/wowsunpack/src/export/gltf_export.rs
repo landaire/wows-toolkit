@@ -174,8 +174,8 @@ pub fn export_glb(
     });
     root.scene = Some(scene);
 
-    // Add KHR_materials_variants root extension if we have camo schemes.
-    add_variants_extension(&mut root, texture_set);
+    // Add root extension declarations for variants and texture transforms.
+    add_texture_extensions(&mut root, texture_set);
 
     // Serialize and write GLB.
     let json_string =
@@ -2962,27 +2962,31 @@ fn add_armor_primitive_to_root(
     })
 }
 
-/// Add `KHR_materials_variants` root extension and `extensionsUsed` entry.
-///
-/// Creates variant definitions at the glTF root so that each camo scheme name
-/// appears as a selectable variant in viewers like Blender.
-fn add_variants_extension(root: &mut json::Root, texture_set: &TextureSet) {
-    if texture_set.camo_schemes.is_empty() {
-        return;
+/// Add `KHR_materials_variants` and `KHR_texture_transform` root entries when
+/// the exported scene uses them.
+fn add_texture_extensions(root: &mut json::Root, texture_set: &TextureSet) {
+    if !texture_set.camo_schemes.is_empty() {
+        let variants: Vec<json::extensions::scene::khr_materials_variants::Variant> = texture_set
+            .camo_schemes
+            .iter()
+            .map(|(name, _)| json::extensions::scene::khr_materials_variants::Variant { name: name.clone() })
+            .collect();
+
+        let ext = json::extensions::root::KhrMaterialsVariants { variants };
+        root.extensions = Some(json::extensions::root::Root { khr_materials_variants: Some(ext) });
+        root.extensions_used.push("KHR_materials_variants".to_string());
     }
 
-    let variants: Vec<json::extensions::scene::khr_materials_variants::Variant> = texture_set
-        .camo_schemes
-        .iter()
-        .map(|(name, _)| json::extensions::scene::khr_materials_variants::Variant { name: name.clone() })
-        .collect();
-
-    let ext = json::extensions::root::KhrMaterialsVariants { variants };
-    root.extensions = Some(json::extensions::root::Root { khr_materials_variants: Some(ext) });
-
-    root.extensions_used.push("KHR_materials_variants".to_string());
-
-    if !texture_set.tiled_uv_transforms.is_empty() {
+    let uses_texture_transform = root.materials.iter().any(|material| {
+        material
+            .pbr_metallic_roughness
+            .base_color_texture
+            .as_ref()
+            .and_then(|info| info.extensions.as_ref())
+            .and_then(|ext| ext.texture_transform.as_ref())
+            .is_some()
+    });
+    if uses_texture_transform {
         root.extensions_used.push("KHR_texture_transform".to_string());
     }
 }
@@ -3916,8 +3920,8 @@ pub fn export_ship_glb(
     });
     root.scene = Some(scene);
 
-    // Add KHR_materials_variants root extension if we have camo schemes.
-    add_variants_extension(&mut root, texture_set);
+    // Add root extension declarations for variants and texture transforms.
+    add_texture_extensions(&mut root, texture_set);
 
     // Serialize and write GLB.
     let json_string =
@@ -4059,5 +4063,52 @@ mod tests {
             VertexHandedness::Left,
             "a static mesh is not skinned to the bones it names"
         );
+    }
+
+    #[test]
+    fn baked_tiled_material_declares_texture_transform_without_variants() {
+        let mut root = json::Root::default();
+        let mut bin = Vec::new();
+        let mut mat_cache = MaterialCache::new();
+        let mut image_cache = ImageCache::new();
+
+        let prim = DecodedPrimitive {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            indices: vec![0, 1, 2],
+            material_name: "hull_mat".to_string(),
+            mfm_stem: Some("HULL".to_string()),
+            mfm_full_path: None,
+            mfm_path_id: 0,
+        };
+        let mut tex_set = TextureSet::empty();
+        tex_set.base.insert("HULL".to_string(), vec![1u8, 2, 3, 4]);
+        tex_set.base_uv_transforms.insert("HULL".to_string(), [4.0, 4.0, 0.0, 0.0]);
+
+        add_primitive_to_root(&mut root, &mut bin, &prim, &tex_set, &mut mat_cache, &mut image_cache)
+            .expect("add primitive");
+        add_texture_extensions(&mut root, &tex_set);
+
+        assert!(
+            root.extensions_used.contains(&"KHR_texture_transform".to_string()),
+            "baked tiled material must declare KHR_texture_transform in extensionsUsed"
+        );
+        assert!(
+            !root.extensions_used.contains(&"KHR_materials_variants".to_string()),
+            "baked export has no variants extension"
+        );
+    }
+
+    #[test]
+    fn untransformed_materials_omit_texture_transform_extension() {
+        let mut root = json::Root::default();
+        let mut bin = Vec::new();
+        let mut cache = ImageCache::new();
+
+        create_textured_material(&mut root, &mut bin, &mut cache, &[1u8, 2, 3, 4], "hull", None, None);
+        add_texture_extensions(&mut root, &TextureSet::empty());
+
+        assert!(root.extensions_used.is_empty());
     }
 }
