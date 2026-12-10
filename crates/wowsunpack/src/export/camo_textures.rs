@@ -30,6 +30,16 @@ pub enum CamoDecodeError {
 /// not-yet-decoded (absence from any cache).
 pub type SchemeTextures = HashMap<String, Vec<u8>>;
 
+/// Stable identity of a camo scheme across ship reloads and export probes.
+/// Unlike [`CamoSchemeId`], which indexes one load's list, this identifies a
+/// scheme by origin, raw camo name, and color scheme palette.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CamoSchemeKey {
+    pub origin: CamoOrigin,
+    pub raw_name: String,
+    pub color_scheme: Option<String>,
+}
+
 /// Cheap per-scheme metadata for the picker; carries no decoded textures.
 #[derive(Debug, Clone)]
 pub struct CamoSchemeInfo {
@@ -38,10 +48,21 @@ pub struct CamoSchemeInfo {
     /// The camouflages.xml/legacy scheme name, untranslated. Used to spot the
     /// "default" scheme under any locale, since `display_name` may be translated.
     pub raw_name: String,
+    /// The `camouflages.xml` `<colorScheme>` name, when this scheme uses one.
+    pub color_scheme: Option<String>,
+    /// True when this entry is an alternate color scheme palette rather than the
+    /// camo's primary palette.
+    pub is_alternate_color_scheme: bool,
     pub origin: CamoOrigin,
     pub use_color_scheme: bool,
     /// mfm stem to UV scale/offset for tiled schemes; absent stem means identity.
     pub uv_transforms: HashMap<String, UvTransform>,
+}
+
+impl CamoSchemeInfo {
+    pub fn key(&self) -> CamoSchemeKey {
+        CamoSchemeKey { origin: self.origin, raw_name: self.raw_name.clone(), color_scheme: self.color_scheme.clone() }
+    }
 }
 
 /// Decode one filename-scanned (LegacyScan) scheme: the textures WoWs already
@@ -143,6 +164,8 @@ pub struct OwnedMatScheme {
     pub textures: HashMap<String, String>,
     pub tiled: bool,
     pub use_color_scheme: bool,
+    pub color_scheme_name: Option<String>,
+    pub is_alternate_color_scheme: bool,
     pub color_scheme_colors: Option<[[f32; 4]; 4]>,
     pub uv_transforms: HashMap<String, UvTransform>,
     pub origin: CamoOrigin,
@@ -198,7 +221,8 @@ impl CamoTextureSource {
     }
 
     pub fn scheme_infos(&self) -> Vec<CamoSchemeInfo> {
-        self.kinds
+        let mut infos: Vec<CamoSchemeInfo> = self
+            .kinds
             .iter()
             .enumerate()
             .map(|(idx, kind)| {
@@ -208,6 +232,8 @@ impl CamoTextureSource {
                         id,
                         display_name: self.legacy_schemes[*i].clone(),
                         raw_name: self.legacy_schemes[*i].clone(),
+                        color_scheme: None,
+                        is_alternate_color_scheme: false,
                         origin: CamoOrigin::LegacyScan,
                         use_color_scheme: false,
                         uv_transforms: HashMap::new(),
@@ -218,6 +244,8 @@ impl CamoTextureSource {
                             id,
                             display_name: s.display_name.clone(),
                             raw_name: s.camo_name.clone(),
+                            color_scheme: s.color_scheme_name.clone(),
+                            is_alternate_color_scheme: s.is_alternate_color_scheme,
                             origin: s.origin,
                             use_color_scheme: s.use_color_scheme,
                             uv_transforms: self.mat_uv_by_stem(s),
@@ -225,7 +253,9 @@ impl CamoTextureSource {
                     }
                 }
             })
-            .collect()
+            .collect();
+        number_repeated_names(&mut infos);
+        infos
     }
 
     /// Per-stem UV transforms, mirroring the eager path's `tiled_uv_transforms`
@@ -345,9 +375,68 @@ impl CamoTextureSource {
         self.scheme_infos().into_iter().find(|i| i.id == id)
     }
 
+    /// The `camouflages.xml` `<colorScheme>` name for `id`, if it uses one.
+    pub fn scheme_color_scheme_name(&self, id: CamoSchemeId) -> Option<&str> {
+        match self.kinds.get(id.0)? {
+            CamoSchemeKind::Legacy(_) => None,
+            CamoSchemeKind::Mat(i) => self.mat_schemes[*i].color_scheme_name.as_deref(),
+        }
+    }
+
     /// The id whose display name matches, for callers that name a scheme rather
     /// than index it (the CLI). Case-insensitive; first match wins.
     pub fn resolve_display_name(&self, name: &str) -> Option<CamoSchemeId> {
         self.scheme_infos().into_iter().find(|i| i.display_name.eq_ignore_ascii_case(name)).map(|i| i.id)
+    }
+}
+
+/// Numbers the second and later schemes sharing a display name, so viewers,
+/// export dialogs, and glTF variant names distinguish them identically.
+fn number_repeated_names(infos: &mut [CamoSchemeInfo]) {
+    let mut used: HashSet<String> = infos.iter().map(|info| info.display_name.clone()).collect();
+    let mut seen: HashSet<String> = HashSet::with_capacity(infos.len());
+    let mut next_suffix: HashMap<String, u32> = HashMap::new();
+
+    for info in infos {
+        if seen.insert(info.display_name.clone()) {
+            continue;
+        }
+        let base = info.display_name.clone();
+        let count = next_suffix.entry(base.clone()).or_insert(2);
+        let mut candidate = format!("{base} ({count})");
+        while used.contains(&candidate) {
+            *count += 1;
+            candidate = format!("{base} ({count})");
+        }
+        *count += 1;
+        used.insert(candidate.clone());
+        seen.insert(candidate.clone());
+        info.display_name = candidate;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(id: usize, name: &str) -> CamoSchemeInfo {
+        CamoSchemeInfo {
+            id: CamoSchemeId(id),
+            display_name: name.to_string(),
+            raw_name: format!("raw_{id}"),
+            color_scheme: None,
+            is_alternate_color_scheme: false,
+            origin: CamoOrigin::ShipSpecific,
+            use_color_scheme: false,
+            uv_transforms: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn number_repeated_names_disambiguates_and_avoids_existing_numbered_names() {
+        let mut infos = vec![info(0, "Type 5"), info(1, "Type 5 (2)"), info(2, "Type 5"), info(3, "Type 5")];
+        number_repeated_names(&mut infos);
+        let names: Vec<&str> = infos.iter().map(|i| i.display_name.as_str()).collect();
+        assert_eq!(names, vec!["Type 5", "Type 5 (2)", "Type 5 (3)", "Type 5 (4)"]);
     }
 }

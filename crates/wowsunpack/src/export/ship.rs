@@ -565,15 +565,15 @@ impl ShipAssets {
         let hull_models = hull.models.clone();
 
         // Resolve material-based camouflage schemes (ship-specific + universal + expendable).
+        // Share `seen_camo_names` across sources so each camo expands all of its color
+        // schemes under its highest-priority origin without cross-origin duplicates.
         let ship_index = ship_param_name.or_else(|| self.find_ship_index(&info.model_dir));
         let ship_idx = ship_index.as_deref();
-        let mut mat_camo_schemes = self.discover_mat_camo_schemes(vehicle, &info.model_dir, ship_idx);
-        mat_camo_schemes.extend(self.discover_universal_camo_schemes(ship_idx));
-        mat_camo_schemes.extend(self.discover_expendable_camo_schemes(ship_idx));
-        {
-            let mut seen = HashSet::new();
-            mat_camo_schemes.retain(|s| seen.insert(s.camo_name.clone()));
-        }
+        let mut seen_camo_names = HashSet::new();
+        let mut mat_camo_schemes =
+            self.discover_mat_camo_schemes(vehicle, &info.model_dir, ship_idx, &mut seen_camo_names);
+        mat_camo_schemes.extend(self.discover_universal_camo_schemes(ship_idx, &mut seen_camo_names));
+        mat_camo_schemes.extend(self.discover_expendable_camo_schemes(ship_idx, &mut seen_camo_names));
 
         // Extract armor thickness map and hit locations from GameParams.
         let armor_map = vehicle.and_then(|v| v.armor().cloned());
@@ -601,13 +601,14 @@ impl ShipAssets {
 
     /// Discover material-based camo schemes available for a ship via GameParams.
     ///
-    /// Follows: Vehicle.permoflages → Exterior.camouflage → camouflages.xml entry.
+    /// Follows: Vehicle.permoflages -> Exterior.camouflage -> camouflages.xml entry.
     /// Returns owned `MatCamoScheme` data (no lifetimes).
     fn discover_mat_camo_schemes(
         &self,
         vehicle: Option<&Vehicle>,
         model_dir: &str,
         ship_index: Option<&str>,
+        seen_camo_names: &mut HashSet<String>,
     ) -> Vec<MatCamoScheme> {
         let camo_db = match &self.camo_db {
             Some(db) => db,
@@ -622,7 +623,6 @@ impl ShipAssets {
         };
 
         let mut result = Vec::new();
-        let mut seen_camo_names = HashSet::new();
 
         for permo_name in vehicle.permoflages() {
             // permoflages entries are param names (e.g. "PCEM017_Steel_10lvl"), not indices.
@@ -645,21 +645,20 @@ impl ShipAssets {
                 continue;
             };
 
-            // Deduplicate by camo name (multiple exteriors can share the same camo).
-            if !seen_camo_names.insert(camo_name.to_string()) {
-                continue;
-            }
-
             let Some(entry) = camo_db.get(camo_name, ship_index) else {
                 continue;
             };
             if entry.textures.is_empty() {
                 continue;
             }
+            // Deduplicate by camo name (multiple exteriors can share the same camo).
+            if !seen_camo_names.insert(camo_name.to_string()) {
+                continue;
+            }
 
             // Build display name from translation.
             // Exterior entries use IDS_{NAME_UPPER} as the translation key
-            // (e.g. "PCEM017_Steel_10lvl" → "IDS_PCEM017_STEEL_10LVL").
+            // (e.g. "PCEM017_Steel_10lvl" -> "IDS_PCEM017_STEEL_10LVL").
             let ids_key = format!("IDS_{}", permo_name.to_uppercase());
             let display_name = self
                 .metadata
@@ -670,21 +669,14 @@ impl ShipAssets {
                 })
                 .unwrap_or_else(|| camo_name.to_string());
 
-            // A color scheme means the texture is a zone mask that must be colorized,
-            // regardless of `tiled` (which only controls UV repetition).
-            let color_scheme_colors =
-                entry.color_scheme.as_ref().and_then(|cs_name| camo_db.color_scheme(cs_name)).map(|cs| cs.colors);
-
-            result.push(MatCamoScheme {
-                display_name,
-                textures: entry.textures.clone(),
-                tiled: entry.tiled,
-                use_color_scheme: entry.use_color_scheme,
-                color_scheme_colors,
-                uv_transforms: entry.uv_transforms.clone(),
-                camo_name: camo_name.to_string(),
-                origin: gltf_export::CamoOrigin::ShipSpecific,
-            });
+            push_camo_schemes(
+                &mut result,
+                camo_db,
+                entry,
+                camo_name,
+                &display_name,
+                gltf_export::CamoOrigin::ShipSpecific,
+            );
         }
 
         result
@@ -693,14 +685,17 @@ impl ShipAssets {
     /// Discover universal camouflage schemes: MSkin-species exteriors flagged
     /// isTileflage (the game's global tile-camo set, available to all ships).
     /// Deduplicated by camouflage name.
-    fn discover_universal_camo_schemes(&self, ship_index: Option<&str>) -> Vec<MatCamoScheme> {
+    fn discover_universal_camo_schemes(
+        &self,
+        ship_index: Option<&str>,
+        seen_camo_names: &mut HashSet<String>,
+    ) -> Vec<MatCamoScheme> {
         let camo_db = match &self.camo_db {
             Some(db) => db,
             None => return Vec::new(),
         };
 
         let mut result = Vec::new();
-        let mut seen_camo_names = HashSet::new();
 
         for param in self.metadata.params() {
             let name = param.name();
@@ -719,14 +714,13 @@ impl ShipAssets {
             let Some(camo_name) = exterior.camouflage() else {
                 continue;
             };
-            if !seen_camo_names.insert(camo_name.to_string()) {
-                continue;
-            }
-
             let Some(entry) = camo_db.get(camo_name, ship_index) else {
                 continue;
             };
             if entry.textures.is_empty() {
+                continue;
+            }
+            if !seen_camo_names.insert(camo_name.to_string()) {
                 continue;
             }
 
@@ -735,21 +729,14 @@ impl ShipAssets {
                 .localized_name_from_id(&TranslationKey::new(format!("IDS_{}", name.to_uppercase())))
                 .unwrap_or_else(|| camo_name.to_string());
 
-            // A color scheme means the texture is a zone mask that must be colorized,
-            // regardless of `tiled` (which only controls UV repetition).
-            let color_scheme_colors =
-                entry.color_scheme.as_ref().and_then(|cs_name| camo_db.color_scheme(cs_name)).map(|cs| cs.colors);
-
-            result.push(MatCamoScheme {
-                display_name,
-                textures: entry.textures.clone(),
-                tiled: entry.tiled,
-                use_color_scheme: entry.use_color_scheme,
-                color_scheme_colors,
-                uv_transforms: entry.uv_transforms.clone(),
-                camo_name: camo_name.to_string(),
-                origin: gltf_export::CamoOrigin::Universal,
-            });
+            push_camo_schemes(
+                &mut result,
+                camo_db,
+                entry,
+                camo_name,
+                &display_name,
+                gltf_export::CamoOrigin::Universal,
+            );
         }
 
         result
@@ -757,13 +744,16 @@ impl ShipAssets {
 
     /// Discover expendable (consumable) camouflages: species `Camouflage` (the PCEC* paint camos).
     /// These are available to all ships via the exterior slot system, not `permoflages`.
-    fn discover_expendable_camo_schemes(&self, ship_index: Option<&str>) -> Vec<MatCamoScheme> {
+    fn discover_expendable_camo_schemes(
+        &self,
+        ship_index: Option<&str>,
+        seen_camo_names: &mut HashSet<String>,
+    ) -> Vec<MatCamoScheme> {
         let camo_db = match &self.camo_db {
             Some(db) => db,
             None => return Vec::new(),
         };
         let mut result = Vec::new();
-        let mut seen_camo_names = HashSet::new();
         for param in self.metadata.params() {
             if !matches!(param.species(), Some(Recognized::Known(Species::Camouflage))) {
                 continue;
@@ -778,31 +768,28 @@ impl ShipAssets {
             let Some(camo_name) = exterior.camouflage() else {
                 continue;
             };
-            if !seen_camo_names.insert(camo_name.to_string()) {
-                continue;
-            }
             let Some(entry) = camo_db.get(camo_name, ship_index) else {
                 continue;
             };
             if entry.textures.is_empty() {
                 continue;
             }
+            if !seen_camo_names.insert(camo_name.to_string()) {
+                continue;
+            }
             let display_name = self
                 .metadata
                 .localized_name_from_id(&TranslationKey::new(format!("IDS_{}", param.name().to_uppercase())))
                 .unwrap_or_else(|| camo_name.to_string());
-            let color_scheme_colors =
-                entry.color_scheme.as_ref().and_then(|cs| camo_db.color_scheme(cs)).map(|cs| cs.colors);
-            result.push(MatCamoScheme {
-                display_name,
-                textures: entry.textures.clone(),
-                tiled: entry.tiled,
-                use_color_scheme: entry.use_color_scheme,
-                color_scheme_colors,
-                uv_transforms: entry.uv_transforms.clone(),
-                camo_name: camo_name.to_string(),
-                origin: gltf_export::CamoOrigin::Expendable,
-            });
+
+            push_camo_schemes(
+                &mut result,
+                camo_db,
+                entry,
+                camo_name,
+                &display_name,
+                gltf_export::CamoOrigin::Expendable,
+            );
         }
         result
     }
@@ -1854,10 +1841,19 @@ impl ShipModelContext {
         // `ExportSizeModel::insert_scheme_ladders`.
         let mut scheme_ladders: HashMap<CamoSchemeId, Vec<(String, size_estimate::TextureLadder)>> = HashMap::new();
         for id in self.options.camos.priced_scheme_ids() {
+            let cs_name = source.scheme_color_scheme_name(id);
             let ladders: Vec<(String, size_estimate::TextureLadder)> = source
                 .scheme_texture_paths(id, &reachable)?
                 .into_iter()
-                .filter_map(|path| ladder_for(&path).map(|l| (path, l)))
+                .filter_map(|path| {
+                    let ladder = ladder_for(&path)?;
+                    // Two color palettes over the same DDS mask bake to distinct PNGs.
+                    let key = match cs_name {
+                        Some(cs) => format!("{path}#{cs}"),
+                        None => path,
+                    };
+                    Some((key, ladder))
+                })
                 .collect();
             scheme_ladders.insert(id, ladders);
         }
@@ -1895,10 +1891,18 @@ impl ShipModelContext {
 
         ids.iter()
             .map(|&id| {
+                let cs_name = source.scheme_color_scheme_name(id);
                 let ladders: size_estimate::SchemeLadders = source
                     .scheme_texture_paths(id, &reachable)?
                     .into_iter()
-                    .filter_map(|path| ladder_for(&path).map(|l| (path, l)))
+                    .filter_map(|path| {
+                        let ladder = ladder_for(&path)?;
+                        let key = match cs_name {
+                            Some(cs) => format!("{path}#{cs}"),
+                            None => path,
+                        };
+                        Some((key, ladder))
+                    })
                     .collect();
                 Ok((id, ladders))
             })
@@ -2372,6 +2376,61 @@ fn model_space_hardpoints(
     hardpoints
 }
 
+/// Expand a `camouflages.xml` entry into one `MatCamoScheme` per resolved color
+/// scheme palette (primary first, followed by alternates). Entries without any
+/// resolved color scheme emit a single raw-texture scheme.
+fn push_camo_schemes(
+    result: &mut Vec<MatCamoScheme>,
+    camo_db: &CamouflageDb,
+    entry: &camouflage::CamouflageEntry,
+    camo_name: &str,
+    display_name: &str,
+    origin: gltf_export::CamoOrigin,
+) {
+    let resolved: Vec<(&str, [[f32; 4]; 4])> = entry
+        .color_schemes
+        .iter()
+        .filter_map(|cs_name| camo_db.color_scheme(cs_name).map(|cs| (cs_name.as_str(), cs.colors)))
+        .collect();
+
+    if resolved.is_empty() {
+        result.push(MatCamoScheme {
+            display_name: display_name.to_string(),
+            textures: entry.textures.clone(),
+            tiled: entry.tiled,
+            use_color_scheme: entry.use_color_scheme,
+            color_scheme_name: None,
+            is_alternate_color_scheme: false,
+            color_scheme_colors: None,
+            uv_transforms: entry.uv_transforms.clone(),
+            camo_name: camo_name.to_string(),
+            origin,
+        });
+        return;
+    }
+
+    let alt_count = resolved.len() - 1;
+    for (idx, (cs_name, colors)) in resolved.into_iter().enumerate() {
+        let scheme_display_name = match idx {
+            0 => display_name.to_string(),
+            _ if alt_count == 1 => format!("{display_name} (Alt)"),
+            alt_idx => format!("{display_name} (Alt {alt_idx})"),
+        };
+        result.push(MatCamoScheme {
+            display_name: scheme_display_name,
+            textures: entry.textures.clone(),
+            tiled: entry.tiled,
+            use_color_scheme: entry.use_color_scheme,
+            color_scheme_name: Some(cs_name.to_string()),
+            is_alternate_color_scheme: idx > 0,
+            color_scheme_colors: Some(colors),
+            uv_transforms: entry.uv_transforms.clone(),
+            camo_name: camo_name.to_string(),
+            origin,
+        });
+    }
+}
+
 /// Pre-resolved material-based camouflage scheme (owned data, no lifetimes).
 struct MatCamoScheme {
     /// Display name for the variant (translated or fallback).
@@ -2382,6 +2441,10 @@ struct MatCamoScheme {
     tiled: bool,
     /// Whether the camo recolors over the base albedo (preserving ship detail) vs pasting opaque.
     use_color_scheme: bool,
+    /// The `camouflages.xml` `<colorScheme>` name, when this scheme uses one.
+    color_scheme_name: Option<String>,
+    /// True when this scheme is an alternate color palette rather than the primary one.
+    is_alternate_color_scheme: bool,
     /// Resolved color scheme colors when the camo references one (4 RGBA, linear).
     color_scheme_colors: Option<[[f32; 4]; 4]>,
     /// Per-part UV transforms for tiled camos. Key = part category (lowercase).
@@ -2399,6 +2462,8 @@ impl MatCamoScheme {
             textures: self.textures.clone(),
             tiled: self.tiled,
             use_color_scheme: self.use_color_scheme,
+            color_scheme_name: self.color_scheme_name.clone(),
+            is_alternate_color_scheme: self.is_alternate_color_scheme,
             color_scheme_colors: self.color_scheme_colors,
             uv_transforms: self.uv_transforms.clone(),
             origin: self.origin,
@@ -2949,6 +3014,8 @@ mod tests {
             id: CamoSchemeId(0),
             display_name: "Test".to_string(),
             raw_name: "test".to_string(),
+            color_scheme: None,
+            is_alternate_color_scheme: false,
             origin: gltf_export::CamoOrigin::ShipSpecific,
             use_color_scheme: false,
             uv_transforms,
@@ -2963,5 +3030,95 @@ mod tests {
         let deck_rgba = image::load_from_memory(&composited.textures["DECK"]).expect("decode deck").to_rgba8();
         assert_eq!(deck_rgba.get_pixel(0, 0).0, [50, 100, 150, 255]);
         assert_eq!(composited.uv_transforms.get("DECK"), Some(&[4.0, 4.0, 0.25, 0.5]));
+    }
+
+    #[test]
+    fn push_camo_schemes_expands_alternate_color_schemes() {
+        let xml = r#"
+        <data>
+            <colorScheme>
+                <name>cs_a</name>
+                <color0>0.1 0.1 0.1 1.0</color0>
+                <color1>0.2 0.2 0.2 1.0</color1>
+                <color2>0.3 0.3 0.3 1.0</color2>
+                <color3>0.4 0.4 0.4 1.0</color3>
+            </colorScheme>
+            <colorScheme>
+                <name>cs_b</name>
+                <color0>0.5 0.1 0.1 1.0</color0>
+                <color1>0.6 0.2 0.2 1.0</color1>
+                <color2>0.7 0.3 0.3 1.0</color2>
+                <color3>0.8 0.4 0.4 1.0</color3>
+            </colorScheme>
+            <colorScheme>
+                <name>cs_c</name>
+                <color0>0.1 0.5 0.1 1.0</color0>
+                <color1>0.2 0.6 0.2 1.0</color1>
+                <color2>0.3 0.7 0.3 1.0</color2>
+                <color3>0.4 0.8 0.4 1.0</color3>
+            </colorScheme>
+            <camouflage>
+                <name>two_palettes</name>
+                <colorSchemes>cs_a cs_b</colorSchemes>
+                <Textures><Hull>hull.dds</Hull></Textures>
+            </camouflage>
+            <camouflage>
+                <name>three_palettes</name>
+                <colorSchemes>cs_a cs_b cs_c</colorSchemes>
+                <Textures><Hull>hull.dds</Hull></Textures>
+            </camouflage>
+            <camouflage>
+                <name>unresolved_palette</name>
+                <colorSchemes>cs_missing</colorSchemes>
+                <Textures><Hull>hull.dds</Hull></Textures>
+            </camouflage>
+        </data>
+        "#;
+        let db = CamouflageDb::parse(xml).expect("parse");
+
+        let mut two = Vec::new();
+        push_camo_schemes(
+            &mut two,
+            &db,
+            db.get("two_palettes", None).unwrap(),
+            "two_palettes",
+            "Type 5",
+            gltf_export::CamoOrigin::ShipSpecific,
+        );
+        assert_eq!(two.len(), 2);
+        assert_eq!(two[0].display_name, "Type 5");
+        assert_eq!(two[0].color_scheme_name.as_deref(), Some("cs_a"));
+        assert!(!two[0].is_alternate_color_scheme);
+        assert_eq!(two[1].display_name, "Type 5 (Alt)");
+        assert_eq!(two[1].color_scheme_name.as_deref(), Some("cs_b"));
+        assert!(two[1].is_alternate_color_scheme);
+        assert_ne!(two[0].color_scheme_colors, two[1].color_scheme_colors);
+
+        let mut three = Vec::new();
+        push_camo_schemes(
+            &mut three,
+            &db,
+            db.get("three_palettes", None).unwrap(),
+            "three_palettes",
+            "Type 6",
+            gltf_export::CamoOrigin::ShipSpecific,
+        );
+        let names: Vec<&str> = three.iter().map(|s| s.display_name.as_str()).collect();
+        assert_eq!(names, vec!["Type 6", "Type 6 (Alt 1)", "Type 6 (Alt 2)"]);
+
+        let mut unresolved = Vec::new();
+        push_camo_schemes(
+            &mut unresolved,
+            &db,
+            db.get("unresolved_palette", None).unwrap(),
+            "unresolved_palette",
+            "Raw Paint",
+            gltf_export::CamoOrigin::ShipSpecific,
+        );
+        assert_eq!(unresolved.len(), 1);
+        assert_eq!(unresolved[0].display_name, "Raw Paint");
+        assert_eq!(unresolved[0].color_scheme_name, None);
+        assert_eq!(unresolved[0].color_scheme_colors, None);
+        assert!(!unresolved[0].is_alternate_color_scheme);
     }
 }

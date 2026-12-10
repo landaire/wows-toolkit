@@ -94,12 +94,17 @@ pub fn draft_to_options(draft: &ExportDraft) -> ShipExportOptions {
 }
 
 /// The scheme the dialog pre-ticks. Matched on the raw camo name as well as the
-/// label, so a locale that translates "Default" does not hide it. A ship with no
-/// such scheme starts with nothing ticked, which exports its stock appearance.
+/// label, so a locale that translates "Default" does not hide it. Alternate
+/// color palettes of the default camo are excluded so the primary palette wins.
+/// A ship with no such scheme starts with nothing ticked, which exports its
+/// stock appearance.
 pub fn default_camo(schemes: &[CamoSchemeInfo]) -> Option<CamoSchemeId> {
     schemes
         .iter()
-        .find(|s| s.raw_name.eq_ignore_ascii_case("default") || s.display_name.eq_ignore_ascii_case("default"))
+        .find(|s| {
+            !s.is_alternate_color_scheme
+                && (s.raw_name.eq_ignore_ascii_case("default") || s.display_name.eq_ignore_ascii_case("default"))
+        })
         .map(|s| s.id)
 }
 
@@ -137,5 +142,42 @@ impl ExportDefaults {
 
     pub async fn save(&self, pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
         wows_toolkit_config::queries::set_setting(pool, Self::SETTING_KEY, self).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use wowsunpack::export::gltf_export::CamoOrigin;
+
+    use super::*;
+
+    #[test]
+    fn default_camo_ignores_alternate_color_scheme_palettes() {
+        let schemes = vec![
+            CamoSchemeInfo {
+                id: CamoSchemeId(0),
+                display_name: "Default (Alt)".to_string(),
+                raw_name: "default".to_string(),
+                color_scheme: Some("scheme_alt".to_string()),
+                is_alternate_color_scheme: true,
+                origin: CamoOrigin::ShipSpecific,
+                use_color_scheme: true,
+                uv_transforms: HashMap::new(),
+            },
+            CamoSchemeInfo {
+                id: CamoSchemeId(1),
+                display_name: "Default".to_string(),
+                raw_name: "default".to_string(),
+                color_scheme: Some("scheme_primary".to_string()),
+                is_alternate_color_scheme: false,
+                origin: CamoOrigin::ShipSpecific,
+                use_color_scheme: true,
+                uv_transforms: HashMap::new(),
+            },
+        ];
+
+        assert_eq!(default_camo(&schemes), Some(CamoSchemeId(1)));
     }
 }

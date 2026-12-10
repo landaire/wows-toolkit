@@ -4,13 +4,11 @@
 //! cancelled, so a load that is superseded or whose pane closes stops doing
 //! work.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
 use rootcause::Report;
-use wowsunpack::export::camo_textures::CamoSchemeInfo;
 use wowsunpack::export::ship::ShipModelContext;
 use wowsunpack::export::texture::TextureLod;
 
@@ -165,8 +163,7 @@ impl RestJob {
             }
             Self::Camo(ctx) => {
                 let source = ctx.camo_texture_source().map_err(|report| RestJobError::Camo { report })?;
-                let mut infos = source.scheme_infos();
-                number_repeated_names(&mut infos);
+                let infos = source.scheme_infos();
                 cancel.checkpoint()?;
                 let _ = scene.camo_source.set(source);
                 let _ = scene.camo_scheme_infos.set(infos);
@@ -179,19 +176,6 @@ impl RestJob {
         }
 
         Ok(())
-    }
-}
-
-/// Numbers the second and later schemes sharing a name, so the picker tells
-/// them apart.
-fn number_repeated_names(infos: &mut [CamoSchemeInfo]) {
-    let mut counts: HashMap<String, u32> = HashMap::new();
-    for info in infos {
-        let count = counts.entry(info.display_name.clone()).or_insert(0);
-        *count += 1;
-        if *count > 1 {
-            info.display_name = format!("{} ({count})", info.display_name);
-        }
     }
 }
 

@@ -2237,7 +2237,7 @@ fn place_on_node(visual: &VisualPrototype, rs: &RenderSet, verts: &mut UnpackedV
 }
 
 /// Where a camo scheme came from, for UI grouping.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CamoOrigin {
     /// The ship's own permanent camo (permoflage/skin).
     ShipSpecific,

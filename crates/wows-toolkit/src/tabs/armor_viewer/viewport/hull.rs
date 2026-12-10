@@ -56,17 +56,18 @@ use crate::long_job::long_job;
 use crate::shell::Shell;
 use crate::tabs::armor_viewer::panels::export::write_glb;
 
-/// Finds the scheme `old_id` named in `old_infos` in `new_infos`, by name. A `CamoSchemeId` is an
-/// index into one load's scheme list, which a reload rebuilds, so the id alone can point at
-/// another scheme or at nothing. `None` when `old_id` is unknown or no scheme of its name
-/// survived the reload.
+/// Finds the scheme `old_id` named in `old_infos` in `new_infos`, by stable
+/// key (origin, raw name, color scheme). A `CamoSchemeId` is an index into one
+/// load's scheme list, which a reload rebuilds, so the id alone can point at
+/// another scheme or at nothing. `None` when `old_id` is unknown or no matching
+/// scheme survived the reload.
 fn remap_camo_selection(
     old_infos: &[CamoSchemeInfo],
     new_infos: &[CamoSchemeInfo],
     old_id: CamoSchemeId,
 ) -> Option<CamoSchemeId> {
-    let name = &old_infos.iter().find(|i| i.id == old_id)?.display_name;
-    new_infos.iter().find(|i| &i.display_name == name).map(|i| i.id)
+    let key = old_infos.iter().find(|i| i.id == old_id)?.key();
+    new_infos.iter().find(|i| i.key() == key).map(|i| i.id)
 }
 
 /// A reloaded scene, with the camo that was selected composited onto it and the background jobs
@@ -807,6 +808,8 @@ mod tests {
             id: CamoSchemeId(id),
             display_name: display_name.to_string(),
             raw_name: display_name.to_string(),
+            color_scheme: None,
+            is_alternate_color_scheme: false,
             origin,
             use_color_scheme: false,
             uv_transforms: HashMap::new(),
@@ -833,6 +836,24 @@ mod tests {
         let old: Vec<CamoSchemeInfo> = vec![scheme(0, "Camo A", CamoOrigin::ShipSpecific)];
         let new = vec![scheme(0, "Camo A", CamoOrigin::ShipSpecific)];
         assert_eq!(remap_camo_selection(&old, &new, CamoSchemeId(5)), None);
+    }
+
+    #[test]
+    fn remap_camo_selection_distinguishes_alternate_color_schemes() {
+        let palette = |id: usize, display: &str, cs: &str, alt: bool| CamoSchemeInfo {
+            id: CamoSchemeId(id),
+            display_name: display.to_string(),
+            raw_name: "camo_type5".to_string(),
+            color_scheme: Some(cs.to_string()),
+            is_alternate_color_scheme: alt,
+            origin: CamoOrigin::ShipSpecific,
+            use_color_scheme: true,
+            uv_transforms: HashMap::new(),
+        };
+        let old = vec![palette(0, "Type 5", "cs_primary", false), palette(1, "Type 5 (Alt)", "cs_alt", true)];
+        let new = vec![palette(0, "Type 5 (Alt)", "cs_alt", true), palette(1, "Type 5", "cs_primary", false)];
+        assert_eq!(remap_camo_selection(&old, &new, CamoSchemeId(1)), Some(CamoSchemeId(0)));
+        assert_eq!(remap_camo_selection(&old, &new, CamoSchemeId(0)), Some(CamoSchemeId(1)));
     }
 
     /// The reload finds the selected scheme by name in the reloaded scene, on the thread that

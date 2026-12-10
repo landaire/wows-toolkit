@@ -300,6 +300,8 @@ fn camo(id: usize, name: &str, origin: CamoOrigin) -> CamoSchemeInfo {
         id: CamoSchemeId(id),
         display_name: name.to_string(),
         raw_name: name.to_lowercase(),
+        color_scheme: None,
+        is_alternate_color_scheme: false,
         origin,
         use_color_scheme: false,
         uv_transforms: HashMap::new(),

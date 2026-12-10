@@ -47,8 +47,9 @@ pub struct CamouflageEntry {
     /// Per-part albedo texture paths. Key = part category (lowercase, e.g. "hull"),
     /// Value = VFS path to the albedo DDS. For tiled camos, typically just "tile".
     pub textures: HashMap<String, String>,
-    /// Name of the color scheme (for tiled camos).
-    pub color_scheme: Option<String>,
+    /// Color scheme names referenced by this camo, primary palette first followed by
+    /// any alternate palettes.
+    pub color_schemes: Vec<String>,
     /// Per-part UV transforms (for tiled camos). Key = part category in lowercase.
     pub uv_transforms: HashMap<String, UvTransform>,
     /// Ship group names this entry applies to (empty = default/fallback).
@@ -139,7 +140,7 @@ impl CamouflageDb {
         Self::parse(&xml_str)
     }
 
-    fn parse(xml: &str) -> Option<Self> {
+    pub(crate) fn parse(xml: &str) -> Option<Self> {
         let doc = roxmltree::Document::parse(xml).ok()?;
 
         // Parse <shipgroups.xml> section: group name → set of ship index names.
@@ -217,12 +218,16 @@ impl CamouflageDb {
                 }
             }
 
-            // Parse colorSchemes reference (take first word if multiple).
-            let color_scheme = child_text(&camo_node, "colorSchemes")
-                .map(|s| s.trim())
-                .and_then(|s| s.split_whitespace().next())
-                .map(|s| s.to_string())
-                .filter(|s| !s.is_empty());
+            // Parse all whitespace-separated colorScheme names in declaration order
+            // (primary first, then any alternates), deduplicating repeats.
+            let mut camo_color_schemes = Vec::new();
+            if let Some(text) = child_text(&camo_node, "colorSchemes") {
+                for cs in text.split_whitespace() {
+                    if !camo_color_schemes.iter().any(|existing| existing == cs) {
+                        camo_color_schemes.push(cs.to_string());
+                    }
+                }
+            }
 
             // Parse <shipGroups> text: space-separated group names.
             let camo_ship_groups: Vec<String> = child_text(&camo_node, "shipGroups")
@@ -263,7 +268,7 @@ impl CamouflageDb {
                 tiled,
                 use_color_scheme,
                 textures,
-                color_scheme,
+                color_schemes: camo_color_schemes,
                 uv_transforms,
                 ship_groups: camo_ship_groups,
                 target_ships,
@@ -382,5 +387,42 @@ mod tests {
         assert_eq!(classify_part_category("C004_Grid_1_alpha"), "net");
         assert_eq!(classify_part_category("C002_Razlom"), "net");
         assert_eq!(classify_part_category("MidBack_wireShape_wire"), "wire");
+    }
+
+    #[test]
+    fn parse_retains_all_color_schemes_in_order_and_deduplicates() {
+        let xml = r#"
+        <data>
+            <colorScheme>
+                <name>scheme_primary</name>
+                <color0>0.1 0.2 0.3 1.0</color0>
+                <color1>0.4 0.5 0.6 1.0</color1>
+                <color2>0.7 0.8 0.9 1.0</color2>
+                <color3>1.0 1.0 1.0 1.0</color3>
+            </colorScheme>
+            <colorScheme>
+                <name>scheme_alt_1</name>
+                <color0>0.9 0.1 0.1 1.0</color0>
+                <color1>0.1 0.9 0.1 1.0</color1>
+                <color2>0.1 0.1 0.9 1.0</color2>
+                <color3>0.5 0.5 0.5 1.0</color3>
+            </colorScheme>
+            <camouflage>
+                <name>camo_permanent_1</name>
+                <tiled>false</tiled>
+                <useColorScheme>true</useColorScheme>
+                <colorSchemes>scheme_primary scheme_alt_1 scheme_primary</colorSchemes>
+                <Textures>
+                    <Hull>content/gameplay/common/camouflage/textures/hull.dds</Hull>
+                </Textures>
+            </camouflage>
+        </data>
+        "#;
+
+        let db = super::CamouflageDb::parse(xml).expect("parse xml");
+        let entry = db.get("camo_permanent_1", None).expect("camo entry");
+        assert_eq!(entry.color_schemes, vec!["scheme_primary".to_string(), "scheme_alt_1".to_string()]);
+        assert_eq!(db.color_scheme("scheme_primary").unwrap().colors[0], [0.1, 0.2, 0.3, 1.0]);
+        assert_eq!(db.color_scheme("scheme_alt_1").unwrap().colors[0], [0.9, 0.1, 0.1, 1.0]);
     }
 }
