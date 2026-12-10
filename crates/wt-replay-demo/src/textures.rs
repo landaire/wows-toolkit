@@ -10,6 +10,8 @@ use wows_minimap_renderer::track_file::TrackIcons;
 use wt_collab_egui::draw_commands::DrawCommandTextures;
 
 use crate::error::LoadError;
+use crate::map_png::MapPixels;
+use crate::map_png::decode_map_png;
 
 pub struct Textures {
     map: TextureHandle,
@@ -71,29 +73,9 @@ impl Textures {
 }
 
 fn decode_png(bytes: &[u8]) -> Result<ColorImage, LoadError> {
-    // Far above any minimap art the game ships, and small enough to allocate.
-    const MAX_PNG_BYTES: usize = 16 << 20;
-    const MAX_SIDE: u32 = 4096;
-
-    if bytes.len() > MAX_PNG_BYTES {
-        return Err(LoadError::MapTooLarge);
-    }
-
-    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    let mut reader = decoder.read_info()?;
-    let header = reader.info();
-    if header.width > MAX_SIDE || header.height > MAX_SIDE {
-        return Err(LoadError::MapTooLarge);
-    }
-
-    let mut buffer = vec![0u8; reader.output_buffer_size().ok_or(LoadError::MapTooLarge)?];
-    let info = reader.next_frame(&mut buffer)?;
-    let pixels = &buffer[..info.buffer_size()];
-    let size = [info.width as usize, info.height as usize];
-
-    match info.color_type {
-        png::ColorType::Rgba => Ok(ColorImage::from_rgba_unmultiplied(size, pixels)),
-        png::ColorType::Rgb => Ok(ColorImage::from_rgb(size, pixels)),
-        color_type => Err(LoadError::MapColorType { color_type }),
+    let decoded = decode_map_png(bytes)?;
+    match decoded.pixels {
+        MapPixels::Rgba(pixels) => Ok(ColorImage::from_rgba_unmultiplied(decoded.size, &pixels)),
+        MapPixels::Rgb(pixels) => Ok(ColorImage::from_rgb(decoded.size, &pixels)),
     }
 }

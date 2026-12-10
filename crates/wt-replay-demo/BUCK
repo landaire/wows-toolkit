@@ -1,5 +1,5 @@
 load("//build-support/buck:wasm_rules.bzl", "wasm_site", "wasm_target_compatible_with")
-load("//build-support/buck:workspace_rules.bzl", "workspace_library")
+load("//build-support/buck:workspace_rules.bzl", "workspace_library", "workspace_test")
 
 # Built for wasm32 only, from whatever platform it is asked for.
 workspace_library(
@@ -53,4 +53,22 @@ wasm_site(
         "--enable-reference-types",
         "--enable-sign-ext",
     ],
+)
+
+# Host tests over the pure playback logic and the committed website clip.
+workspace_test(
+    name = "wt_replay_demo_test",
+    crate = "wt_replay_demo",
+    crate_root = "src/lib.rs",
+    package = "wt-replay-demo",
+    version = "1.1.3",
+    deps = [
+        "//crates/minimap-renderer:wows_minimap_renderer_track_file",
+        "//crates/wows-replays:wows_replays",
+        "//third-party/rust:png",
+        "//third-party/rust:thiserror",
+    ],
+    run_env = {
+        "REPLAY_DEMO_TRACK": "$(location //:replay_demo_track)",
+    },
 )

@@ -45,6 +45,9 @@ jobs:
       - name: Bootstrap Buck2 and the toolchain
         run: ./bootstrap.sh
 
+      - name: Verify committed replay demo track
+        run: nix develop --command buck2 test //crates/wt-replay-demo:wt_replay_demo_test
+
       - name: Build wt-web WASM app
         run: nix develop --command buck2 build -m release //crates/wt-web:site --out _tactics
 

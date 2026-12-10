@@ -93,6 +93,19 @@ workspace_library(
     buildscript = buildscript,
 )
 
+# Minimal library with only the track-file/rkyv surface the browser demo links
+# against, so host tests check the exact non-rendering wire layout without
+# pulling video encoders or the battle engine.
+workspace_library(
+    name = "wows_minimap_renderer_track_file",
+    crate = "wows_minimap_renderer",
+    package = "wows_minimap_renderer",
+    version = "0.42.0",
+    features = ["rkyv", "track-file"],
+    deps = MINIMAP_WASM_DEPS,
+    buildscript = buildscript,
+)
+
 workspace_binary(
     name = "minimap_renderer_bin",
     crate = "minimap_renderer",

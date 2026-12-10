@@ -18,4 +18,6 @@ pub enum LoadError {
     MapTooLarge,
     #[error("the map art is {color_type:?}, not RGB or RGBA")]
     MapColorType { color_type: png::ColorType },
+    #[error("the map art is {bit_depth:?}, not 8-bit")]
+    MapBitDepth { bit_depth: png::BitDepth },
 }

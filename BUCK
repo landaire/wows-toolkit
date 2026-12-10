@@ -30,3 +30,9 @@ export_file(
         "toolchains//windows:wows_toolkit_msi",
     ],
 )
+
+export_file(
+    name = "replay_demo_track",
+    src = "site/assets/replay-demo.bin",
+    visibility = ["//crates/wt-replay-demo/..."],
+)

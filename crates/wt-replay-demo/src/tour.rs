@@ -43,6 +43,15 @@ const STEPS: &[TourStep] = &[
     TourStep { at: 16.0, action: TourAction::Restore, caption: "Back to your settings" },
 ];
 
+/// Toggle IDs referenced by the scripted tour.
+#[cfg(test)]
+pub fn tour_toggle_ids() -> impl Iterator<Item = &'static str> {
+    STEPS.iter().filter_map(|step| match step.action {
+        TourAction::Toggle { id, .. } => Some(id),
+        _ => None,
+    })
+}
+
 /// Times are seconds on the UI clock (`egui::InputState::time`).
 pub struct Tour {
     idle_since: f64,

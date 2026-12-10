@@ -10,6 +10,7 @@
 #[cfg(target_arch = "wasm32")]
 mod app;
 mod error;
+mod map_png;
 mod page;
 mod playback;
 #[cfg(target_arch = "wasm32")]
@@ -17,3 +18,6 @@ mod textures;
 mod tour;
 #[cfg(target_arch = "wasm32")]
 mod web;
+
+#[cfg(test)]
+mod demo_track_tests;
