@@ -69,6 +69,7 @@ use crate::tabs::armor_viewer::library::ModelsState;
 use crate::tabs::armor_viewer::library::ViewerFeed;
 use crate::tabs::armor_viewer::options::OptionsRailProps;
 use crate::tabs::armor_viewer::panels::export::ExportRequest;
+use crate::tabs::armor_viewer::panels::export::ShipExportSeed;
 use crate::tabs::armor_viewer::panels::legend::ArmorLegendProps;
 use crate::tabs::armor_viewer::shortcut::take_viewer_shortcut;
 use crate::tabs::armor_viewer::sidebar::ArmorSidebarProps;
@@ -394,15 +395,20 @@ fn follow_xray_key(shell: Shell, workspace: ArmorWorkspace) {
     on_cleanup_local(move || drop(depth));
 }
 
-/// The hull `viewport` shows `ship` on, which the export starts from. `None` when it shows another
-/// ship or none, whose hull would not belong to `ship`.
-fn export_seed_hull(viewport: ArmorViewportState, ship: &VehicleParamIndex) -> Option<String> {
-    let armor = viewport.shown_untracked()?;
-    let SceneSubject::Ship(shown) = &armor.subject else {
-        return None;
+/// The hull, modules, and camo `viewport` shows `ship` with, which the export starts from.
+/// Empty when it shows another ship or none, whose selections would not belong to `ship`.
+fn export_ship_seed(viewport: ArmorViewportState, ship: &VehicleParamIndex) -> ShipExportSeed {
+    let Some(armor) = viewport.shown_untracked() else {
+        return ShipExportSeed::default();
     };
+    let SceneSubject::Ship(shown) = &armor.subject else {
+        return ShipExportSeed::default();
+    };
+    if shown.vehicle_param_index != *ship {
+        return ShipExportSeed::default();
+    }
 
-    (shown.vehicle_param_index == *ship).then(|| armor.loaded_hull.clone()).flatten()
+    viewport.ship_export_seed()
 }
 
 fn on_sidebar_event(shell: Shell, workspace: ArmorWorkspace, event: SidebarEvent) {
@@ -421,11 +427,11 @@ fn on_sidebar_event(shell: Shell, workspace: ArmorWorkspace, event: SidebarEvent
                 tracing::warn!("armor viewer: export requested before ship assets finished loading");
                 return;
             };
-            let seed_hull = export_seed_hull(workspace.active_untracked(), &ship.param_index);
+            let seed = export_ship_seed(workspace.active_untracked(), &ship.param_index);
             let request = ExportRequest::Ship {
                 param_index: ship.param_index.as_str().to_owned(),
                 display_name: ship.display_name,
-                seed_hull,
+                seed,
             };
             panels::export::open_export_dialog(shell, request, Arc::clone(&bundle.assets));
         }

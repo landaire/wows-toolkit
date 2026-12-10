@@ -7,6 +7,7 @@
 //! those rows are left out.
 
 use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -30,6 +31,7 @@ use wows_toolkit_viewmodel::armor::export::draft_to_options;
 use wows_toolkit_viewmodel::formatting::byte_size;
 use wowsunpack::export::camo_textures::CamoSchemeId;
 use wowsunpack::export::camo_textures::CamoSchemeInfo;
+use wowsunpack::export::camo_textures::CamoSchemeKey;
 use wowsunpack::export::gltf_export::CamoOrigin;
 use wowsunpack::export::model_catalog::ModelPath;
 use wowsunpack::export::model_library::ModelLoadError;
@@ -41,6 +43,7 @@ use wowsunpack::export::size_estimate::ExportSizeModel;
 use wowsunpack::export::size_estimate::SchemeLadderStatus;
 use wowsunpack::export::size_estimate::SchemeLadders;
 use wowsunpack::export::size_estimate::SizeEstimate;
+use wowsunpack::game_params::keys::ComponentType;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::game_params::types::GameParamProvider;
 use wt_translations::t;
@@ -104,13 +107,24 @@ const CSS: &str = css!(
     .wt-armor-export__line { display: flex; align-items: center; gap: 8px; }"
 );
 
+/// Live viewport selections for the ship being exported, used to seed the
+/// export dialog.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShipExportSeed {
+    pub hull: Option<String>,
+    pub module_overrides: HashMap<ComponentType, String>,
+    /// The camo scheme currently selected in the viewport, if any. `None` falls
+    /// back to the ship's default camo.
+    pub camo: Option<CamoSchemeKey>,
+}
+
 /// What an export dialog opens on.
 pub enum ExportRequest {
     Ship {
         param_index: String,
         display_name: String,
-        /// The hull the pane is showing, where there is one to seed from.
-        seed_hull: Option<String>,
+        /// The hull, modules, and camo the pane is showing, where there is one to seed from.
+        seed: ShipExportSeed,
     },
     Model {
         request: ModelLoadRequest,
@@ -188,14 +202,19 @@ struct ExportModel {
     /// waits for: two hull changes in quick succession leave two reads in flight, and the older one
     /// landing last would describe a hull the draft has moved off.
     generation: u64,
+    /// Camo selection to restore once the in-flight metadata read lands: seeded from the
+    /// viewport's active camo when the dialog opens, or captured from the draft when switching
+    /// hulls. `None` falls back to `default_camo`.
+    pending_camos: Option<Vec<CamoSchemeKey>>,
     draft: ExportDraft,
 }
 
 impl ExportModel {
-    fn new(target: ExportTarget, display_name: String, seed_hull: Option<String>, defaults: ExportDefaults) -> Self {
+    fn new(target: ExportTarget, display_name: String, seed: ShipExportSeed, defaults: ExportDefaults) -> Self {
         let draft = ExportDraft {
             contents: defaults.contents,
-            hull: seed_hull,
+            hull: seed.hull,
+            module_overrides: seed.module_overrides,
             lod: defaults.lod,
             texture_res: defaults.texture_res,
             camos: BTreeSet::new(),
@@ -208,6 +227,7 @@ impl ExportModel {
             size: SizeState::Loading,
             pricing: BTreeSet::new(),
             generation: 0,
+            pending_camos: seed.camo.map(|key| vec![key]),
             draft,
         }
     }
@@ -223,16 +243,28 @@ impl ExportModel {
 
     /// Takes the target a read turned up, and the draft it implies.
     ///
-    /// The level of detail is held to what this hull has, and the camo named "default" is ticked
-    /// where there is one, so every export of the ship bakes the same appearance.
+    /// The level of detail is held to what this hull has. When a camo selection was seeded from
+    /// the viewport or carried across a hull switch, those schemes are restored by stable key;
+    /// otherwise the scheme named "default" is ticked where there is one.
     fn adopt_meta(&mut self, meta: ShipMeta) {
         self.draft.lod = self.draft.lod.min(meta.hull_lod_count.saturating_sub(1));
         if !meta.has_armor {
             self.draft.contents = ExportContents::Mesh;
         }
         self.draft.camos.clear();
-        if let Some(scheme) = default_camo(&meta.camo_schemes) {
-            self.draft.camos.insert(scheme);
+        match self.pending_camos.take() {
+            Some(keys) => {
+                for key in keys {
+                    if let Some(scheme) = meta.camo_schemes.iter().find(|s| s.key() == key) {
+                        self.draft.camos.insert(scheme.id);
+                    }
+                }
+            }
+            None => {
+                if let Some(scheme) = default_camo(&meta.camo_schemes) {
+                    self.draft.camos.insert(scheme);
+                }
+            }
         }
         self.meta = MetaState::Loaded(meta);
     }
@@ -282,7 +314,7 @@ impl ExportModel {
         }
     }
 
-    /// Puts the camo selection back to the one the target opens with.
+    /// Resets the camo selection to the ship's default camo (or stock when it has none).
     fn reset_camos(&mut self) {
         self.draft.camos.clear();
         if let MetaState::Loaded(meta) = &self.meta
@@ -290,6 +322,33 @@ impl ExportModel {
         {
             self.draft.camos.insert(scheme);
         }
+    }
+
+    /// The hull key the draft effectively targets: explicit selection, or the first hull upgrade.
+    fn effective_hull(&self) -> Option<&str> {
+        self.draft.hull.as_deref().or_else(|| self.hulls().first().map(|(key, _)| key.as_str()))
+    }
+
+    /// Applies `change` to the draft and returns whether the effective hull changed.
+    /// A hull change drops seeded module overrides (which belong to the prior hull) and
+    /// captures the currently ticked camos by stable key so they survive the reload.
+    fn apply_edit(&mut self, change: impl FnOnce(&mut ExportDraft)) -> bool {
+        let before = self.effective_hull().map(str::to_owned);
+        change(&mut self.draft);
+        let hull_changed = self.effective_hull() != before.as_deref();
+        if hull_changed {
+            self.draft.module_overrides.clear();
+            if let MetaState::Loaded(meta) = &self.meta {
+                let keys: Vec<CamoSchemeKey> = self
+                    .draft
+                    .camos
+                    .iter()
+                    .filter_map(|id| meta.camo_schemes.iter().find(|s| s.id == *id).map(CamoSchemeInfo::key))
+                    .collect();
+                self.pending_camos = Some(keys);
+            }
+        }
+        hull_changed
     }
 
     /// Whether the target has been read, which is what the choices describe. Exporting before it
@@ -360,15 +419,15 @@ impl ExportDialog {
         let mut asked = None;
         self.model.update(|model| {
             reading = model.begin_read();
-            asked = Some((model.target.clone(), model.draft.hull.clone()));
+            asked = Some((model.target.clone(), model.draft.hull.clone(), model.draft.module_overrides.clone()));
         });
-        let Some((target, hull)) = asked else { return };
+        let Some((target, hull, module_overrides)) = asked else { return };
         let assets = self.assets.get_value();
         let model = self.model;
 
         spawn_local(async move {
             let read = long_job(move || match &target {
-                ExportTarget::Ship { param_index, .. } => read_ship_meta(&assets, param_index, hull),
+                ExportTarget::Ship { param_index, .. } => read_ship_meta(&assets, param_index, hull, module_overrides),
                 ExportTarget::Model { request, models } => {
                     read_model_meta(models, assets.metadata(), request).map_err(|error| error.to_string())
                 }
@@ -415,9 +474,7 @@ impl ExportDialog {
     fn edit(self, change: impl FnOnce(&mut ExportDraft)) {
         let mut hull_changed = false;
         self.model.update(|model| {
-            let before = model.draft.hull.clone();
-            change(&mut model.draft);
-            hull_changed = model.draft.hull != before;
+            hull_changed = model.apply_edit(change);
         });
         if hull_changed {
             self.read_target();
@@ -494,21 +551,21 @@ pub fn open_export_dialog(shell: Shell, request: ExportRequest, assets: Arc<Ship
             tracing::warn!("armor viewer: the export defaults could not be read: {err}");
             ExportDefaults::default()
         });
-        let (target, display_name, seed_hull) = match request {
-            ExportRequest::Ship { param_index, display_name, seed_hull } => {
+        let (target, display_name, seed) = match request {
+            ExportRequest::Ship { param_index, display_name, seed } => {
                 let hull_upgrades = hull_upgrades_for(&assets, &param_index);
-                (ExportTarget::Ship { param_index, hull_upgrades }, display_name, seed_hull)
+                (ExportTarget::Ship { param_index, hull_upgrades }, display_name, seed)
             }
             ExportRequest::Model { request, models } => {
                 let display_name = request.path.stem().to_string();
-                (ExportTarget::Model { request, models }, display_name, None)
+                (ExportTarget::Model { request, models }, display_name, ShipExportSeed::default())
             }
         };
         if shell.is_unmounted() {
             return;
         }
         shell.dialogs.open(move |handle| {
-            let model = ExportModel::new(target.clone(), display_name.clone(), seed_hull.clone(), defaults);
+            let model = ExportModel::new(target.clone(), display_name.clone(), seed.clone(), defaults);
             let dialog =
                 ExportDialog { model: RwSignal::new_local(model), assets: StoredValue::new(Arc::clone(&assets)) };
             AnyView::new(view! { ExportDialogView(dialog = dialog, handle = handle, shell = shell) })
@@ -879,8 +936,8 @@ fn confirm(shell: Shell, dialog: ExportDialog, handle: DialogHandle) {
 }
 
 /// Asks where to write `display_name`'s GLB, then writes it with `write` off the UI thread under a
-/// status bar job, and reports the outcome. Shared with the viewport's own export of what it shows.
-pub fn write_glb(
+/// status bar job, and reports the outcome.
+fn write_glb(
     shell: Shell,
     display_name: String,
     write: impl FnOnce(PathBuf) -> Result<(), ExportGlbError> + Send + 'static,
@@ -973,17 +1030,26 @@ fn remember_export_defaults(services: Services, defaults: ExportDefaults) {
 }
 
 /// The ship as the dialog needs it, read off the UI thread.
-fn read_ship_meta(assets: &ShipAssets, param_index: &str, hull: Option<String>) -> Result<ShipMeta, String> {
+fn read_ship_meta(
+    assets: &ShipAssets,
+    param_index: &str,
+    hull: Option<String>,
+    module_overrides: HashMap<ComponentType, String>,
+) -> Result<ShipMeta, String> {
     let param = assets.metadata().game_param_by_index(param_index);
-    let vehicle = param
-        .as_ref()
-        .and_then(|param| param.vehicle().cloned())
-        .ok_or_else(|| t!("ui-armor-export-vehicle_not_found").into_owned())?;
+    if param.as_ref().and_then(|param| param.vehicle()).is_none() {
+        return Err(t!("ui-armor-export-vehicle_not_found").into_owned());
+    }
     // No textures and no armor: this read is for the levels of detail and the camo list, and
     // reading either would cost far more than they do.
-    let probe =
-        ShipExportOptions { hull, textures: false, contents: ExportContents::Mesh, ..ShipExportOptions::default() };
-    let context = assets.load_ship_from_vehicle(&vehicle, &probe).map_err(|report| format!("{report:?}"))?;
+    let probe = ShipExportOptions {
+        hull,
+        module_overrides,
+        textures: false,
+        contents: ExportContents::Mesh,
+        ..ShipExportOptions::default()
+    };
+    let context = assets.load_ship_by_param_index(param_index, &probe).map_err(|report| format!("{report:?}"))?;
     let context = Arc::new(context);
     let source = context.camo_texture_source().map_err(|report| format!("{report:?}"))?;
 
@@ -1074,14 +1140,33 @@ fn offered_contents(has_armor: bool) -> impl Iterator<Item = ExportContents> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use wows_toolkit_viewmodel::armor::export::ExportDefaults;
     use wowsunpack::export::camo_textures::CamoSchemeId;
+    use wowsunpack::export::camo_textures::CamoSchemeInfo;
+    use wowsunpack::export::gltf_export::CamoOrigin;
     use wowsunpack::export::ship::ExportContents;
 
     use super::ExportModel;
     use super::ExportTarget;
+    use super::ShipExportSeed;
+    use super::ShipMeta;
     use super::model_exports_armor;
     use super::offered_contents;
+
+    fn scheme(id: usize, raw: &str, display: &str, color_scheme: Option<&str>, alt: bool) -> CamoSchemeInfo {
+        CamoSchemeInfo {
+            id: CamoSchemeId(id),
+            display_name: display.to_owned(),
+            raw_name: raw.to_owned(),
+            color_scheme: color_scheme.map(str::to_owned),
+            is_alternate_color_scheme: alt,
+            origin: CamoOrigin::ShipSpecific,
+            use_color_scheme: color_scheme.is_some(),
+            uv_transforms: HashMap::new(),
+        }
+    }
 
     /// A camo read asked for before a hull change lands after the new hull's read asked for the
     /// same camo. It must not take the camo off the new read's pricing set, which would ask for
@@ -1089,7 +1174,8 @@ mod tests {
     #[test]
     fn camo_pricing_from_an_earlier_read_is_dropped() {
         let target = ExportTarget::Ship { param_index: "PASB018".to_owned(), hull_upgrades: Vec::new() };
-        let mut model = ExportModel::new(target, "Iowa".to_owned(), None, ExportDefaults::default());
+        let mut model =
+            ExportModel::new(target, "Iowa".to_owned(), ShipExportSeed::default(), ExportDefaults::default());
         let camo = CamoSchemeId(3);
         let earlier = model.begin_read();
         model.pricing.insert(camo);
@@ -1102,6 +1188,97 @@ mod tests {
 
         model.adopt_ladders(model.generation, vec![camo], vec![(camo, None)]);
         assert!(!model.pricing.contains(&camo), "its own read lands");
+    }
+
+    #[test]
+    fn seeded_viewport_camo_is_selected_instead_of_default() {
+        let default = scheme(0, "default", "Default", Some("cs_0"), false);
+        let alt = scheme(1, "default", "Default (Alt)", Some("cs_alt"), true);
+        let target = ExportTarget::Ship { param_index: "PASB018".to_owned(), hull_upgrades: Vec::new() };
+        let seed = ShipExportSeed { camo: Some(alt.key()), ..ShipExportSeed::default() };
+        let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
+
+        model.adopt_meta(ShipMeta {
+            hull_lod_count: 1,
+            camo_schemes: vec![default, alt],
+            context: None,
+            has_armor: true,
+        });
+
+        assert_eq!(model.draft.camos.iter().copied().collect::<Vec<_>>(), vec![CamoSchemeId(1)]);
+    }
+
+    #[test]
+    fn without_a_seeded_camo_the_default_primary_camo_is_selected() {
+        let default = scheme(0, "default", "Default", Some("cs_0"), false);
+        let alt = scheme(1, "default", "Default (Alt)", Some("cs_alt"), true);
+        let target = ExportTarget::Ship { param_index: "PASB018".to_owned(), hull_upgrades: Vec::new() };
+        let mut model =
+            ExportModel::new(target, "Iowa".to_owned(), ShipExportSeed::default(), ExportDefaults::default());
+
+        model.adopt_meta(ShipMeta {
+            hull_lod_count: 1,
+            camo_schemes: vec![default, alt],
+            context: None,
+            has_armor: true,
+        });
+
+        assert_eq!(model.draft.camos.iter().copied().collect::<Vec<_>>(), vec![CamoSchemeId(0)]);
+    }
+
+    #[test]
+    fn choosing_the_already_active_first_hull_does_not_reload_or_clear_modules() {
+        let mut overrides = HashMap::new();
+        overrides.insert(wowsunpack::game_params::keys::ComponentType::Artillery, "Art_B".to_owned());
+        let target = ExportTarget::Ship {
+            param_index: "PASB018".to_owned(),
+            hull_upgrades: vec![("Hull_A".to_owned(), "A".to_owned()), ("Hull_B".to_owned(), "B".to_owned())],
+        };
+        let seed = ShipExportSeed { hull: None, module_overrides: overrides.clone(), camo: None };
+        let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
+
+        let changed = model.apply_edit(|draft| draft.hull = Some("Hull_A".to_owned()));
+        assert!(!changed, "selecting the implicit first hull must not trigger a reload");
+        assert_eq!(model.draft.module_overrides, overrides);
+    }
+
+    #[test]
+    fn switching_hull_clears_modules_and_preserves_ticked_camos_by_key() {
+        let mut overrides = HashMap::new();
+        overrides.insert(wowsunpack::game_params::keys::ComponentType::Artillery, "Art_B".to_owned());
+        let target = ExportTarget::Ship {
+            param_index: "PASB018".to_owned(),
+            hull_upgrades: vec![("Hull_A".to_owned(), "A".to_owned()), ("Hull_B".to_owned(), "B".to_owned())],
+        };
+        let seed = ShipExportSeed { hull: Some("Hull_A".to_owned()), module_overrides: overrides, camo: None };
+        let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
+
+        let primary = scheme(0, "default", "Default", Some("cs_0"), false);
+        let alt = scheme(1, "default", "Default (Alt)", Some("cs_alt"), true);
+        model.adopt_meta(ShipMeta {
+            hull_lod_count: 1,
+            camo_schemes: vec![primary, alt],
+            context: None,
+            has_armor: true,
+        });
+        model.draft.camos.clear();
+        model.draft.camos.insert(CamoSchemeId(1));
+
+        let changed = model.apply_edit(|draft| draft.hull = Some("Hull_B".to_owned()));
+        assert!(changed);
+        assert!(model.draft.module_overrides.is_empty());
+
+        // Hull B lists the schemes in reversed order; the ticked alternate palette must follow its key.
+        let primary_b = scheme(1, "default", "Default", Some("cs_0"), false);
+        let alt_b = scheme(0, "default", "Default (Alt)", Some("cs_alt"), true);
+        model.adopt_meta(ShipMeta {
+            hull_lod_count: 1,
+            camo_schemes: vec![alt_b, primary_b],
+            context: None,
+            has_armor: true,
+        });
+
+        assert_eq!(model.draft.camos.iter().copied().collect::<Vec<_>>(), vec![CamoSchemeId(0)]);
     }
 
     #[test]

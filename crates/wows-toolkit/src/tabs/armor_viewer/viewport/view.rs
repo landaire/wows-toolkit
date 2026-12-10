@@ -42,7 +42,6 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::WithValue;
 use zgui::reactive::use_context;
-use zgui::reactive::use_local_context;
 use zgui::surface::SurfaceElementExt;
 use zgui::view;
 use zgui::view::AnyView;
@@ -56,9 +55,6 @@ use zgui::view::events;
 use zgui::view::install_stylesheet;
 use zgui::vocab::Key;
 use zgui::vocab::NamedKey;
-use zgui_ui::ButtonProps;
-use zgui_ui::ButtonSize;
-use zgui_ui::ButtonVariant;
 use zgui_ui::ContextMenuContentProps;
 use zgui_ui::ContextMenuProps;
 use zgui_ui::ContextMenuTriggerProps;
@@ -67,7 +63,6 @@ use zgui_ui::MenuSeparatorProps;
 
 use crate::i18n::Locale;
 use crate::services::Services;
-use crate::shell::Shell;
 use crate::shell::tabs::ModifierKey;
 use crate::tabs::armor_viewer::shortcut::ViewerShortcut;
 
@@ -246,33 +241,6 @@ const CSS: &str = css!(
     .wt-armor-viewport__swatch {
         flex: none;
         border-radius: 2px;
-    }
-    .wt-armor-viewport__backdrop {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background-color: rgba(0, 0, 0, 0.35);
-    }
-    .wt-armor-viewport__confirm {
-        width: 360px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        padding: 16px;
-    }
-    .wt-armor-viewport__confirm-title {
-        font-weight: var(--zui-type-weight-bold);
-    }
-    .wt-armor-viewport__confirm-body {
-        font-size: var(--zui-type-size-sm);
-    }
-    .wt-armor-viewport__confirm-actions {
-        display: flex;
-        flex-direction: row;
-        gap: 8px;
-        justify-content: flex-end;
     }"
 );
 
@@ -285,8 +253,6 @@ const MISS_SHOWN_FOR: Duration = Duration::from_millis(3000);
 pub fn ArmorViewport(state: ArmorViewportState) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let locale = Services::current().locale;
-    // Absent outside the main window, where nothing can be exported to.
-    let shell = use_local_context::<Shell>();
     let area = NodeRef::new();
     let overlay = overlay_element(state);
 
@@ -295,13 +261,9 @@ pub fn ArmorViewport(state: ArmorViewportState) -> impl IntoView {
         let bounds = area.window_bounds()?;
         Some(viewport_point(position, bounds.origin, device_scale(area)))
     };
-    // Where the pointer the tooltip stands beside is in the window. None while the export panel
-    // covers the view, which keeps the pointer's moves from it.
+    // Where the pointer the tooltip stands beside is in the window.
     let pointer = Signal::derive_local(move || {
-        let cursor = state
-            .read_overlay(|model| model.export_confirm.is_none().then(|| hovered(model)).flatten())
-            .flatten()
-            .map(|(_, cursor)| cursor)?;
+        let cursor = state.read_overlay(hovered).flatten().map(|(_, cursor)| cursor)?;
         let bounds = area.window_bounds()?;
         Some(window_point(cursor, bounds.origin, device_scale(area)))
     });
@@ -468,7 +430,6 @@ pub fn ArmorViewport(state: ArmorViewportState) -> impl IntoView {
                     PointerTip(pointer = pointer, clearance = TOOLTIP_CLEARANCE) {
                         {move || tooltip(state, locale)}
                     }
-                    {move || export_confirm(state, locale, shell)}
                 }
             }
             ContextMenuContent {
@@ -820,53 +781,6 @@ fn plate_tooltip(tooltip: &ArmorTriangleTooltip, zone: &str, material: &str, hin
             {lines}
         }
     })
-}
-
-/// The export-confirm panel, over the viewport while it is open.
-fn export_confirm(state: ArmorViewportState, locale: Locale, shell: Option<Shell>) -> Option<AnyView> {
-    locale.track();
-    let display_name =
-        state.read(|model| model.export_confirm.as_ref().map(|confirm| confirm.display_name.clone())).flatten()?;
-    let body = format!(
-        "Export {display_name} to a glTF Binary (.glb) file. These 3D models and textures are IP of Wargaming and any usage of these models should be in compliance with your local laws."
-    );
-
-    Some(AnyView::new(view! {
-        box(
-            class = "wt-armor-viewport__backdrop",
-            attr:data-testid = "armor-export-confirm",
-            on:pointer_down = move |ev| ev.stop_propagation(),
-            on:pointer_up = move |ev| ev.stop_propagation(),
-            on:pointer_move = move |ev| ev.stop_propagation(),
-            on:wheel = move |ev| ev.stop_propagation()
-        ) {
-            OverlaySurface(class = "wt-armor-viewport__confirm") {
-                text(class = "wt-armor-viewport__confirm-title") {{t!("ui-armor-export_model").into_owned()}}
-                text(class = "wt-armor-viewport__confirm-body") {{body}}
-                row(class = "wt-armor-viewport__confirm-actions") {
-                    Button(
-                        variant = ButtonVariant::Outline,
-                        size = ButtonSize::Sm,
-                        attr:data-testid = "armor-export-confirm-cancel",
-                        on:click = move |_| state.cancel_export()
-                    ) {
-                        {t!("ui-buttons-cancel").into_owned()}
-                    }
-                    Button(
-                        size = ButtonSize::Sm,
-                        attr:data-testid = "armor-export-confirm-export",
-                        on:click = move |_| {
-                            if let Some(shell) = shell {
-                                state.confirm_export(shell);
-                            }
-                        }
-                    ) {
-                        {t!("ui-armor-export_button").into_owned()}
-                    }
-                }
-            }
-        }
-    }))
 }
 
 /// The context menu: hide or show the plate under the pointer, show every hidden plate, disable

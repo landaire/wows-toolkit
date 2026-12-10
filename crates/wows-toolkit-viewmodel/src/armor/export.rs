@@ -5,6 +5,7 @@
 //! set and remember the same answers.
 
 use std::collections::BTreeSet;
+use std::collections::HashMap;
 
 use wowsunpack::export::camo_textures::CamoSchemeId;
 use wowsunpack::export::camo_textures::CamoSchemeInfo;
@@ -13,6 +14,7 @@ use wowsunpack::export::ship::ExportContents;
 use wowsunpack::export::ship::ShipExportOptions;
 use wowsunpack::export::texture::MaxEdge;
 use wowsunpack::export::texture::TextureLod;
+use wowsunpack::game_params::keys::ComponentType;
 
 /// The texture detail levels the dialog offers. A cap, not a tier count, because
 /// the user thinks in pixels and the authored ladders differ per texture.
@@ -60,6 +62,7 @@ pub const fn contents_label_key(contents: ExportContents) -> &'static str {
 pub struct ExportDraft {
     pub contents: ExportContents,
     pub hull: Option<String>,
+    pub module_overrides: HashMap<ComponentType, String>,
     pub lod: usize,
     pub texture_res: TextureResolution,
     pub camos: BTreeSet<CamoSchemeId>,
@@ -88,7 +91,7 @@ pub fn draft_to_options(draft: &ExportDraft) -> ShipExportOptions {
         contents: draft.contents,
         texture_lod: draft.texture_res.to_texture_lod(),
         camos,
-        module_overrides: Default::default(),
+        module_overrides: draft.module_overrides.clone(),
         hardpoints: true,
     }
 }

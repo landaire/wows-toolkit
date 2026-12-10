@@ -50,7 +50,6 @@ use wowsunpack::export::model_catalog::ModelPath;
 use wowsunpack::export::model_library::ModelExportError;
 use wowsunpack::export::model_library::ModelLibrary;
 use wowsunpack::export::model_library::ModelLoadError;
-use wowsunpack::export::ship::ExportContents;
 use wowsunpack::export::ship::ShipAssets;
 use wowsunpack::export::ship::ShipExportOptions;
 use wowsunpack::export::ship::ShipModelContext;
@@ -828,45 +827,21 @@ pub fn default_export_filename(display_name: &str) -> String {
     format!("{display_name}.glb")
 }
 
-/// Builds [`ShipExportOptions`] for a GLB export of the ship as currently
-/// DISPLAYED in a viewport pane: the pane's current hull/LOD/module
-/// selection, with textures embedded (`textures: true`) and the intact hull
-/// (`damaged: false`). A pure function, split out from [`export_ship_glb`] so it is
-/// unit-testable without a `ShipAssets`/`Vehicle`.
-pub fn export_options_from_selection(
-    lod: usize,
-    selected_hull: Option<String>,
-    module_overrides: HashMap<ComponentType, String>,
-) -> ShipExportOptions {
-    // The armor viewer exports the armored model by definition.
-    ShipExportOptions {
-        lod,
-        hull: selected_hull,
-        textures: true,
-        damaged: false,
-        contents: ExportContents::MeshAndArmor,
-        module_overrides,
-        ..Default::default()
-    }
-}
-
 /// Exports `param_index`'s ship model to `path` as a glTF Binary (GLB) file,
-/// under `options` (built by [`export_options_from_selection`] for a
-/// viewport-pane export, so the exported model matches what that pane
-/// currently displays). Synchronous and CPU/IO-bound; callers run it off the
-/// UI thread, matching every other `ShipAssets`-driven load in this module.
+/// under `options`. Synchronous and CPU/IO-bound; callers run it off the UI
+/// thread, matching every other `ShipAssets`-driven load in this module.
 pub fn export_ship_glb(
     ship_assets: &ShipAssets,
     param_index: &str,
     options: &ShipExportOptions,
     path: &std::path::Path,
 ) -> Result<(), ExportGlbError> {
-    let vehicle = resolve_vehicle(ship_assets, param_index).map_err(|e| {
+    let _vehicle = resolve_vehicle(ship_assets, param_index).map_err(|e| {
         tracing::debug!("armor viewer: GLB export vehicle resolution failed for {param_index}: {e}");
         ExportGlbError::NoVehicle(param_index.to_string())
     })?;
     let ctx = ship_assets
-        .load_ship_from_vehicle(&vehicle, options)
+        .load_ship_by_param_index(param_index, options)
         .map_err(|report| ExportGlbError::ShipExport { report })?;
     let mut file = std::fs::File::create(path)
         .map_err(|source| ExportGlbError::CreateFile { path: path.to_path_buf(), source })?;
@@ -882,20 +857,6 @@ mod tests {
     fn default_export_filename_appends_glb_extension() {
         assert_eq!(default_export_filename("Yamato"), "Yamato.glb");
         assert_eq!(default_export_filename("USS Iowa"), "USS Iowa.glb");
-    }
-
-    #[test]
-    fn export_options_from_selection_carries_the_pane_s_live_selection_with_baked_textures_and_no_damage() {
-        let mut modules = HashMap::new();
-        modules.insert(ComponentType::Artillery, "AB1_Artillery".to_string());
-
-        let options = export_options_from_selection(2, Some("B_Hull".to_string()), modules.clone());
-
-        assert_eq!(options.lod, 2);
-        assert_eq!(options.hull, Some("B_Hull".to_string()));
-        assert_eq!(options.module_overrides, modules);
-        assert!(options.textures, "a GLB export should embed textures");
-        assert!(!options.damaged, "export always targets the intact hull, matching load_ship_armor");
     }
 
     #[test]
@@ -1132,7 +1093,13 @@ mod tests {
         std::fs::create_dir_all(&out_dir).expect("failed to create scratch output dir");
         let out_path = out_dir.join(default_export_filename(&ship.display_name));
 
-        let options = export_options_from_selection(DEFAULT_LOD, None, HashMap::new());
+        let options = ShipExportOptions {
+            lod: DEFAULT_LOD,
+            textures: true,
+            damaged: false,
+            contents: wowsunpack::export::ship::ExportContents::MeshAndArmor,
+            ..Default::default()
+        };
         export_ship_glb(&ship_assets, &ship.param_index, &options, &out_path).unwrap_or_else(|e| {
             panic!("failed to export {} ({}) to {}: {e}", ship.display_name, ship.param_index, out_path.display())
         });

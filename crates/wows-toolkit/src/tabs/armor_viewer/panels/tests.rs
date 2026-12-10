@@ -46,6 +46,7 @@ use crate::shell::DialogHostProps;
 use crate::shell::Shell;
 use crate::shell::ShellHarnessProps;
 use crate::tabs::armor_viewer::panels::export::ExportRequest;
+use crate::tabs::armor_viewer::panels::export::ShipExportSeed;
 use crate::tabs::armor_viewer::panels::export::open_export_dialog;
 use crate::tabs::armor_viewer::panels::incoming::IncomingFire;
 use crate::tabs::armor_viewer::panels::legend;
@@ -361,8 +362,11 @@ fn a_second_export_is_refused_while_one_runs() {
     let vfs: VfsPath = MemoryFS::new().into();
     let metadata = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("an empty provider builds");
     let assets = Arc::new(ShipAssets::from_parts(&vfs, Arc::new(metadata), Arc::new(Vec::new())));
-    let request =
-        || ExportRequest::Ship { param_index: "PASC001".to_owned(), display_name: "Erie".to_owned(), seed_hull: None };
+    let request = || ExportRequest::Ship {
+        param_index: "PASC001".to_owned(),
+        display_name: "Erie".to_owned(),
+        seed: ShipExportSeed::default(),
+    };
     let refusal = wt_translations::t!("ui-armor-export-already_running").into_owned();
 
     let running = mounted.shell.armor.begin_export().expect("nothing is exporting yet");
@@ -585,7 +589,7 @@ fn the_panels_render_in_dark_and_light() {
         let request = ExportRequest::Ship {
             param_index: des_moines.clone(),
             display_name: "Des Moines".to_owned(),
-            seed_hull: None,
+            seed: ShipExportSeed::default(),
         };
         open_export_dialog(mounted.shell, request, Arc::clone(&assets));
         for _ in 0..10 {

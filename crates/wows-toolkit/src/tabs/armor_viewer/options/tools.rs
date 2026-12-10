@@ -1,7 +1,6 @@
 //! The options panel's tool buttons and the viewport context menu's toggles.
 
 use std::rc::Rc;
-use std::sync::Arc;
 
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
@@ -32,7 +31,6 @@ use crate::tabs::armor_viewer::options::SectionCx;
 use crate::tabs::armor_viewer::options::filter::MarkedLabel;
 use crate::tabs::armor_viewer::options::filter::RailFilter;
 use crate::tabs::armor_viewer::options::textures::show_textures_item;
-use crate::tabs::armor_viewer::panels::export::ExportRequest;
 use crate::tabs::armor_viewer::panels::export::open_export_dialog;
 use crate::tabs::armor_viewer::panels::export::refuse_while_exporting;
 use crate::tabs::armor_viewer::viewport::ArmorViewportState;
@@ -81,7 +79,7 @@ pub fn tools(cx: &SectionCx, tab: OptionsTab) -> Vec<AnyView> {
     let has_splash_data = viewport.shown_untracked().is_some_and(|armor| armor.splash_data.is_some());
 
     let tools = match tab {
-        OptionsTab::Ship => vec![export_button(cx.workspace, viewport, filter, features)],
+        OptionsTab::Ship => vec![export_button(viewport, filter, features)],
         OptionsTab::Layers => vec![
             armor.then(|| hidden_plates_button(viewport, filter)).flatten(),
             armor.then(|| gaps_button(viewport, cx)).flatten(),
@@ -165,7 +163,7 @@ pub fn quick_toggles(workspace: ArmorWorkspace, viewport: ArmorViewportState) ->
     let export = t!("ui-armor-export_model").into_owned();
     let shell = Shell::current();
     items.push(AnyView::new(view! {
-        MenuItem(disabled = no_armor, on_select = UnsyncCallback::new(move |()| open_export(shell, workspace, viewport))) {
+        MenuItem(disabled = no_armor, on_select = UnsyncCallback::new(move |()| open_export(shell, viewport))) {
             {export}
         }
     }));
@@ -363,29 +361,22 @@ fn splash_boxes_button(viewport: ArmorViewportState, filter: &RailFilter) -> Opt
     }))
 }
 
-/// Opens the export for the scene `viewport` shows: the confirm panel over the viewport for a ship,
-/// the export dialog for a model, which asks what the file should contain.
-fn open_export(shell: Shell, workspace: ArmorWorkspace, viewport: ArmorViewportState) {
+/// Opens the export dialog for the scene `viewport` shows, seeded with its
+/// current hull, modules, and camo selection.
+fn open_export(shell: Shell, viewport: ArmorViewportState) {
     if refuse_while_exporting(shell) {
         return;
     }
-    let Some(request) = viewport.open_export_confirm() else {
-        return;
-    };
-    let (Some(bundle), Some(models)) =
-        (workspace.library.ready_untracked(), workspace.library.models_ready_untracked())
-    else {
-        tracing::warn!("model viewer: export requested before the model library finished loading");
+    let Some((request, assets)) = viewport.export_request() else {
         return;
     };
 
-    open_export_dialog(shell, ExportRequest::Model { request, models }, Arc::clone(&bundle.assets));
+    open_export_dialog(shell, request, assets);
 }
 
-/// Rail trigger for the export of the scene shown in this pane, at its current hull, LOD and
-/// module selection. Gated on a scene being loaded.
+/// Rail trigger for exporting the scene shown in this pane, seeded with its
+/// current hull, module, and camo selection. Gated on a scene being loaded.
 fn export_button(
-    workspace: ArmorWorkspace,
     viewport: ArmorViewportState,
     filter: &RailFilter,
     features: Option<SceneFeatures>,
@@ -408,7 +399,7 @@ fn export_button(
         tooltip,
         selected: None,
         disabled: Signal::derive_local(move || !viewport.has_armor()),
-        on_click: Box::new(move || open_export(shell, workspace, viewport)),
+        on_click: Box::new(move || open_export(shell, viewport)),
     }))
 }
 

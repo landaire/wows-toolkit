@@ -45,7 +45,6 @@ use wows_toolkit_viewmodel::armor::penetration::Ifhe;
 use wowsunpack::export::camo_textures::CamoSchemeId;
 use wowsunpack::export::camo_textures::SchemeTextures;
 use wowsunpack::export::camouflage::UvTransform;
-use wowsunpack::export::ship::ShipAssets;
 use wowsunpack::game_params::keys::ComponentType;
 use wowsunpack::game_params::types::Degrees;
 use wowsunpack::game_params::types::Km;
@@ -165,17 +164,6 @@ impl CastArc {
 pub(super) struct Burst {
     pub(super) result: splash::SplashResult,
     pub(super) shell: Option<ShellInfo>,
-}
-
-/// The export-confirm panel's target, fixed when the panel opens so a selection made while it is
-/// open does not retarget it.
-pub(super) struct ExportConfirm {
-    pub(super) assets: Arc<ShipAssets>,
-    pub(super) param_index: String,
-    pub(super) display_name: String,
-    pub(super) hull_lod: usize,
-    pub(super) selected_hull: Option<String>,
-    pub(super) selected_modules: HashMap<ComponentType, String>,
 }
 
 /// How many schemes' decoded textures are kept. One scheme is several full-size textures, so a
@@ -437,8 +425,6 @@ pub struct ViewportModel {
     pub(super) gap_count: usize,
     /// Whether only the plates the game's own viewer hides are shown.
     pub(super) show_hidden_only: bool,
-    /// The export-confirm panel's target, while it is open.
-    pub(super) export_confirm: Option<ExportConfirm>,
     /// The camera snap in flight advances on frame timestamps; this is the last one it advanced
     /// at, so the next frame steps it by the time between them.
     pub(super) last_frame: Option<zgui::vocab::Timestamp>,
@@ -538,7 +524,6 @@ impl ViewportModel {
             splash_labels: Vec::new(),
             gap_count: 0,
             show_hidden_only: false,
-            export_confirm: None,
             last_frame: None,
         }
     }

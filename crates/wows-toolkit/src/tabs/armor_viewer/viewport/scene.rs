@@ -328,6 +328,13 @@ impl ViewportModel {
             self.upload_armor_now(armor, layer, cx);
             self.pending_armor = None;
         } else {
+            // Reset per-ship selections immediately so the previous ship's hull,
+            // modules, and camo do not leak while waiting for the GPU device.
+            self.selected_hull = armor.loaded_hull.clone();
+            self.hull_lod = armor.hull_lod;
+            self.selected_modules.clear();
+            self.selected_camo = None;
+            self.camo_generation = self.camo_generation.wrapping_add(1);
             self.pending_armor = Some(PendingArmor { armor, layer, copied: None });
             self.upload_hardpoints();
         }

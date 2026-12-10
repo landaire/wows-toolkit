@@ -1282,22 +1282,26 @@ fn the_pen_ship_search_survives_a_fold() {
     assert_eq!(typed(&mut armor), "mont");
 }
 
-/// An export asked for from a ship row starts from the pane's hull only when the pane shows that
-/// ship.
+/// An export asked for from a ship row starts from the pane's hull and camo only when the pane
+/// shows that ship.
 #[test]
-fn an_export_from_a_ship_row_seeds_the_hull_of_that_ship_only() {
+fn an_export_from_a_ship_row_seeds_the_hull_and_camo_of_that_ship_only() {
     let mut armor = ArmorWindow::open_tall();
     let mut scene = plated_ship_scene();
     scene.loaded_hull = Some("PASB001_B_Hull".to_owned());
+    let chosen = camo(0, "Ocean Wave", CamoOrigin::Universal);
+    let expected_key = chosen.key();
+    scene.camo_scheme_infos = vec![chosen].into();
     armor.install(scene, &[]);
     let viewport = armor.workspace.active_untracked();
+    viewport.select_camo(Some(CamoSchemeId(0)));
 
-    assert_eq!(
-        super::export_seed_hull(viewport, &VehicleParamIndex::new("PASB001")),
-        Some("PASB001_B_Hull".to_owned()),
-        "the ship shown starts from its hull"
-    );
-    assert_eq!(super::export_seed_hull(viewport, &VehicleParamIndex::new("PJSB018")), None, "another ship does not");
+    let seed = super::export_ship_seed(viewport, &VehicleParamIndex::new("PASB001"));
+    assert_eq!(seed.hull, Some("PASB001_B_Hull".to_owned()), "the ship shown starts from its hull");
+    assert_eq!(seed.camo, Some(expected_key), "the ship shown starts from its selected camo");
+
+    let other = super::export_ship_seed(viewport, &VehicleParamIndex::new("PJSB018"));
+    assert_eq!(other, super::panels::export::ShipExportSeed::default(), "another ship does not");
 }
 
 /// The armor zone tree keeps where it was scrolled when a rail search builds it again.

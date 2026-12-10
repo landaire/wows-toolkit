@@ -40,11 +40,11 @@ use wowsunpack::export::camo_textures::CamoSchemeId;
 use wowsunpack::export::camo_textures::CamoSchemeInfo;
 use wowsunpack::export::camo_textures::SchemeTextures;
 use wowsunpack::export::camouflage::UvTransform;
+use wowsunpack::export::ship::ShipAssets;
 use wowsunpack::game_params::keys::ComponentType;
 use zgui::reactive::spawn_local;
 
 use super::model::CamoTextures;
-use super::model::ExportConfirm;
 use super::model::ViewportModel;
 use super::scene::first_camera_mode;
 use super::scene::opening_camera;
@@ -53,8 +53,8 @@ use super::state::ViewCx;
 use super::types::SceneSource;
 use super::types::ViewportChange;
 use crate::long_job::long_job;
-use crate::shell::Shell;
-use crate::tabs::armor_viewer::panels::export::write_glb;
+use crate::tabs::armor_viewer::panels::export::ExportRequest;
+use crate::tabs::armor_viewer::panels::export::ShipExportSeed;
 
 /// Finds the scheme `old_id` named in `old_infos` in `new_infos`, by stable
 /// key (origin, raw name, color scheme). A `CamoSchemeId` is an index into one
@@ -527,49 +527,37 @@ impl ViewportModel {
         self.reload_ship(cx);
     }
 
-    /// Opens the export-confirm panel for the ship shown, fixing its target and the hull, level
-    /// of detail and modules selected now, so a later selection does not retarget it. A model has
-    /// no hull or camo to confirm: its request is handed back for the pane's export dialog, which
-    /// asks what the file should contain.
-    pub(super) fn open_export_confirm(&mut self, cx: &mut ViewCx) -> Option<ModelLoadRequest> {
-        self.current_armor.as_ref()?;
-        let (assets, param_index, display_name) = match &self.scene_source {
-            Some(SceneSource::Ship { assets, param_index, display_name }) => (assets, param_index, display_name),
-            Some(SceneSource::Model { request, .. }) => return Some(request.clone()),
-            None => return None,
-        };
-        self.export_confirm = Some(ExportConfirm {
-            assets: Arc::clone(assets),
-            param_index: param_index.clone(),
-            display_name: display_name.clone(),
-            hull_lod: self.hull_lod,
-            selected_hull: self.selected_hull.clone(),
-            selected_modules: self.selected_modules.clone(),
-        });
-        cx.notify();
-        None
+    /// Live ship selections in this viewport, used to seed the export dialog.
+    pub(super) fn ship_export_seed(&self) -> ShipExportSeed {
+        let shown = self.shown();
+        let camo = self
+            .selected_camo
+            .and_then(|id| shown?.camo_schemes().iter().find(|info| info.id == id).map(CamoSchemeInfo::key));
+        ShipExportSeed {
+            hull: self.selected_hull.clone().or_else(|| shown.and_then(|a| a.loaded_hull.clone())),
+            module_overrides: self.selected_modules.clone(),
+            camo,
+        }
     }
 
-    /// Closes the export-confirm panel without exporting.
-    pub(super) fn cancel_export(&mut self, cx: &mut ViewCx) {
-        self.export_confirm = None;
-        cx.notify();
-    }
-
-    /// Closes the export-confirm panel and asks where to write the file. On a chosen path the
-    /// ship is exported off the UI thread as the panel fixed it when it opened, and the outcome
-    /// is reported as a message.
-    pub(super) fn confirm_export(&mut self, shell: Shell, cx: &mut ViewCx) {
-        let Some(snapshot) = self.export_confirm.take() else { return };
-        cx.notify();
-        let ExportConfirm { assets, param_index, display_name, hull_lod, selected_hull, selected_modules } = snapshot;
-        let options = load_ship::export_options_from_selection(hull_lod, selected_hull, selected_modules);
-
-        cx.defer(move |_state| {
-            write_glb(shell, display_name, move |path| {
-                load_ship::export_ship_glb(&assets, &param_index, &options, &path)
-            });
-        });
+    /// What the export dialog should open on for the scene shown in this viewport,
+    /// along with the assets it exports from.
+    pub(super) fn export_request(&self) -> Option<(ExportRequest, Arc<ShipAssets>)> {
+        self.shown()?;
+        match self.scene_source.as_ref()? {
+            SceneSource::Ship { assets, param_index, display_name } => Some((
+                ExportRequest::Ship {
+                    param_index: param_index.clone(),
+                    display_name: display_name.clone(),
+                    seed: self.ship_export_seed(),
+                },
+                Arc::clone(assets),
+            )),
+            SceneSource::Model { assets, models, request } => Some((
+                ExportRequest::Model { request: request.clone(), models: Arc::clone(models) },
+                Arc::clone(assets),
+            )),
+        }
     }
 
     /// Takes a finished reload, unless a later one superseded it. The camo is carried over by
@@ -753,20 +741,14 @@ impl ArmorViewportState {
         self.update(|this, cx| this.set_thickness_source(mount, cx));
     }
 
-    /// Opens the export-confirm panel for a ship. For a model, hands back its request for the
-    /// pane's export dialog instead.
-    pub fn open_export_confirm(self) -> Option<ModelLoadRequest> {
-        self.update(|this, cx| this.open_export_confirm(cx)).flatten()
+    /// Live ship selections in this viewport, for seeding the export dialog.
+    pub fn ship_export_seed(self) -> ShipExportSeed {
+        self.read_untracked(ViewportModel::ship_export_seed).unwrap_or_default()
     }
 
-    pub fn cancel_export(self) {
-        self.update(|this, cx| this.cancel_export(cx));
-    }
-
-    /// Exports the ship the confirm panel fixed, asking where through `shell`'s file dialog and
-    /// reporting through its messages.
-    pub fn confirm_export(self, shell: Shell) {
-        self.update(|this, cx| this.confirm_export(shell, cx));
+    /// The export dialog request and assets for the scene currently shown in this viewport.
+    pub fn export_request(self) -> Option<(ExportRequest, Arc<ShipAssets>)> {
+        self.read_untracked(ViewportModel::export_request).flatten()
     }
 
     pub fn toggle_camo_group_expanded(self, group: String) {
@@ -892,5 +874,73 @@ mod tests {
         model.apply_camo_decode(first, CamoSchemeId(0), stock, &mut cx);
         assert_eq!(cx.deferred_count(), 1, "the newest pick is decoded next");
         assert!(model.camo_decoding);
+    }
+
+    #[test]
+    fn ship_export_seed_captures_selected_hull_modules_and_alternate_camo() {
+        let path = ModelPath::parse("content/gameplay/usa/gun/main/AGM034/AGM034.model").expect("a model path");
+        let mut armor = model_scene(path, Vec::new());
+        let primary = CamoSchemeInfo {
+            id: CamoSchemeId(0),
+            display_name: "Type 5".to_string(),
+            raw_name: "camo_type5".to_string(),
+            color_scheme: Some("cs_primary".to_string()),
+            is_alternate_color_scheme: false,
+            origin: CamoOrigin::ShipSpecific,
+            use_color_scheme: true,
+            uv_transforms: HashMap::new(),
+        };
+        let alt = CamoSchemeInfo {
+            id: CamoSchemeId(1),
+            display_name: "Type 5 (Alt)".to_string(),
+            raw_name: "camo_type5".to_string(),
+            color_scheme: Some("cs_alt".to_string()),
+            is_alternate_color_scheme: true,
+            origin: CamoOrigin::ShipSpecific,
+            use_color_scheme: true,
+            uv_transforms: HashMap::new(),
+        };
+        let expected_key = alt.key();
+        armor.camo_scheme_infos = vec![primary, alt].into();
+
+        let mut model = ViewportModel::new();
+        model.current_armor = Some(Arc::new(armor));
+        model.selected_hull = Some("B_Hull".to_string());
+        model.selected_modules.insert(wowsunpack::game_params::keys::ComponentType::Artillery, "Art_B".to_string());
+        model.selected_camo = Some(CamoSchemeId(1));
+
+        let seed = model.ship_export_seed();
+        assert_eq!(seed.hull.as_deref(), Some("B_Hull"));
+        assert_eq!(
+            seed.module_overrides.get(&wowsunpack::game_params::keys::ComponentType::Artillery).map(String::as_str),
+            Some("Art_B")
+        );
+        assert_eq!(seed.camo, Some(expected_key));
+    }
+
+    #[test]
+    fn showing_a_pending_ship_clears_the_previous_ships_export_seed() {
+        let path_a = ModelPath::parse("content/gameplay/usa/gun/main/AGM034/AGM034.model").expect("a model path");
+        let path_b = ModelPath::parse("content/gameplay/japan/gun/main/JGM018/JGM018.model").expect("a model path");
+        let mut ship_a = model_scene(path_a, Vec::new());
+        ship_a.camo_scheme_infos = vec![scheme(0, "Ship A Camo", CamoOrigin::ShipSpecific)].into();
+        let mut ship_b = model_scene(path_b, Vec::new());
+        ship_b.loaded_hull = Some("Ship_B_Hull".to_string());
+        ship_b.camo_scheme_infos = vec![scheme(0, "Ship B Camo", CamoOrigin::ShipSpecific)].into();
+
+        let mut model = ViewportModel::new();
+        model.current_armor = Some(Arc::new(ship_a));
+        model.selected_hull = Some("Ship_A_Hull".to_string());
+        model.selected_modules.insert(wowsunpack::game_params::keys::ComponentType::Artillery, "Art_A".to_string());
+        model.selected_camo = Some(CamoSchemeId(0));
+
+        // No GPU device in this test: show_armor queues ship_b as pending_armor.
+        let mut cx = ViewCx::for_test();
+        model.show_armor(Arc::new(ship_b), crate::tabs::armor_viewer::viewport::OpeningLayer::Mesh, &mut cx);
+
+        let seed = model.ship_export_seed();
+        assert_eq!(seed.hull.as_deref(), Some("Ship_B_Hull"));
+        assert!(seed.module_overrides.is_empty(), "prior ship modules must not leak into pending ship");
+        assert_eq!(seed.camo, None, "prior ship camo must not leak into pending ship");
     }
 }
