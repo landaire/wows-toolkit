@@ -3,7 +3,8 @@
 //!
 //! - Ship: the hull configuration, the textures and the export.
 //! - Layers: what is drawn, from armor zones and plates to hull parts and splash boxes.
-//! - Analysis: casting at the hull, from trajectories to the penetration check and splash.
+//! - Analysis: casting at the hull: the ships fired, then trajectories, the penetration check and
+//!   splash.
 //! - Display: how it is drawn, from the model settings to the camera rings and the lighting.
 //!
 //! Everything here acts on the active pane, which the header names. A change emits from that
@@ -62,6 +63,7 @@ use crate::tabs::armor_viewer::options::filter::RailFilter;
 use crate::tabs::armor_viewer::options::tab_strip::OptionTabStripProps;
 use crate::tabs::armor_viewer::panels::pen::PenCheckPanelProps;
 use crate::tabs::armor_viewer::panels::pen::ShipSearchInputs;
+use crate::tabs::armor_viewer::panels::ships::ShipsPanelProps;
 use crate::tabs::armor_viewer::panels::splash::SplashReadoutPanelProps;
 use crate::tabs::armor_viewer::panels::trajectory::TrajectoryPanelProps;
 use crate::tabs::armor_viewer::viewport::ArmorViewportState;
@@ -119,14 +121,22 @@ const CSS: &str = css!(
     .wt-armor-head__label { font-size: 14px; font-weight: 700; }"
 );
 
-/// The controls of the trajectory and pen check panels, which a filter finds by these names and
-/// then shows whole.
-const TRAJECTORY_LABELS: [&str; 17] = [
+/// The controls of the ships, trajectory and pen check panels, which a filter finds by these names
+/// and then shows whole.
+const SHIPS_LABELS: [&str; 7] = [
+    "ui-armor-pen-ifhe",
+    "ui-armor-pen-ifhe_tooltip",
+    "ui-armor-pen-clear_all",
+    "ui-armor-pen-remove",
+    "ui-armor-pen-search_hint",
+    "ui-armor-pen-use_for_trajectory",
+    "ui-armor-pen-firing_ship_tooltip",
+];
+const TRAJECTORY_LABELS: [&str; 16] = [
     "ui-armor-continue_ricochet",
     "ui-armor-trajectory_next_cast",
     "ui-armor-trajectory_range",
-    "ui-armor-trajectory_add_ship",
-    "ui-armor-trajectory_add_ship_tooltip",
+    "ui-armor-trajectory_no_ship",
     "ui-armor-trajectory_ship",
     "ui-armor-trajectory_select_ship",
     "ui-armor-trajectory_shell",
@@ -140,14 +150,8 @@ const TRAJECTORY_LABELS: [&str; 17] = [
     "ui-armor-arc_isolate_zones_tooltip",
     "ui-armor-arc_delete",
 ];
-const PEN_CHECK_LABELS: [&str; 12] = [
-    "ui-armor-pen-ifhe",
-    "ui-armor-pen-ifhe_tooltip",
-    "ui-armor-pen-clear_all",
-    "ui-armor-pen-remove",
-    "ui-armor-pen-search_hint",
-    "ui-armor-pen-use_for_trajectory",
-    "ui-armor-pen-firing_ship_tooltip",
+const PEN_CHECK_LABELS: [&str; 6] = [
+    "ui-armor-pen-hover_a_plate",
     "ui-armor-realtime-incoming_fire",
     "ui-armor-realtime-attacker_filter",
     "ui-armor-realtime-all_enemies",
@@ -436,6 +440,7 @@ fn tab_parts(cx: &SectionCx, tab: OptionsTab) -> TabParts {
                 readout = Some(splash_readout(cx));
             }
             if has_armor {
+                sections.extend(section(cx, OptionSection::Ships, &t!("ui-armor-ships"), ships_body));
                 sections.extend(section(cx, OptionSection::Trajectory, &t!("ui-armor-trajectory"), trajectory_body));
                 sections.extend(section(cx, OptionSection::PenCheck, &t!("ui-armor-pen_check"), pen_check_body));
             }
@@ -503,12 +508,24 @@ fn splash_readout(cx: &SectionCx) -> AnyView {
     })
 }
 
+fn ships_body(cx: &SectionCx) -> Option<AnyView> {
+    cx.filter.keeps_any_key(&SHIPS_LABELS).then(|| {
+        let workspace = cx.workspace;
+        let library = workspace.library;
+        let catalog = Signal::derive_local(move || library.ready().map(|bundle| Arc::clone(&bundle.catalog)));
+        let assets = Signal::derive_local(move || library.ready().map(|bundle| Arc::clone(&bundle.assets)));
+        let search = ShipSearchInputs { catalog, assets, text: workspace.pen_search };
+        AnyView::new(view! {
+            ShipsPanel(pen = workspace.pen, search = search)
+        })
+    })
+}
+
 fn trajectory_body(cx: &SectionCx) -> Option<AnyView> {
     cx.filter.keeps_any_key(&TRAJECTORY_LABELS).then(|| {
         let workspace = cx.workspace;
-        let open_pen_check = UnsyncCallback::new(move |()| workspace.open_section(OptionSection::PenCheck));
         AnyView::new(view! {
-            TrajectoryPanel(pen = workspace.pen, viewport = cx.viewport, on_open_pen_check = Some(open_pen_check))
+            TrajectoryPanel(pen = workspace.pen, viewport = cx.viewport)
         })
     })
 }
@@ -516,16 +533,11 @@ fn trajectory_body(cx: &SectionCx) -> Option<AnyView> {
 fn pen_check_body(cx: &SectionCx) -> Option<AnyView> {
     cx.filter.keeps_any_key(&PEN_CHECK_LABELS).then(|| {
         let workspace = cx.workspace;
-        let library = workspace.library;
-        let catalog = Signal::derive_local(move || library.ready().map(|bundle| Arc::clone(&bundle.catalog)));
-        let assets = Signal::derive_local(move || library.ready().map(|bundle| Arc::clone(&bundle.assets)));
         let playback_at = Signal::derive_local(move || workspace.playback_at.get());
         let on_seek = UnsyncCallback::new(move |clock| workspace.seek_to(clock));
-        let search = ShipSearchInputs { catalog, assets, text: workspace.pen_search };
         AnyView::new(view! {
             PenCheckPanel(
                 pen = workspace.pen,
-                search = search,
                 incoming = workspace.incoming,
                 playback_at = playback_at,
                 viewport = cx.viewport,

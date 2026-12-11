@@ -2,7 +2,8 @@
 //! pointer.
 //!
 //! It is a section of the options rail, beside the hull rather than over it, so it stays up while
-//! the pointer sweeps the plates it is read against. The verdicts come from
+//! the pointer sweeps the plates it is read against. The ships are chosen in the Ships section
+//! above it, from the search defined here. The verdicts come from
 //! `wows_toolkit_viewmodel::armor::penetration`.
 
 use std::rc::Rc;
@@ -10,12 +11,8 @@ use std::sync::Arc;
 
 use landaire_ui::EscapeClears;
 use landaire_ui::MarkedTextProps;
-use landaire_ui::TooltipContentProps;
-use landaire_ui::TooltipProps;
-use landaire_ui::TooltipTriggerProps;
 use wows_replays::types::GameClock;
 use wows_toolkit_armor::catalog::ShipCatalog;
-use wows_toolkit_icons::Glyph;
 use wows_toolkit_viewmodel::armor::penetration::ComparisonShip;
 use wows_toolkit_viewmodel::armor::penetration::Ifhe;
 use wows_toolkit_viewmodel::armor::penetration::PenResult;
@@ -47,20 +44,12 @@ use zgui::reactive::prelude::WithValue;
 use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::IntoView;
-use zgui::view::NodeRef;
 use zgui::view::install_stylesheet;
 use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
-use zgui_ui::CheckboxProps;
-use zgui_ui::Checked;
 use zgui_ui::InputProps;
-use zgui_ui::LabelProps;
-use zgui_ui::ToggleProps;
-use zgui_ui::ToggleSize;
-use zgui_ui_primitives::Binding;
 
-use crate::icons::AppIconProps;
 use crate::services::Services;
 use crate::tabs::armor_viewer::panels::incoming::IncomingFire;
 use crate::tabs::armor_viewer::panels::incoming::IncomingLogProps;
@@ -76,14 +65,12 @@ pub(super) const CSS: &str = css!(
     .wt-armor-pen__mm { font-size: 12px; font-weight: 700; }
     .wt-armor-pen__dim { font-size: 12px; color: var(--wt-color-text-dim); }
     .wt-armor-pen__hint { padding: 4px 0; font-size: 12px; color: var(--wt-color-text-dim); }
-    .wt-armor-pen__check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
     .wt-armor-pen__search { display: flex; flex-direction: column; gap: 4px; }
     .wt-armor-pen__results { display: flex; flex-direction: column; max-height: 150px; overflow-y: auto; }
     .wt-armor-pen__result { justify-content: flex-start; }
     .wt-armor-pen__ships-slot { display: flex; flex-direction: column; }
     .wt-armor-pen__ships { display: flex; flex-direction: column; gap: 8px; }
     .wt-armor-pen__ship { display: flex; flex-direction: column; }
-    .wt-armor-pen__ship-head { display: flex; align-items: center; gap: 4px; }
     .wt-armor-pen__ship-name { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; overflow: hidden;
         white-space: nowrap; text-overflow: ellipsis; }
     .wt-armor-pen__shell { display: flex; align-items: center; gap: 8px; width: 100%; padding: 1px 4px; }
@@ -245,12 +232,11 @@ pub struct ShipSearchInputs {
     pub text: RwSignal<String, LocalStorage>,
 }
 
-/// The checker's section: the plate being read against and the IFHE skill, the search, one block
-/// per ship being compared, and the incoming fire log of a ship opened from a replay.
+/// The checker's section: the plate being read against, one block per ship being compared, and
+/// the incoming fire log of a ship opened from a replay.
 #[component]
 pub fn PenCheckPanel(
     pen: RwSignal<PenetrationState, LocalStorage>,
-    search: ShipSearchInputs,
     incoming: RwSignal<IncomingFire, LocalStorage>,
     #[prop(into)] playback_at: Signal<Option<GameClock>, LocalStorage>,
     viewport: ArmorViewportState,
@@ -274,65 +260,29 @@ pub fn PenCheckPanel(
             }
         }),
     };
-    let ifhe = Signal::derive_local(move || if pen.with(|pen| pen.ifhe) { Checked::Yes } else { Checked::No });
-
     let ships = move || {
-        let (ships, firing, plate, ifhe) = pen.with(|pen| {
-            (pen.ships.clone(), pen.firing_ship.clone(), pen.plate.as_ref().map(|plate| plate.thickness), pen.ifhe)
-        });
+        let (ships, plate, ifhe) =
+            pen.with(|pen| (pen.ships.clone(), pen.plate.as_ref().map(|plate| plate.thickness), pen.ifhe));
         if ships.is_empty() {
             return AnyView::new(view! {
                 text(class = "wt-armor-pen__hint") {{locale.text("ui-armor-pen-add_a_ship")}}
             });
         }
         let ifhe = Ifhe::from_enabled(ifhe);
-        let blocks: Vec<AnyView> = ships
-            .into_iter()
-            .enumerate()
-            .map(|(index, ship)| {
-                let firing = firing.as_deref() == Some(ship.param_index.as_str());
-                ship_block(pen, index, ship, firing, plate, ifhe)
-            })
-            .collect();
+        let blocks: Vec<AnyView> =
+            ships.into_iter().enumerate().map(|(index, ship)| ship_block(index, ship, plate, ifhe)).collect();
         AnyView::new(view! {
             column(class = "wt-armor-pen__ships", attr:data-testid = "armor-pen-ships") {
                 {blocks}
-                Button(
-                    variant = ButtonVariant::Outline,
-                    size = ButtonSize::Sm,
-                    attr:data-testid = "armor-pen-clear",
-                    on:click = move |_| pen.update(PenetrationState::clear)
-                ) {
-                    {locale.text("ui-armor-pen-clear_all")}
-                }
             }
         })
     };
-    let ifhe_box = NodeRef::new();
-    let ifhe_name = NodeRef::new();
 
     view! {
         column(class = "wt-armor-pen", attr:data-testid = "armor-pen") {
             row(class = "wt-armor-pen__header") {
                 {against}
-                Tooltip {
-                    TooltipTrigger {
-                        row(class = "wt-armor-pen__check") {
-                            Checkbox(
-                                checked = Binding::controlled(ifhe, move |checked: Checked| {
-                                    pen.update(|pen| pen.ifhe = checked == Checked::Yes)
-                                }),
-                                node_ref = ifhe_box,
-                                labelled_by = ifhe_name,
-                                attr:data-testid = "armor-pen-ifhe"
-                            )
-                            Label(node_ref = ifhe_name, control = ifhe_box) {{locale.text("ui-armor-pen-ifhe")}}
-                        }
-                    }
-                    TooltipContent {{locale.text("ui-armor-pen-ifhe_tooltip")}}
-                }
             }
-            ShipSearch(pen = pen, inputs = search)
             column(class = "wt-armor-pen__ships-slot") {
                 {ships}
             }
@@ -341,10 +291,10 @@ pub fn PenCheckPanel(
     }
 }
 
-/// The search that adds a ship to the comparison list, which both the checker and the trajectory
-/// casts draw their attackers from.
+/// The search that adds a ship to the comparison list, which the checker, the trajectory casts and
+/// the splash readout draw their attackers from.
 #[component]
-fn ShipSearch(pen: RwSignal<PenetrationState, LocalStorage>, inputs: ShipSearchInputs) -> impl IntoView {
+pub fn ShipSearch(pen: RwSignal<PenetrationState, LocalStorage>, inputs: ShipSearchInputs) -> impl IntoView {
     let ShipSearchInputs { catalog, assets, text: query } = inputs;
     let escape = EscapeClears::new(query);
     // Flattened once per catalog: thousands of names are folded for the search.
@@ -415,16 +365,8 @@ fn ShipSearch(pen: RwSignal<PenetrationState, LocalStorage>, inputs: ShipSearchI
     }
 }
 
-/// One ship being compared: its name, whether casts fire it, a way to drop it, and its shells
-/// against the plate under the pointer.
-fn ship_block(
-    pen: RwSignal<PenetrationState, LocalStorage>,
-    index: usize,
-    ship: ComparisonShip,
-    firing: bool,
-    plate: Option<Millimeters>,
-    ifhe: Ifhe,
-) -> AnyView {
+/// One ship being compared: its name and its shells against the plate under the pointer.
+fn ship_block(index: usize, ship: ComparisonShip, plate: Option<Millimeters>, ifhe: Ifhe) -> AnyView {
     let name = format!("{} {}", tier_roman(ship.tier), ship.display_name);
     let rows: AnyView = if ship.shells.is_empty() {
         AnyView::new(view! {
@@ -435,45 +377,10 @@ fn ship_block(
             ship.shells.iter().enumerate().map(|(row, shell)| shell_row(row, shell, plate, ifhe)).collect();
         AnyView::new(view! { column {{rows}} })
     };
-    let param_index = ship.param_index.clone();
-    let use_label = t!("ui-armor-pen-use_for_trajectory").into_owned();
-    let remove_label = t!("ui-armor-pen-remove").into_owned();
-    let remove_tip = remove_label.clone();
 
     AnyView::new(view! {
         column(class = "wt-armor-pen__ship", attr:data-testid = format!("armor-pen-ship-{index}")) {
-            row(class = "wt-armor-pen__ship-head") {
-                text(class = "wt-armor-pen__ship-name") {{name}}
-                Tooltip {
-                    TooltipTrigger {
-                        Toggle(
-                            size = ToggleSize::Sm,
-                            pressed = Binding::controlled(Signal::stored_local(firing), move |_: bool| {
-                                pen.update(|pen| pen.set_firing_ship(&param_index))
-                            }),
-                            label = use_label.clone(),
-                            attr:data-testid = format!("armor-pen-firing-{index}")
-                        ) {
-                            {use_label.clone()}
-                        }
-                    }
-                    TooltipContent {{t!("ui-armor-pen-firing_ship_tooltip").into_owned()}}
-                }
-                Tooltip {
-                    TooltipTrigger {
-                        Button(
-                            variant = ButtonVariant::Ghost,
-                            size = ButtonSize::IconSm,
-                            a11y:label = remove_label.clone(),
-                            attr:data-testid = format!("armor-pen-remove-{index}"),
-                            on:click = move |_| pen.update(|pen| pen.remove(index))
-                        ) {
-                            AppIcon(glyph = Glyph::X)
-                        }
-                    }
-                    TooltipContent {{remove_tip.clone()}}
-                }
-            }
+            text(class = "wt-armor-pen__ship-name") {{name}}
             {rows}
         }
     })

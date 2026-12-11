@@ -1264,20 +1264,20 @@ fn a_search_for_hull_finds_the_configuration_section() {
     assert!(!armor.tab_state(OptionsTab::Ship).disabled, "the ship tab holds a match");
 }
 
-/// The pen checker's ship search keeps its text while its section is folded.
+/// The ship search keeps its text while its section is folded.
 #[test]
 fn the_pen_ship_search_survives_a_fold() {
     let mut armor = ArmorWindow::open_tall();
-    armor.install(two_zone_scene(), &[OptionSection::PenCheck]);
+    armor.install(two_zone_scene(), &[OptionSection::Ships]);
     let typed = |armor: &mut ArmorWindow| {
         let search = armor.window.by_test_id("armor-pen-search").expect("the search is shown");
         armor.window.a11y(search).and_then(|state| state.value).unwrap_or_default()
     };
     armor.type_into("armor-pen-search", "mont");
 
-    armor.click("armor-options-section-PenCheck");
+    armor.click("armor-options-section-Ships");
     assert!(!armor.shown("armor-pen-search"), "the section folds");
-    armor.click("armor-options-section-PenCheck");
+    armor.click("armor-options-section-Ships");
 
     assert_eq!(typed(&mut armor), "mont");
 }
@@ -1577,7 +1577,21 @@ fn the_tool_labels_stay_inside_the_rail() {
     }
 }
 
-/// The tool buttons fill an even two-column grid, and the firing ship button spans the rail.
+/// The Analysis tab opens on the ships its tools fire, above the sections that read them.
+#[test]
+fn the_ships_head_the_analysis_sections() {
+    let armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let top = |id: &str| {
+        let element = armor.window.by_test_id(id).unwrap_or_else(|| panic!("{id} is shown"));
+        armor.window.bounds(element).expect("it is laid out").origin.y.0
+    };
+
+    assert!(armor.shown("armor-pen-search"), "the Ships section is open by default");
+    assert!(top("armor-options-section-Ships") < top("armor-options-section-Trajectory"));
+    assert!(top("armor-options-section-Trajectory") < top("armor-options-section-PenCheck"));
+}
+
+/// The tool buttons fill an even two-column grid.
 #[test]
 fn the_rail_tools_fill_two_even_columns() {
     let mut armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
@@ -1585,10 +1599,6 @@ fn the_rail_tools_fill_two_even_columns() {
         let element = armor.window.by_test_id(id).unwrap_or_else(|| panic!("{id} is shown"));
         armor.window.bounds(element).expect("it is laid out")
     };
-
-    let group = bounds(&armor, "armor-trajectory");
-    let add_ship = bounds(&armor, "armor-trajectory-add-ship");
-    assert!((add_ship.size.width.0 - group.size.width.0).abs() < 1.0, "{add_ship:?} spans {group:?}");
 
     armor.show_tab(OptionsTab::Layers);
     let grid = bounds(&armor, "armor-options-tools");
@@ -1925,7 +1935,12 @@ fn the_options_tabs_render_in_dark_and_light() {
     for (appearance, suffix) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
         let mut armor = ArmorWindow::open(review_options(appearance));
         let mut sections = vec![OptionSection::Configuration, OptionSection::Visibility, OptionSection::HullParts];
-        sections.extend([OptionSection::Trajectory, OptionSection::Display, OptionSection::Lighting]);
+        sections.extend([
+            OptionSection::Ships,
+            OptionSection::Trajectory,
+            OptionSection::Display,
+            OptionSection::Lighting,
+        ]);
         armor.install(tabbed_ship_scene(), &sections);
         settle_in_real_time(&mut armor.window);
 

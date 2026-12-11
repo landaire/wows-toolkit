@@ -1,5 +1,6 @@
 //! The armor viewer's panels beside and over the hull:
 //!
+//! - `ships`: the ships the Analysis tab fires, with the search that adds them.
 //! - `pen`: the penetration checker, which reads the ships being compared against the plate under
 //!   the pointer, and the incoming fire log of a ship opened from a replay.
 //! - `trajectory`: what the next cast is fired with, a marker per cast arc and the editor of the
@@ -17,6 +18,7 @@ pub mod incoming;
 pub mod legend;
 pub mod pen;
 mod plate_detail;
+pub mod ships;
 pub mod splash;
 #[cfg(test)]
 mod tests;
