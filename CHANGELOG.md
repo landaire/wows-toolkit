@@ -97,6 +97,11 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Faintly mark a replay's row in the listing while its tab title in the Replay Inspector is hovered, and date the match in the replay header, with how long ago it was on hover
 - *(toolkit)* Keep translations in [Fluent](https://projectfluent.org) files. A `translations/<language>.ftl` file next to the app overrides the messages it names
 - *(toolkit)* Word counted text, such as a number of replays or builds, with each language's plural forms
+- *(toolkit)* Write on the map with a Text tool in the replay renderer, the tactics board and collab sessions: click, type, then press Enter. `[` and `]` change the text size while the tool is in hand
+- *(toolkit)* Mark a measurement on the tactics board with distance marks, as the replay renderer does
+- *(toolkit)* Show the whole map again with a double click on the tactics board
+- *(toolkit)* List each color scheme of a camouflage that has alternate schemes in the armor viewer and its ship export
+- *(toolkit)* Export a ship from the armor viewer in one dialog that starts from the hull, modules and camouflage the viewport shows
 
 ### Bug Fixes
 
@@ -180,6 +185,16 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Offer beta updates only to beta builds, and on Windows only once the release's archive is uploaded
 - *(wows-query)* Describe torpedo damage falloff as linear between distanceOfDamage points
 - *(build)* Link the macOS app against the system libiconv rather than a Nix store copy, so it starts on a Mac without Nix
+- *(toolkit)* Open each window on a connected screen at a size that fits it. A window closed while minimized or on a screen no longer connected opened off every screen, and a window closed while maximized restored to the size of the whole screen with its edges off it. Window positions saved by earlier versions are not used
+- *(replays)* Load event and operation battles such as Bermuda Triangle again, which showed no battle because their mission data was read short, and read long strings in their full length
+- *(toolkit)* Draw the armor viewer on devices that use OpenGL
+- *(toolkit)* Open the tactics mode picker's list on a press as well as on typing
+- *(toolkit)* Read the capture layouts the tactics mode picker offers from replays of every game version, each with the build it was recorded on
+- *(toolkit)* Draw a map picked on the tactics board after its picker closes
+- *(toolkit)* Read the premium types and reward modifier groups of a replay's credits breakdown from the game's constants
+- *(toolkit)* Treat a game build folder an update left behind as not installed, so its replays are offered the game data download and load from the game data cache
+- *(wowsunpack)* Composite camouflage textures and declare their texture transforms correctly in glTF ship exports
+- *(toolkit)* Write a build's game data once when many replays ask for it at once, and keep the game data store from deleting a dump while it is written
 
 ### Performance
 

@@ -4,6 +4,26 @@ Player-facing highlights for each release. New entries are generated from `Relea
 commit trailers via `cliff-release.toml`; see that file for the convention. The full,
 per-commit history lives in `CHANGELOG.md`.
 
+## 1.1.4
+
+### App windows
+
+- The app no longer opens off screen. A window closed while minimized, or on a monitor that is no longer connected, now opens on a connected screen. A window closed while maximized restores to the size it had before, so its edges can be dragged again. Each window opens at its default place the first time after this update.
+
+### Replay renderer and tactics board
+
+- Write on the map with the new **Text** tool: click, type, then press Enter. Text is shared in collab sessions.
+- Measurements on the tactics board show distance marks, as they do in the replay renderer.
+- Double-click the tactics board to see the whole map again.
+- The tactics mode picker opens its list when you click it.
+- Replays of event and operation battles such as Bermuda Triangle show the battle again.
+
+### Armor Viewer
+
+- Camouflages with alternate color schemes list each scheme.
+- Ship export opens with the hull, modules and camouflage you are viewing. Camouflage looks right in glTF exports.
+- The armor viewer works on machines that use OpenGL.
+
 ## 1.1.3
 
 ### Replay Inspector
