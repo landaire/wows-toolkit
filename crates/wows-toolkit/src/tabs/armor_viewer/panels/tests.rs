@@ -57,6 +57,7 @@ use crate::tabs::armor_viewer::panels::pen::PenCheckPanelProps;
 use crate::tabs::armor_viewer::panels::pen::PenetrationState;
 use crate::tabs::armor_viewer::panels::pen::PlateUnderPointer;
 use crate::tabs::armor_viewer::panels::pen::ShipSearchInputs;
+use crate::tabs::armor_viewer::panels::ships::ShipsPanelProps;
 use crate::tabs::armor_viewer::panels::splash::SplashReadoutPanelProps;
 use crate::tabs::armor_viewer::panels::trajectory::TrajectoryPanelProps;
 use crate::tabs::armor_viewer::test_fixtures::add_cast_arc;
@@ -106,9 +107,9 @@ fn Page(caught: Caught, catalog: Option<Arc<ShipCatalog>>, assets: Option<Arc<Sh
     view! {
         row(style = "width: 100%; height: 100%; gap: 12px; padding: 8px; background-color: var(--lui-color-bg)") {
             column(style = "width: 360px; gap: 16px") {
+                ShipsPanel(pen = pen, search = search)
                 PenCheckPanel(
                     pen = pen,
-                    search = search,
                     incoming = incoming,
                     playback_at = Signal::stored_local(None),
                     viewport = viewport
@@ -281,12 +282,12 @@ fn the_checker_reads_each_shell_against_the_plate_under_the_pointer() {
 #[test]
 fn the_trajectory_section_asks_for_a_ship_until_one_is_compared() {
     let (mut window, mounted) = open();
-    assert!(shown(&window, "armor-trajectory-add-ship"), "with no ship the button leads to the checker");
+    assert!(shown(&window, "armor-trajectory-no-ship"), "with no ship it says where ships are added");
     assert!(shown(&window, "armor-trajectory-empty"), "nothing is cast yet");
 
     mounted.pen.update(|pen| pen.add(ship("PA", "Alpha")));
     window.advance(Duration::from_millis(100));
-    assert!(!shown(&window, "armor-trajectory-add-ship"));
+    assert!(!shown(&window, "armor-trajectory-no-ship"));
     assert!(shown(&window, "armor-trajectory-ship"));
     assert!(shown(&window, "armor-trajectory-shell"));
 }

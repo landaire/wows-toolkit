@@ -146,7 +146,10 @@ pub fn quick_toggles(workspace: ArmorWorkspace, viewport: ArmorViewportState) ->
     if armor {
         let pen_check = t!("ui-armor-pen_check").into_owned();
         items.push(AnyView::new(view! {
-            MenuItem(on_select = UnsyncCallback::new(move |()| workspace.open_section(OptionSection::PenCheck))) {
+            MenuItem(on_select = UnsyncCallback::new(move |()| {
+                workspace.open_section(OptionSection::Ships);
+                workspace.open_section(OptionSection::PenCheck);
+            })) {
                 {pen_check}
             }
         }));

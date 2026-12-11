@@ -109,6 +109,8 @@ pub enum OptionSection {
     /// The splash boxes of a ship's hull, each ticked to outline it.
     SplashZones,
     HullParts,
+    /// The ships the analysis tools fire, which splash, trajectory casts and the pen check share.
+    Ships,
     Trajectory,
     PenCheck,
     Display,
@@ -122,7 +124,7 @@ impl OptionSection {
         match self {
             Self::Configuration | Self::Textures => OptionsTab::Ship,
             Self::Visibility | Self::SplashZones | Self::HullParts => OptionsTab::Layers,
-            Self::Trajectory | Self::PenCheck => OptionsTab::Analysis,
+            Self::Ships | Self::Trajectory | Self::PenCheck => OptionsTab::Analysis,
             Self::Display | Self::CameraRings | Self::Lighting => OptionsTab::Display,
         }
     }
@@ -135,6 +137,7 @@ impl OptionSection {
             Self::Visibility => "Visibility",
             Self::SplashZones => "SplashZones",
             Self::HullParts => "HullParts",
+            Self::Ships => "Ships",
             Self::Trajectory => "Trajectory",
             Self::PenCheck => "PenCheck",
             Self::Display => "Display",
@@ -154,6 +157,7 @@ pub struct OptionSectionsOpen {
     pub visibility: bool,
     pub splash_zones: bool,
     pub hull_parts: bool,
+    pub ships: bool,
     pub trajectory: bool,
     pub pen_check: bool,
     pub display: bool,
@@ -162,7 +166,8 @@ pub struct OptionSectionsOpen {
 }
 
 impl Default for OptionSectionsOpen {
-    /// The first section of each tab, which is the one read most there. The rest start closed.
+    /// The first section of each tab, which is the one read most there, and Trajectory, whose casts
+    /// read the Ships above it. The rest start closed.
     fn default() -> Self {
         Self {
             configuration: true,
@@ -170,6 +175,7 @@ impl Default for OptionSectionsOpen {
             visibility: true,
             splash_zones: false,
             hull_parts: false,
+            ships: true,
             trajectory: true,
             pen_check: false,
             display: true,
@@ -188,6 +194,7 @@ impl OptionSectionsOpen {
             visibility: false,
             splash_zones: false,
             hull_parts: false,
+            ships: false,
             trajectory: false,
             pen_check: false,
             display: false,
@@ -203,6 +210,7 @@ impl OptionSectionsOpen {
             OptionSection::Visibility => self.visibility,
             OptionSection::SplashZones => self.splash_zones,
             OptionSection::HullParts => self.hull_parts,
+            OptionSection::Ships => self.ships,
             OptionSection::Trajectory => self.trajectory,
             OptionSection::PenCheck => self.pen_check,
             OptionSection::Display => self.display,
@@ -218,6 +226,7 @@ impl OptionSectionsOpen {
             OptionSection::Visibility => &mut self.visibility,
             OptionSection::SplashZones => &mut self.splash_zones,
             OptionSection::HullParts => &mut self.hull_parts,
+            OptionSection::Ships => &mut self.ships,
             OptionSection::Trajectory => &mut self.trajectory,
             OptionSection::PenCheck => &mut self.pen_check,
             OptionSection::Display => &mut self.display,
@@ -302,6 +311,7 @@ mod tests {
         assert!(!layout.sections.configuration);
         assert!(layout.sections.lighting);
         assert!(layout.sections.trajectory, "a section the saved layout lacks takes its default");
+        assert!(layout.sections.ships, "a layout saved before the Ships section opens it");
         let written = serde_json::to_string(&layout).expect("the layout serializes");
         assert_eq!(serde_json::from_str::<OptionsLayout>(&written).expect("it reads back"), layout);
     }

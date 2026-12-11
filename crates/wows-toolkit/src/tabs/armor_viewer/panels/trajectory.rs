@@ -20,15 +20,12 @@ use wt_translations::t;
 use zgui::component;
 use zgui::css;
 use zgui::elements::Focus;
-use zgui::reactive::Callable;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::Memo;
 use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
-use zgui::reactive::UnsyncCallback;
 use zgui::reactive::prelude::Get;
-use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithValue;
@@ -82,8 +79,6 @@ const CSS: &str = css!(
     .wt-armor-trajectory__row { display: flex; align-items: center; gap: 4px; }
     .wt-armor-trajectory__markers { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .wt-armor-trajectory__spacer { flex: 1; }
-    .wt-armor-trajectory__wide { display: flex; }
-    .wt-armor-trajectory__wide-button { flex: 1 1 auto; }
     .wt-armor-trajectory__marker { flex: none; display: flex; align-items: center; justify-content: center;
         width: 22px; height: 22px; border-radius: 11px; border: 2px solid #00000099; font-size: 12px;
         font-weight: 700; color: #000000; cursor: pointer; }
@@ -123,13 +118,7 @@ const DEFAULT_CAST_RANGE: f64 = 10.0;
 
 /// The section body.
 #[component]
-pub fn TrajectoryPanel(
-    pen: RwSignal<PenetrationState, LocalStorage>,
-    viewport: ArmorViewportState,
-    /// Opens the penetration checker, which is where ships are added.
-    #[prop(optional)]
-    on_open_pen_check: Option<UnsyncCallback<()>>,
-) -> impl IntoView {
+pub fn TrajectoryPanel(pen: RwSignal<PenetrationState, LocalStorage>, viewport: ArmorViewportState) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let locale = Services::current().locale;
     let continuing =
@@ -156,7 +145,7 @@ pub fn TrajectoryPanel(
         column(class = "wt-armor-trajectory", attr:data-testid = "armor-trajectory") {
             column(class = "wt-armor-trajectory__group") {
                 text(class = "wt-armor-trajectory__heading") {{locale.text("ui-armor-trajectory_next_cast")}}
-                FiringControls(pen = pen, on_open_pen_check = on_open_pen_check)
+                FiringControls(pen = pen)
                 SliderField(
                     value = next_range,
                     range = CAST_RANGE_SLIDER,
@@ -182,39 +171,18 @@ pub fn TrajectoryPanel(
     }
 }
 
-/// The attacker and ammunition the next cast is fired with. With no ship in the comparison list
-/// there is nothing to choose from, and the button opens the penetration checker instead.
+/// The attacker and ammunition the next cast is fired with. With no ship in the Ships section
+/// there is nothing to choose from, and a line says where ships are added.
 #[component]
-fn FiringControls(
-    pen: RwSignal<PenetrationState, LocalStorage>,
-    on_open_pen_check: Option<UnsyncCallback<()>>,
-) -> impl IntoView {
-    let open_pen_check = StoredValue::new_local(on_open_pen_check);
-
+fn FiringControls(pen: RwSignal<PenetrationState, LocalStorage>) -> impl IntoView {
     let body = move || {
         let (ships, firing, shell_index) =
             pen.with(|pen| (pen.ships.clone(), pen.firing_ship.clone(), pen.firing_shell));
         if ships.is_empty() {
-            let tip = t!("ui-armor-trajectory_add_ship_tooltip").into_owned();
             return AnyView::new(view! {
-                Tooltip {
-                    TooltipTrigger(class = "wt-armor-trajectory__wide") {
-                        Button(
-                            variant = ButtonVariant::Outline,
-                            size = ButtonSize::Sm,
-                            class = "wt-armor-trajectory__wide-button",
-                            attr:data-testid = "armor-trajectory-add-ship",
-                            on:click = move |_| {
-                                if let Some(open) = open_pen_check.get_value() {
-                                    open.run(());
-                                }
-                            }
-                        ) {
-                            {t!("ui-armor-trajectory_add_ship").into_owned()}
-                        }
-                    }
-                    TooltipContent {{tip.clone()}}
-                }
+                text(class = "wt-armor-trajectory__hint", attr:data-testid = "armor-trajectory-no-ship") {{
+                    t!("ui-armor-trajectory_no_ship").into_owned()
+                }}
             });
         }
 
