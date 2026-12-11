@@ -653,6 +653,9 @@ impl Shell {
 pub fn AppRoot(
     /// The shared runtime, or `None` when it could not be started.
     runtime: Option<Arc<Runtime>>,
+    /// The geometry the window opened with.
+    #[prop(optional)]
+    opened_with: Option<wows_toolkit_config::WindowSettings>,
 ) -> impl IntoView {
     Services::provide(runtime);
     let appearance = Appearance::new();
@@ -669,7 +672,7 @@ pub fn AppRoot(
             // Clear of the controls at the end of the tab strip, which a launch is pressed from.
             ToastHost(corner = ToastCorner::BottomRight) {
                 DecoratedWindow(title = main_window_title()) {
-                    ShellFrame(appearance = appearance)
+                    ShellFrame(appearance = appearance, opened_with = opened_with)
                 }
             }
         }
@@ -709,7 +712,7 @@ fn HarnessShell(appearance: Appearance, children: zgui::view::Children) -> impl 
 
 /// The shell itself, inside the window's message host.
 #[component]
-fn ShellFrame(appearance: Appearance) -> impl IntoView {
+fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::WindowSettings>) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let services = Services::current();
     let toasts = Toasts::current().expect("ShellFrame is placed inside ToastHost, which publishes its messages");
@@ -843,7 +846,7 @@ fn ShellFrame(appearance: Appearance) -> impl IntoView {
             DropScrim(state = shell.drop_scrim)
             DialogHost(dialogs = shell.dialogs)
             CommandPalette(shell = shell)
-            RememberGeometry(kind = wows_toolkit_config::WindowKind::Main)
+            RememberGeometry(kind = wows_toolkit_config::WindowKind::Main, opened_with = opened_with)
         }
     }
 }

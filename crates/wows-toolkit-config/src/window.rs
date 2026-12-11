@@ -17,17 +17,20 @@ pub enum WindowKind {
 }
 
 /// Persisted window geometry.
+///
+/// The size and position are in CSS pixels without the zoom, as a window is opened with them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowSettings {
     pub inner_size_points: Option<[f32; 2]>,
-    pub outer_position_pixels: Option<[f32; 2]>,
+    /// `None` where the desktop does not tell a window its position.
+    pub outer_position_points: Option<[f32; 2]>,
     pub fullscreen: bool,
     pub maximized: bool,
 }
 
 /// The settings row every window's geometry is kept in.
-const KEY: &str = "window_sizes";
+pub(crate) const KEY: &str = "window_geometry";
 
 /// What is remembered about each kind of window.
 pub async fn load_all(pool: &SqlitePool) -> HashMap<WindowKind, WindowSettings> {

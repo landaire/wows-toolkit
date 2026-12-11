@@ -241,6 +241,7 @@ fn TacticsWindow(host: TacticsHost) -> impl IntoView {
         ) {
             RememberGeometry(
                 kind = WindowKind::TacticsBoard,
+                opened_with = host.remembered.get_value(),
                 on_change = UnsyncCallback::new(move |geometry: WindowSettings| host.remembered.set_value(Some(geometry)))
             )
             BoardToolbar(model = model)

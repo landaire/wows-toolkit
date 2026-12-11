@@ -237,7 +237,7 @@ fn main() {
             cli::check_unmatched_adapter(asked);
         }
         let runtime = view_runtime.clone();
-        view! { AppRoot(runtime = runtime) }
+        view! { AppRoot(runtime = runtime, opened_with = geometry.opened_with()) }
     });
     if let Err(err) = ran {
         let text = startup_failure_text(&err);

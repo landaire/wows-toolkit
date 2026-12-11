@@ -69,7 +69,7 @@ pub fn db_path() -> PathBuf {
 pub fn load_main_window_settings() -> Option<WindowSettings> {
     use std::collections::HashMap;
 
-    let sizes: HashMap<WindowKind, WindowSettings> = load_startup_setting("window_sizes").ok().flatten()?;
+    let sizes: HashMap<WindowKind, WindowSettings> = load_startup_setting(crate::window::KEY).ok().flatten()?;
 
     sizes.get(&WindowKind::Main).copied()
 }

@@ -90,12 +90,17 @@ impl MainWindowGeometry {
         Self(wows_toolkit_config::load_main_window_settings())
     }
 
+    /// What the window opens with, for [`RememberGeometry`].
+    pub fn opened_with(self) -> Option<WindowSettings> {
+        self.0
+    }
+
     /// `app`, opening where the window was, falling back to the defaults for whatever is not
     /// remembered.
     pub fn apply(self, app: App) -> App {
         let saved = self.0.unwrap_or_default();
         let [width, height] = saved.inner_size_points.unwrap_or([DEFAULT_SIZE.0, DEFAULT_SIZE.1]);
-        let [x, y] = saved.outer_position_pixels.unwrap_or([DEFAULT_ORIGIN.0, DEFAULT_ORIGIN.1]);
+        let [x, y] = saved.outer_position_points.unwrap_or([DEFAULT_ORIGIN.0, DEFAULT_ORIGIN.1]);
         let fullscreen = saved.fullscreen.then_some(FullscreenMode::Borderless);
 
         app.with_size(width, height).with_position(x, y).with_maximized(saved.maximized).with_fullscreen(fullscreen)
@@ -118,30 +123,64 @@ pub fn secondary_window_options(
         .with_size(width, height)
         .with_maximized(saved.maximized)
         .with_fullscreen(fullscreen);
-    match saved.outer_position_pixels {
+    match saved.outer_position_points {
         Some([x, y]) => options.with_position(x, y),
         None => options,
     }
 }
 
-/// What `window` would have to be opened with to come back where it is.
-///
-/// The stored size is in logical points and the position in physical pixels, the units of
-/// the existing rows. The window reports its position only where the desktop lets an
-/// application know it, which no Wayland compositor does; there the position is left out.
-fn geometry_of(window: &WindowHandle) -> WindowSettings {
+/// What `window` would have to be opened with to come back as it is, given `previous`, the geometry
+/// it was opened with or last seen at. `None` while the window is closed or [`restore_geometry`]
+/// has nothing to read.
+fn geometry_of(window: &WindowHandle, previous: WindowSettings) -> Option<WindowSettings> {
+    if !window.is_open() {
+        return None;
+    }
     // The content size is divided by the zoom, and a window opens at its size before the zoom
     // applies. Without this the window shrinks by the zoom on every launch.
     let zoom = window.zoom().get_untracked().get();
     let size = window.size().get_untracked();
-    let position = window.position();
-
-    WindowSettings {
-        inner_size_points: Some([size.width.0 * zoom, size.height.0 * zoom]),
-        outer_position_pixels: position.map(|at| [at.x.0, at.y.0]),
-        fullscreen: window.fullscreen().get_untracked().is_some(),
+    let observed = Observed {
+        minimized: window.is_minimized() == Some(true),
         maximized: window.maximized().get_untracked(),
+        fullscreen: window.fullscreen().get_untracked().is_some(),
+        size: [size.width.0 * zoom, size.height.0 * zoom],
+        position: window.position().map(|at| [at.x.0, at.y.0]),
+    };
+    restore_geometry(observed, previous)
+}
+
+/// What a window reports of itself.
+#[derive(Clone, Copy, Debug)]
+struct Observed {
+    minimized: bool,
+    maximized: bool,
+    fullscreen: bool,
+    /// The content size without the zoom.
+    size: [f32; 2],
+    position: Option<[f32; 2]>,
+}
+
+/// The geometry a window seen as `observed` opens with, given `previous`.
+///
+/// `None` for a minimized window or one with no size yet: Windows reports a minimized window as
+/// zero-sized and off every output. A maximized or full screen window has the desktop's size and
+/// position, so the size and position it restores to are kept from `previous`.
+fn restore_geometry(observed: Observed, previous: WindowSettings) -> Option<WindowSettings> {
+    let [width, height] = observed.size;
+    if observed.minimized || width <= 0.0 || height <= 0.0 {
+        return None;
     }
+    let Observed { maximized, fullscreen, .. } = observed;
+    if maximized || fullscreen {
+        return Some(WindowSettings { maximized, fullscreen, ..previous });
+    }
+    Some(WindowSettings {
+        inner_size_points: Some(observed.size),
+        outer_position_points: observed.position,
+        fullscreen: false,
+        maximized: false,
+    })
 }
 
 /// Keeps what is remembered for `kind` in step with the window it is in while it is open.
@@ -152,6 +191,8 @@ fn geometry_of(window: &WindowHandle) -> WindowSettings {
 #[component]
 pub fn RememberGeometry(
     kind: WindowKind,
+    /// What the window was opened with. A window opened maximized restores to this size.
+    opened_with: Option<WindowSettings>,
     #[prop(optional)] on_change: Option<UnsyncCallback<WindowSettings>>,
 ) -> impl IntoView {
     const POLL: Duration = Duration::from_secs(1);
@@ -161,11 +202,14 @@ pub fn RememberGeometry(
         return;
     };
 
-    let last = StoredValue::new_local(geometry_of(&window));
+    let opened_with = opened_with.unwrap_or_default();
+    let seen = StoredValue::new_local(geometry_of(&window, opened_with).unwrap_or(opened_with));
+    let written = StoredValue::new_local(seen.get_value());
     let watched = window.clone();
     let polling = timers.set_interval(POLL, move || {
-        let geometry = geometry_of(&watched);
-        if geometry == last.get_value() {
+        let Some(geometry) = geometry_of(&watched, seen.get_value()) else { return };
+        seen.set_value(geometry);
+        if geometry == written.get_value() {
             return;
         }
         if let Some(on_change) = on_change {
@@ -173,7 +217,7 @@ pub fn RememberGeometry(
         }
         // Not remembered as written until the database is open to take it.
         if store(services, kind, geometry) {
-            last.set_value(geometry);
+            written.set_value(geometry);
         }
     });
 
@@ -181,8 +225,8 @@ pub fn RememberGeometry(
     let closing = window.clone();
     on_cleanup_local(move || {
         drop(polling);
-        let geometry = geometry_of(&closing);
-        if geometry != last.get_value() {
+        let geometry = geometry_of(&closing, seen.get_value()).unwrap_or(seen.get_value());
+        if geometry != written.get_value() {
             if let Some(on_change) = on_change {
                 on_change.run(geometry);
             }
@@ -283,8 +327,47 @@ mod tests {
         window.advance(std::time::Duration::from_millis(100));
 
         let handle = handle.borrow().clone().expect("the view runs in a window");
-        let [width, height] = geometry_of(&handle).inner_size_points.expect("the size is known");
+        let [width, height] = geometry_of(&handle, WindowSettings::default())
+            .and_then(|geometry| geometry.inner_size_points)
+            .expect("the size is known");
         assert!((width - 1200.0).abs() < 0.5 && (height - 800.0).abs() < 0.5, "remembered {width}x{height}");
+    }
+
+    fn observed(size: [f32; 2], position: [f32; 2]) -> super::Observed {
+        super::Observed { minimized: false, maximized: false, fullscreen: false, size, position: Some(position) }
+    }
+
+    /// Windows reports a minimized window at 0x0 and -32000, -32000. Remembering that opens the
+    /// next launch off every output.
+    #[test]
+    fn a_minimized_window_is_not_remembered() {
+        let previous = WindowSettings {
+            inner_size_points: Some([1200.0, 800.0]),
+            outer_position_points: Some([200.0, 120.0]),
+            ..WindowSettings::default()
+        };
+        let minimized = super::Observed { minimized: true, ..observed([0.0, 0.0], [-32000.0, -32000.0]) };
+        assert_eq!(super::restore_geometry(minimized, previous), None);
+
+        // The size can arrive after the window says it is restored.
+        let restoring = observed([0.0, 0.0], [200.0, 120.0]);
+        assert_eq!(super::restore_geometry(restoring, previous), None);
+    }
+
+    /// A maximized window restores to the size it had before, so that size is what is remembered.
+    /// Remembering the maximized size restores the window to the whole screen with its edges off it.
+    #[test]
+    fn a_maximized_window_remembers_the_size_it_restores_to() {
+        let normal = super::restore_geometry(observed([1200.0, 800.0], [200.0, 120.0]), WindowSettings::default())
+            .expect("a shown window has a geometry");
+
+        let maximized = super::Observed { maximized: true, ..observed([2560.0, 1377.0], [-8.0, -8.0]) };
+        let remembered = super::restore_geometry(maximized, normal).expect("a maximized window has a geometry");
+        assert_eq!(remembered, WindowSettings { maximized: true, ..normal });
+
+        let fullscreen = super::Observed { fullscreen: true, ..observed([2560.0, 1440.0], [0.0, 0.0]) };
+        let remembered = super::restore_geometry(fullscreen, normal).expect("a full screen window has a geometry");
+        assert_eq!(remembered, WindowSettings { fullscreen: true, ..normal });
     }
 
     /// The title bar and frame appear only while the desktop leaves the frame to the app, and go

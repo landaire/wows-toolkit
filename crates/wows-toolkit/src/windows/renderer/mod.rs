@@ -64,13 +64,14 @@ pub fn pop_out(session: RendererSession) -> Option<WindowHandle> {
     if !session.is_open() || session.popped_out.get_untracked() {
         return None;
     }
-    let options = secondary_window_options(session.title(), session.remembered_window(), DEFAULT_SIZE)
-        .with_min_size(MIN_SIZE.0, MIN_SIZE.1);
+    let remembered = session.remembered_window();
+    let options =
+        secondary_window_options(session.title(), remembered, DEFAULT_SIZE).with_min_size(MIN_SIZE.0, MIN_SIZE.1);
     session.mark_popped_out();
     let handle = crate::windows::open(options, move || {
         on_cleanup_local(move || session.close());
         zgui::view! {
-            RememberGeometry(kind = WindowKind::ReplayRenderer)
+            RememberGeometry(kind = WindowKind::ReplayRenderer, opened_with = remembered)
             ReplayRenderer(session = session)
         }
     });
