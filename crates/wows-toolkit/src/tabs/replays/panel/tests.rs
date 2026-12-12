@@ -481,6 +481,69 @@ fn the_chat_toggle_opens_the_chat_only_when_there_is_some() {
     assert!(window.by_attribute("data-selected", "").is_some(), "the toggle shows it is on");
 }
 
+/// Folding the chat hides its messages behind its caption, which counts them, and gives its width
+/// back to the table. The fold is the stored replay setting, so a replay opened later starts folded.
+#[test]
+fn the_chat_folds_to_its_caption_and_stays_folded() {
+    let chatty = || {
+        let mut model = model_at_expected_values();
+        model.chat = vec![chat_message(), chat_message()];
+        model
+    };
+    let kept: Rc<Cell<Option<crate::services::Services>>> = Rc::new(Cell::new(None));
+    let open_folding = |model: ReplayReportModel, chat_collapsed: bool| {
+        SEED.with(|slot| *slot.borrow_mut() = Some(loaded(model, true)));
+        let kept = Rc::clone(&kept);
+        let options = HeadlessOptions::new(WindowSize { width: 1100.0, height: 700.0 });
+        let mut window = HeadlessWindow::open(options, move || {
+            let kept = Rc::clone(&kept);
+            let setup = PanelSetup {
+                path: PathBuf::from("battle.wowsreplay"),
+                columns: ReplayColumn::ALL.to_vec(),
+                personal_rating: None,
+            };
+            view! {
+                ShellHarness(theme = ThemeChoice::Dark) {
+                    ChatFoldedAt(chat_collapsed = chat_collapsed, kept = kept)
+                    ReplayPanel(setup = setup, table = fake_table(), control = super::PanelControl::new(super::TabOpening::Asked))
+                }
+            }
+        })
+        .expect("the panel opens");
+        window.advance(Duration::from_millis(600));
+        let toggle = window.by_test_id("replay-chat-toggle").expect("the toggle is shown");
+        window.click(toggle).expect("the toggle is clickable");
+        window.advance(Duration::from_millis(600));
+        window
+    };
+    let side_shown = |window: &HeadlessWindow| window.by_attribute("data-shown", "true").is_some();
+
+    let mut window = open_folding(chatty(), false);
+    assert!(window.by_test_id("replay-chat").is_some(), "the chat starts open");
+    assert!(side_shown(&window), "beside the table");
+    let disclosure = window.by_test_id("replay-chat-disclosure").expect("the chat has a caption");
+    window.click(disclosure).expect("the caption is clickable");
+    window.advance(Duration::from_millis(600));
+    assert!(window.by_test_id("replay-chat-bar").is_some(), "the caption stays");
+    assert!(!side_shown(&window), "the table takes the chat's width");
+    assert!(window.by_test_id("replay-chat").is_none(), "the messages are hidden");
+    assert_eq!(window.texts_by_class("wt-rp-chat-disclosure__count"), ["2"], "the caption counts them");
+    let settings = kept.get().expect("the settings were adopted").settings;
+    assert_eq!(settings.read_untracked(|settings| settings.replay.chat_collapsed), Some(true));
+
+    let disclosure = window.by_test_id("replay-chat-disclosure").expect("the folded chat keeps its caption");
+    window.click(disclosure).expect("the caption is clickable");
+    window.advance(Duration::from_millis(600));
+    assert!(window.by_test_id("replay-chat").is_some(), "unfolding shows the messages again");
+    assert!(side_shown(&window));
+    assert_eq!(settings.read_untracked(|settings| settings.replay.chat_collapsed), Some(false));
+    drop(window);
+
+    let window = open_folding(chatty(), true);
+    assert!(window.by_test_id("replay-chat-bar").is_some(), "a stored fold opens folded");
+    assert!(!side_shown(&window));
+}
+
 /// The chat toggle's label names it, so its tooltip only says why a chat-less replay has none.
 #[test]
 fn the_chat_toggle_explains_itself_only_when_off() {
@@ -1171,6 +1234,16 @@ fn the_actions_menu_opens_the_timeline_beside_the_table() {
 #[component]
 fn InstallAt(wows_dir: String) -> impl IntoView {
     crate::services::Services::current().settings.adopt_unsaved(StartupSettings { wows_dir, ..test_settings() });
+}
+
+/// Takes the app's settings with the chat folded or not, without saving them, and hands them out.
+#[component]
+fn ChatFoldedAt(chat_collapsed: bool, kept: Rc<Cell<Option<crate::services::Services>>>) -> impl IntoView {
+    let services = crate::services::Services::current();
+    let mut adopted = test_settings();
+    adopted.replay.chat_collapsed = chat_collapsed;
+    services.settings.adopt_unsaved(adopted);
+    kept.set(Some(services));
 }
 
 /// The shell's dialogs, which [`ShellHarness`] does not host.

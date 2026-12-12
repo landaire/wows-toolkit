@@ -93,6 +93,9 @@ pub struct ReplaySettings {
     /// Whether the replay listing panel is collapsed to its rail.
     #[serde(default)]
     pub listing_collapsed: bool,
+    /// Whether the replay inspector's chat is collapsed to its header.
+    #[serde(default)]
+    pub chat_collapsed: bool,
     /// Hovering a replay row parses that replay in the background to build a
     /// looping preview. Off is for machines where that read is expensive.
     #[serde(default = "default_bool::<true>")]
@@ -135,6 +138,7 @@ impl Default for ReplaySettings {
             auto_export_format: ReplayExportFormat::default(),
             grouping: ReplayGrouping::default(),
             listing_collapsed: false,
+            chat_collapsed: false,
             enable_replay_previews: true,
             anonymize_player_names: false,
             group_win_rate_all_modes: false,

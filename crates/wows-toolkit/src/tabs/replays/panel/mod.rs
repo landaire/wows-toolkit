@@ -116,6 +116,7 @@ use crate::shell::Shell;
 use crate::shell::tabs::ModeHint;
 use crate::tabs::replays::browser::controls;
 use crate::tabs::replays::browser::files;
+use crate::tabs::replays::panel::chat::ChatDisclosureProps;
 use crate::tabs::replays::panel::chat::ChatPanelProps;
 use crate::tabs::replays::panel::expanded::ColumnDetailProps;
 use crate::tabs::replays::panel::expanded::SHARE_MODE;
@@ -292,6 +293,15 @@ const CSS: &str = css!(
         font-size: 14px;
         font-weight: 700;
     }
+    .wt-rp-chat-bar {
+        display: flex;
+        flex-direction: row;
+        flex: none;
+        justify-content: flex-end;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--lui-color-border);
+    }
+    .wt-rp-chat-disclosure { gap: 6px; min-width: 0; }
     .wt-rp-chat { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
     .wt-rp-chat__toolbar {
         display: flex;
@@ -730,6 +740,8 @@ pub fn ReplayPanel(
     let debug = Signal::derive_local(move || shell.debug_mode.get());
     let settings = services.settings;
     let names = Memo::new(move |_| settings.name_display());
+    let chat_collapsed =
+        Signal::derive_local(move || settings.read(|settings| settings.replay.chat_collapsed).unwrap_or(false));
     let path = StoredValue::new(path);
     let columns_now = StoredValue::new(initial_columns);
     let rating_now = StoredValue::new(initial_rating);
@@ -967,11 +979,17 @@ pub fn ReplayPanel(
                 Some(table.with_value(|table| table(table_cx)))
             };
             let timeline = TimelineSlot { state: control.timeline, path, alts };
+            let chat_count = Signal::derive_local(move || {
+                loaded
+                    .with(|loaded| loaded.as_ref().and_then(|loaded| loaded.chat.as_ref()).map_or(0, |chat| chat.len()))
+            });
+            // A collapsed chat gives its width back to the table and keeps only its caption.
+            let chat_folded = move || side.get() == SidePanel::Chat && chat_collapsed.get();
             AnyView::new(view! {
                 FadeIn(class = "wt-rp-loaded") {
                     HeaderBand(header = header.clone(), run_count = run)
                     landaire_ui::SideSplit(
-                        open = Signal::derive_local(move || side.get() != SidePanel::None),
+                        open = Signal::derive_local(move || side.get() != SidePanel::None && !chat_folded()),
                         width = side_width,
                         range = SIDE_PANEL_RANGE,
                         edge = landaire_ui::SideEdge::Right,
@@ -984,8 +1002,15 @@ pub fn ReplayPanel(
                                 side = side,
                                 loaded = loaded,
                                 player_metadata = player_metadata,
-                                timeline = timeline
+                                timeline = timeline,
+                                chat_collapsed = chat_collapsed,
+                                chat_count = chat_count
                             )
+                        }
+                        Show(when = chat_folded) {
+                            row(class = "wt-rp-chat-bar", attr:data-testid = "replay-chat-bar") {
+                                ChatDisclosure(collapsed = chat_collapsed, count = chat_count)
+                            }
                         }
                         box(class = "wt-rp-table", attr:data-testid = "replay-table-slot") {{table_view}}
                     }
@@ -1734,6 +1759,8 @@ fn SideContent(
     loaded: Signal<Option<Rc<Loaded>>, LocalStorage>,
     player_metadata: RwSignal<Option<Rc<str>>, LocalStorage>,
     timeline: TimelineSlot,
+    chat_collapsed: Signal<bool, LocalStorage>,
+    chat_count: Signal<usize, LocalStorage>,
 ) -> impl IntoView {
     let services = Services::current();
     let settings = services.settings;
@@ -1780,7 +1807,11 @@ fn SideContent(
     view! {
         column(class = "wt-rp-side", attr:data-testid = "replay-side-panel") {
             row(class = "wt-rp-side__head") {
-                text(class = "wt-rp-side__title") {{title}}
+                if move || kind.get() == SidePanel::Chat {
+                    ChatDisclosure(collapsed = chat_collapsed, count = chat_count)
+                } else {
+                    text(class = "wt-rp-side__title") {{title}}
+                }
                 Show(when = closable) {
                     Tooltip {
                         TooltipTrigger {

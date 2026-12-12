@@ -17,6 +17,7 @@ use wt_translations::t;
 use zgui::component;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::Signal;
+use zgui::reactive::prelude::Get;
 use zgui::reactive::use_local_context;
 use zgui::task::blocking;
 use zgui::task::spawn_local;
@@ -30,9 +31,13 @@ use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
 use zgui_ui::ScrollAreaProps;
+use zgui_ui_icons::IconProps;
+use zgui_ui_icons::set::chevron::CHEVRON_DOWN;
+use zgui_ui_icons::set::chevron::CHEVRON_RIGHT;
 
 use crate::icons::AppIconProps;
 use crate::player_name::PlayerNameProps;
+use crate::services::Services;
 use crate::shell::Appearance;
 use crate::shell::Shell;
 use crate::theme::palette_choice;
@@ -91,6 +96,30 @@ pub fn copy_text(message: &ChatMessage) -> String {
 /// The whole log, one message per line in the copy button's format.
 pub fn transcript(messages: &[ChatMessage]) -> String {
     messages.iter().map(copy_text).collect::<Vec<_>>().join("\n")
+}
+
+/// The chat's caption, which folds the chat away to itself and back. The fold is a stored replay
+/// setting, and the folded caption counts the messages it hides.
+#[component]
+pub fn ChatDisclosure(collapsed: Signal<bool, LocalStorage>, count: Signal<usize, LocalStorage>) -> impl IntoView {
+    let settings = Services::current().settings;
+    let chevron = Signal::derive_local(move || if collapsed.get() { CHEVRON_RIGHT } else { CHEVRON_DOWN });
+    let count = move || if collapsed.get() { count.get().to_string() } else { String::new() };
+
+    view! {
+        Button(
+            variant = ButtonVariant::Ghost,
+            size = ButtonSize::Sm,
+            class = "wt-rp-chat-disclosure",
+            attr:data-testid = "replay-chat-disclosure",
+            a11y:expanded = move || !collapsed.get(),
+            on:click = move |_| settings.edit_replay(|replay| replay.chat_collapsed = !replay.chat_collapsed)
+        ) {
+            Icon(icon = chevron)
+            text(class = "wt-rp-side__title") {{t!("ui-replay-game_chat").into_owned()}}
+            text(class = "wt-rp-dim wt-rp-chat-disclosure__count") {{count}}
+        }
+    }
 }
 
 /// One replay's chat log. Only built for a replay with chat; `title` names a saved log. Rows and
