@@ -36,7 +36,7 @@ use wows_minimap_renderer::frame_track::paint_options;
 use wows_minimap_renderer::preview::PreviewRenderer;
 use wows_minimap_renderer::renderer::MinimapRenderer;
 use wows_minimap_renderer::trail::BakedTrails;
-use wows_replay_insights::timeline::ShipShotTimeline;
+use wows_replay_insights::timeline::BattleScan;
 use wows_replay_insights::timeline::TimelineExtractionResult;
 use wows_replays::ReplayFile;
 use wows_replays::game_constants::GameConstants;
@@ -471,13 +471,7 @@ pub struct BakedTrack {
 /// A second walk of the replay rather than part of the bake: the viewport is
 /// useful without it, and a reader who never presses the event controls should
 /// not wait for it.
-pub fn extract_events(
-    path: &std::path::Path,
-    game_data: &GameDataCache,
-) -> Result<
-    (TimelineExtractionResult, std::collections::HashMap<wows_replays::types::EntityId, ShipShotTimeline>),
-    PreviewError,
-> {
+pub fn extract_events(path: &std::path::Path, game_data: &GameDataCache) -> Result<BattleScan, PreviewError> {
     let replay = ReplayFile::from_file(path).map_err(PreviewError::UnreadableReplay)?;
     let version = Version::try_from_client_exe(&replay.meta.clientVersionFromExe)
         .ok_or_else(|| PreviewError::UnknownBuild { raw: replay.meta.clientVersionFromExe.clone() })?;

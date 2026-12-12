@@ -1241,8 +1241,10 @@ fn open_in_game_asks_first_and_reports_a_game_that_did_not_start() {
 
 #[test]
 fn a_saved_timeline_ends_every_line_and_a_picked_event_reads_alone() {
-    let events = wows_toolkit_replay_data::replay_render::timeline::BattleEvents::from_extraction(
-        two_events(),
+    let read = two_events();
+    let events = wows_toolkit_replay_data::replay_render::timeline::BattleEvents::from_read(
+        read.events,
+        read.viewer_team,
         std::collections::HashMap::new(),
     );
     let saved = events.save_text();

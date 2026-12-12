@@ -162,7 +162,7 @@ impl TimelineState {
             }
         }
         // The inspector's timeline lists events only; the hits a ship took are the renderer's.
-        let mut shown = BattleEvents::from_extraction(shown, HashMap::new());
+        let mut shown = BattleEvents::from_read(shown.events, shown.viewer_team, HashMap::new());
         shown.set_filter(|kept| *kept = filter);
         self.events.try_set(shown);
     }

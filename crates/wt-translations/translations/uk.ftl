@@ -1104,6 +1104,20 @@ ui-renderer-advantage-strategic_threat = Стратегічна загроза
 ui-renderer-advantage-total = Разом
 ui-renderer-advantage-hp_incomplete = Дані HP/кораблів неповні. Показано лише фактори очок
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = Закрити
+ui-renderer-player_card-empty = Для цього гравця нічого не записано.
+ui-renderer-player_event-consumable = Використано: { $consumable }
+ui-renderer-player_event-support_sent = Надіслано { $consumable } кораблю { $ship } ({ $player })
+ui-renderer-player_event-support_received = Отримано { $consumable } від { $ship } ({ $player })
+ui-renderer-player_event-kill = Знищено { $ship } ({ $player })
+ui-renderer-player_event-death = Знищений кораблем { $ship } ({ $player })
+ui-renderer-player_event-death_unattributed = Знищений
+ui-renderer-player_event-heavy_damage = Втрачено { $hp } ОМ ({ $percent }%)
+ui-renderer-player_event-health_left = Залишилось { $left } / { $max } ОМ
+ui-renderer-player_event-cap_entered = Увійшов до { $cap }
+ui-renderer-player_event-cap_captured = Захопив { $cap }
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = Показати слід
 ui-renderer-context-disable_other_trails = Вимкнути всі інші сліди

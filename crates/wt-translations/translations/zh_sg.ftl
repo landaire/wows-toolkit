@@ -922,6 +922,20 @@ ui-renderer-advantage-strategic_threat = 战略威胁
 ui-renderer-advantage-total = 总计
 ui-renderer-advantage-hp_incomplete = HP/舰船数据不完整。仅显示分数因素
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = 关闭
+ui-renderer-player_card-empty = 该玩家没有记录。
+ui-renderer-player_event-consumable = 使用了 { $consumable }
+ui-renderer-player_event-support_sent = 向 { $ship } ({ $player }) 发送了 { $consumable }
+ui-renderer-player_event-support_received = 从 { $ship } ({ $player }) 收到了 { $consumable }
+ui-renderer-player_event-kill = 击沉了 { $ship } ({ $player })
+ui-renderer-player_event-death = 被 { $ship } ({ $player }) 击沉
+ui-renderer-player_event-death_unattributed = 被击沉
+ui-renderer-player_event-heavy_damage = 损失 { $hp } 生命值 ({ $percent }%)
+ui-renderer-player_event-health_left = 剩余 { $left } / { $max } 生命值
+ui-renderer-player_event-cap_entered = 进入 { $cap }
+ui-renderer-player_event-cap_captured = 占领 { $cap }
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = 显示轨迹
 ui-renderer-context-disable_other_trails = 禁用所有其他轨迹

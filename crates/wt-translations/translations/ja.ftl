@@ -916,6 +916,20 @@ ui-renderer-advantage-strategic_threat = 戦略的脅威
 ui-renderer-advantage-total = 合計
 ui-renderer-advantage-hp_incomplete = HP/艦船データが不完全。スコア要因のみ表示
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = 閉じる
+ui-renderer-player_card-empty = このプレイヤーの記録はありません。
+ui-renderer-player_event-consumable = { $consumable } を使用
+ui-renderer-player_event-support_sent = { $ship } ({ $player }) に { $consumable } を送信
+ui-renderer-player_event-support_received = { $ship } ({ $player }) から { $consumable } を受信
+ui-renderer-player_event-kill = { $ship } ({ $player }) を撃沈
+ui-renderer-player_event-death = { $ship } ({ $player }) に撃沈された
+ui-renderer-player_event-death_unattributed = 撃沈された
+ui-renderer-player_event-heavy_damage = { $hp } HP を失った ({ $percent }%)
+ui-renderer-player_event-health_left = 残り { $left } / { $max } HP
+ui-renderer-player_event-cap_entered = { $cap } に進入
+ui-renderer-player_event-cap_captured = { $cap } を占領
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = 航跡を表示
 ui-renderer-context-disable_other_trails = 他の全ての航跡を無効化

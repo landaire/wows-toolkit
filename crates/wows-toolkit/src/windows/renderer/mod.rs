@@ -27,6 +27,7 @@ mod options;
 #[cfg(test)]
 mod options_tests;
 mod overlays;
+mod player_card;
 #[cfg(test)]
 mod renderer_tests;
 pub mod session;

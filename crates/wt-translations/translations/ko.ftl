@@ -910,6 +910,20 @@ ui-renderer-advantage-strategic_threat = 전략적 위협
 ui-renderer-advantage-total = 합계
 ui-renderer-advantage-hp_incomplete = HP/함선 데이터 불완전. 점수 요인만 표시됨
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = 닫기
+ui-renderer-player_card-empty = 이 플레이어에 대한 기록이 없습니다.
+ui-renderer-player_event-consumable = { $consumable } 사용
+ui-renderer-player_event-support_sent = { $ship } ({ $player })에게 { $consumable } 전송
+ui-renderer-player_event-support_received = { $ship } ({ $player })에게서 { $consumable } 수신
+ui-renderer-player_event-kill = { $ship } ({ $player }) 격침
+ui-renderer-player_event-death = { $ship } ({ $player })에게 격침됨
+ui-renderer-player_event-death_unattributed = 격침됨
+ui-renderer-player_event-heavy_damage = HP { $hp } 손실 ({ $percent }%)
+ui-renderer-player_event-health_left = 남은 HP { $left } / { $max }
+ui-renderer-player_event-cap_entered = { $cap } 진입
+ui-renderer-player_event-cap_captured = { $cap } 점령
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = 경로 표시
 ui-renderer-context-disable_other_trails = 다른 모든 경로 비활성화

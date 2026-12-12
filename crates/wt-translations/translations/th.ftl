@@ -922,6 +922,20 @@ ui-renderer-advantage-strategic_threat = ภัยคุกคามเชิง
 ui-renderer-advantage-total = รวม
 ui-renderer-advantage-hp_incomplete = ข้อมูล HP/เรือไม่สมบูรณ์ แสดงเฉพาะปัจจัยคะแนน
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = ปิด
+ui-renderer-player_card-empty = ไม่มีบันทึกสำหรับผู้เล่นนี้
+ui-renderer-player_event-consumable = ใช้ { $consumable }
+ui-renderer-player_event-support_sent = ส่ง { $consumable } ให้ { $ship } ({ $player })
+ui-renderer-player_event-support_received = ได้รับ { $consumable } จาก { $ship } ({ $player })
+ui-renderer-player_event-kill = ทำลาย { $ship } ({ $player })
+ui-renderer-player_event-death = ถูกทำลายโดย { $ship } ({ $player })
+ui-renderer-player_event-death_unattributed = ถูกทำลาย
+ui-renderer-player_event-heavy_damage = เสีย HP { $hp } ({ $percent }%)
+ui-renderer-player_event-health_left = HP เหลือ { $left } / { $max }
+ui-renderer-player_event-cap_entered = เข้าสู่ { $cap }
+ui-renderer-player_event-cap_captured = ยึด { $cap }
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = แสดงเส้นทาง
 ui-renderer-context-disable_other_trails = ปิดเส้นทางอื่นทั้งหมด

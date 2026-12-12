@@ -12,6 +12,7 @@ pub mod consumable_label;
 pub mod match_contribution;
 
 pub mod hull_impact;
+pub mod player_events;
 
 #[cfg(feature = "battle-report")]
 pub mod personal_rating;

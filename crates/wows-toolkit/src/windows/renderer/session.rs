@@ -29,6 +29,7 @@ use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_toolkit_replay_data::frame::BgraFrame;
 use wows_toolkit_replay_data::load::GameDataCache;
+use wows_toolkit_replay_data::load::LoadedGameData;
 use wows_toolkit_replay_data::minimap_preview::SharedPreviewRenderer;
 use wows_toolkit_replay_data::minimap_preview::layout_for;
 use wows_toolkit_replay_data::replay_render::annotate::Annotator;
@@ -80,6 +81,10 @@ use wows_toolkit_replay_data::replay_render::raster::build_canvas;
 use wows_toolkit_replay_data::replay_render::raster::fit_to_canvas;
 use wows_toolkit_replay_data::replay_render::raster::raster_commands;
 use wows_toolkit_replay_data::replay_render::raster::renderers_for_playback;
+use wows_toolkit_replay_data::replay_render::roster_focus::RosterRowAt;
+use wows_toolkit_replay_data::replay_render::roster_focus::roster_row_at;
+use wows_toolkit_replay_data::replay_render::roster_focus::roster_row_of;
+use wows_toolkit_replay_data::replay_render::roster_focus::toggled;
 use wows_toolkit_replay_data::replay_render::ships::ShipChoices;
 use wows_toolkit_replay_data::replay_render::ships::ShipMenu;
 use wows_toolkit_replay_data::replay_render::ships::drawn_ships;
@@ -213,6 +218,16 @@ pub struct HoveredConsumable {
     pub at: ElementPoint,
 }
 
+/// A roster row the reader opened, and the card listing that player's events beside it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerCard {
+    pub entity_id: EntityId,
+    pub ship_name: String,
+    pub player_name: String,
+    /// Where the newest frame drew the row, in canvas pixels, which the card is anchored to.
+    pub row: [f32; 4],
+}
+
 /// A viewport's state, as one `Copy` handle.
 ///
 /// Its signals and its work belong to a scope of its own, so the view showing it can move between
@@ -234,6 +249,8 @@ pub struct RendererSession {
     /// Counts the redraws a running session asks for, which move peers' cursors and pings.
     pub collab_frame: RwSignal<u64, LocalStorage>,
     pub hovered: RwSignal<Option<HoveredConsumable>, LocalStorage>,
+    /// The roster row opened into a card of its player's events.
+    pub card: RwSignal<Option<PlayerCard>, LocalStorage>,
     /// The canvas of the frame on screen, `None` until the first one lands.
     pub frame_size: RwSignal<Option<FrameSize>, LocalStorage>,
     /// Whether the primary modifier is held, which puts the shortcut sheet up.
@@ -308,6 +325,11 @@ struct Run {
     /// renderer back.
     pending_export: Option<ExportTarget>,
     regions: Vec<DrawnRegion>,
+    /// The roster row under the pointer, whose ship the map is focused on.
+    hovered_row: Option<EntityId>,
+    /// Where the pointer last was over the map, `None` once it left, so a new frame can find the
+    /// row under a pointer that has not moved.
+    pointer: Option<WindowPoint>,
     /// Where the window showing the viewport puts its messages.
     messages: Option<Toasts>,
     /// The main window's messages, which say how an export ended once its viewport has closed.
@@ -400,6 +422,7 @@ impl RendererSession {
             collab: RwSignal::new_local(collab),
             collab_frame: RwSignal::new_local(0),
             hovered: RwSignal::new_local(None),
+            card: RwSignal::new_local(None),
             frame_size: RwSignal::new_local(None),
             ctrl_held: RwSignal::new_local(false),
             popped_out: RwSignal::new_local(false),
@@ -424,6 +447,8 @@ impl RendererSession {
                 renderer_capacity: 0,
                 pending_export: None,
                 regions: Vec::new(),
+                hovered_row: None,
+                pointer: None,
                 messages: None,
                 app_messages,
                 bake_generation: Generation::default(),
@@ -487,6 +512,11 @@ impl RendererSession {
         self.run.with_value(|run| {
             run.building.is_none() && !run.redraw_wanted && run.renderers.len() == run.renderer_capacity
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn regions_for_test(self) -> Vec<DrawnRegion> {
+        self.run.with_value(|run| run.regions.clone())
     }
 
     #[cfg(test)]
@@ -643,6 +673,12 @@ impl RendererSession {
         self.with_run_value(|run| run.game_data.clone()).flatten()
     }
 
+    /// The build the battle was played on, once the bake has loaded it. Reactive in the track.
+    pub fn loaded_build(self) -> Option<Arc<LoadedGameData>> {
+        let build = self.track()?.version.build?;
+        self.game_data()?.loaded_build(build.get())
+    }
+
     /// The process's services, for work started from a listener. `None` once the session closed.
     pub fn services(self) -> Option<Services> {
         self.with_run_value(|run| run.services)
@@ -769,13 +805,14 @@ impl RendererSession {
                 return;
             }
             let mut events = match read {
-                Ok((mut read, shots)) => {
+                Ok(mut scan) => {
                     if names.is_pseudonym() {
-                        for event in &mut read.events {
+                        for event in &mut scan.timeline.events {
                             event.kind.anonymize();
                         }
+                        scan.players.anonymize();
                     }
-                    BattleEvents::from_extraction(read, shots)
+                    BattleEvents::from_extraction(scan)
                 }
                 // The viewport still plays. The timeline says there is nothing to step between
                 // rather than reading for ever.
@@ -1304,6 +1341,17 @@ impl RendererSession {
             return;
         }
 
+        // A roster row is not the map: a click there opens or closes its card and nothing else,
+        // and the second click of a double click does nothing.
+        if let Some(row) = self.roster_row_under(position) {
+            if count == 1 {
+                self.toggle_card(row);
+            }
+            return;
+        }
+        if self.card.with_untracked(Option::is_some) {
+            self.card.set(None);
+        }
         let Some(origin) = self.map_origin.try_get_untracked() else { return };
         let link = self.collab.get_untracked();
         let map = self.map.get_untracked();
@@ -1313,6 +1361,41 @@ impl RendererSession {
             Click::ResetView => self.set_view(MapViewport::default()),
             Click::Stroked | Click::Picked | Click::Ignored => self.draw(),
         }
+    }
+
+    /// The roster row the frame on screen drew under `position`.
+    fn roster_row_under(self, position: WindowPoint) -> Option<RosterRowAt> {
+        let canvas = self.map.with_untracked(|map| map.canvas_point(position))?;
+        self.with_run_value(|run| roster_row_at(&run.regions, canvas)).flatten()
+    }
+
+    /// Opens `row`'s card, or closes it when it is the one open, and draws the row's new style.
+    fn toggle_card(self, row: RosterRowAt) {
+        let open = self.card.with_untracked(|card| card.as_ref().map(|card| card.entity_id));
+        let card = toggled(open, row.entity_id).and_then(|entity_id| {
+            let track = self.track_untracked()?;
+            let at = self.playback.with_untracked(Playback::at);
+            let (ship_name, player_name) = roster_names(track.commands(at)?, entity_id)?;
+            Some(PlayerCard { entity_id, ship_name, player_name, row: row.rect })
+        });
+        self.card.set(card);
+        self.draw();
+    }
+
+    /// Closes the open card, if there is one, and draws its row unopened.
+    pub fn close_card(self) {
+        if self.card.with_untracked(Option::is_some) {
+            self.card.set(None);
+            self.draw();
+        }
+    }
+
+    /// Which roster rows are pointed at and opened, which is how the next frame draws them.
+    pub fn roster_focus(self) -> RosterFocus {
+        let hovered = self.with_run_value(|run| run.hovered_row).flatten();
+        let expanded = self.card.try_with_untracked(|card| card.as_ref().map(|card| card.entity_id)).flatten();
+
+        RosterFocus { hovered, expanded }
     }
 
     /// The pointer left the map.
@@ -1326,6 +1409,26 @@ impl RendererSession {
         if self.hovered.with_untracked(Option::is_some) {
             self.hovered.set(None);
         }
+        self.run.update_value(|run| run.pointer = None);
+        self.focus_row(None);
+    }
+
+    /// Focuses the map on `entity_id`'s ship, or on none, drawing again when that changes.
+    fn focus_row(self, entity_id: Option<EntityId>) {
+        let changed =
+            self.with_run(|run| std::mem::replace(&mut run.hovered_row, entity_id) != entity_id).unwrap_or(false);
+        if changed {
+            self.draw();
+        }
+    }
+
+    /// Focuses the map on the row under where the pointer last was in the frame on screen: rows
+    /// move as ships sink, and go when the rosters are turned off, under a pointer at rest.
+    fn refocus_row(self) {
+        let Some(pointer) = self.with_run_value(|run| run.pointer).flatten() else { return };
+        let Some(canvas) = self.map.with_untracked(|map| map.canvas_point(pointer)) else { return };
+        let row = self.with_run_value(|run| roster_row_at(&run.regions, canvas)).flatten();
+        self.focus_row(row.map(|row| row.entity_id));
     }
 
     /// A secondary press on the map: puts down the tool in hand and drops what was half-drawn,
@@ -1650,15 +1753,22 @@ impl RendererSession {
         self.with_run_value(|run| run.replay_id.cursor_scope())
     }
 
-    /// Reads the roster icon under the pointer.
+    /// Reads the roster icon under the pointer, and focuses the map on the ship whose row it is
+    /// over.
     fn update_hover(self, position: WindowPoint) {
+        self.run.update_value(|run| run.pointer = Some(position));
         let Some(track) = self.track_untracked() else { return };
         let at = self.playback.with_untracked(Playback::at);
         let (canvas, element) = self.map.with_untracked(|map| (map.canvas_point(position), map.to_element(position)));
-        let found = match (canvas, track.commands(at)) {
-            (Some(canvas), Some(commands)) => self.run.with_value(|run| consumable_at(&run.regions, commands, canvas)),
-            _ => None,
+        let (found, row) = match (canvas, track.commands(at)) {
+            (Some(canvas), Some(commands)) => self
+                .with_run_value(|run| {
+                    (consumable_at(&run.regions, commands, canvas), roster_row_at(&run.regions, canvas))
+                })
+                .unwrap_or_default(),
+            _ => (None, None),
         };
+        self.focus_row(row.map(|row| row.entity_id));
         let changed = self
             .hovered
             .with_untracked(|hovered| hover_changed(hovered.as_ref().map(|shown| &shown.hover), found.as_ref()));
@@ -1789,6 +1899,7 @@ impl RendererSession {
         self.broadcast(&track, &motion, clock, placed);
 
         let (view, scale) = self.map.with_untracked(|map| (map.shaped_view(), map.render_scale()));
+        let focus = self.roster_focus();
         let ui = zgui::task::ui();
 
         // Start raster work without waiting for another UI frame, and wake the UI when it lands.
@@ -1796,7 +1907,7 @@ impl RendererSession {
             let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut drawing = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let mut bgra = Vec::new();
-                let drawn = drawing.render_regions_bgra(view, scale, RosterFocus::default(), &shown, &mut bgra);
+                let drawn = drawing.render_regions_bgra(view, scale, focus, &shown, &mut bgra);
                 let (width, height) = drawn.pixels;
                 let size = FrameSize { width: drawn.canvas.0, height: drawn.canvas.1 };
 
@@ -1837,7 +1948,6 @@ impl RendererSession {
             true
         });
         let Some(newest) = newest else { return };
-
         if newest {
             self.sink().push(frame);
             if self.frame_size.get_untracked() != Some(size) {
@@ -1847,8 +1957,46 @@ impl RendererSession {
                     self.place(bounds);
                 }
             }
+            self.follow_card_row();
+            self.refocus_row();
         }
         self.after_renderer_returned();
+    }
+
+    /// Moves the open card with its row, which moves as ships sink to the bottom of the roster,
+    /// and names the player as the newest frame does, which changes when names are anonymized. A
+    /// frame with no roster closes it: there is no row left to anchor it to.
+    fn follow_card_row(self) {
+        let Some(entity_id) = self.card.with_untracked(|card| card.as_ref().map(|card| card.entity_id)) else {
+            return;
+        };
+        let Some(row) = self.with_run_value(|run| roster_row_of(&run.regions, entity_id)).flatten() else {
+            self.card.set(None);
+            return;
+        };
+        let names = self.track_untracked().and_then(|track| {
+            let at = self.playback.with_untracked(Playback::at);
+            roster_names(track.commands(at)?, entity_id)
+        });
+        let stale = self.card.with_untracked(|card| {
+            card.as_ref().is_some_and(|card| {
+                card.row != row.rect
+                    || names
+                        .as_ref()
+                        .is_some_and(|(ship, player)| (ship, player) != (&card.ship_name, &card.player_name))
+            })
+        });
+        if stale {
+            self.card.update(|card| {
+                if let Some(card) = card {
+                    card.row = row.rect;
+                    if let Some((ship_name, player_name)) = names {
+                        card.ship_name = ship_name;
+                        card.player_name = player_name;
+                    }
+                }
+            });
+        }
     }
 
     /// Starts what waited on the renderer: an export asked for while it was busy, or else the
@@ -1936,6 +2084,7 @@ impl RendererSession {
             Key::Named(NamedKey::Escape) if has_tool || has_picked => {
                 self.annotate(|annotator, _| annotator.escape());
             }
+            Key::Named(NamedKey::Escape) if self.card.with_untracked(Option::is_some) => self.close_card(),
             Key::Named(NamedKey::Delete | NamedKey::Backspace) => {
                 self.annotate(|annotator, link| annotator.erase_picked(link));
             }
@@ -2233,6 +2382,17 @@ struct RasterOutput {
     frame: BgraFrame,
     size: FrameSize,
     regions: Vec<DrawnRegion>,
+}
+
+/// The ship and player names `entity_id`'s roster row shows in `commands`.
+fn roster_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String, String)> {
+    commands.iter().find_map(|command| match command {
+        DrawCommand::TeamRoster { rows, .. } => rows
+            .iter()
+            .find(|row| row.entity_id == entity_id)
+            .map(|row| (row.ship_name.clone(), row.player_name.clone())),
+        _ => None,
+    })
 }
 
 /// What the reader saved as the defaults a viewport opens with.

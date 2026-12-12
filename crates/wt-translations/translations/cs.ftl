@@ -1042,6 +1042,20 @@ ui-renderer-advantage-strategic_threat = Strategická hrozba
 ui-renderer-advantage-total = Celkem
 ui-renderer-advantage-hp_incomplete = Data HP/lodí neúplná. Zobrazeny pouze faktory skóre
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = Zavřít
+ui-renderer-player_card-empty = Pro tohoto hráče nebylo nic zaznamenáno.
+ui-renderer-player_event-consumable = Použito: { $consumable }
+ui-renderer-player_event-support_sent = Odesláno { $consumable } pro { $ship } ({ $player })
+ui-renderer-player_event-support_received = Přijato { $consumable } od { $ship } ({ $player })
+ui-renderer-player_event-kill = Zničena { $ship } ({ $player })
+ui-renderer-player_event-death = Zničena lodí { $ship } ({ $player })
+ui-renderer-player_event-death_unattributed = Zničena
+ui-renderer-player_event-heavy_damage = Ztraceno { $hp } HP ({ $percent } %)
+ui-renderer-player_event-health_left = Zbývá { $left } / { $max } HP
+ui-renderer-player_event-cap_entered = Vjel do { $cap }
+ui-renderer-player_event-cap_captured = Obsadil { $cap }
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = Zobrazit stopu
 ui-renderer-context-disable_other_trails = Zakázat všechny ostatní stopy

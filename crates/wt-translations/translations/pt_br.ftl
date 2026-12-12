@@ -1008,6 +1008,20 @@ ui-renderer-advantage-strategic_threat = Ameaça estratégica
 ui-renderer-advantage-total = Total
 ui-renderer-advantage-hp_incomplete = Dados de HP/navios incompletos. Apenas fatores de pontuação exibidos
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = Fechar
+ui-renderer-player_card-empty = Nada registrado para este jogador.
+ui-renderer-player_event-consumable = Usou { $consumable }
+ui-renderer-player_event-support_sent = Enviou { $consumable } para { $ship } ({ $player })
+ui-renderer-player_event-support_received = Recebeu { $consumable } de { $ship } ({ $player })
+ui-renderer-player_event-kill = Destruiu { $ship } ({ $player })
+ui-renderer-player_event-death = Destruído por { $ship } ({ $player })
+ui-renderer-player_event-death_unattributed = Destruído
+ui-renderer-player_event-heavy_damage = Perdeu { $hp } PV ({ $percent }%)
+ui-renderer-player_event-health_left = Restam { $left } / { $max } PV
+ui-renderer-player_event-cap_entered = Entrou em { $cap }
+ui-renderer-player_event-cap_captured = Capturou { $cap }
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = Mostrar rastro
 ui-renderer-context-disable_other_trails = Desativar todos os outros rastros

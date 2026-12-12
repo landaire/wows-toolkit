@@ -66,6 +66,7 @@ use crate::windows::renderer::export::export_asking_first;
 use crate::windows::renderer::hover::HoverReadingsProps;
 use crate::windows::renderer::options::OptionsPopoverProps;
 use crate::windows::renderer::overlays::AnnotationOverlayProps;
+use crate::windows::renderer::player_card::PlayerCardViewProps;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::session::Status;
 use crate::windows::renderer::ship_menu::ShipMenuViewProps;
@@ -336,6 +337,7 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
             ExportOverlay(session = session)
             AnnotationOverlay(session = session, root = root)
             HoverReadings(session = session)
+            PlayerCardView(session = session)
         }
     }
 }

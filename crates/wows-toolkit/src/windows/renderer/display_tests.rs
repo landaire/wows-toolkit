@@ -16,8 +16,11 @@ use wows_minimap_renderer::draw_command::ActivityFeedKind;
 use wows_minimap_renderer::draw_command::BatteryFraction;
 use wows_minimap_renderer::draw_command::BuildingRelation;
 use wows_minimap_renderer::draw_command::ChatEntry;
+use wows_minimap_renderer::draw_command::ConsumableAvailability;
+use wows_minimap_renderer::draw_command::HitPoints;
 use wows_minimap_renderer::draw_command::KillFeedEntry;
 use wows_minimap_renderer::draw_command::Meters;
+use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
 use wows_minimap_renderer::draw_command::Seconds;
@@ -26,6 +29,11 @@ use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_minimap_renderer::toggles::TOGGLES;
 use wows_minimap_renderer::trail::BakedTrails;
+use wows_replay_insights::player_events::OtherShip;
+use wows_replay_insights::player_events::PlayerEvent;
+use wows_replay_insights::player_events::PlayerEventKind;
+use wows_replay_insights::player_events::PlayerEvents;
+use wows_replay_insights::player_events::UsedConsumable;
 use wows_replays::ReplayFile;
 use wows_replays::types::PlaneId;
 use wows_replays::types::ShotId;
@@ -35,9 +43,14 @@ use wows_toolkit_replay_data::load::LoadedGameData;
 use wows_toolkit_replay_data::replay_render::motion::FrameMotion;
 use wows_toolkit_replay_data::replay_render::raster::build_canvas;
 use wows_toolkit_replay_data::replay_render::raster::raster_commands;
+use wows_toolkit_replay_data::replay_render::roster_focus::roster_row_of;
+use wows_toolkit_replay_data::replay_render::track::FrameIndex;
 use wowsunpack::game_types::BattleResult;
 use wowsunpack::vfs::MemoryFS;
 use wowsunpack::vfs::VfsPath;
+use zgui::geom::Device;
+use zgui::geom::DevicePx;
+use zgui::geom::Point;
 use zgui::reactive::prelude::Update;
 use zgui::vocab::Toggled;
 
@@ -404,6 +417,11 @@ fn visible_commands(session: RendererSession) -> Vec<DrawCommand> {
 }
 
 fn open_battle(commands: Vec<DrawCommand>) -> (HeadlessWindow, RendererSession) {
+    open_battle_frames(vec![commands])
+}
+
+/// A battle whose first frames are `frames`, drawn through the fixture's canvas.
+fn open_battle_frames(frames: Vec<Vec<DrawCommand>>) -> (HeadlessWindow, RendererSession) {
     // Only the replay header identifies the canvas assets. Commands come from the fixture track.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/replays/20260213_143518_PASB110-Vermont_22_tierra_del_fuego.wowsreplay");
@@ -435,7 +453,9 @@ fn open_battle(commands: Vec<DrawCommand>) -> (HeadlessWindow, RendererSession) 
     let data = GameDataCache::holding_for_test(Arc::new(LoadedGameData::for_test_with_version(provider, vfs, version)));
     let canvas = build_canvas(&path, &data, SidePanelLayout::None).expect("the replay canvas builds");
     let mut fixture = track(&[6.0, 6.5], 6.0);
-    fixture.frames[0] = commands;
+    for (kept, commands) in fixture.frames.iter_mut().zip(frames) {
+        *kept = commands;
+    }
     let live = EntityId::from(1u32);
     let dead = EntityId::from(2u32);
     fixture.trails = BakedTrails::from_history(
@@ -676,4 +696,180 @@ fn chat() -> ChatEntry {
         opacity: 1.0,
         font_hint: Default::default(),
     }
+}
+
+/// A roster row with the names and health a card reads.
+fn roster_row(entity_id: EntityId, player_name: &str, ship_name: &str) -> RosterRow {
+    RosterRow {
+        entity_id,
+        team_id: 0,
+        player_name: player_name.into(),
+        clan_tag: None,
+        clan_color: None,
+        ship_name: ship_name.into(),
+        ship_param_id: None,
+        class_icon_key: None,
+        species: None,
+        hp: Some(HitPoints { current: 50.0, max: 100.0, healable: 0.0, healable_per_charge: 0.0 }),
+        heal_availability: ConsumableAvailability::Unavailable,
+        is_dead: false,
+        is_self: false,
+        is_spotted: false,
+        is_disconnected: false,
+        kills: 1,
+        damage_dealt: 1000.0,
+        seconds_since_damage: None,
+        consumables: Vec::new(),
+        badges: Vec::new(),
+    }
+}
+
+/// Where the frame drew `entity_id`'s roster row, as the middle of it in the window.
+fn row_middle(session: RendererSession, entity_id: EntityId) -> Point<DevicePx, Device> {
+    let row = roster_row_of(&session.regions_for_test(), entity_id).expect("the row was drawn");
+    let [left, top, width, height] = row.rect;
+    let (x, y, density) = session.map.with_untracked(|map| {
+        let rect = map.element_rect([left, top, width, height]).expect("the frame was placed");
+        let placement = map.placement().expect("the frame was placed");
+        let window = map
+            .to_window(ElementPoint { x: rect.left + rect.width / 2.0, y: rect.top + rect.height / 2.0 })
+            .expect("the frame was placed");
+        (window.x, window.y, placement.bounds.density.0)
+    });
+
+    Point::new(DevicePx(x * density), DevicePx(y * density))
+}
+
+#[test]
+fn a_roster_row_focuses_its_ship_and_opens_a_card_that_seeks() {
+    let captain = EntityId::from(1u32);
+    let mut commands = map_commands();
+    commands.push(DrawCommand::TeamRoster {
+        side: RosterSide::Friendly,
+        x: 0,
+        y: 0,
+        width: TEAM_ROSTER_WIDTH as i32,
+        height: CANVAS_HEIGHT as i32,
+        rows: vec![roster_row(captain, "Captain", "Submarine")],
+    });
+    let (mut window, session) = open_battle(commands);
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+    wait_for_frame(&mut window, session, "the rosters", || {
+        session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+    });
+    let resting = settled_frame(&mut window, session);
+    let kill = PlayerEvent {
+        clock: ElapsedClock(0.5),
+        kind: PlayerEventKind::Kill {
+            victim: OtherShip {
+                entity_id: EntityId::from(2u32),
+                ship_name: "Cruiser".into(),
+                player_name: "Lost".into(),
+            },
+        },
+    };
+    let consumable = PlayerEvent {
+        clock: ElapsedClock(0.1),
+        kind: PlayerEventKind::ConsumableUsed {
+            consumable: UsedConsumable { name: "Damage Control Party".into(), icon_key: Some("PCY001".into()) },
+        },
+    };
+    session.events.set(
+        BattleEvents::from_read(Vec::new(), None, HashMap::new())
+            .with_players(PlayerEvents::from_players([(captain, vec![kill, consumable])])),
+    );
+
+    // Resting on the row focuses the map on its ship, paused, without a click.
+    let drawn_before = session.shown_draw_for_test();
+    window.hover_at(row_middle(session, captain));
+    let focused =
+        wait_for_frame(&mut window, session, "the focused frame", || session.shown_draw_for_test() > drawn_before);
+    assert_eq!(session.roster_focus().hovered, Some(captain));
+    assert!(focused.bytes() != resting.bytes(), "the rest of the map is dimmed");
+    assert!(!session.playback.with_untracked(Playback::is_playing));
+
+    // A click opens the row's card, oldest event first.
+    window.click_at(row_middle(session, captain));
+    settle(&mut window);
+    assert_eq!(session.roster_focus().expanded, Some(captain));
+    assert!(shown(&window, "replay-renderer-player-card"), "the card opens beside its row");
+    let labels = window.texts_by_class("wt-renderer-timeline__label");
+    assert_eq!(labels.len(), 2);
+    assert!(labels[0].contains("Damage Control Party") && labels[1].contains("Cruiser"), "{labels:?}");
+
+    // An entry moves playback to it, and the card stays open.
+    click(&mut window, "replay-renderer-player-card-row-1");
+    let track = session.track_untracked().expect("the fixture is loaded");
+    assert_eq!(session.playback.with_untracked(|playback| playback.elapsed(&track)), 0.5);
+    assert!(shown(&window, "replay-renderer-player-card"));
+
+    // Escape closes it, as does a click on the row again or on the map.
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-player-card"), "Escape closes the card");
+    window.click_at(row_middle(session, captain));
+    settle(&mut window);
+    window.click_at(row_middle(session, captain));
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-player-card"), "the row closes its own card");
+    window.click_at(row_middle(session, captain));
+    settle(&mut window);
+    window.click_at(map_point(session, (384.0, 384.0)));
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-player-card"), "a click on the map closes the card");
+    assert_eq!(session.roster_focus().expanded, None);
+}
+
+/// Where a map point lands in the window, in device pixels.
+fn map_point(session: RendererSession, at: (f32, f32)) -> Point<DevicePx, Device> {
+    let origin = session.map_origin.get_untracked();
+    let (x, y, density) = session.map.with_untracked(|map| {
+        let element = map.element_point(at, origin).expect("the point is on the map");
+        let window = map.to_window(element).expect("the map was placed");
+        (window.x, window.y, map.placement().expect("the map was placed").bounds.density.0)
+    });
+
+    Point::new(DevicePx(x * density), DevicePx(y * density))
+}
+
+/// A pointer at rest over a roster keeps the map focused on whichever row is under it as frames
+/// move the rows, and on none once the rosters are gone.
+#[test]
+fn a_resting_pointer_follows_the_row_under_it() {
+    let captain = EntityId::from(1u32);
+    let lost = EntityId::from(2u32);
+    let roster = |rows: Vec<RosterRow>| DrawCommand::TeamRoster {
+        side: RosterSide::Friendly,
+        x: 0,
+        y: 0,
+        width: TEAM_ROSTER_WIDTH as i32,
+        height: CANVAS_HEIGHT as i32,
+        rows,
+    };
+    let first = vec![roster(vec![roster_row(captain, "Captain", "Submarine"), roster_row(lost, "Lost", "Cruiser")])];
+    let second = vec![roster(vec![roster_row(lost, "Lost", "Cruiser"), roster_row(captain, "Captain", "Submarine")])];
+    let (mut window, session) = open_battle_frames(vec![first, second]);
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+    wait_for_frame(&mut window, session, "the rosters", || {
+        session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+    });
+
+    window.hover_at(row_middle(session, captain));
+    settle(&mut window);
+    assert_eq!(session.roster_focus().hovered, Some(captain));
+
+    // The next frame puts the other ship's row under the pointer, which has not moved.
+    session.go_to(FrameIndex::new(1));
+    wait_for_frame(&mut window, session, "the reordered roster", || {
+        session.draws_settled_for_test() && session.roster_focus().hovered == Some(lost)
+    });
+
+    session.toggle_layer(rosters, false);
+    wait_for_frame(&mut window, session, "the map without rosters", || {
+        session.draws_settled_for_test() && session.roster_focus().hovered.is_none()
+    });
 }

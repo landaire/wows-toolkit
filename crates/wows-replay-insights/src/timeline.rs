@@ -30,7 +30,13 @@ use wowsunpack::game_types::TeamId;
 use wowsunpack::recognized::Recognized;
 
 use crate::consumable_label::consumable_display_name;
+use crate::player_events::OtherShip;
+use crate::player_events::PlayerEventKind;
+use crate::player_events::PlayerEvents;
+use crate::player_events::PlayerEventsBuilder;
+use crate::player_events::UsedConsumable;
 
+use wows_replays::analyzer::battle_controller::state::CapturePointState;
 use wows_replays::analyzer::battle_controller::state::ControlPointType;
 use wows_replays::analyzer::battle_controller::state::ResolvedShotHit;
 
@@ -161,6 +167,17 @@ fn cap_team(raw: i64) -> Option<TeamId> {
     (raw >= 0).then(|| TeamId::new(raw))
 }
 
+/// A zone's letter, or a flag for a team's base.
+fn cap_label(cap: &CapturePointState) -> String {
+    let is_base = cap
+        .control_point_type
+        .as_ref()
+        .and_then(|r| r.known().copied())
+        .map(|t| matches!(t, ControlPointType::Base | ControlPointType::BaseWithPoints | ControlPointType::MegaBase))
+        .unwrap_or(false);
+    if is_base { "\u{2691}".to_string() } else { ((b'A' + cap.index as u8) as char).to_string() }
+}
+
 /// An unknown player's empty name stays empty.
 fn anonymize_name(name: &mut String) {
     if !name.is_empty() {
@@ -272,6 +289,7 @@ struct TimelineEventsCollector<'a> {
     radar_counts: HashMap<EntityId, usize>,
     /// How many activations of each ship have been looked at for support uses.
     consumables_seen: HashMap<EntityId, usize>,
+    players: PlayerEventsBuilder,
     prev_advantage: wows_core::advantage::TeamAdvantage,
     advantage_check_clock: GameClock,
     battle_start: GameClock,
@@ -297,6 +315,7 @@ impl<'a> TimelineEventsCollector<'a> {
             cap_prev_invader_team: HashMap::new(),
             radar_counts: HashMap::new(),
             consumables_seen: HashMap::new(),
+            players: PlayerEventsBuilder::default(),
             prev_advantage: wows_core::advantage::TeamAdvantage::Even,
             advantage_check_clock: GameClock(0.0),
             battle_start: GameClock(0.0),
@@ -304,44 +323,72 @@ impl<'a> TimelineEventsCollector<'a> {
         }
     }
 
-    /// Records `activation` by `caster` when it was aimed at another player's ship.
-    fn push_support_use(&mut self, caster: EntityId, activation: &ActiveConsumable, view: &BattleView<'_>) {
-        let Some(ConsumableUsageParams::Entity { target_id, .. }) = activation.usage_params else {
+    /// Records `activation` by `caster`: on the timeline when it was aimed at another player's
+    /// ship, and among the caster's own events, and the target's, either way.
+    fn record_activation(&mut self, caster: EntityId, activation: &ActiveConsumable, view: &BattleView<'_>) {
+        let consumable = self.consumable_ability(caster, &activation.consumable, view);
+        let target = match activation.usage_params {
+            Some(ConsumableUsageParams::Entity { target_id, .. }) => u32::try_from(target_id).ok().map(EntityId::from),
+            _ => None,
+        };
+        let clock = activation.activated_at;
+        let Some(target) = target else {
+            self.players.push(caster, clock, PlayerEventKind::ConsumableUsed { consumable });
             return;
         };
-        let Ok(target) = u32::try_from(target_id).map(EntityId::from) else {
-            return;
-        };
-        let (Some(team), Some(ship_name), Some(player_name), Some(target_ship_name), Some(target_player_name)) = (
+
+        if let (Some(team), Some(ship_name), Some(player_name), Some(target_ship_name), Some(target_player_name)) = (
             self.teams.get(&caster).copied(),
             self.ship_names.get(&caster),
             self.player_names.get(&caster),
             self.ship_names.get(&target),
             self.player_names.get(&target),
-        ) else {
-            return;
-        };
+        ) {
+            let kind = TimelineEventKind::SupportConsumableUsed {
+                ship_name: ship_name.clone(),
+                player_name: player_name.clone(),
+                team,
+                consumable_name: consumable.name.clone(),
+                target_ship_name: target_ship_name.clone(),
+                target_player_name: target_player_name.clone(),
+            };
+            self.events.push(TimelineEvent { clock: ElapsedClock(clock.seconds()), kind });
+        }
 
-        let kind = TimelineEventKind::SupportConsumableUsed {
-            ship_name: ship_name.clone(),
-            player_name: player_name.clone(),
-            team,
-            consumable_name: self.consumable_name(caster, &activation.consumable, view),
-            target_ship_name: target_ship_name.clone(),
-            target_player_name: target_player_name.clone(),
-        };
-        self.events.push(TimelineEvent { clock: ElapsedClock(activation.activated_at.seconds()), kind });
+        match (target != caster).then(|| self.other_ship(target).zip(self.other_ship(caster))).flatten() {
+            Some((to, from)) => {
+                let received = PlayerEventKind::SupportReceived { consumable: consumable.clone(), from };
+                self.players.push(target, clock, received);
+                self.players.push(caster, clock, PlayerEventKind::SupportSent { consumable, to });
+            }
+            None => self.players.push(caster, clock, PlayerEventKind::ConsumableUsed { consumable }),
+        }
     }
 
-    /// The name `caster`'s fitted ability of this consumable type is shown under, else the
-    /// raw consumable type.
-    fn consumable_name(&self, caster: EntityId, consumable: &Recognized<Consumable>, view: &BattleView<'_>) -> String {
+    /// `entity_id`'s ship and player, when it is a player's ship.
+    fn other_ship(&self, entity_id: EntityId) -> Option<OtherShip> {
+        Some(OtherShip {
+            entity_id,
+            ship_name: self.ship_names.get(&entity_id)?.clone(),
+            player_name: self.player_names.get(&entity_id)?.clone(),
+        })
+    }
+
+    /// The name `caster`'s fitted ability of this consumable type is shown under, and the
+    /// ability its icon is found by; else the raw consumable type and no icon.
+    fn consumable_ability(
+        &self,
+        caster: EntityId,
+        consumable: &Recognized<Consumable>,
+        view: &BattleView<'_>,
+    ) -> UsedConsumable {
         let raw = match consumable {
             Recognized::Known(consumable) => consumable.name(),
             Recognized::Unknown(raw) => raw.as_str(),
         };
+        let unnamed = || UsedConsumable { name: raw.to_owned(), icon_key: None };
         let Some(props) = view.vehicle_props(caster) else {
-            return raw.to_owned();
+            return unnamed();
         };
 
         for ability_id in props.ship_config().abilities().iter().flatten() {
@@ -352,11 +399,14 @@ impl<'a> TimelineEventsCollector<'a> {
                 continue;
             };
             if ability.categories().values().any(|category| category.consumable_type_raw() == raw) {
-                return consumable_display_name(param.name(), raw, self.game_metadata);
+                return UsedConsumable {
+                    name: consumable_display_name(param.name(), raw, self.game_metadata),
+                    icon_key: Some(param.name().to_owned()),
+                };
             }
         }
 
-        raw.to_owned()
+        unnamed()
     }
 }
 
@@ -414,6 +464,17 @@ impl WorldScanCollector for TimelineEventsCollector<'_> {
                                     max_hp: max_health,
                                 },
                             });
+                            let lost = *health_at_start - current_health;
+                            self.players.push(
+                                entity_id,
+                                clock,
+                                PlayerEventKind::HeavyDamage {
+                                    lost,
+                                    percent_lost: loss,
+                                    health_left: current_health,
+                                    max_health,
+                                },
+                            );
                         }
                         *window_start = clock;
                         *health_at_start = current_health;
@@ -446,26 +507,21 @@ impl WorldScanCollector for TimelineEventsCollector<'_> {
                             killer,
                         },
                     });
+                    let killer = kill.killer.and_then(|killer| self.other_ship(killer));
+                    if let Some(killer) = &killer
+                        && let Some(victim) = self.other_ship(kill.victim)
+                    {
+                        self.players.push(killer.entity_id, kill.clock, PlayerEventKind::Kill { victim });
+                    }
+                    self.players.push(kill.victim, kill.clock, PlayerEventKind::Death { killer });
                 }
                 self.last_kill_count = kills.len();
             }
 
-            for cap in view.capture_points() {
+            let caps = view.capture_points();
+            for cap in &caps {
                 let cap_idx = cap.index;
-
-                let is_base = cap
-                    .control_point_type
-                    .as_ref()
-                    .and_then(|r| r.known().copied())
-                    .map(|t| {
-                        matches!(
-                            t,
-                            ControlPointType::Base | ControlPointType::BaseWithPoints | ControlPointType::MegaBase
-                        )
-                    })
-                    .unwrap_or(false);
-                let cap_label =
-                    if is_base { "\u{2691}".to_string() } else { ((b'A' + cap_idx as u8) as char).to_string() };
+                let cap_label = cap_label(cap);
 
                 let prev_contested = self.cap_prev_contested.get(&cap_idx).copied().unwrap_or(false);
                 if cap.both_inside && !prev_contested {
@@ -509,6 +565,19 @@ impl WorldScanCollector for TimelineEventsCollector<'_> {
                 self.cap_prev_team.insert(cap_idx, current_team);
             }
 
+            let positions = view.positions();
+            let ships: Vec<(EntityId, TeamId, f32, f32)> = view
+                .vehicle_props_all()
+                .into_iter()
+                .filter(|(_, props)| props.is_alive())
+                .filter_map(|(entity_id, _)| {
+                    let team = self.teams.get(&entity_id).copied()?;
+                    let at = positions.get(&entity_id)?.pos;
+                    Some((entity_id, team, at.x, at.z))
+                })
+                .collect();
+            self.players.observe_caps(clock, &caps, &ships, cap_label);
+
             for (entity_id, consumables) in view.active_consumables() {
                 let radar_count =
                     consumables.iter().filter(|c| c.consumable == Recognized::Known(Consumable::Radar)).count();
@@ -528,7 +597,7 @@ impl WorldScanCollector for TimelineEventsCollector<'_> {
                 // Activations are only ever appended, so the ones past the last count are new.
                 let seen = self.consumables_seen.insert(entity_id, consumables.len()).unwrap_or(0);
                 for activation in consumables.iter().skip(seen) {
-                    self.push_support_use(entity_id, activation, view);
+                    self.record_activation(entity_id, activation, view);
                 }
             }
 
@@ -775,11 +844,20 @@ impl WorldScanCollector for ShotTimelineCollector {
     }
 }
 
+/// What the renderer's walk of a replay reads: the timeline, the hits each ship took, and each
+/// player's own events.
+#[derive(Clone, Debug)]
+pub struct BattleScan {
+    pub timeline: TimelineExtractionResult,
+    pub shots: HashMap<EntityId, ShipShotTimeline>,
+    pub players: PlayerEvents,
+}
+
 pub fn extract_timeline_and_shots(
     replay_file: &ReplayFile,
     game_metadata: &GameMetadataProvider,
     game_constants: Option<&GameConstants>,
-) -> (TimelineExtractionResult, HashMap<EntityId, ShipShotTimeline>) {
+) -> BattleScan {
     let replay_version = Version::from_client_exe(&replay_file.meta.clientVersionFromExe);
     let mut timeline_col = TimelineEventsCollector::new(game_metadata);
     let mut shot_col = ShotTimelineCollector::new();
@@ -797,7 +875,7 @@ pub fn extract_timeline_and_shots(
     }
 
     let health_histories = std::mem::take(&mut timeline_col.health_histories);
-    let timeline_result = finish_timeline_collector(timeline_col);
+    let (timeline, players) = finish_timeline_collector(timeline_col);
 
     for (eid, hh) in &health_histories {
         shot_col.timelines.entry(*eid).or_insert_with(|| ShipShotTimeline {
@@ -821,22 +899,23 @@ pub fn extract_timeline_and_shots(
         shot_col.timelines.values().map(|t| t.hits.len()).sum::<usize>(),
     );
 
-    (timeline_result, shot_col.timelines)
+    BattleScan { timeline, shots: shot_col.timelines, players }
 }
 
-fn finish_timeline_collector(mut col: TimelineEventsCollector<'_>) -> TimelineExtractionResult {
+fn finish_timeline_collector(mut col: TimelineEventsCollector<'_>) -> (TimelineExtractionResult, PlayerEvents) {
     let battle_start = col.battle_start;
     for event in &mut col.events {
         let abs = GameClock(event.clock.seconds());
         event.clock = abs.to_elapsed(battle_start);
     }
     col.events.sort_by_key(|a| a.clock);
-    TimelineExtractionResult {
+    let timeline = TimelineExtractionResult {
         events: col.events,
         battle_start,
         battle_end: col.battle_end,
         viewer_team: col.viewer_team,
-    }
+    };
+    (timeline, col.players.finish(battle_start))
 }
 
 /// Scan `replay_file` for timeline events only, skipping the per-ship shot
@@ -861,7 +940,7 @@ pub fn extract_timeline_events(
         );
     }
 
-    finish_timeline_collector(timeline_col)
+    finish_timeline_collector(timeline_col).0
 }
 
 /// Identity used to recognise the same real-world event seen by two clients.

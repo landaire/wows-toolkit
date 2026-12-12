@@ -1,0 +1,142 @@
+---
+source: crates/wows-replay-insights/tests/player_events.rs
+expression: text
+---
+512243
+  03:15.3 used rls [PCY020_RLSSearchPremium]
+  03:43.6 received tacticalBuffGunBoost [PCY082_SupportMG] from 512253 PASB740_New_Jersey (G4ngB4r3ng)
+  04:01.9 received tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] from 512253 PASB740_New_Jersey (G4ngB4r3ng)
+  04:41.2 used regenCrew [PCY010_RegenCrewPremium]
+  04:42.0 used crashCrew [PCY009_CrashCrewPremium]
+  05:14.9 used sonar [PCY016_SonarSearchPremium]
+  06:00.9 used rls [PCY020_RLSSearchPremium]
+  06:13.4 lost 17126 HP (32%), 22001/53150
+  06:15.3 destroyed by 512269 PASB950_Forged_New_Jersey (patscarp)
+  06:16.5 lost 22001 HP (41%), 0/53150
+512245
+  03:04.9 lost 20017 HP (30%), 37811/66800
+  03:06.7 used crashCrew [PCY009_CrashCrewPremium]
+  03:07.2 used regenCrew [PCY010_RegenCrewPremium]
+  03:53.9 destroyed by 512273 PHSC710_Prins_Van_Oranje (Freya_Wein)
+512247
+  05:34.6 used regenCrew [PCY010_RegenCrewPremium]
+  06:26.7 used crashCrew [PCY009_CrashCrewPremium]
+  06:28.7 lost 40591 HP (51%), 33739/79950
+  06:43.8 destroyed by 512253 PASB740_New_Jersey (G4ngB4r3ng)
+512249
+  02:58.9 lost 55408 HP (57%), 32276/96400
+  02:59.0 used crashCrew [PCY009_CrashCrewPremium]
+  02:59.6 used regenCrew [PCY010_RegenCrewPremium]
+  03:34.3 destroyed by 512255 PJSS820_BA_I56 (SubsNeedBuff)
+  03:35.3 lost 43812 HP (45%), 0/96400
+512253
+  01:27.6 used crashCrew [PCY009_CrashCrewPremium]
+  03:43.6 sent tacticalBuffGunBoost [PCY082_SupportMG] to 512243 PASC020_Des_Moines_1948 (_TojiFushiguro)
+  04:01.9 sent tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] to 512243 PASC020_Des_Moines_1948 (_TojiFushiguro)
+  06:43.3 used crashCrew [PCY009_CrashCrewPremium]
+  06:43.8 destroyed 512247 PGSB210_Schlieffen (NEMO_1312)
+  06:53.0 used regenCrew [PCY010_RegenCrewPremium]
+  06:59.7 sent tacticalBuffAuxBoost [PCY083_SupportAux] to 512283 PRSB720_Rodina (stasmik_JUL)
+  07:30.3 destroyed 512273 PHSC710_Prins_Van_Oranje (Freya_Wein)
+  07:32.6 lost 48252 HP (57%), 22367/85200
+  07:36.7 sent tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] to 512283 PRSB720_Rodina (stasmik_JUL)
+  07:55.9 destroyed by 512273 PHSC710_Prins_Van_Oranje (Freya_Wein)
+512255
+  01:49.4 used hydrophone [PCY045_Hydrophone]
+  03:21.6 used subsEnergyFreeze [PCY047_SubmarineEnergyFreeze]
+  03:34.3 destroyed 512249 PRSB510_Slava (M1sterCB)
+  05:38.3 used crashCrew [PCY009_CrashCrewPremium]
+512259
+  02:55.9 lost 15365 HP (75%), 5035/20400
+  03:23.4 used crashCrew [PCY009_CrashCrewPremium]
+  03:45.0 destroyed by 512273 PHSC710_Prins_Van_Oranje (Freya_Wein)
+512261
+  02:44.3 used crashCrew [PCY009_CrashCrewPremium]
+  07:17.4 lost 8965 HP (45%), 8777/19950
+  07:19.2 destroyed by 512267 PFSC210_Marseille (Nezramo)
+  07:20.4 lost 8777 HP (44%), 0/19950
+512263
+  03:02.9 used speedBoosters [PCY015_SpeedBoosterPremium]
+  03:46.0 used regenCrew [PCY010_RegenCrewPremium]
+  04:28.4 used artilleryBoosters [PCY022_ArtilleryBoosterPremium]
+  05:39.9 used regenCrew [PCY010_RegenCrewPremium]
+  06:51.2 used artilleryBoosters [PCY022_ArtilleryBoosterPremium]
+  07:14.4 used crashCrew [PCY009_CrashCrewPremium]
+  07:26.0 used regenCrew [PCY010_RegenCrewPremium]
+  07:37.1 used speedBoosters [PCY015_SpeedBoosterPremium]
+512265
+  01:41.6 used hydrophone [PCY045_Hydrophone]
+  02:45.2 used crashCrew [PCY009_CrashCrewPremium]
+  02:46.7 lost 10105 HP (53%), 7146/19000
+  02:55.0 destroyed by 512279 PASC710_Salem (baddog2)
+512267
+  00:45.9 used speedBoosters [PCY015_SpeedBoosterPremium]
+  01:34.7 used artilleryBoosters [PCY022_ArtilleryBoosterPremium]
+  02:10.4 used sonar [PCY016_SonarSearchPremium]
+  02:43.6 lost 19064 HP (25%), 46773/75050
+  02:43.9 used regenCrew [PCY010_RegenCrewPremium]
+  04:28.2 used regenCrew [PCY010_RegenCrewPremium]
+  06:05.7 used sonar [PCY016_SonarSearchPremium]
+  06:29.1 used speedBoosters [PCY015_SpeedBoosterPremium]
+  07:19.2 destroyed 512261 PRSS110_K_type (Admiral_GoYangE)
+  07:23.1 used artilleryBoosters [PCY022_ArtilleryBoosterPremium]
+  08:03.1 used regenCrew [PCY010_RegenCrewPremium]
+512269
+  03:09.6 sent tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] to 512273 PHSC710_Prins_Van_Oranje (Freya_Wein)
+  06:15.3 destroyed 512243 PASC020_Des_Moines_1948 (_TojiFushiguro)
+512271
+  02:05.1 used sonar [PCY016_SonarSearchPremium]
+  05:50.7 used sonar [PCY016_SonarSearchPremium]
+  06:01.3 lost 41079 HP (59%), 4395/70150
+  06:03.0 used regenCrew [PCY010_RegenCrewPremium]
+  06:14.0 destroyed by 512277 PJSB018_Yamato_1944 (Vandaloup4)
+512273
+  03:09.6 received tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] from 512269 PASB950_Forged_New_Jersey (patscarp)
+  03:14.4 used regenCrew [PCY010_RegenCrewPremium]
+  03:14.6 used auxTorpBooster [PCY087_AuxiliaryTorpedoArmamentBooster]
+  03:45.0 destroyed 512259 PASD013_Gearing_1945 (Imperatorsko)
+  03:53.9 destroyed 512245 PFSC720_Latouche_Treville (Atnonot)
+  05:51.9 used auxTorpBooster [PCY087_AuxiliaryTorpedoArmamentBooster]
+  07:30.3 destroyed by 512253 PASB740_New_Jersey (G4ngB4r3ng)
+  07:32.6 lost 52631 HP (89%), 0/59250
+  07:55.9 destroyed 512253 PASB740_New_Jersey (G4ngB4r3ng)
+512275
+  05:03.2 used regenCrew [PCY010_RegenCrewPremium]
+  05:11.0 used sonar [PCY016_SonarSearchPremium]
+  05:11.0 used crashCrew [PCY009_CrashCrewPremium]
+  05:21.7 lost 18938 HP (27%), 18237/71300
+  05:31.6 destroyed by 512285 PASB510_Ohio (Anulizator)
+  05:33.8 lost 17867 HP (25%), 0/71300
+512277
+  06:14.0 destroyed 512271 PFSC720_Latouche_Treville (shippin_hell)
+512279
+  02:55.0 destroyed 512265 PRSS110_K_type (gapedd)
+  03:40.7 used sonar [PCY016_SonarSearchPremium]
+  03:47.4 lost 18300 HP (35%), 33900/52200
+  03:52.1 used regenCrew [PCY010_RegenCrewPremium]
+  04:29.9 used crashCrew [PCY009_CrashCrewPremium]
+512281
+  04:04.1 used speedBoosters [PCY064_SpeedBoosterPremium_TimeBased]
+  04:24.6 used crashCrew [PCY009_CrashCrewPremium]
+  04:28.6 used rls [PCY020_RLSSearchPremium]
+  05:09.9 used regenCrew [PCY010_RegenCrewPremium]
+  07:44.0 used regenCrew [PCY010_RegenCrewPremium]
+512283
+  04:26.8 lost 35573 HP (32%), 74177/109750
+  04:29.9 lost 33423 HP (30%), 40755/109750
+  04:30.0 used crashCrew [PCY009_CrashCrewPremium]
+  04:35.0 used regenCrew [PCY010_RegenCrewPremium]
+  06:41.7 used regenCrew [PCY010_RegenCrewPremium]
+  06:59.7 received tacticalBuffAuxBoost [PCY083_SupportAux] from 512253 PASB740_New_Jersey (G4ngB4r3ng)
+  07:36.7 received tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] from 512253 PASB740_New_Jersey (G4ngB4r3ng)
+512285
+  01:48.3 used scout [PCY013_SpotterPremium]
+  04:00.3 used crashCrew [PCY009_CrashCrewPremium]
+  04:02.3 used regenCrew [PCY010_RegenCrewPremium]
+  05:31.6 destroyed 512275 PFSC720_Latouche_Treville (BAYRAKTAR_TB_2)
+  06:18.1 used crashCrew [PCY009_CrashCrewPremium]
+  06:19.5 lost 31963 HP (32%), 50269/101150
+  06:21.0 used regenCrew [PCY010_RegenCrewPremium]
+512287
+  06:37.7 used crashCrew [PCY009_CrashCrewPremium]
+  06:37.9 used regenCrew [PCY010_RegenCrewPremium]

@@ -17,6 +17,7 @@ pub mod motion;
 pub mod options;
 pub mod playback;
 pub mod raster;
+pub mod roster_focus;
 pub mod ships;
 pub mod timeline;
 pub mod track;

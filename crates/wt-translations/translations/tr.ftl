@@ -882,6 +882,20 @@ ui-renderer-advantage-strategic_threat = Stratejik Tehdit
 ui-renderer-advantage-total = Toplam
 ui-renderer-advantage-hp_incomplete = HP/gemi verileri eksik. Yalnızca puan faktörleri gösteriliyor
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = Kapat
+ui-renderer-player_card-empty = Bu oyuncu için kayıt yok.
+ui-renderer-player_event-consumable = { $consumable } kullanıldı
+ui-renderer-player_event-support_sent = { $ship } ({ $player }) gemisine { $consumable } gönderildi
+ui-renderer-player_event-support_received = { $ship } ({ $player }) gemisinden { $consumable } alındı
+ui-renderer-player_event-kill = { $ship } ({ $player }) yok edildi
+ui-renderer-player_event-death = { $ship } ({ $player }) tarafından yok edildi
+ui-renderer-player_event-death_unattributed = Yok edildi
+ui-renderer-player_event-heavy_damage = { $hp } HP kaybedildi (%{ $percent })
+ui-renderer-player_event-health_left = { $left } / { $max } HP kaldı
+ui-renderer-player_event-cap_entered = { $cap } bölgesine girdi
+ui-renderer-player_event-cap_captured = { $cap } ele geçirildi
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = İzi Göster
 ui-renderer-context-disable_other_trails = Tüm Diğer İzleri Devre Dışı Bırak

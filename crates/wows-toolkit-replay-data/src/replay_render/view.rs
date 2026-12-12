@@ -37,6 +37,15 @@ pub struct ElementPoint {
     pub y: f32,
 }
 
+/// A rectangle inside the element the frame is painted in, in logical pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ElementRect {
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 /// How many screen pixels one logical window pixel covers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PixelDensity(pub f32);
@@ -269,6 +278,22 @@ impl MapView {
     pub fn to_window(&self, position: ElementPoint) -> Option<WindowPoint> {
         let origin = self.placement?.bounds.origin;
         Some(WindowPoint { x: position.x + origin.x, y: position.y + origin.y })
+    }
+
+    /// Where a canvas rectangle, `[left, top, width, height]` in canvas pixels as a drawn
+    /// region records it, lands inside the viewport element. `None` before the frame has been
+    /// painted once.
+    pub fn element_rect(&self, rect: [f32; 4]) -> Option<ElementRect> {
+        let scale = self.drawn_scale()?;
+        let strip = self.hud_strip()?;
+        let [left, top, width, height] = rect;
+
+        Some(ElementRect {
+            left: strip.left + left * scale,
+            top: strip.top + top * scale,
+            width: width * scale,
+            height: height * scale,
+        })
     }
 
     /// Zooms about whatever is under the pointer by `delta_y` pixels of wheel

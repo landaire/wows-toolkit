@@ -1045,6 +1045,20 @@ ui-renderer-advantage-strategic_threat = Strategische dreiging
 ui-renderer-advantage-total = Totaal
 ui-renderer-advantage-hp_incomplete = HP/scheepsgegevens onvolledig. Alleen scorefactoren weergegeven
 
+## ui.renderer.player_card
+ui-renderer-player_card-close = Sluiten
+ui-renderer-player_card-empty = Niets vastgelegd voor deze speler.
+ui-renderer-player_event-consumable = { $consumable } gebruikt
+ui-renderer-player_event-support_sent = { $consumable } naar { $ship } ({ $player }) gestuurd
+ui-renderer-player_event-support_received = { $consumable } van { $ship } ({ $player }) ontvangen
+ui-renderer-player_event-kill = { $ship } ({ $player }) vernietigd
+ui-renderer-player_event-death = Vernietigd door { $ship } ({ $player })
+ui-renderer-player_event-death_unattributed = Vernietigd
+ui-renderer-player_event-heavy_damage = { $hp } HP verloren ({ $percent }%)
+ui-renderer-player_event-health_left = { $left } / { $max } HP over
+ui-renderer-player_event-cap_entered = { $cap } binnengegaan
+ui-renderer-player_event-cap_captured = { $cap } veroverd
+
 ## ui.renderer.context
 ui-renderer-context-show_trail = Spoor tonen
 ui-renderer-context-disable_other_trails = Alle andere sporen uitschakelen
