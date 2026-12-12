@@ -2352,7 +2352,7 @@ mod tests {
                         .map(|clock| ActiveConsumable {
                             consumable: Recognized::Known(wowsunpack::game_types::Consumable::DamageControl),
                             activated_at: GameClock(*clock),
-                            duration: 15.0,
+                            duration: Some(wowsunpack::game_params::types::Seconds::new(15.0)),
                             usage_params: None,
                         })
                         .collect(),

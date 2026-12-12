@@ -51,6 +51,7 @@ use wowsunpack::game_types::PlaneId;
 use wowsunpack::game_types::Ribbon;
 
 use crate::components::Aim;
+use crate::components::BuffRecord;
 use crate::components::BuffZoneData;
 use crate::components::Building;
 use crate::components::BuildingState;
@@ -62,6 +63,8 @@ use crate::components::MinimapPlacement;
 use crate::components::Plane;
 use crate::components::PlaneState;
 use crate::components::ProjectileState;
+use crate::components::ShipBuff;
+use crate::components::ShipBuffs;
 use crate::components::SmokeScreen;
 use crate::components::SmokeScreenState;
 use crate::components::Transform3d;
@@ -114,6 +117,7 @@ pub struct QueryCache {
     smoke_state: QueryState<(&'static GameId, &'static SmokeScreenState)>,
     vehicle_by_entity: QueryState<&'static VehicleState>,
     aim_by_entity: QueryState<&'static Aim>,
+    buffs_by_entity: QueryState<&'static ShipBuffs>,
 }
 
 impl QueryCache {
@@ -135,6 +139,7 @@ impl QueryCache {
             smoke_state: world.query(),
             vehicle_by_entity: world.query(),
             aim_by_entity: world.query(),
+            buffs_by_entity: world.query(),
         }
     }
 
@@ -159,6 +164,7 @@ impl QueryCache {
         self.smoke_state.update_archetypes(world);
         self.vehicle_by_entity.update_archetypes(world);
         self.aim_by_entity.update_archetypes(world);
+        self.buffs_by_entity.update_archetypes(world);
     }
 }
 
@@ -227,6 +233,24 @@ impl<'w> BattleView<'w> {
     pub fn aim(&self, id: EntityId) -> Option<&'w Aim> {
         let entity = self.entity_of(id)?;
         self.cache.aim_by_entity.get_manual(self.world, entity).ok()
+    }
+
+    /// Buffs on a vehicle, in the server's list order. Empty for an entity
+    /// without any. A timed buff the server has not yet removed may have run
+    /// out; compare [`ShipBuff::ends_at`].
+    pub fn ship_buffs(&self, id: EntityId) -> impl Iterator<Item = &'w ShipBuff> {
+        self.buffs_of(id).into_iter().flat_map(ShipBuffs::buffs)
+    }
+
+    /// Every buff a vehicle has had since it was first seen, in the order each
+    /// appeared, with when it left the vehicle's list.
+    pub fn ship_buff_history(&self, id: EntityId) -> &'w [BuffRecord] {
+        self.buffs_of(id).map_or(&[], ShipBuffs::history)
+    }
+
+    fn buffs_of(&self, id: EntityId) -> Option<&'w ShipBuffs> {
+        let entity = self.entity_of(id)?;
+        self.cache.buffs_by_entity.get_manual(self.world, entity).ok()
     }
 
     /// Coarse entity kind for a single entity, if tracked.

@@ -496,7 +496,9 @@ pub fn should_draw_command(cmd: &DrawCommand, opts: &RenderOptions, show_dead_sh
             opts.show_pingers
         }
         DrawCommand::PatrolRadius { .. } => opts.show_planes,
-        DrawCommand::ConsumableIcons { .. } => opts.show_consumables,
+        DrawCommand::ConsumableIcons { .. }
+        | DrawCommand::SupportDelivery { .. }
+        | DrawCommand::SupportBadge { .. } => opts.show_consumables,
         DrawCommand::PositionTrail { .. } => opts.show_trails || opts.show_speed_trails,
         DrawCommand::ShipConfigCircle { .. } => opts.show_ship_config,
         DrawCommand::BuffZone { .. } => opts.show_capture_points,

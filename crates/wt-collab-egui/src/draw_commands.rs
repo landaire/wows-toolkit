@@ -1500,6 +1500,54 @@ pub fn draw_command_to_shapes(
             shapes.push(Shape::rect_filled(Rect::from_min_max(min, max), 0.0, color_from_rgb(*color)));
         }
 
+        DrawCommand::SupportDelivery { from, to, color, .. } => {
+            use wows_minimap_renderer::draw_command::SUPPORT_LINE_ALPHA;
+            use wows_minimap_renderer::draw_command::SUPPORT_LINE_WIDTH;
+            use wows_minimap_renderer::draw_command::support_dashes;
+
+            let stroke =
+                Stroke::new(transform.scale_stroke(SUPPORT_LINE_WIDTH), color_from_rgba(*color, SUPPORT_LINE_ALPHA));
+            for (start, end) in support_dashes(*from, *to) {
+                shapes.push(Shape::LineSegment {
+                    points: [transform.minimap_to_screen(&start), transform.minimap_to_screen(&end)],
+                    stroke,
+                });
+            }
+        }
+
+        DrawCommand::SupportBadge { pos, slot, icon_key, phase, color, .. } => {
+            use wows_minimap_renderer::draw_command::SUPPORT_ARC_WIDTH;
+            use wows_minimap_renderer::draw_command::SUPPORT_BADGE_DISC_ALPHA;
+            use wows_minimap_renderer::draw_command::SUPPORT_DELIVERY_ICON_ALPHA;
+            use wows_minimap_renderer::draw_command::SupportBadgeShape;
+            use wows_minimap_renderer::draw_command::SupportPhase;
+
+            let badge = SupportBadgeShape::new(*pos, *slot, *phase);
+            let center = transform.minimap_to_screen(&badge.center);
+            shapes.push(Shape::circle_filled(
+                center,
+                transform.scale_distance(badge.radius),
+                color_from_rgba(*color, SUPPORT_BADGE_DISC_ALPHA),
+            ));
+            if let Some(tex) = textures.consumable_icons.and_then(|icons| icons.get(icon_key)) {
+                let opacity = match phase {
+                    SupportPhase::Delivery => SUPPORT_DELIVERY_ICON_ALPHA,
+                    SupportPhase::Timed { .. } | SupportPhase::Unlimited => 1.0,
+                };
+                let half = transform.scale_distance(badge.icon_size) / 2.0;
+                let mut mesh = egui::Mesh::with_texture(tex.id());
+                let rect = Rect::from_center_size(center, egui::vec2(half * 2.0, half * 2.0));
+                let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                mesh.add_rect_with_uv(rect, uv, Color32::WHITE.gamma_multiply(opacity));
+                shapes.push(Shape::Mesh(mesh.into()));
+            }
+            if !badge.countdown.is_empty() {
+                let points: Vec<Pos2> = badge.countdown.iter().map(|at| transform.minimap_to_screen(at)).collect();
+                let stroke = Stroke::new(transform.scale_stroke(SUPPORT_ARC_WIDTH), Color32::WHITE);
+                shapes.push(Shape::line(points, stroke));
+            }
+        }
+
         DrawCommand::PatrolRadius { pos, radius_px, color, alpha, .. } => {
             let center = transform.minimap_to_screen(pos);
             let r = transform.scale_distance(*radius_px as f32);

@@ -19,6 +19,7 @@ use wows_replays::analyzer::decoder::Recognized;
 use wows_replays::analyzer::decoder::TorpedoData;
 use wows_replays::analyzer::decoder::WeaponType;
 use wowsunpack::game_types::BattleResult;
+use wowsunpack::game_types::ConsumableUsageParams;
 use wowsunpack::game_types::DamageStatCategory;
 use wowsunpack::game_types::DamageStatWeapon;
 
@@ -26,6 +27,7 @@ use wows_battle_world::EntityTrack;
 use wows_battle_world::PositionTimeline;
 use wows_battle_world::SalvoFlightTimes;
 use wows_battle_world::SampledPos;
+use wows_battle_world::components::BuffRecord;
 use wows_battle_world::view::BattleView;
 use wows_core::pseudonym;
 use wows_replay_insights::build::ResolvedBuild;
@@ -68,6 +70,7 @@ use crate::draw_command::SUBMARINE_PALETTE;
 use crate::draw_command::Seconds;
 use crate::draw_command::ShipConfigCircleKind;
 use crate::draw_command::ShipVisibility;
+use crate::draw_command::SupportPhase;
 use crate::map_data;
 use crate::timing::PlaybackRate;
 use crate::trail::BakedTrails;
@@ -232,7 +235,8 @@ fn heal_bright_amount(
         .into_iter()
         .flatten()
         .filter(|a| is_heal_consumable(&a.consumable))
-        .map(|a| a.activated_at.seconds() + a.duration - clock.seconds())
+        .filter_map(|a| a.ends_at())
+        .map(|end| end - clock)
         .rfind(|t| *t > 0.0);
     Some((rate * work_left.unwrap_or(slot.work_time)).max(0.0))
 }
@@ -263,7 +267,9 @@ fn consumable_availability(
     });
     let (active_now, reloading) = match last {
         Some(a) => {
-            let work_end = a.activated_at.seconds() + a.duration;
+            // Without a duration the activation is the only time known, so
+            // the reload is counted from it.
+            let work_end = a.ends_at().unwrap_or(a.activated_at).seconds();
             let now = clock.seconds();
             (now < work_end, now >= work_end && now < work_end + reload_time)
         }
@@ -390,6 +396,34 @@ struct SquadronInfo {
     icon_dir: &'static str,
     /// True for consumable-spawned planes (catapult fighters, spotter planes)
     is_consumable: bool,
+}
+
+/// What a ship's support consumable puts on the ship it is sent to.
+struct SupportAbility {
+    /// The ability's param name, which keys its consumable icon.
+    icon_key: String,
+    /// The buff it puts on another ship.
+    buff: Option<GameParamId>,
+    /// The buff it puts on the caster's own ship.
+    buff_on_self: Option<GameParamId>,
+}
+
+/// A support consumable one ship sent to another, before it is paired with the
+/// buff it put on the ship.
+struct SentSupport {
+    activated_at: GameClock,
+    caster: EntityId,
+    icon_key: String,
+}
+
+/// A support consumable one ship sent to another, as it stands at the frame's
+/// clock.
+struct Support {
+    caster: EntityId,
+    target: EntityId,
+    activated_at: GameClock,
+    icon_key: String,
+    phase: SupportPhase,
 }
 
 /// Streaming minimap renderer.
@@ -817,6 +851,107 @@ impl<'a> MinimapRenderer<'a> {
             return Some(name.clone());
         }
         consumable.into_known().and_then(consumable_to_base_icon_key).map(str::to_owned)
+    }
+
+    /// The ability `caster` sends `consumable` with, when it is a support that
+    /// buffs the ship it is sent to: the exact equipped variant when the
+    /// ship's ability slots name it, else a variant of the equipped ability.
+    fn support_ability(&self, caster: EntityId, consumable: &Recognized<Consumable>) -> Option<SupportAbility> {
+        let key = (caster, consumable.clone());
+        let (ability_name, variant_name) = match self.ship_ability_variants.get(&key) {
+            Some((ability_name, variant_name)) => (ability_name, Some(variant_name)),
+            None => (self.ship_ability_icons.get(&key)?, None),
+        };
+        let param = GameParamProvider::game_param_by_name(self.game_params, ability_name)?;
+        let ability = param.ability()?;
+        let category = match variant_name {
+            Some(variant_name) => ability.get_category(variant_name)?,
+            None => ability
+                .categories()
+                .values()
+                .find(|category| category.consumable_type(self.version) == *consumable && category.buff().is_some())?,
+        };
+        let buff_id =
+            |name: Option<&str>| GameParamProvider::game_param_by_name(self.game_params, name?).map(|buff| buff.id());
+        let buff = buff_id(category.buff());
+        let buff_on_self = buff_id(category.buff_on_self());
+        if buff.is_none() && buff_on_self.is_none() {
+            return None;
+        }
+
+        Some(SupportAbility { icon_key: param.name().to_owned(), buff, buff_on_self })
+    }
+
+    /// Support consumables sent from one ship to another that are on their way
+    /// or whose buff is on the ship, ordered by ship and then by when each was
+    /// sent.
+    ///
+    /// Activations are paired one to one with the records of their buff on the
+    /// target ([`pair_supports_with_buffs`]), so two casters sending the same
+    /// buff to one ship each get their own. A support is on its way until its
+    /// record appears, for at most `DELIVERY_LIMIT`, and works until the
+    /// server takes the buff off the ship's list, its countdown held at zero
+    /// if that comes late.
+    fn supports(&self, controller: &BattleView<'_>, clock: GameClock) -> Vec<Support> {
+        const DELIVERY_LIMIT: f32 = 30.0;
+
+        let mut sent: HashMap<(EntityId, GameParamId), Vec<SentSupport>> = HashMap::new();
+        for (caster, activations) in controller.active_consumables() {
+            for activation in &activations {
+                let Some(ConsumableUsageParams::Entity { target_id, .. }) = activation.usage_params else {
+                    continue;
+                };
+                let Ok(target) = u32::try_from(target_id).map(EntityId::from) else {
+                    continue;
+                };
+                if activation.activated_at > clock {
+                    continue;
+                }
+                let is_vehicle =
+                    self.player_relations.contains_key(&target) || controller.vehicle_props(target).is_some();
+                if !is_vehicle {
+                    continue;
+                }
+                let Some(ability) = self.support_ability(caster, &activation.consumable) else {
+                    continue;
+                };
+                let buff = if target == caster { ability.buff_on_self } else { ability.buff };
+                let Some(buff) = buff else {
+                    continue;
+                };
+                sent.entry((target, buff)).or_default().push(SentSupport {
+                    activated_at: activation.activated_at,
+                    caster,
+                    icon_key: ability.icon_key,
+                });
+            }
+        }
+
+        let mut supports = Vec::new();
+        for ((target, buff), mut activations) in sent {
+            activations.sort_by_key(|support| (support.activated_at, support.caster));
+            let records: Vec<&BuffRecord> =
+                controller.ship_buff_history(target).iter().filter(|record| record.buff.params_id == buff).collect();
+            let sent_at: Vec<GameClock> = activations.iter().map(|support| support.activated_at).collect();
+            let landings = pair_supports_with_buffs(&sent_at, &records, DELIVERY_LIMIT);
+            for (SentSupport { activated_at, caster, icon_key }, landed) in activations.into_iter().zip(landings) {
+                let phase = match landed {
+                    Some(record) if record.removed_at.is_some() => continue,
+                    Some(record) => match (record.buff.duration, record.buff.ends_at()) {
+                        (Some(duration), Some(end)) => {
+                            SupportPhase::Timed { remaining: Seconds::new((end - clock).max(0.0)), duration }
+                        }
+                        _ => SupportPhase::Unlimited,
+                    },
+                    None if clock - activated_at < DELIVERY_LIMIT => SupportPhase::Delivery,
+                    None => continue,
+                };
+                supports.push(Support { caster, target, activated_at, icon_key, phase });
+            }
+        }
+        supports.sort_by_key(|support| (support.target, support.activated_at, support.caster));
+
+        supports
     }
 
     /// Look up detection radius for a consumable on a specific ship from GameParams.
@@ -1797,6 +1932,54 @@ impl<'a> MinimapRenderer<'a> {
             }
         }
 
+        // Support deliveries run under the ships; their badges go on top with
+        // the other consumable icons.
+        let supports = if self.options.show_consumables { self.supports(controller, clock) } else { Vec::new() };
+        let support_ship_px = |entity_id: EntityId| {
+            if dead_ships.get(&entity_id).is_some_and(|dead| clock >= dead.clock) {
+                return None;
+            }
+            if !minimap_positions.get(&entity_id).is_some_and(|mm| mm.visible) {
+                return None;
+            }
+            self.resolve_ship_px(entity_id, &map_info, &ship_positions, &minimap_positions)
+        };
+        // A drop plane shows up beside the ship it serves rather than at the
+        // caster, so the line runs from the caster.
+        for support in supports.iter().filter(|support| support.phase == SupportPhase::Delivery) {
+            let (Some(from), Some(to)) = (support_ship_px(support.caster), support_ship_px(support.target)) else {
+                continue;
+            };
+            let relation = self.player_relations.get(&support.caster).copied().unwrap_or(Relation::new(2));
+            commands.push(DrawCommand::SupportDelivery {
+                caster_id: support.caster,
+                target_id: support.target,
+                from,
+                to,
+                color: ship_color_rgb(relation, self.division_mates.contains(&support.caster)),
+            });
+        }
+        let mut support_badges = Vec::new();
+        let mut slot = 0u8;
+        let mut previous_target = None;
+        for support in supports {
+            slot = if previous_target == Some(support.target) { slot.saturating_add(1) } else { 0 };
+            previous_target = Some(support.target);
+            let Some(pos) = support_ship_px(support.target) else {
+                continue;
+            };
+            let relation = self.player_relations.get(&support.caster).copied().unwrap_or(Relation::new(2));
+            support_badges.push(DrawCommand::SupportBadge {
+                entity_id: support.target,
+                caster_id: support.caster,
+                pos,
+                slot,
+                icon_key: support.icon_key,
+                phase: support.phase,
+                color: ship_color_rgb(relation, self.division_mates.contains(&support.caster)),
+            });
+        }
+
         for entity_id in &all_ship_ids {
             // Render any entity that we know is a ship (from arena state, vehicle
             // entity, or previously resolved species) OR that has a minimap position
@@ -2030,7 +2213,7 @@ impl<'a> MinimapRenderer<'a> {
 
                 let mut icon_keys = Vec::new();
                 for active in consumables {
-                    let still_active = clock.seconds() < active.activated_at.seconds() + active.duration;
+                    let still_active = active.ends_at().is_some_and(|end| clock < end);
                     let past_start = clock.seconds() >= active.activated_at.seconds();
                     if !still_active || !past_start {
                         continue;
@@ -2095,6 +2278,9 @@ impl<'a> MinimapRenderer<'a> {
                 }
             }
         }
+
+        // 8a. Support consumables at the ships they were sent to
+        commands.extend(support_badges);
 
         // 8b. Ship config circles (detection, main battery, secondary, radar, hydro, torpedo)
         if self.options.show_ship_config {
@@ -2832,7 +3018,8 @@ impl<'a> MinimapRenderer<'a> {
                                 active.get(&entity_id).and_then(|list| {
                                     list.iter()
                                         .filter(|a| a.consumable.known() == slot.consumable.known())
-                                        .map(|a| a.activated_at.0 + a.duration - clock.0)
+                                        .filter_map(|a| a.ends_at())
+                                        .map(|end| end - clock)
                                         .find(|remaining| *remaining > 0.0)
                                 })
                             };
@@ -3158,6 +3345,31 @@ fn torpedo_position(torp: &TorpedoData, elapsed: f32) -> WorldPos {
     }
 }
 
+/// Pair support activations, sorted by clock, with the records of the buff
+/// they carry on one ship, in the order applied: each activation takes the
+/// first unclaimed record applied at or after it and at most `limit` seconds
+/// later, or none.
+fn pair_supports_with_buffs<'a>(
+    sent_at: &[GameClock],
+    records: &[&'a BuffRecord],
+    limit: f32,
+) -> Vec<Option<&'a BuffRecord>> {
+    let mut next = 0;
+    sent_at
+        .iter()
+        .map(|activated_at| {
+            while records.get(next).is_some_and(|record| record.buff.applied_at < *activated_at) {
+                next += 1;
+            }
+            let landed = records.get(next).copied().filter(|record| record.buff.applied_at - *activated_at <= limit);
+            if landed.is_some() {
+                next += 1;
+            }
+            landed
+        })
+        .collect()
+}
+
 /// Build the icon base name from species, consumable flag, and ammo type.
 fn species_to_icon_base(species: Species, is_consumable: bool, ammo_type: Option<&str>) -> String {
     use convert_case::Case;
@@ -3169,10 +3381,12 @@ fn species_to_icon_base(species: Species, is_consumable: bool, ammo_type: Option
         other => other.to_owned(),
     });
     if is_consumable {
-        match (species, ammo) {
-            (Species::Dive, Some(ammo)) => format!("bomber_{ammo}"),
-            (Species::Dive, None) => "bomber".to_string(),
-            (species, _) => species.name().to_case(Case::Snake),
+        // The consumables marker directory holds only bomber, fighter,
+        // fighter_upgrade, scout and smoke icons, so a consumable dive bomber
+        // uses `bomber` whatever its payload.
+        match species {
+            Species::Dive => "bomber".to_string(),
+            species => species.name().to_case(Case::Snake),
         }
     } else {
         match (species, ammo.as_deref()) {
@@ -3631,5 +3845,49 @@ mod ship_layer_tests {
         assert!((front.x - origin.x).abs() < 0.01);
         assert!((origin.y - front.y - pixels).abs() < 0.01, "{origin:?} -> {front:?}");
         assert!(wave_at(2.0 + 0.15 + 2.1).is_none(), "the front stops after its 110 units");
+    }
+}
+
+#[cfg(test)]
+mod support_pairing_tests {
+    use wows_battle_world::components::ShipBuff;
+
+    use super::*;
+
+    fn record(applied_at: f32) -> BuffRecord {
+        let buff = ShipBuff {
+            params_id: GameParamId::from(3340355504u32),
+            start_time: None,
+            applied_at: GameClock(applied_at),
+            duration: Some(Seconds::new(50.0)),
+        };
+        BuffRecord { buff, removed_at: None }
+    }
+
+    fn landings(sent_at: &[f32], applied_at: &[f32]) -> Vec<Option<f32>> {
+        let records: Vec<BuffRecord> = applied_at.iter().copied().map(record).collect();
+        let records: Vec<&BuffRecord> = records.iter().collect();
+        let sent_at: Vec<GameClock> = sent_at.iter().copied().map(GameClock).collect();
+
+        pair_supports_with_buffs(&sent_at, &records, 30.0)
+            .into_iter()
+            .map(|landed| landed.map(|record| record.buff.applied_at.0))
+            .collect()
+    }
+
+    /// Two ships send the same buff to one target: each activation gets its
+    /// own landing, in order, rather than both claiming the first.
+    #[test]
+    fn each_buff_record_serves_one_activation() {
+        assert_eq!(landings(&[100.0, 105.0], &[110.0, 115.0]), vec![Some(110.0), Some(115.0)]);
+        assert_eq!(landings(&[100.0, 105.0], &[110.0]), vec![Some(110.0), None]);
+    }
+
+    /// A record from before an activation, or landing past the delivery
+    /// limit, is not that activation's; the late one stays free for the next.
+    #[test]
+    fn earlier_and_late_records_are_not_claimed() {
+        assert_eq!(landings(&[100.0], &[90.0]), vec![None]);
+        assert_eq!(landings(&[100.0, 140.0], &[145.0]), vec![None, Some(145.0)]);
     }
 }

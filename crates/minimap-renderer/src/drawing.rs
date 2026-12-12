@@ -636,6 +636,18 @@ fn draw_icon(pm: &mut Surface, icon: &RgbaImage, x: f32, y: f32, scale: f32) {
     pm.draw_pixmap(0, 0, icon_pm.as_ref(), &paint, transform);
 }
 
+/// Draw an icon centered on `(x, y)`, scaled so its wider side is `size`
+/// pixels, at `opacity`.
+fn draw_icon_sized(pm: &mut Surface, icon: &RgbaImage, x: f32, y: f32, size: f32, opacity: f32) {
+    let side = icon.width().max(icon.height()).max(1) as f32;
+    let Some(icon_pm) = rgba_to_pixmap(icon) else { return };
+    let scale = size / side;
+    let transform = Transform::from_scale(scale, scale)
+        .post_translate(x - icon.width() as f32 * scale / 2.0, y - icon.height() as f32 * scale / 2.0);
+    let paint = PixmapPaint { opacity, blend_mode: BlendMode::SourceOver, quality: FilterQuality::Bilinear };
+    pm.draw_pixmap(0, 0, icon_pm.as_ref(), &paint, transform);
+}
+
 /// Draw the team score bar at the top of the frame.
 ///
 /// Two independent progress bars growing toward the center. Each bar represents
@@ -2699,6 +2711,8 @@ fn is_map_command(cmd: &DrawCommand) -> bool {
             | DrawCommand::PingerWave { .. }
             | DrawCommand::PingedShip { .. }
             | DrawCommand::SubmarineColor { .. }
+            | DrawCommand::SupportDelivery { .. }
+            | DrawCommand::SupportBadge { .. }
             | DrawCommand::PatrolRadius { .. }
             | DrawCommand::ConsumableIcons { .. }
             | DrawCommand::PositionTrail { .. }
@@ -3078,6 +3092,50 @@ impl RenderTarget for ImageTarget {
                     view.length(height),
                     *color,
                     1.0,
+                );
+            }
+            DrawCommand::SupportDelivery { from, to, color, .. } => {
+                for (start, end) in crate::draw_command::support_dashes(*from, *to) {
+                    draw_line(
+                        &mut self.map_layer,
+                        view.x(start.x),
+                        view.y(start.y),
+                        view.x(end.x),
+                        view.y(end.y),
+                        *color,
+                        crate::draw_command::SUPPORT_LINE_ALPHA,
+                        crate::draw_command::SUPPORT_LINE_WIDTH,
+                    );
+                }
+            }
+            DrawCommand::SupportBadge { pos, slot, icon_key, phase, color, .. } => {
+                let badge = crate::draw_command::SupportBadgeShape::new(*pos, *slot, *phase);
+                let x = view.x(badge.center.x);
+                let y = view.y(badge.center.y);
+                draw_filled_circle(
+                    &mut self.map_layer,
+                    x,
+                    y,
+                    view.length(badge.radius),
+                    *color,
+                    crate::draw_command::SUPPORT_BADGE_DISC_ALPHA,
+                );
+                if let Some(icon) = self.consumable_icons.get(icon_key) {
+                    let opacity = match phase {
+                        crate::draw_command::SupportPhase::Delivery => crate::draw_command::SUPPORT_DELIVERY_ICON_ALPHA,
+                        crate::draw_command::SupportPhase::Timed { .. }
+                        | crate::draw_command::SupportPhase::Unlimited => 1.0,
+                    };
+                    draw_icon_sized(&mut self.map_layer, icon, x, y, view.length(badge.icon_size), opacity);
+                }
+                let points: Vec<(f32, f32)> = badge.countdown.iter().map(|p| (view.x(p.x), view.y(p.y))).collect();
+                draw_run(
+                    &mut self.map_layer,
+                    &points,
+                    false,
+                    false,
+                    [255, 255, 255, 255],
+                    crate::draw_command::SUPPORT_ARC_WIDTH,
                 );
             }
             DrawCommand::PatrolRadius { pos, radius_px, color, alpha, .. } => {

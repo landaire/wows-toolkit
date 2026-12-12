@@ -212,6 +212,97 @@ pub fn submarine_color_bar(pos: MinimapPos) -> (f32, f32, f32, f32) {
     (pos.x - WIDTH / 2.0, pos.y - ABOVE_CENTER, WIDTH, HEIGHT)
 }
 
+/// Opacity of a support delivery's dashed line.
+pub const SUPPORT_LINE_ALPHA: f32 = 0.9;
+
+/// Stroke width of a support delivery's dashed line, in screen pixels.
+pub const SUPPORT_LINE_WIDTH: f32 = 1.5;
+
+/// Opacity of the disc behind a support badge's icon.
+pub const SUPPORT_BADGE_DISC_ALPHA: f32 = 0.8;
+
+/// Opacity of a support badge's icon while the support is on its way, faint
+/// beside one already working on the ship.
+pub const SUPPORT_DELIVERY_ICON_ALPHA: f32 = 0.55;
+
+/// Stroke width of the arc counting a support's buff down, in screen pixels.
+pub const SUPPORT_ARC_WIDTH: f32 = 2.0;
+
+/// Where a support consumable sent to a ship stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub enum SupportPhase {
+    /// On its way to the ship; its buff has not landed yet.
+    Delivery,
+    /// Its buff is on the ship and runs out after `remaining` of `duration`.
+    Timed { remaining: Seconds, duration: Seconds },
+    /// Its buff is on the ship with no time limit.
+    Unlimited,
+}
+
+/// The dashes of a [`DrawCommand::SupportDelivery`] line in minimap pixels,
+/// each a start and an end, laid out from `from`.
+pub fn support_dashes(from: MinimapPos, to: MinimapPos) -> Vec<(MinimapPos, MinimapPos)> {
+    const DASH: f32 = 4.0;
+    const GAP: f32 = 3.0;
+
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length < 0.5 {
+        return Vec::new();
+    }
+
+    let at = |distance: f32| MinimapPos { x: from.x + dx * distance / length, y: from.y + dy * distance / length };
+    let mut dashes = Vec::new();
+    let mut start = 0.0;
+    while start < length {
+        dashes.push((at(start), at((start + DASH).min(length))));
+        start += DASH + GAP;
+    }
+
+    dashes
+}
+
+/// A [`DrawCommand::SupportBadge`] as drawn, in minimap pixels: the
+/// consumable's icon on a disc in the caster's color to the left of the ship,
+/// further supports on the same ship stepping left, and an arc round the disc
+/// that shrinks clockwise from the top as a timed buff runs out.
+#[derive(Debug, Clone)]
+pub struct SupportBadgeShape {
+    pub center: MinimapPos,
+    pub radius: f32,
+    /// Side of the square the icon is drawn in.
+    pub icon_size: f32,
+    /// The countdown arc. Empty unless a timed buff is working.
+    pub countdown: Vec<MinimapPos>,
+}
+
+impl SupportBadgeShape {
+    pub fn new(ship: MinimapPos, slot: u8, phase: SupportPhase) -> Self {
+        const RADIUS: f32 = 7.0;
+        const ICON_SIZE: f32 = 11.0;
+        const GAP: f32 = 2.0;
+        const SEGMENTS: usize = 32;
+
+        let offset = crate::ICON_SIZE as f32 / 2.0 + GAP + RADIUS + f32::from(slot) * (2.0 * RADIUS + GAP);
+        let center = MinimapPos { x: ship.x - offset, y: ship.y };
+        let fraction = match phase {
+            SupportPhase::Timed { remaining, duration } if duration.value() > 0.0 => {
+                (remaining.value() / duration.value()).clamp(0.0, 1.0)
+            }
+            SupportPhase::Timed { .. } | SupportPhase::Delivery | SupportPhase::Unlimited => 0.0,
+        };
+        // Clockwise on screen from the top; minimap y grows downward.
+        let countdown = if fraction > 0.0 {
+            arc_points(center, RADIUS, -std::f32::consts::FRAC_PI_2, std::f32::consts::TAU * fraction, SEGMENTS)
+        } else {
+            Vec::new()
+        };
+
+        Self { center, radius: RADIUS, icon_size: ICON_SIZE, countdown }
+    }
+}
+
 /// Points along an arc in minimap space, `start` and `sweep` in radians with
 /// y growing downward, so a positive sweep turns clockwise on screen.
 fn arc_points(center: MinimapPos, radius: f32, start: f32, sweep: f32, segments: usize) -> Vec<MinimapPos> {
@@ -922,6 +1013,24 @@ pub enum DrawCommand {
     /// A submarine's color, as a [`submarine_color_bar`] under its labels, so
     /// its waves and marks can be told from other submarines'.
     SubmarineColor { entity_id: EntityId, pos: MinimapPos, color: [u8; 3] },
+    /// A support consumable on its way to the ship it was sent to: a line of
+    /// [`support_dashes`] in the caster's color from the caster to the ship.
+    SupportDelivery { caster_id: EntityId, target_id: EntityId, from: MinimapPos, to: MinimapPos, color: [u8; 3] },
+    /// A support consumable sent to a ship, drawn beside it as a
+    /// [`SupportBadgeShape`] with the consumable's icon.
+    SupportBadge {
+        entity_id: EntityId,
+        caster_id: EntityId,
+        pos: MinimapPos,
+        /// Place among the supports drawn at this ship, nearest first, in the
+        /// order they were sent.
+        slot: u8,
+        /// Consumable icon key (e.g. "PCY082_SupportMG").
+        icon_key: String,
+        phase: SupportPhase,
+        /// The caster's color.
+        color: [u8; 3],
+    },
 }
 
 /// What a drawn annotation is, in minimap space.

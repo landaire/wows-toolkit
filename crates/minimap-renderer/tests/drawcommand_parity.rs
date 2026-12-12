@@ -359,6 +359,26 @@ fn normalize(cmd: &DrawCommand) -> String {
         DrawCommand::SubmarineColor { entity_id, pos, color } => {
             format!("SubmarineColor eid={entity_id:?} pos={} color={color:?}", fmt_pos(*pos))
         }
+        DrawCommand::SupportDelivery { caster_id, target_id, from, to, color } => {
+            format!(
+                "SupportDelivery caster={caster_id:?} target={target_id:?} from={} to={} color={color:?}",
+                fmt_pos(*from),
+                fmt_pos(*to)
+            )
+        }
+        DrawCommand::SupportBadge { entity_id, caster_id, pos, slot, icon_key, phase, color } => {
+            let phase = match phase {
+                wows_minimap_renderer::draw_command::SupportPhase::Delivery => "delivery".to_owned(),
+                wows_minimap_renderer::draw_command::SupportPhase::Timed { remaining, duration } => {
+                    format!("timed remaining={:.1} duration={:.1}", remaining.value(), duration.value())
+                }
+                wows_minimap_renderer::draw_command::SupportPhase::Unlimited => "unlimited".to_owned(),
+            };
+            format!(
+                "SupportBadge eid={entity_id:?} caster={caster_id:?} pos={} slot={slot} icon={icon_key} phase={phase} color={color:?}",
+                fmt_pos(*pos)
+            )
+        }
         // Drawn by a reader, not by the battle, so a replay played back through
         // this driver never produces one. Described anyway, because the match is
         // exhaustive and a new command must not go unnoticed.

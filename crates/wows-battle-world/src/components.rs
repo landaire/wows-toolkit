@@ -24,12 +24,14 @@ use wows_replays::types::TeamId;
 use wows_replays::types::WorldPos;
 use wowsunpack::game_params::types::BigWorldDistance;
 use wowsunpack::game_params::types::Param;
+use wowsunpack::game_params::types::Seconds;
 use wowsunpack::game_types::Direction;
 use wowsunpack::game_types::PlaneId;
 use wowsunpack::game_types::WeaponType;
 use wowsunpack::game_types::WorldPos2D;
 use wowsunpack::recognized::Recognized;
 
+use crate::ids::Perspective;
 use crate::units::Degrees;
 use crate::units::Radians;
 use wowsunpack::game_types::VisibilityFlags;
@@ -127,6 +129,67 @@ pub struct MinimapPlacement {
 /// Full server-authoritative vehicle property state.
 #[derive(Component, Debug, Clone)]
 pub struct VehicleState(pub VehicleProps);
+
+/// A buff entry's `startTime`: server time, not the replay clock. Only
+/// compared, to tell one application of a buff from another; the server
+/// writes 0 for a buff without a time limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BuffStartTime(pub f32);
+
+/// A buff on a ship, one entry of the vehicle's `state.buffs.buffItems`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShipBuff {
+    pub params_id: GameParamId,
+    /// `None` when the entry carries no `startTime`.
+    pub start_time: Option<BuffStartTime>,
+    /// Clock of the packet that put the buff in the list.
+    pub applied_at: GameClock,
+    /// `None` for a buff without a time limit.
+    pub duration: Option<Seconds>,
+}
+
+impl ShipBuff {
+    /// When the buff runs out, if it has a time limit.
+    pub fn ends_at(&self) -> Option<GameClock> {
+        self.duration.map(|duration| self.applied_at + duration.value())
+    }
+}
+
+/// A buff a vehicle has had, and when it left the vehicle's list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BuffRecord {
+    pub buff: ShipBuff,
+    /// `None` while the buff is still in the list.
+    pub removed_at: Option<GameClock>,
+}
+
+/// Buffs a vehicle has had since it was first seen.
+#[derive(Component, Debug, Clone, Default)]
+pub struct ShipBuffs {
+    /// The recording whose copy of the list this mirrors. Each recording that
+    /// sees the vehicle receives the same positional updates, and applying
+    /// them twice would corrupt the list, so only one is followed; `None`
+    /// until one sends the list.
+    pub(crate) owner: Option<Perspective>,
+    /// The server's list, which positional list updates index into, as indices
+    /// into `history`. An entry that could not be read keeps its place as
+    /// `None` so later updates still line up.
+    pub(crate) live: Vec<Option<usize>>,
+    /// Every buff seen, in the order it appeared.
+    pub(crate) history: Vec<BuffRecord>,
+}
+
+impl ShipBuffs {
+    /// The buffs in the server's list, in list order.
+    pub fn buffs(&self) -> impl Iterator<Item = &ShipBuff> {
+        self.live.iter().flatten().map(|index| &self.history[*index].buff)
+    }
+
+    /// Every buff the vehicle has had, in the order each appeared.
+    pub fn history(&self) -> &[BuffRecord] {
+        &self.history
+    }
+}
 
 /// Main battery turret orientation and ammo selection.
 #[derive(Component, Debug, Clone)]

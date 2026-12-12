@@ -4,7 +4,7 @@
 //! draw many times between two of them. What changes continuously (ships and what is drawn at
 //! them, planes, shells, torpedoes, sonar waves, smoke and capture progress) is taken the part of
 //! the way from the earlier frame to the later one that the clock has reached, and the game timer
-//! counts on.
+//! and the time left on sonar marks and support buffs count on.
 //! Everything else is drawn as the earlier frame has it, so a kill, a ribbon or a chat line shows
 //! once the frame that recorded it is reached.
 
@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use wows_minimap_renderer::ShipVisibility;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::Seconds;
+use wows_minimap_renderer::draw_command::SupportPhase;
 use wows_minimap_renderer::draw_command::timer_countdown;
 use wows_minimap_renderer::map_data::MinimapPos;
 use wows_replays::types::ElapsedClock;
@@ -92,6 +93,7 @@ impl FrameMotion {
         motion.follow_planes(commands, next);
         motion.follow_tracers(commands, next);
         motion.follow_pinger_waves(commands, next);
+        motion.follow_support_deliveries(commands, next);
         motion.follow_torpedoes(commands, next, span);
         motion.follow_smoke(commands, next);
         motion.follow_captures(commands, next);
@@ -191,6 +193,7 @@ impl FrameMotion {
                 | DrawCommand::SubmarineStatus { entity_id, .. }
                 | DrawCommand::PingedShip { entity_id, .. }
                 | DrawCommand::SubmarineColor { entity_id, .. }
+                | DrawCommand::SupportBadge { entity_id, .. }
                 | DrawCommand::ConsumableIcons { entity_id, .. }
                 | DrawCommand::ShipConfigCircle { entity_id, .. } => {
                     ships.get(entity_id).map(|ship| Shift { turn: 0.0, ..*ship })
@@ -403,6 +406,32 @@ impl FrameMotion {
             }
         }
     }
+
+    /// Support deliveries, each paired with the delivery from the same caster to the same ship
+    /// in the next frame, so each end follows its ship. One the next frame does not draw has
+    /// landed by then.
+    fn follow_support_deliveries(&mut self, commands: &[DrawCommand], next: &[DrawCommand]) {
+        let ahead: HashMap<(EntityId, EntityId), (MinimapPos, MinimapPos)> = next
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::SupportDelivery { caster_id, target_id, from, to, .. } => {
+                    Some(((*caster_id, *target_id), (*from, *to)))
+                }
+                _ => None,
+            })
+            .collect();
+
+        for (step, command) in self.steps.iter_mut().zip(commands) {
+            let DrawCommand::SupportDelivery { caster_id, target_id, from, to, .. } = command else { continue };
+            *step = match ahead.get(&(*caster_id, *target_id)) {
+                Some((later_from, later_to)) => {
+                    let start = Shift::between(*from, *later_from);
+                    Step::Moves(Shift { tail_dx: start.dx, tail_dy: start.dy, ..Shift::between(*to, *later_to) })
+                }
+                None => Step::Leaves,
+            };
+        }
+    }
 }
 
 /// Ends each trail where its ship is drawn, part of the way to the next baked frame, so the trail
@@ -436,10 +465,10 @@ enum Step {
 /// How far a command moves by the next frame.
 #[derive(Clone, Copy, Debug, Default)]
 struct Shift {
-    /// Of its position, or of a tracer's head.
+    /// Of its position, or of a tracer's head or a support delivery's receiving end.
     dx: f32,
     dy: f32,
-    /// Of a tracer's tail.
+    /// Of a tracer's tail, or of a support delivery's sending end.
     tail_dx: f32,
     tail_dy: f32,
     /// Of its heading, in radians.
@@ -558,6 +587,12 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
         *age = Seconds::new(age.value() + past);
     }
 
+    // So does a support's buff, held at zero: the badge stays until the frame
+    // that saw the server take the buff off.
+    if let DrawCommand::SupportBadge { phase: SupportPhase::Timed { remaining, .. }, .. } = &mut command {
+        *remaining = Seconds::new((remaining.value() - past).max(0.0));
+    }
+
     Some(command)
 }
 
@@ -584,12 +619,17 @@ fn shift_by(command: &mut DrawCommand, shift: Shift, fraction: f32) {
         | DrawCommand::SubmarineStatus { pos, .. }
         | DrawCommand::PingedShip { pos, .. }
         | DrawCommand::SubmarineColor { pos, .. }
+        | DrawCommand::SupportBadge { pos, .. }
         | DrawCommand::ConsumableIcons { pos, .. }
         | DrawCommand::ShipConfigCircle { pos, .. }
         | DrawCommand::Plane { pos, .. }
         | DrawCommand::PatrolRadius { pos, .. }
         | DrawCommand::Torpedo { pos, .. } => nudge(pos, shift.dx, shift.dy),
         DrawCommand::PingerWave { front, .. } => nudge(front, shift.dx, shift.dy),
+        DrawCommand::SupportDelivery { from, to, .. } => {
+            nudge(from, shift.tail_dx, shift.tail_dy);
+            nudge(to, shift.dx, shift.dy);
+        }
         DrawCommand::Smoke { pos, radius, alpha, .. } => {
             nudge(pos, shift.dx, shift.dy);
             *radius += (shift.grow * fraction).round() as i32;

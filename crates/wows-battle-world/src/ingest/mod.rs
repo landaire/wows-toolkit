@@ -1,6 +1,7 @@
 //! Packet ingestion: translates decoded packet payloads into ECS state changes.
 
 pub mod aviation;
+pub mod buffs;
 pub mod chat;
 pub mod combat;
 pub mod consumables;
@@ -110,9 +111,11 @@ pub fn dispatch<G: ResourceLoader>(
         }
         DecodedPacketPayload::EntityLeave(leave) => {
             entities::handle_entity_leave(leave.entity_id, clock, world);
+            buffs::release_ship_buffs(leave.entity_id, options.perspective, world);
         }
         DecodedPacketPayload::EntityCreate(entity_create) => {
             entities::handle_entity_create(clock, entity_create, world, resources, constants, version);
+            buffs::seed_ship_buffs(entity_create.entity_id, &entity_create.props, clock, options.perspective, world);
         }
         DecodedPacketPayload::OnArenaStateReceived {
             arena_id,
@@ -148,6 +151,7 @@ pub fn dispatch<G: ResourceLoader>(
             zones::handle_property_update(update, clock, world);
             combat::handle_ribbon_property_update(update, world, clock);
             vehicles::handle_vehicle_nested_property(update, world);
+            buffs::handle_buff_items_update(update, clock, options.perspective, world);
         }
         DecodedPacketPayload::BattleEnd { winning_team, finish_type } => {
             match_state::handle_battle_end(winning_team, finish_type, clock, world);

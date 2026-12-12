@@ -37,6 +37,7 @@ use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
 use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
+use wows_minimap_renderer::draw_command::SupportPhase;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
 use wows_minimap_renderer::drawing::SidePanelLayout;
@@ -2201,6 +2202,61 @@ fn a_ping_mark_counts_down_between_frames() {
     assert_eq!(remaining_at(10.0), Some(1.5));
     assert!(remaining_at(11.0).is_some_and(|left| (left - 0.5).abs() < 1e-4));
     assert_eq!(remaining_at(11.6), None, "the mark ran out before the next frame");
+}
+
+/// A support badge follows its ship between baked frames and counts its
+/// buff down on the game clock, held at zero while the baked frame still has
+/// the badge.
+#[test]
+fn a_support_badge_follows_its_ship_and_counts_down() {
+    let mut track = track(vec![10.0, 12.0]);
+    let badge = |x: f32| DrawCommand::SupportBadge {
+        entity_id: EntityId::from(7u32),
+        caster_id: EntityId::from(9u32),
+        pos: MinimapPos { x, y: 0.0 },
+        slot: 0,
+        icon_key: "PCY082_SupportMG".to_owned(),
+        phase: SupportPhase::Timed { remaining: Seconds::new(1.5), duration: Seconds::new(50.0) },
+        color: [255, 255, 255],
+    };
+    track.frames[0] = vec![drawn_ship(7, "seven", 10.0, false), badge(10.0)];
+    track.frames[1] = vec![drawn_ship(7, "seven", 30.0, false), badge(30.0)];
+    let badge_at = |clock: f32| {
+        moved_to(&track, clock).iter().find_map(|command| match command {
+            DrawCommand::SupportBadge { pos, phase: SupportPhase::Timed { remaining, .. }, .. } => {
+                Some((pos.x, remaining.value()))
+            }
+            _ => None,
+        })
+    };
+
+    let (x, remaining) = badge_at(11.0).expect("the buff has half a second left");
+    assert!((x - 20.0).abs() < 1e-4, "halfway along with its ship: {x}");
+    assert!((remaining - 0.5).abs() < 1e-4);
+    assert_eq!(badge_at(11.6).map(|(_, remaining)| remaining), Some(0.0), "the server has not taken the buff off");
+}
+
+/// A support delivery's line keeps one end on the caster and the other on the
+/// ship it goes to, each moving on its own between frames.
+#[test]
+fn a_support_delivery_line_follows_both_ends() {
+    let mut track = track(vec![10.0, 12.0]);
+    let delivery = |from: MinimapPos, to: MinimapPos| DrawCommand::SupportDelivery {
+        caster_id: EntityId::from(9u32),
+        target_id: EntityId::from(7u32),
+        from,
+        to,
+        color: [255, 255, 255],
+    };
+    track.frames[0] = vec![delivery(MinimapPos { x: 0.0, y: 0.0 }, MinimapPos { x: 100.0, y: 0.0 })];
+    track.frames[1] = vec![delivery(MinimapPos { x: 40.0, y: 10.0 }, MinimapPos { x: 100.0, y: 20.0 })];
+
+    let ends = moved_to(&track, 11.0).iter().find_map(|command| match command {
+        DrawCommand::SupportDelivery { from, to, .. } => Some((from.x, from.y, to.x, to.y)),
+        _ => None,
+    });
+
+    assert_eq!(ends, Some((20.0, 5.0, 100.0, 10.0)));
 }
 
 /// The rosters and the stats panel compete for the same gutters, so turning

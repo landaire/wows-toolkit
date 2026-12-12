@@ -18,11 +18,21 @@ pub enum ShotTracking {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SourceTeam(pub Option<TeamId>);
 
+/// Which recording of a merged session a packet came from. The primary, and
+/// the only recording of a single replay, is [`Perspective::PRIMARY`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Perspective(pub usize);
+
+impl Perspective {
+    pub const PRIMARY: Self = Self(0);
+}
+
 /// Options controlling how a packet stream is ingested.
 #[derive(Debug, Clone, Copy)]
 pub struct IngestOptions {
     pub shot_tracking: ShotTracking,
     pub source_team: SourceTeam,
+    pub perspective: Perspective,
     /// Accumulate a whole-match hit history in `HitHistoryLog`. Off by default:
     /// renderers only need the current frame's hits and should not pay the memory.
     pub record_hit_history: bool,
@@ -37,6 +47,7 @@ impl Default for IngestOptions {
         Self {
             shot_tracking: ShotTracking::Tracked,
             source_team: SourceTeam(None),
+            perspective: Perspective::PRIMARY,
             record_hit_history: false,
             record_salvo_history: false,
         }

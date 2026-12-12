@@ -1,5 +1,6 @@
 use serde::Serialize;
 use wowsunpack::game_params::types::BigWorldDistance;
+use wowsunpack::game_params::types::Seconds;
 pub use wowsunpack::game_types::ControlPointType;
 pub use wowsunpack::game_types::InteractiveZoneType;
 
@@ -198,9 +199,18 @@ pub struct ScoringRules {
 pub struct ActiveConsumable {
     pub consumable: Recognized<Consumable>,
     pub activated_at: GameClock,
-    pub duration: f32,
+    /// `None` when the activation packet carries no duration (a squadron's
+    /// consumable).
+    pub duration: Option<Seconds>,
     /// How the consumable was activated (15.2+). `None` for pre-15.2 replays.
     pub usage_params: Option<ConsumableUsageParams>,
+}
+
+impl ActiveConsumable {
+    /// When the consumable stops working, if its duration is known.
+    pub fn ends_at(&self) -> Option<GameClock> {
+        self.duration.map(|duration| self.activated_at + duration.value())
+    }
 }
 
 /// Tracked state for one consumable slot on a ship.

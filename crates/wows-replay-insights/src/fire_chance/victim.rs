@@ -126,7 +126,7 @@ impl VictimTrack {
     }
 
     pub fn damage_control_at(&self, presence: &PresenceLog, clock: GameClock) -> DamageControlState {
-        let running = self.dcp.iter().any(|a| clock >= a.activated_at && clock <= a.activated_at + a.duration);
+        let running = self.dcp.iter().any(|a| clock >= a.activated_at && a.ends_at().is_some_and(|end| clock <= end));
         if running {
             return DamageControlState::Running;
         }
@@ -185,6 +185,7 @@ impl VictimTrack {
 #[cfg(test)]
 mod tests {
     use wows_battle_world::resources::PresenceWindow;
+    use wowsunpack::game_params::types::Seconds;
     use wowsunpack::recognized::Recognized;
 
     use super::*;
@@ -230,7 +231,7 @@ mod tests {
             .map(|&(activated_at, duration)| ActiveConsumable {
                 consumable: Recognized::Known(Consumable::DamageControl),
                 activated_at,
-                duration,
+                duration: Some(Seconds::new(duration)),
                 usage_params: None,
             })
             .collect();
@@ -472,7 +473,7 @@ mod tests {
         let activations = vec![ActiveConsumable {
             consumable: Recognized::Unknown("PCY999_SomeUnmappedConsumable".to_string()),
             activated_at: GameClock(50.0),
-            duration: 5.0,
+            duration: Some(Seconds::new(5.0)),
             usage_params: None,
         }];
         let inventory = vec![dcp_inventory(80.0)];

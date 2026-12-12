@@ -41,6 +41,7 @@ use crate::scan::scan_replay;
 
 use crate::BattleWorld;
 use crate::components::Vehicle;
+use crate::ids::Perspective;
 use crate::resources::EntityIndex;
 
 /// Errors raised while building or driving a [`MergedReplays`] session.
@@ -283,6 +284,7 @@ impl<'res, 'data, G: ResourceLoader> MergedReplays<'res, 'data, G> {
         // it does without any merger involved.
         if self.replays.len() > 1 {
             self.world.set_source_team(self.self_teams[idx]);
+            self.world.set_perspective(Perspective(idx));
         }
         if is_primary || forward_secondary_packet(&self.world, &packet) {
             self.world.process(&packet);
@@ -450,6 +452,7 @@ fn is_cross_perspective_method(method: &str) -> bool {
             | "updateMinimapVisionInfo"
             | "consumableUsed"
             | "onConsumableUsed"
+            | "squadronConsumableUsed"
             | "syncGun"
             | "setAmmoForWeapon"
             | "syncShipCracks"

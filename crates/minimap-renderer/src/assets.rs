@@ -223,6 +223,7 @@ pub fn load_plane_icons(vfs: &VfsPath, version: Option<&Version>) -> HashMap<Str
         "torpedo_deepwater",
         "auxiliary",
         // consumables
+        "bomber",
         "fighter",
         "fighter_upgrade",
         "scout",

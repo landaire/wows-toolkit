@@ -142,6 +142,12 @@ impl<'res, 'replay, G: ResourceLoader> BattleWorld<'res, 'replay, G> {
         self.options.source_team = SourceTeam(team);
     }
 
+    /// Tag the packets that follow as coming from `perspective` of a merged
+    /// session.
+    pub fn set_perspective(&mut self, perspective: crate::ids::Perspective) {
+        self.options.perspective = perspective;
+    }
+
     /// Accumulate every resolved hit in `HitHistoryLog` for the whole parse.
     ///
     /// Off by default because renderers only need the current frame's hits and

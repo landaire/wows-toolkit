@@ -1,0 +1,10 @@
+---
+source: crates/wows-replays/src/analyzer/decoder/decode.rs
+expression: payload
+---
+Consumable:
+  entity: 838953
+  consumable:
+    Unknown: "43"
+  duration: ~
+  usage_params: Default
