@@ -7,7 +7,9 @@
 
 use std::borrow::Cow;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::LazyLock;
+use std::sync::OnceLock;
 
 use fluent_bundle::FluentArgs;
 use fluent_bundle::FluentResource;
@@ -20,25 +22,27 @@ use crate::SUPPORTED_LANGUAGES;
 type Bundle = FluentBundle<FluentResource>;
 
 /// One bundle per entry of [`SUPPORTED_LANGUAGES`], in the same order.
+///
+/// Each is parsed on first use: a session reads its own language and English, and parsing
+/// every catalog up front holds tens of megabytes no one reads.
 struct Catalog {
-    bundles: Vec<Bundle>,
+    override_dir: Option<PathBuf>,
+    bundles: Vec<OnceLock<Bundle>>,
 }
 
 impl Catalog {
-    fn load(override_dir: Option<&Path>) -> Self {
-        let bundles = SUPPORTED_LANGUAGES
-            .iter()
-            .map(|info| {
-                let embedded = crate::embedded::EMBEDDED.iter().find(|(code, _)| *code == info.code).map(|(_, s)| *s);
-                let overriding = override_dir.and_then(|dir| read_override(&dir.join(format!("{}.ftl", info.code))));
-                build_bundle(info.code, info.langid, embedded, overriding)
-            })
-            .collect();
-        Self { bundles }
+    fn load(override_dir: Option<PathBuf>) -> Self {
+        Self { override_dir, bundles: SUPPORTED_LANGUAGES.iter().map(|_| OnceLock::new()).collect() }
     }
 
     fn bundle(&self, language: Language) -> &Bundle {
-        &self.bundles[language.index()]
+        self.bundles[language.index()].get_or_init(|| {
+            let info = &SUPPORTED_LANGUAGES[language.index()];
+            let embedded = crate::embedded::EMBEDDED.iter().find(|(code, _)| *code == info.code).map(|(_, s)| *s);
+            let overriding =
+                self.override_dir.as_deref().and_then(|dir| read_override(&dir.join(format!("{}.ftl", info.code))));
+            build_bundle(info.code, info.langid, embedded, overriding)
+        })
     }
 
     fn translate(&self, language: Language, id: &str, args: Option<&FluentArgs<'_>>) -> Cow<'static, str> {
@@ -55,7 +59,7 @@ impl Catalog {
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     let override_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("translations")));
-    Catalog::load(override_dir.as_deref())
+    Catalog::load(override_dir)
 });
 
 fn read_override(path: &Path) -> Option<String> {
@@ -204,10 +208,10 @@ mod tests {
                     "cs" => czech,
                     _ => "",
                 };
-                build_bundle(info.code, info.langid, Some(source), None)
+                OnceLock::from(build_bundle(info.code, info.langid, Some(source), None))
             })
             .collect();
-        Catalog { bundles }
+        Catalog { override_dir: None, bundles }
     }
 
     #[test]
