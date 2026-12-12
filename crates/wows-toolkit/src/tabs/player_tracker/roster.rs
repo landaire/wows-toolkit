@@ -93,6 +93,7 @@ use crate::icons::AppIconProps;
 use crate::player_name::PlayerNameProps;
 use crate::services::Services;
 use crate::shell::Shell;
+use crate::shell::no_game_dir::NoGameDirectoryProps;
 use crate::tabs::player_tracker::live::LiveModel;
 use crate::tabs::player_tracker::live::MatchModel;
 use crate::tabs::player_tracker::model::TrackerModel;
@@ -172,9 +173,6 @@ pub fn CurrentMatchSection(model: TrackerModel) -> impl IntoView {
 
     let status = move || {
         locale.track();
-        if live.source.with(Option::is_none) {
-            return (t!("ui-player_tracker-live_no_directory").into_owned(), false);
-        }
         if !live.checked.get() {
             return (t!("ui-player_tracker-live_checking").into_owned(), true);
         }
@@ -184,6 +182,10 @@ pub fn CurrentMatchSection(model: TrackerModel) -> impl IntoView {
     let body = move || {
         if let Some(selected) = live.selected_match() {
             return AnyView::new(view! { Roster(model = model, shell = shell, live = selected) });
+        }
+        if shell.wows_dir_unset() {
+            let body = t!("ui-player_tracker-live_no_directory").into_owned();
+            return AnyView::new(view! { NoGameDirectory(body = body) });
         }
         let (text, waiting) = status();
         if waiting {
