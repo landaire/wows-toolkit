@@ -116,7 +116,7 @@ image = { version = "0.25", default-features = false }
 image_dds = { version = "0.7", default-features = false }
 itertools = "0.14"
 paste = "1"
-pickled = { version = "2.0.0-alpha10" }
+pickled = { version = "2.0.0-beta.1" }
 iroh = { version = "1.0.3", default-features = false, features = ["tls-ring"] }
 rkyv = "0.8.18"
 rootcause = "0.12"
