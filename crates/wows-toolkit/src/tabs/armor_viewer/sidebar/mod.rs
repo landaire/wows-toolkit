@@ -70,6 +70,7 @@ use zgui_ui::prelude::Binding;
 use crate::icons::AppIconProps;
 use crate::services::Services;
 use crate::shell::Shell;
+use crate::shell::no_game_dir::NoGameDirectoryProps;
 use crate::tabs::armor_viewer::sidebar::art::SidebarArt;
 use crate::tabs::armor_viewer::sidebar::header::SidebarHeaderProps;
 use crate::tabs::armor_viewer::sidebar::rows::RowSources;
@@ -291,6 +292,10 @@ pub fn ArmorSidebar(
     let tree_model: Signal<Rc<SidebarTree>, LocalStorage> = state.tree.into();
 
     let body = move || match state.catalog() {
+        None if shell.wows_dir_unset() => {
+            let body = t!("ui-no_game_dir-ships").into_owned();
+            AnyView::new(view! { NoGameDirectory(body = body, compact = true) })
+        }
         None => AnyView::new(view! {
             Loading(
                 label = Signal::derive_local(services.locale.text("ui-armor-loading_catalog")),

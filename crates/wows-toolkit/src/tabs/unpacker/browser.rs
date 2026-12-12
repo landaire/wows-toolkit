@@ -62,6 +62,8 @@ use zgui_ui::MenuItemProps;
 use zgui_ui::prelude::Binding;
 
 use crate::icons::AppIconProps;
+use crate::shell::Shell;
+use crate::shell::no_game_dir::NoGameDirectoryProps;
 use crate::tabs::unpacker::model::UnpackerModel;
 use crate::tabs::unpacker::pane::DirKey;
 use crate::tabs::unpacker::pane::Pane;
@@ -162,8 +164,13 @@ const CSS: &str = css!(
 #[component]
 pub fn BrowserPane(model: UnpackerModel, pane: Pane) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
+    let shell = Shell::current();
     let fragment = pane.source.id_fragment();
     let body = move || match pane.state.get() {
+        PaneState::Empty if shell.wows_dir_unset() => {
+            let body = t!("ui-no_game_dir-unpacker").into_owned();
+            AnyView::new(view! { NoGameDirectory(body = body) })
+        }
         PaneState::Empty => AnyView::new(view! {
             box(class = "wt-pane__state", attr:data-testid = format!("unpacker-{fragment}-empty")) {
                 text {{t!("ui-unpacker-no_game_data").into_owned()}}

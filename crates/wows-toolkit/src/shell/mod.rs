@@ -17,6 +17,7 @@ pub mod game_data_cache;
 pub mod local_api;
 pub mod mcp;
 mod menu;
+pub(crate) mod no_game_dir;
 mod notices;
 pub mod palette;
 pub mod replay_index;

@@ -155,6 +155,47 @@ fn the_shell_renders_in_dark_and_light() {
     }
 }
 
+/// A page that reads the install says so until a game directory is set, and its button opens that
+/// setting.
+#[test]
+fn a_page_without_a_game_directory_offers_the_setting() {
+    let mut window = open_shell(HeadlessOptions::new(REVIEW_SIZE));
+    let tab = window.by_test_id("unpacker").expect("the unpacker is on the strip");
+    window.click(tab).expect("the tab is shown");
+    settle_in_real_time(&mut window);
+
+    assert!(window.by_test_id("no-game-dir").is_some(), "the page asks for the game directory");
+    assert!(!shell().settings_drawer.is_open(), "the settings are not open yet");
+    let button = window.by_test_id("no-game-dir-choose").expect("the page offers the setting");
+    window.click(button).expect("the button can be pressed");
+    settle(&mut window);
+
+    assert!(shell().settings_drawer.is_open(), "the button opens the settings");
+}
+
+#[test]
+#[ignore = "draws on the graphics device; run by hand to review the empty states"]
+fn the_pages_without_a_game_directory_render() {
+    let mut window = open_shell(review_options(Appearance::Dark));
+    let open = |window: &mut HeadlessWindow, id: &str| {
+        let element = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is shown"));
+        window.click(element).expect("the element can be pressed");
+        settle_in_real_time(window);
+    };
+
+    open(&mut window, "player-tracker");
+    let label = t!("ui-player_tracker-subtab_current_match").into_owned();
+    let section = window.by_role_and_label(Role::Tab, &label).expect("the dock lists Current Match");
+    window.click(section).expect("the section can be pressed");
+    settle_in_real_time(&mut window);
+    println!("{}", save_shot(&mut window, "no-game-dir-current-match").display());
+
+    for tab in ["unpacker", "armor-viewer"] {
+        open(&mut window, tab);
+        println!("{}", save_shot(&mut window, &format!("no-game-dir-{tab}")).display());
+    }
+}
+
 fn settle(window: &mut HeadlessWindow) {
     window.advance(Duration::from_millis(400));
 }
