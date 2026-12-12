@@ -2044,7 +2044,7 @@ fn draw_roster_row(
     }
 
     match layout.detail {
-        Some(detail) => draw_roster_detail(pm, row, &player_text, detail, assets),
+        Some(detail) => draw_roster_detail(pm, row, &player_text, detail, assets, regions),
         None => {
             let player = FittedText::new(fonts, &player_text, roster::PLAYER_NAME_SIZE, player_room);
             player.draw(pm, player_color, ship_end + dot_room + roster::GAP, title);
@@ -2065,21 +2065,23 @@ fn draw_roster_row(
     }
 }
 
-/// The second line of a full row: player name, then the badges that fit.
+/// The second line of a full row: player name, then the badges that fit,
+/// each support badge recorded in `regions`.
 fn draw_roster_detail(
     pm: &mut Surface,
     row: &RosterRow,
     player_text: &str,
     detail: roster::Area,
     assets: &RosterAssets<'_>,
+    regions: &mut Vec<DrawnRegion>,
 ) {
     let fonts = assets.fonts;
     let labels: Vec<String> = row
         .badges
         .iter()
         .map(|badge| match badge {
-            RosterBadge::Support { remaining, .. } => {
-                remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default()
+            RosterBadge::Support(support) => {
+                support.remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default()
             }
             RosterBadge::PingMark { hits, .. } => {
                 assets.text_resolver.resolve(&TranslatableText::RosterPing { hits: *hits })
@@ -2093,7 +2095,7 @@ fn draw_roster_detail(
         .iter()
         .zip(&fitted)
         .map(|(badge, label)| match badge {
-            RosterBadge::Support { .. } => {
+            RosterBadge::Support(_) => {
                 roster::support_badge_width(if label.text.is_empty() { 0.0 } else { label.width })
             }
             RosterBadge::PingMark { .. } => roster::ping_badge_width(label.width),
@@ -2108,9 +2110,13 @@ fn draw_roster_detail(
     let cy = detail.y + detail.h * 0.5;
     for ((badge, label), width) in row.badges.iter().zip(&fitted).zip(&widths).take(shown) {
         match badge {
-            RosterBadge::Support { icon_key, .. } => {
+            RosterBadge::Support(support) => {
                 let size = roster::BADGE_SIZE;
-                match assets.consumable_icons.get(icon_key) {
+                regions.push(DrawnRegion {
+                    rect: [x, cy - size * 0.5, *width, size],
+                    kind: RegionKind::RosterSupport { entity_id: row.entity_id },
+                });
+                match assets.consumable_icons.get(&support.icon_key) {
                     Some(icon) => draw_icon_sized(pm, icon, x + size * 0.5, cy, size, 1.0),
                     None => draw_filled_circle(pm, x + size * 0.5, cy, size * 0.5, [90, 90, 90], 0.9),
                 }
@@ -2664,6 +2670,21 @@ impl ImageTarget {
         (self.map_x_offset, HUD_HEIGHT)
     }
 
+    /// `drawn`, a rectangle in the drawn map, on the canvas and cut to what
+    /// the map shows of it. `None` when the map shows none of it.
+    fn map_rect_on_canvas(&self, drawn: [f32; 4]) -> Option<[f32; 4]> {
+        let [left, top, width, height] = drawn;
+        let (map_width, map_height) = (self.viewport.drawn_width(), MINIMAP_SIZE as f32);
+        let (right, bottom) = ((left + width).min(map_width), (top + height).min(map_height));
+        let (left, top) = (left.max(0.0), top.max(0.0));
+        if right <= left || bottom <= top {
+            return None;
+        }
+        let (origin_x, origin_y) = (self.map_x_offset as f32, HUD_HEIGHT as f32);
+
+        Some([origin_x + left, origin_y + top, right - left, bottom - top])
+    }
+
     /// Which part of the map frames show.
     pub fn map_viewport(&self) -> MapViewport {
         self.viewport
@@ -2782,6 +2803,10 @@ pub enum RegionKind {
     RosterConsumable { entity_id: EntityId, index: usize },
     /// A whole roster row, alive or dead, consumables included.
     RosterRow { entity_id: EntityId },
+    /// One of a roster row's support badges.
+    RosterSupport { entity_id: EntityId },
+    /// The support badge beside a ship on the map, as far as the map shows it.
+    MapSupport { entity_id: EntityId },
 }
 
 /// Which roster rows a front end wants drawn as pointed at or opened.
@@ -2902,7 +2927,7 @@ fn command_entities(cmd: &DrawCommand) -> [Option<EntityId>; 2] {
         DrawCommand::PingerWave { owner_id, .. } => [Some(*owner_id), None],
         DrawCommand::PingedShip { entity_id, owner_id, .. } => [Some(*entity_id), Some(*owner_id)],
         DrawCommand::SupportDelivery { caster_id, target_id, .. } => [Some(*caster_id), Some(*target_id)],
-        DrawCommand::SupportBadge { entity_id, caster_id, .. } => [Some(*entity_id), Some(*caster_id)],
+        DrawCommand::SupportBadge { entity_id, support, .. } => [Some(*entity_id), Some(support.caster_id)],
         DrawCommand::ShotTracer { .. }
         | DrawCommand::ShotTracerTip { .. }
         | DrawCommand::SecondaryShotTracer { .. }
@@ -3318,8 +3343,8 @@ impl RenderTarget for ImageTarget {
                     );
                 }
             }
-            DrawCommand::SupportBadge { pos, slot, icon_key, phase, color, .. } => {
-                let badge = crate::draw_command::SupportBadgeShape::new(*pos, *slot, *phase);
+            DrawCommand::SupportBadge { entity_id, pos, support, phase, active } => {
+                let badge = crate::draw_command::SupportBadgeShape::new(*pos, *phase, active.len());
                 let x = view.x(badge.center.x);
                 let y = view.y(badge.center.y);
                 draw_filled_circle(
@@ -3327,10 +3352,10 @@ impl RenderTarget for ImageTarget {
                     x,
                     y,
                     view.length(badge.radius),
-                    *color,
+                    support.color,
                     crate::draw_command::SUPPORT_BADGE_DISC_ALPHA,
                 );
-                if let Some(icon) = self.consumable_icons.get(icon_key) {
+                if let Some(icon) = self.consumable_icons.get(&support.icon_key) {
                     let opacity = match phase {
                         crate::draw_command::SupportPhase::Delivery => crate::draw_command::SUPPORT_DELIVERY_ICON_ALPHA,
                         crate::draw_command::SupportPhase::Timed { .. }
@@ -3347,6 +3372,31 @@ impl RenderTarget for ImageTarget {
                     [255, 255, 255, 255],
                     crate::draw_command::SUPPORT_ARC_WIDTH,
                 );
+                if let Some(chip) = &badge.count_chip {
+                    let (cx, cy, radius) = (view.x(chip.center.x), view.y(chip.center.y), view.length(chip.radius));
+                    draw_filled_circle(
+                        &mut self.map_layer,
+                        cx,
+                        cy,
+                        radius,
+                        crate::draw_command::SUPPORT_COUNT_RGB,
+                        crate::draw_command::SUPPORT_COUNT_ALPHA,
+                    );
+                    let label = FittedText::whole(
+                        &self.fonts,
+                        &chip.label,
+                        view.length(crate::draw_command::SUPPORT_COUNT_TEXT_SIZE),
+                    );
+                    let line = roster::Area { x: cx - radius, y: cy - radius, w: radius * 2.0, h: radius * 2.0 };
+                    label.draw(&mut self.map_layer, [255, 255, 255], cx - label.width * 0.5, line);
+                }
+                if !active.is_empty() {
+                    let [left, top, width, height] = badge.bounds();
+                    let drawn = [view.x(left), view.y(top), view.length(width), view.length(height)];
+                    if let Some(rect) = self.map_rect_on_canvas(drawn) {
+                        self.regions.push(DrawnRegion { rect, kind: RegionKind::MapSupport { entity_id: *entity_id } });
+                    }
+                }
             }
             DrawCommand::PatrolRadius { pos, radius_px, color, alpha, .. } => {
                 let x = view.x(pos.x);
@@ -4202,6 +4252,163 @@ mod tests {
         ))
     }
 
+    fn support(caster: u32, remaining: f32) -> crate::draw_command::SupportBuff {
+        crate::draw_command::SupportBuff {
+            caster_id: EntityId::from(caster),
+            icon_key: "PCY082_SupportMG".to_owned(),
+            name: "Main Battery Boost".to_owned(),
+            description: String::new(),
+            caster_ship: "New Jersey".to_owned(),
+            caster_player: "caster".to_owned(),
+            color: [80, 200, 80],
+            remaining: Some(crate::draw_command::Seconds::new(remaining)),
+        }
+    }
+
+    fn support_badge(pos: MinimapPos, active: Vec<crate::draw_command::SupportBuff>) -> DrawCommand {
+        let phase = match active.first() {
+            Some(_) => crate::draw_command::SupportPhase::Timed {
+                remaining: crate::draw_command::Seconds::new(20.0),
+                duration: crate::draw_command::Seconds::new(50.0),
+            },
+            None => crate::draw_command::SupportPhase::Delivery,
+        };
+        DrawCommand::SupportBadge { entity_id: EntityId::from(7u32), pos, support: support(9, 20.0), phase, active }
+    }
+
+    /// The map badge regions a frame of `commands` records at `viewport`.
+    fn map_support_regions(
+        mut target: ImageTarget,
+        viewport: MapViewport,
+        commands: &[DrawCommand],
+    ) -> Vec<DrawnRegion> {
+        target.set_map_viewport(viewport);
+        target.begin_frame();
+        for command in commands {
+            target.draw(command);
+        }
+        target.end_frame();
+        target
+            .drawn_regions()
+            .iter()
+            .filter(|region| matches!(region.kind, RegionKind::MapSupport { .. }))
+            .copied()
+            .collect()
+    }
+
+    /// A map badge is recorded where it is drawn on the canvas: past the
+    /// roster gutter and the HUD strip, and moved and grown by the zoom.
+    #[test]
+    fn a_map_support_badge_is_recorded_where_the_viewport_draws_it() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let target = || {
+            ImageTarget::with_side_panel(
+                None,
+                fonts.clone(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                SidePanelLayout::TeamRosters,
+            )
+        };
+        let pos = MinimapPos { x: 300.0, y: 200.0 };
+        let badge = support_badge(pos, vec![support(9, 20.0)]);
+        let [left, top, width, height] =
+            crate::draw_command::SupportBadgeShape::new(pos, crate::draw_command::SupportPhase::Unlimited, 1).bounds();
+        let (origin_x, origin_y) = (TEAM_ROSTER_WIDTH as f32, HUD_HEIGHT as f32);
+
+        let whole = map_support_regions(target(), MapViewport::default(), std::slice::from_ref(&badge));
+        assert_eq!(whole.len(), 1);
+        assert_eq!(whole[0].kind, RegionKind::MapSupport { entity_id: EntityId::from(7u32) });
+        assert_eq!(whole[0].rect, [origin_x + left, origin_y + top, width, height]);
+
+        let zoomed = MapViewport::new(2.0, (150.0, 100.0));
+        let regions = map_support_regions(target(), zoomed, std::slice::from_ref(&badge));
+        assert_eq!(regions.len(), 1);
+        let expected = [origin_x + left * 2.0 - 150.0, origin_y + top * 2.0 - 100.0, width * 2.0, height * 2.0];
+        for (got, want) in regions[0].rect.iter().zip(expected) {
+            assert!((got - want).abs() < 1e-3, "{:?} against {expected:?}", regions[0].rect);
+        }
+        let center = (expected[0] + expected[2] / 2.0, expected[1] + expected[3] / 2.0);
+        assert!(regions[0].contains(center), "the pointer on the drawn badge finds it");
+
+        let off_view = MapViewport::new(2.0, (MINIMAP_SIZE as f32, MINIMAP_SIZE as f32));
+        assert!(
+            map_support_regions(target(), off_view, std::slice::from_ref(&badge)).is_empty(),
+            "a badge the zoom leaves off the map is not under the rosters either"
+        );
+    }
+
+    /// A badge standing for several supports is read from its count chip
+    /// too, which reaches past the disc, zoomed and cut at the map's edge
+    /// like the rest of it.
+    #[test]
+    fn a_counted_badge_is_recorded_with_its_chip() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let target = || {
+            ImageTarget::with_side_panel(
+                None,
+                fonts.clone(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                SidePanelLayout::TeamRosters,
+            )
+        };
+        let pos = MinimapPos { x: 300.0, y: 200.0 };
+        let badge = support_badge(pos, vec![support(9, 20.0), support(10, 30.0)]);
+        let shape = crate::draw_command::SupportBadgeShape::new(pos, crate::draw_command::SupportPhase::Unlimited, 2);
+        let chip = shape.count_chip.clone().expect("two supports are counted");
+        let [left, top, width, height] = shape.bounds();
+        let (origin_x, origin_y) = (TEAM_ROSTER_WIDTH as f32, HUD_HEIGHT as f32);
+        let near = |got: [f32; 4], want: [f32; 4]| {
+            assert!(got.iter().zip(want).all(|(got, want)| (got - want).abs() < 1e-3), "{got:?} against {want:?}");
+        };
+
+        let zoomed = MapViewport::new(2.0, (150.0, 100.0));
+        let regions = map_support_regions(target(), zoomed, std::slice::from_ref(&badge));
+        let [region] = &regions[..] else { panic!("one region: {regions:?}") };
+        near(region.rect, [origin_x + left * 2.0 - 150.0, origin_y + top * 2.0 - 100.0, width * 2.0, height * 2.0]);
+        let chip_corner = (
+            origin_x + (chip.center.x - chip.radius * 0.9) * 2.0 - 150.0,
+            origin_y + (chip.center.y - chip.radius * 0.1) * 2.0 - 100.0,
+        );
+        assert!(region.contains(chip_corner), "the chip's far side, outside the disc, reads the badge");
+        let disc_left = origin_x + (shape.center.x - shape.radius) * 2.0 - 150.0;
+        assert!(chip_corner.0 < disc_left, "which the disc alone would not cover");
+
+        // Panned so the chip's left four drawn pixels are off the map.
+        let cut = MapViewport::new(2.0, (left * 2.0 + 4.0, 100.0));
+        let regions = map_support_regions(target(), cut, std::slice::from_ref(&badge));
+        let [region] = &regions[..] else { panic!("one region: {regions:?}") };
+        near(region.rect, [origin_x, origin_y + top * 2.0 - 100.0, width * 2.0 - 4.0, height * 2.0]);
+    }
+
+    /// A badge whose support is still on its way has nothing working on the
+    /// ship to read, so it records no region.
+    #[test]
+    fn a_support_on_its_way_records_no_map_region() {
+        let Some(target) = target() else { return };
+
+        let regions = map_support_regions(
+            target,
+            MapViewport::default(),
+            &[support_badge(MinimapPos { x: 300.0, y: 200.0 }, Vec::new())],
+        );
+
+        assert!(regions.is_empty());
+    }
+
     /// The pixel at `x`, `y` of a finished frame.
     fn pixel(frame: &RgbImage, x: u32, y: u32) -> [u8; 3] {
         frame.get_pixel(x, y).0
@@ -4626,7 +4833,9 @@ mod region_tests {
             .iter()
             .filter_map(|region| match region.kind {
                 RegionKind::RosterRow { entity_id } => Some((entity_id, region.rect)),
-                RegionKind::RosterConsumable { .. } => None,
+                RegionKind::RosterConsumable { .. }
+                | RegionKind::RosterSupport { .. }
+                | RegionKind::MapSupport { .. } => None,
             })
             .collect()
     }
@@ -4657,6 +4866,49 @@ mod region_tests {
         let [(_, row)] = row_regions(&regions)[..] else { panic!("one row region") };
         let whole = DrawnRegion { rect: row, kind: RegionKind::RosterRow { entity_id: EntityId::from(7u32) } };
         assert!(icons.iter().all(|icon| whole.contains((icon.rect[0], icon.rect[1]))), "inside their row");
+    }
+
+    /// Each support badge on a row's second line is recorded, inside its
+    /// row and after it, so a hover finds the badge before the row.
+    #[test]
+    fn a_roster_records_where_its_support_badges_landed() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let support = |remaining: f32| {
+            RosterBadge::Support(crate::draw_command::SupportBuff {
+                caster_id: EntityId::from(9u32),
+                icon_key: "PCY082_SupportMG".to_owned(),
+                name: "Main Battery Boost".to_owned(),
+                description: String::new(),
+                caster_ship: "New Jersey".to_owned(),
+                caster_player: "caster".to_owned(),
+                color: [80, 200, 80],
+                remaining: Some(crate::draw_command::Seconds::new(remaining)),
+            })
+        };
+        let mut supported = row(7, vec![consumable("heal")]);
+        supported.badges = vec![support(20.0), support(40.0)];
+
+        let regions = draw(&fonts, &[supported], 400);
+
+        let badges: Vec<(usize, &DrawnRegion)> = regions
+            .iter()
+            .enumerate()
+            .filter(|(_, region)| matches!(region.kind, RegionKind::RosterSupport { .. }))
+            .collect();
+        assert_eq!(badges.len(), 2, "one per badge drawn");
+        let (row_index, row) = regions
+            .iter()
+            .enumerate()
+            .find(|(_, region)| matches!(region.kind, RegionKind::RosterRow { .. }))
+            .expect("the row itself");
+        for (index, badge) in &badges {
+            assert_eq!(badge.kind, RegionKind::RosterSupport { entity_id: EntityId::from(7u32) });
+            assert!(*index > row_index, "recorded after its row");
+            let [x, y, width, height] = badge.rect;
+            assert!(width > 0.0 && height > 0.0);
+            assert!(row.contains((x, y)) && row.contains((x + width - 0.01, y + height - 0.01)), "inside its row");
+        }
+        assert!(badges[1].1.rect[0] > badges[0].1.rect[0] + badges[0].1.rect[2] - 0.01, "side by side");
     }
 
     /// A row with no consumables records only itself, so an empty strip is

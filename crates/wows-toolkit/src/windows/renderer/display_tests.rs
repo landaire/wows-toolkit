@@ -20,12 +20,16 @@ use wows_minimap_renderer::draw_command::ConsumableAvailability;
 use wows_minimap_renderer::draw_command::HitPoints;
 use wows_minimap_renderer::draw_command::KillFeedEntry;
 use wows_minimap_renderer::draw_command::Meters;
+use wows_minimap_renderer::draw_command::RosterBadge;
 use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
 use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
 use wows_minimap_renderer::draw_command::ShipConfigFilter;
+use wows_minimap_renderer::draw_command::SupportBuff;
+use wows_minimap_renderer::draw_command::SupportPhase;
+use wows_minimap_renderer::drawing::RegionKind;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_minimap_renderer::toggles::TOGGLES;
 use wows_minimap_renderer::trail::BakedTrails;
@@ -58,6 +62,7 @@ use super::*;
 
 const GEAR: &str = "replay-renderer-settings-toggle";
 const ADVANTAGE_HOVER: &str = "replay-renderer-advantage-hover";
+const SUPPORT_READING: &str = "replay-renderer-support-reading";
 const AGE_TRAILS: &str = "renderer-opt-trails";
 const SPEED_TRAILS: &str = "renderer-opt-speed-trails";
 const DEAD_TRAILS: &str = "renderer-opt-dead-trails";
@@ -729,7 +734,12 @@ fn roster_row(entity_id: EntityId, player_name: &str, ship_name: &str) -> Roster
 /// Where the frame drew `entity_id`'s roster row, as the middle of it in the window.
 fn row_middle(session: RendererSession, entity_id: EntityId) -> Point<DevicePx, Device> {
     let row = roster_row_of(&session.regions_for_test(), entity_id).expect("the row was drawn");
-    let [left, top, width, height] = row.rect;
+    canvas_middle(session, row.rect)
+}
+
+/// The middle of `rect`, in canvas pixels, in the window.
+fn canvas_middle(session: RendererSession, rect: [f32; 4]) -> Point<DevicePx, Device> {
+    let [left, top, width, height] = rect;
     let (x, y, density) = session.map.with_untracked(|map| {
         let rect = map.element_rect([left, top, width, height]).expect("the frame was placed");
         let placement = map.placement().expect("the frame was placed");
@@ -822,6 +832,126 @@ fn a_roster_row_focuses_its_ship_and_opens_a_card_that_seeks() {
     settle(&mut window);
     assert!(!shown(&window, "replay-renderer-player-card"), "a click on the map closes the card");
     assert_eq!(session.roster_focus().expanded, None);
+}
+
+fn support(caster: u32, name: &str, remaining: f32) -> SupportBuff {
+    SupportBuff {
+        caster_id: EntityId::from(caster),
+        icon_key: "PCY001".into(),
+        name: name.into(),
+        description: format!("{name} does a thing"),
+        caster_ship: "New Jersey".into(),
+        caster_player: format!("caster{caster}"),
+        color: [80, 200, 80],
+        remaining: Some(Seconds::new(remaining)),
+    }
+}
+
+/// The first region of `kind` the frame on screen drew.
+fn drawn_region(session: RendererSession, kind: RegionKind) -> [f32; 4] {
+    session.regions_for_test().into_iter().find(|region| region.kind == kind).expect("the region was drawn").rect
+}
+
+/// Resting on a support badge, on a roster row or beside the ship on the map, shows a card listing
+/// every support on the ship, soonest-ending first, while the row under it still focuses the map.
+#[test]
+fn a_support_badge_shows_every_support_on_its_ship() {
+    let captain = EntityId::from(1u32);
+    let mut row = roster_row(captain, "Captain", "Submarine");
+    row.badges = vec![
+        RosterBadge::Support(support(5, "Main Battery Boost", 40.0)),
+        RosterBadge::Support(support(6, "Fire Extinguishing", 12.0)),
+    ];
+    let mut commands = map_commands();
+    commands.push(DrawCommand::SupportBadge {
+        entity_id: captain,
+        pos: SHIP_POSITION,
+        support: support(6, "Fire Extinguishing", 12.0),
+        phase: SupportPhase::Timed { remaining: Seconds::new(12.0), duration: Seconds::new(50.0) },
+        active: vec![support(6, "Fire Extinguishing", 12.0), support(5, "Main Battery Boost", 40.0)],
+    });
+    commands.push(DrawCommand::TeamRoster {
+        side: RosterSide::Friendly,
+        x: 0,
+        y: 0,
+        width: TEAM_ROSTER_WIDTH as i32,
+        height: CANVAS_HEIGHT as i32,
+        rows: vec![row],
+    });
+    let (mut window, session) = open_battle(commands);
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+    wait_for_frame(&mut window, session, "the rosters", || {
+        session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+    });
+    assert!(!shown(&window, SUPPORT_READING), "no card before the pointer comes");
+
+    let badge = drawn_region(session, RegionKind::RosterSupport { entity_id: captain });
+    window.hover_at(canvas_middle(session, badge));
+    settle(&mut window);
+    assert!(shown(&window, SUPPORT_READING), "the card opens on the roster badge");
+    assert_eq!(session.roster_focus().hovered, Some(captain), "and the row under it still focuses the map");
+    let names = window.texts_by_class("wt-renderer-hover__name");
+    assert_eq!(names, ["Fire Extinguishing", "Main Battery Boost"], "every support, soonest-ending first");
+    let lines = window.texts_by_class("wt-renderer-hover__dim");
+    assert!(lines.iter().any(|line| line.contains("New Jersey") && line.contains("caster6")), "{lines:?}");
+    assert!(lines.iter().any(|line| line == "Fire Extinguishing does a thing"), "{lines:?}");
+    assert!(!session.playback.with_untracked(Playback::is_playing), "read while paused");
+
+    // The row's top corner, by its ship name, is no badge: the card goes, the focus stays.
+    let row = roster_row_of(&session.regions_for_test(), captain).expect("the row was drawn");
+    window.hover_at(canvas_middle(session, [row.rect[0], row.rect[1], 6.0, 6.0]));
+    settle(&mut window);
+    assert!(!shown(&window, SUPPORT_READING), "the rest of the row is no badge");
+    assert_eq!(session.roster_focus().hovered, Some(captain));
+
+    let badge = drawn_region(session, RegionKind::MapSupport { entity_id: captain });
+    window.hover_at(canvas_middle(session, badge));
+    settle(&mut window);
+    assert!(shown(&window, SUPPORT_READING), "the map badge opens the same card");
+    assert_eq!(window.texts_by_class("wt-renderer-hover__name"), ["Fire Extinguishing", "Main Battery Boost"]);
+}
+
+/// Resting on a roster's support badge between two baked frames reads the time left as the frame
+/// drawn there shows it, moved on from the baked one.
+#[test]
+fn a_support_card_reads_the_time_between_baked_frames() {
+    let captain = EntityId::from(1u32);
+    let frame = |remaining: f32| {
+        let mut row = roster_row(captain, "Captain", "Submarine");
+        row.badges = vec![RosterBadge::Support(support(5, "Main Battery Boost", remaining))];
+        vec![DrawCommand::TeamRoster {
+            side: RosterSide::Friendly,
+            x: 0,
+            y: 0,
+            width: TEAM_ROSTER_WIDTH as i32,
+            height: CANVAS_HEIGHT as i32,
+            rows: vec![row],
+        }]
+    };
+    let (mut window, session) = open_battle_frames(vec![frame(12.6), frame(12.1)]);
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+    wait_for_frame(&mut window, session, "the rosters", || {
+        session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+    });
+    let badge = drawn_region(session, RegionKind::RosterSupport { entity_id: captain });
+    window.hover_at(canvas_middle(session, badge));
+    settle(&mut window);
+    assert_eq!(
+        window.texts_by_class("wt-renderer-hover__remaining"),
+        [t!("ui-renderer-support-remaining", seconds = "13")]
+    );
+
+    session.go_to_clock(GameClock(6.25));
+    settled_frame(&mut window, session);
+    assert_eq!(
+        window.texts_by_class("wt-renderer-hover__remaining"),
+        [t!("ui-renderer-support-remaining", seconds = "12")],
+        "a quarter second on from the baked 12.6"
+    );
 }
 
 /// Where a map point lands in the window, in device pixels.

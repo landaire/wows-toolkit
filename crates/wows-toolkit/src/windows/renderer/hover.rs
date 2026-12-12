@@ -1,21 +1,28 @@
-//! What a pointer resting on the frame reads: a roster's consumable icon, or the advantage label.
+//! What a pointer resting on the frame reads: a roster's consumable icon, a support badge on a
+//! roster or on the map, or the advantage label.
 
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_toolkit_replay_data::replay_render::hover::SupportReading;
 use wows_toolkit_replay_data::replay_render::hover::advantage_hover;
 use wows_toolkit_replay_data::replay_render::playback::Playback;
 use wows_toolkit_replay_data::replay_render::view::ElementPoint;
 use wows_toolkit_replay_data::replay_render::view::HudStrip;
 use zgui::component;
 use zgui::css;
+use zgui::reactive::RenderEffect;
+use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::With;
 use zgui::view;
+use zgui::view::AnyView;
 use zgui::view::ForProps;
 use zgui::view::IntoView;
 use zgui::view::install_stylesheet;
 use zgui_ui::SeparatorProps;
 
+use crate::game_art::ArtKey;
+use crate::game_art::GameArt;
 use crate::windows::renderer::session::HoveredConsumable;
 use crate::windows::renderer::session::RendererSession;
 
@@ -39,7 +46,13 @@ const CSS: &str = css!(
         pointer-events: none;
     }
     .wt-renderer-hover__name { font-size: 13px; font-weight: 700; }
-    .wt-renderer-hover__description { display: flex; flex-direction: column; gap: 4px; color: var(--wt-color-text-dim); }"
+    .wt-renderer-hover__description { display: flex; flex-direction: column; gap: 4px; color: var(--wt-color-text-dim); }
+    .wt-renderer-hover__supports { gap: 8px; }
+    .wt-renderer-hover__support { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; }
+    .wt-renderer-hover__support-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; }
+    .wt-renderer-hover__support-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .wt-renderer-hover__support-head { display: flex; flex-direction: row; justify-content: space-between; gap: 8px; }
+    .wt-renderer-hover__dim { color: var(--wt-color-text-dim); }"
 );
 
 /// How wide a consumable reading is, which keeps it inside the viewport.
@@ -49,6 +62,23 @@ const READING_WIDTH: f32 = 280.0;
 const READING_GAP: f32 = 16.0;
 const EDGE_MARGIN: f32 = 8.0;
 
+/// How big a support's icon is in a reading, in logical pixels.
+const SUPPORT_ICON_SIZE: f32 = 20.0;
+
+/// Where a reading anchored at the pointer `at` goes in a viewport `width` by `height`: beside
+/// the pointer where there is room, against the far edge where there is not, and above the
+/// pointer in the lower half. Left, then top or bottom.
+fn reading_place(at: ElementPoint, width: f32, height: f32) -> (f32, Option<String>, Option<String>) {
+    let left = (at.x + READING_GAP).min(width - READING_WIDTH - EDGE_MARGIN).max(EDGE_MARGIN);
+    let (top, bottom) = if at.y > height / 2.0 {
+        (None, Some(format!("{}px", height - at.y + READING_GAP)))
+    } else {
+        (Some(format!("{}px", at.y + READING_GAP)), None)
+    };
+
+    (left, top, bottom)
+}
+
 /// The advantage strip and the consumable reading over the map.
 #[component]
 pub fn HoverReadings(session: RendererSession) -> impl IntoView {
@@ -57,6 +87,7 @@ pub fn HoverReadings(session: RendererSession) -> impl IntoView {
     view! {
         AdvantageStrip(session = session)
         ConsumableReading(session = session)
+        SupportsReading(session = session)
     }
 }
 
@@ -118,14 +149,7 @@ fn ConsumableReading(session: RendererSession) -> impl IntoView {
         let Reading { name, charges, timing, active, description, player, at } =
             session.hovered.with(|hovered| hovered.as_ref().map(Reading::of))?;
         let (width, height) = size()?;
-        // Kept inside the viewport: beside the pointer where there is room, against the far edge
-        // where there is not, and above the pointer in the lower half.
-        let left = (at.x + READING_GAP).min(width - READING_WIDTH - EDGE_MARGIN).max(EDGE_MARGIN);
-        let (top, bottom) = if at.y > height / 2.0 {
-            (None, Some(format!("{}px", height - at.y + READING_GAP)))
-        } else {
-            (Some(format!("{}px", at.y + READING_GAP)), None)
-        };
+        let (left, top, bottom) = reading_place(at, width, height);
 
         Some(
             view! {
@@ -176,6 +200,89 @@ impl Reading {
             description: lines.description.clone(),
             player: hovered.hover.player.clone(),
             at: hovered.at,
+        }
+    }
+}
+
+/// Every support working on the ship whose support badge is under the pointer, one row each,
+/// soonest-ending first. Read off the frame as drawn at playback's clock, so it counts down with
+/// the badges as the battle plays and follows a seek while paused.
+#[component]
+fn SupportsReading(session: RendererSession) -> impl IntoView {
+    let art = GameArt::new();
+    let size = move || {
+        session.map.with(|map| map.placement().map(|placement| (placement.bounds.width, placement.bounds.height)))
+    };
+    let readings = move || {
+        let entity_id = session.hovered_supports.with(|hovered| hovered.map(|hovered| hovered.entity_id))?;
+        let readings = session.ship_supports_at(entity_id);
+        (!readings.is_empty()).then_some(readings)
+    };
+    // The icons the readings name, read from the build the battle was played on.
+    let wanting = RenderEffect::new(move |_| {
+        let keys: Vec<ArtKey> =
+            readings().unwrap_or_default().into_iter().map(|reading| ArtKey::Consumable(reading.icon_key)).collect();
+        if let Some(build) = session.loaded_build() {
+            art.want([&*build], keys);
+        }
+    });
+    on_cleanup_local(move || drop(wanting));
+
+    move || {
+        let at = session.hovered_supports.with(|hovered| hovered.map(|hovered| hovered.at))?;
+        let readings = readings()?;
+        let (width, height) = size()?;
+        let (left, top, bottom) = reading_place(at, width, height);
+
+        Some(
+            view! {
+                column(
+                    class = "wt-renderer-hover__reading wt-renderer-hover__supports",
+                    attr:data-testid = "replay-renderer-support-reading",
+                    style:left = format!("{left}px"),
+                    style:top = top,
+                    style:bottom = bottom
+                ) {
+                    for entry in move || readings.clone().into_iter().enumerate().collect::<Vec<_>>(),
+                        key = |entry: &(usize, SupportReading)| (entry.0, entry.1.name.clone(), entry.1.from.clone(), entry.1.remaining.clone()) {
+                        SupportRow(index = entry.0, reading = entry.1, art = art)
+                    }
+                }
+            }
+            .into_view(),
+        )
+    }
+}
+
+/// One support: its icon on the caster's color, its name and time left, who sent it, and what
+/// it does.
+#[component]
+fn SupportRow(index: usize, reading: SupportReading, art: GameArt) -> impl IntoView {
+    let SupportReading { icon_key, name, from, color, remaining, description } = reading;
+    let [red, green, blue] = color;
+    let icon = ArtKey::Consumable(icon_key);
+    let edge = format!("{SUPPORT_ICON_SIZE}px");
+
+    view! {
+        row(class = "wt-renderer-hover__support", attr:data-testid = format!("replay-renderer-support-row-{index}")) {
+            box(
+                class = "wt-renderer-hover__support-icon",
+                style:background-color = format!("rgb({red}, {green}, {blue})")
+            ) {
+                {move || art.get(&icon).and_then(|art| art.url()).map(|src| AnyView::new(view! {
+                    image(src = src, style:width = edge.clone(), style:height = edge.clone(), a11y:hidden = true)
+                }))}
+            }
+            column(class = "wt-renderer-hover__support-text") {
+                row(class = "wt-renderer-hover__support-head") {
+                    text(class = "wt-renderer-hover__name") {{name}}
+                    text(class = "wt-renderer-hover__remaining") {{remaining}}
+                }
+                text(class = "wt-renderer-hover__dim") {{from}}
+                {(!description.is_empty()).then(|| view! {
+                    text(class = "wt-renderer-hover__dim") {{description}}
+                }.into_view())}
+            }
         }
     }
 }

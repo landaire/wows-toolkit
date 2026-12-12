@@ -255,6 +255,29 @@ pub enum SupportPhase {
     Unlimited,
 }
 
+/// A support consumable sent to a ship, with what a hover over its badge
+/// reads.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub struct SupportBuff {
+    pub caster_id: EntityId,
+    /// Consumable icon key (e.g. "PCY082_SupportMG").
+    pub icon_key: String,
+    /// Localized consumable name, else the icon key.
+    pub name: String,
+    /// Localized description (the in-game tooltip text). Empty when no
+    /// translation is available.
+    pub description: String,
+    /// The caster's ship and player, named as the rosters name them.
+    pub caster_ship: String,
+    pub caster_player: String,
+    /// The caster's color.
+    pub color: [u8; 3],
+    /// What is left of its buff; `None` for one with no time limit or one
+    /// still on its way.
+    pub remaining: Option<Seconds>,
+}
+
 /// The dashes of a [`DrawCommand::SupportDelivery`] line in minimap pixels,
 /// each a start and an end, laid out from `from`.
 pub fn support_dashes(from: MinimapPos, to: MinimapPos) -> Vec<(MinimapPos, MinimapPos)> {
@@ -278,10 +301,19 @@ pub fn support_dashes(from: MinimapPos, to: MinimapPos) -> Vec<(MinimapPos, Mini
     dashes
 }
 
+/// Fill of the chip counting the supports on a ship.
+pub const SUPPORT_COUNT_RGB: [u8; 3] = [25, 25, 25];
+
+/// Opacity of the chip counting the supports on a ship.
+pub const SUPPORT_COUNT_ALPHA: f32 = 0.95;
+
+/// Size of the count in a support badge's chip, in minimap pixels.
+pub const SUPPORT_COUNT_TEXT_SIZE: f32 = 7.0;
+
 /// A [`DrawCommand::SupportBadge`] as drawn, in minimap pixels: the
 /// consumable's icon on a disc in the caster's color to the left of the ship,
-/// further supports on the same ship stepping left, and an arc round the disc
-/// that shrinks clockwise from the top as a timed buff runs out.
+/// an arc round the disc that shrinks clockwise from the top as a timed buff
+/// runs out, and a chip counting the supports when the ship has several.
 #[derive(Debug, Clone)]
 pub struct SupportBadgeShape {
     pub center: MinimapPos,
@@ -290,16 +322,28 @@ pub struct SupportBadgeShape {
     pub icon_size: f32,
     /// The countdown arc. Empty unless a timed buff is working.
     pub countdown: Vec<MinimapPos>,
+    pub count_chip: Option<SupportCountChip>,
+}
+
+/// The chip on a support badge's upper left saying how many supports are on
+/// the ship.
+#[derive(Debug, Clone)]
+pub struct SupportCountChip {
+    pub center: MinimapPos,
+    pub radius: f32,
+    pub label: String,
 }
 
 impl SupportBadgeShape {
-    pub fn new(ship: MinimapPos, slot: u8, phase: SupportPhase) -> Self {
+    /// `count` is how many supports are working on the ship.
+    pub fn new(ship: MinimapPos, phase: SupportPhase, count: usize) -> Self {
         const RADIUS: f32 = 7.0;
         const ICON_SIZE: f32 = 11.0;
         const GAP: f32 = 2.0;
         const SEGMENTS: usize = 32;
+        const CHIP_RADIUS: f32 = 4.0;
 
-        let offset = crate::ICON_SIZE as f32 / 2.0 + GAP + RADIUS + f32::from(slot) * (2.0 * RADIUS + GAP);
+        let offset = crate::ICON_SIZE as f32 / 2.0 + GAP + RADIUS;
         let center = MinimapPos { x: ship.x - offset, y: ship.y };
         let fraction = match phase {
             SupportPhase::Timed { remaining, duration } if duration.value() > 0.0 => {
@@ -313,8 +357,31 @@ impl SupportBadgeShape {
         } else {
             Vec::new()
         };
+        // On the rim up and to the left, the last stretch the arc covers.
+        let rim = RADIUS * std::f32::consts::FRAC_1_SQRT_2;
+        let count_chip = (count > 1).then(|| SupportCountChip {
+            center: MinimapPos { x: center.x - rim, y: center.y - rim },
+            radius: CHIP_RADIUS,
+            label: count.to_string(),
+        });
 
-        Self { center, radius: RADIUS, icon_size: ICON_SIZE, countdown }
+        Self { center, radius: RADIUS, icon_size: ICON_SIZE, countdown, count_chip }
+    }
+
+    /// The rectangle a pointer rests on to read the badge, the disc and its
+    /// count chip, in minimap pixels: left, top, width and height.
+    pub fn bounds(&self) -> [f32; 4] {
+        let around = |center: MinimapPos, radius: f32| {
+            (center.x - radius, center.y - radius, center.x + radius, center.y + radius)
+        };
+        let (mut left, mut top, mut right, mut bottom) = around(self.center, self.radius);
+        if let Some(chip) = &self.count_chip {
+            let (chip_left, chip_top, chip_right, chip_bottom) = around(chip.center, chip.radius);
+            (left, top) = (left.min(chip_left), top.min(chip_top));
+            (right, bottom) = (right.max(chip_right), bottom.max(chip_bottom));
+        }
+
+        [left, top, right - left, bottom - top]
     }
 }
 
@@ -1035,20 +1102,18 @@ pub enum DrawCommand {
     /// A support consumable on its way to the ship it was sent to: a line of
     /// [`support_dashes`] in the caster's color from the caster to the ship.
     SupportDelivery { caster_id: EntityId, target_id: EntityId, from: MinimapPos, to: MinimapPos, color: [u8; 3] },
-    /// A support consumable sent to a ship, drawn beside it as a
-    /// [`SupportBadgeShape`] with the consumable's icon.
+    /// The supports sent to a ship, drawn beside it as one
+    /// [`SupportBadgeShape`] with the shown support's icon.
     SupportBadge {
         entity_id: EntityId,
-        caster_id: EntityId,
         pos: MinimapPos,
-        /// Place among the supports drawn at this ship, nearest first, in the
-        /// order they were sent.
-        slot: u8,
-        /// Consumable icon key (e.g. "PCY082_SupportMG").
-        icon_key: String,
+        /// The support the badge shows: of those working on the ship, the
+        /// one that ends soonest, else the one on its way.
+        support: SupportBuff,
         phase: SupportPhase,
-        /// The caster's color.
-        color: [u8; 3],
+        /// Every support working on the ship, soonest-ending first. Empty
+        /// while the shown one is still on its way.
+        active: Vec<SupportBuff>,
     },
 }
 
@@ -1226,12 +1291,7 @@ pub struct RosterRow {
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
 pub enum RosterBadge {
     /// A support consumable's buff working on the ship.
-    Support {
-        /// Consumable icon key (e.g. "PCY082_SupportMG").
-        icon_key: String,
-        /// `None` for a buff with no time limit.
-        remaining: Option<Seconds>,
-    },
+    Support(SupportBuff),
     /// A submarine's sonar mark on the ship.
     PingMark {
         hits: u8,

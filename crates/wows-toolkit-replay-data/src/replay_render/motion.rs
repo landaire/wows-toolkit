@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use wows_minimap_renderer::ShipVisibility;
 use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::draw_command::RosterBadge;
 use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::SupportPhase;
 use wows_minimap_renderer::draw_command::timer_countdown;
@@ -590,9 +591,30 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
     }
 
     // So does a support's buff, held at zero: the badge stays until the frame
-    // that saw the server take the buff off.
-    if let DrawCommand::SupportBadge { phase: SupportPhase::Timed { remaining, .. }, .. } = &mut command {
-        *remaining = Seconds::new((remaining.value() - past).max(0.0));
+    // that saw the server take the buff off. What a hover over it reads, and
+    // the roster's badges, count with it.
+    let count_down = |remaining: &mut Seconds| *remaining = Seconds::new((remaining.value() - past).max(0.0));
+    match &mut command {
+        DrawCommand::SupportBadge { support, phase, active, .. } => {
+            if let SupportPhase::Timed { remaining, .. } = phase {
+                count_down(remaining);
+            }
+            for support in std::iter::once(support).chain(active) {
+                if let Some(left) = &mut support.remaining {
+                    count_down(left);
+                }
+            }
+        }
+        DrawCommand::TeamRoster { rows, .. } => {
+            for badge in rows.iter_mut().flat_map(|row| &mut row.badges) {
+                if let RosterBadge::Support(support) = badge
+                    && let Some(left) = &mut support.remaining
+                {
+                    count_down(left);
+                }
+            }
+        }
+        _ => {}
     }
 
     Some(command)

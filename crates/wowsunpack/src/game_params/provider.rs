@@ -785,7 +785,11 @@ fn build_modifier_param(param_data: &pickled::Dict, defaults: Option<&pickled::D
         .filter_map(|name| Species::from_name(name).known().copied())
         .collect();
 
-    ModifierParam::builder().classes(classes).levels(levels).build()
+    // GameParams writes `hidden` on every modifier; the client reads a missing
+    // one as shown.
+    let hidden = param_data.get(&pk("hidden")).and_then(|v| v.bool_ref().copied()).unwrap_or(false);
+
+    ModifierParam::builder().classes(classes).levels(levels).hidden(hidden).build()
 }
 
 /// `None` when the category lacks `consumableType` or `reloadTime`, carries a
@@ -3755,6 +3759,31 @@ mod camera_tests {
         let param = GameMetadataProvider::parse_single_param(&exterior, &params_dict, None).expect("param parsed");
 
         assert!(param.exterior().expect("exterior data").peculiarity_models().is_empty());
+    }
+
+    /// A support consumable's buff is shown on the ship it lands on; the
+    /// effects a consumable has on its own ship are mostly hidden.
+    #[test]
+    fn parse_single_param_reads_whether_a_modifier_is_hidden() {
+        let modifier = |name: &str, hidden: Option<bool>| {
+            let mut entries = vec![
+                (pk("id"), iv(4300)),
+                (pk("index"), sv("PCOM915")),
+                (pk("name"), sv(name)),
+                (pk("typeinfo"), typeinfo("Common", "Modifier", "Other")),
+            ];
+            entries.extend(hidden.map(|hidden| (pk("hidden"), Value::Bool(hidden))));
+            dict(entries)
+        };
+        let params_dict: Shared<pickled::Dict> = Shared::new(pickled::Dict::new());
+        let hidden_of = |param: &Value| {
+            let param = GameMetadataProvider::parse_single_param(param, &params_dict, None).expect("param parsed");
+            param.modifier_param().expect("modifier data").hidden()
+        };
+
+        assert!(hidden_of(&modifier("PCOM915_AuxiliaryTorpedoArmamentBooster", Some(true))));
+        assert!(!hidden_of(&modifier("PCOM910_SupportMGBuff", Some(false))));
+        assert!(!hidden_of(&modifier("PCOM910_SupportMGBuff", None)), "a missing flag reads as shown");
     }
 
     #[test]

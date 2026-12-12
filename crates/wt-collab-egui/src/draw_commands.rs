@@ -1498,21 +1498,24 @@ pub fn draw_command_to_shapes(
             }
         }
 
-        DrawCommand::SupportBadge { pos, slot, icon_key, phase, color, .. } => {
+        DrawCommand::SupportBadge { pos, support, phase, active, .. } => {
             use wows_minimap_renderer::draw_command::SUPPORT_ARC_WIDTH;
             use wows_minimap_renderer::draw_command::SUPPORT_BADGE_DISC_ALPHA;
+            use wows_minimap_renderer::draw_command::SUPPORT_COUNT_ALPHA;
+            use wows_minimap_renderer::draw_command::SUPPORT_COUNT_RGB;
+            use wows_minimap_renderer::draw_command::SUPPORT_COUNT_TEXT_SIZE;
             use wows_minimap_renderer::draw_command::SUPPORT_DELIVERY_ICON_ALPHA;
             use wows_minimap_renderer::draw_command::SupportBadgeShape;
             use wows_minimap_renderer::draw_command::SupportPhase;
 
-            let badge = SupportBadgeShape::new(*pos, *slot, *phase);
+            let badge = SupportBadgeShape::new(*pos, *phase, active.len());
             let center = transform.minimap_to_screen(&badge.center);
             shapes.push(Shape::circle_filled(
                 center,
                 transform.scale_distance(badge.radius),
-                color_from_rgba(*color, SUPPORT_BADGE_DISC_ALPHA),
+                color_from_rgba(support.color, SUPPORT_BADGE_DISC_ALPHA),
             ));
-            if let Some(tex) = textures.consumable_icons.and_then(|icons| icons.get(icon_key)) {
+            if let Some(tex) = textures.consumable_icons.and_then(|icons| icons.get(&support.icon_key)) {
                 let opacity = match phase {
                     SupportPhase::Delivery => SUPPORT_DELIVERY_ICON_ALPHA,
                     SupportPhase::Timed { .. } | SupportPhase::Unlimited => 1.0,
@@ -1528,6 +1531,16 @@ pub fn draw_command_to_shapes(
                 let points: Vec<Pos2> = badge.countdown.iter().map(|at| transform.minimap_to_screen(at)).collect();
                 let stroke = Stroke::new(transform.scale_stroke(SUPPORT_ARC_WIDTH), Color32::WHITE);
                 shapes.push(Shape::line(points, stroke));
+            }
+            if let Some(chip) = &badge.count_chip {
+                let at = transform.minimap_to_screen(&chip.center);
+                let radius = transform.scale_distance(chip.radius);
+                shapes.push(Shape::circle_filled(at, radius, color_from_rgba(SUPPORT_COUNT_RGB, SUPPORT_COUNT_ALPHA)));
+                let font = game_font(transform.scale_distance(SUPPORT_COUNT_TEXT_SIZE));
+                let label = fitted_galley(ctx, &chip.label, &font, Color32::WHITE, f32::INFINITY);
+                let line = roster::Area { x: at.x - radius, y: at.y - radius, w: radius * 2.0, h: radius * 2.0 };
+                let x = at.x - label.size().x * 0.5;
+                push_line_text(&mut shapes, label, x, line);
             }
         }
 
@@ -2510,8 +2523,8 @@ fn roster_detail_shapes(
         .iter()
         .map(|badge| {
             let (text, color) = match badge {
-                RosterBadge::Support { remaining, .. } => (
-                    remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default(),
+                RosterBadge::Support(support) => (
+                    support.remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default(),
                     roster::BADGE_LABEL_RGB,
                 ),
                 RosterBadge::PingMark { hits, color, .. } => {
@@ -2529,7 +2542,7 @@ fn roster_detail_shapes(
         .map(|(badge, label)| {
             let label_w = if label.text().is_empty() { 0.0 } else { label.size().x / ws };
             match badge {
-                RosterBadge::Support { .. } => roster::support_badge_width(label_w),
+                RosterBadge::Support(_) => roster::support_badge_width(label_w),
                 RosterBadge::PingMark { .. } => roster::ping_badge_width(label_w),
             }
         })
@@ -2547,9 +2560,9 @@ fn roster_detail_shapes(
     for ((badge, label), width) in row.badges.iter().zip(labels).zip(&widths).take(shown) {
         let width = width * ws;
         match badge {
-            RosterBadge::Support { icon_key, .. } => {
+            RosterBadge::Support(support) => {
                 let icon = Rect::from_min_size(Pos2::new(x, cy - size * 0.5), Vec2::splat(size));
-                match textures.consumable_icons.and_then(|icons| icons.get(icon_key)) {
+                match textures.consumable_icons.and_then(|icons| icons.get(&support.icon_key)) {
                     Some(texture) => push_texture(shapes, texture, icon, Color32::WHITE),
                     None => shapes.push(Shape::circle_filled(icon.center(), size * 0.5, Color32::from_gray(90))),
                 }

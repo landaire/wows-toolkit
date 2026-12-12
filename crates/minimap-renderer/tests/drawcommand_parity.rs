@@ -89,6 +89,14 @@ fn fmt_pos(p: MinimapPos) -> String {
     format!("({:.2},{:.2})", p.x, p.y)
 }
 
+fn fmt_support(support: &wows_minimap_renderer::draw_command::SupportBuff) -> String {
+    let remaining = support.remaining.map(|left| format!("{:.1}", left.value()));
+    format!(
+        "{{caster={:?} icon={} name={} ship={} player={} color={:?} remaining={remaining:?}}}",
+        support.caster_id, support.icon_key, support.name, support.caster_ship, support.caster_player, support.color
+    )
+}
+
 /// Convert a DrawCommand to a stable string for snapshot comparison.
 ///
 /// Asset fields (images) are omitted; floats are rounded to 2 decimal places.
@@ -378,7 +386,7 @@ fn normalize(cmd: &DrawCommand) -> String {
                 fmt_pos(*to)
             )
         }
-        DrawCommand::SupportBadge { entity_id, caster_id, pos, slot, icon_key, phase, color } => {
+        DrawCommand::SupportBadge { entity_id, pos, support, phase, active } => {
             let phase = match phase {
                 wows_minimap_renderer::draw_command::SupportPhase::Delivery => "delivery".to_owned(),
                 wows_minimap_renderer::draw_command::SupportPhase::Timed { remaining, duration } => {
@@ -386,9 +394,12 @@ fn normalize(cmd: &DrawCommand) -> String {
                 }
                 wows_minimap_renderer::draw_command::SupportPhase::Unlimited => "unlimited".to_owned(),
             };
+            let active: Vec<String> = active.iter().map(fmt_support).collect();
             format!(
-                "SupportBadge eid={entity_id:?} caster={caster_id:?} pos={} slot={slot} icon={icon_key} phase={phase} color={color:?}",
-                fmt_pos(*pos)
+                "SupportBadge eid={entity_id:?} pos={} support={} phase={phase} active=[{}]",
+                fmt_pos(*pos),
+                fmt_support(support),
+                active.join(", ")
             )
         }
         // Drawn by a reader, not by the battle, so a replay played back through

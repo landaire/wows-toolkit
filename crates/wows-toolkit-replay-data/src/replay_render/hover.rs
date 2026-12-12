@@ -1,11 +1,14 @@
-//! What a pointer resting on a frame reads: a roster's consumable icon, or
-//! the advantage label.
+//! What a pointer resting on a frame reads: a roster's consumable icon, a
+//! support badge on a roster or on the map, or the advantage label.
 
 use wows_minimap_renderer::draw_command::ConsumableLines;
 use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::draw_command::RosterBadge;
+use wows_minimap_renderer::draw_command::SupportBuff;
 use wows_minimap_renderer::draw_command::consumable_lines;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
+use wows_replays::types::EntityId;
 use wt_translations::t;
 
 /// What a hover over a roster's consumable icon reads, and whose it is.
@@ -32,7 +35,7 @@ pub fn consumable_at(regions: &[DrawnRegion], commands: &[DrawCommand], at: (f32
     let (entity_id, index) =
         regions.iter().filter(|region| region.contains(at)).find_map(|region| match region.kind {
             RegionKind::RosterConsumable { entity_id, index } => Some((entity_id, index)),
-            RegionKind::RosterRow { .. } => None,
+            RegionKind::RosterRow { .. } | RegionKind::RosterSupport { .. } | RegionKind::MapSupport { .. } => None,
         })?;
     for command in commands {
         let DrawCommand::TeamRoster { rows, .. } = command else { continue };
@@ -50,6 +53,92 @@ pub fn hover_changed(was: Option<&ConsumableHover>, now: Option<&ConsumableHover
         (Some(was), Some(now)) => !was.is_same_icon(now),
         (None, None) => false,
         _ => true,
+    }
+}
+
+/// The ship whose support badge, on a roster or on the map, is at `at`, a
+/// canvas point.
+///
+/// The latest region drawn is the one on top, so a badge wins over the row it
+/// sits in, and the nearer of two overlapping map badges wins.
+pub fn support_badge_at(regions: &[DrawnRegion], at: (f32, f32)) -> Option<EntityId> {
+    regions.iter().rev().filter(|region| region.contains(at)).find_map(|region| match region.kind {
+        RegionKind::RosterSupport { entity_id } | RegionKind::MapSupport { entity_id } => Some(entity_id),
+        RegionKind::RosterConsumable { .. } | RegionKind::RosterRow { .. } => None,
+    })
+}
+
+/// One support working on a ship, as a hover over its badges reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SupportReading {
+    /// Consumable icon key (e.g. "PCY082_SupportMG").
+    pub icon_key: String,
+    pub name: String,
+    /// Who sent it: "from <ship> (<player>)".
+    pub from: String,
+    /// The caster's color.
+    pub color: [u8; 3],
+    /// How long its buff has left.
+    pub remaining: String,
+    /// The in-game tooltip text. Empty when there is none.
+    pub description: String,
+}
+
+/// Every support working on `entity_id`'s ship in a frame's `commands`,
+/// soonest-ending first.
+///
+/// Read off the ship's roster row, which lists them whether or not the map
+/// shows the ship, else off its map badge when the rosters are not drawn.
+pub fn ship_supports(commands: &[DrawCommand], entity_id: EntityId) -> Vec<SupportReading> {
+    let from_roster = commands.iter().find_map(|command| match command {
+        DrawCommand::TeamRoster { rows, .. } => rows.iter().find(|row| row.entity_id == entity_id).map(|row| {
+            row.badges
+                .iter()
+                .filter_map(|badge| match badge {
+                    RosterBadge::Support(support) => Some(support),
+                    RosterBadge::PingMark { .. } => None,
+                })
+                .collect::<Vec<_>>()
+        }),
+        _ => None,
+    });
+    let mut supports = from_roster.unwrap_or_else(|| {
+        commands
+            .iter()
+            .find_map(|command| match command {
+                DrawCommand::SupportBadge { entity_id: ship, active, .. } if *ship == entity_id => {
+                    Some(active.iter().collect())
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    });
+    let ends_in = |support: &SupportBuff| support.remaining.map_or(f32::INFINITY, |left| left.value());
+    supports.sort_by(|left, right| ends_in(left).total_cmp(&ends_in(right)));
+
+    supports.into_iter().map(support_reading).collect()
+}
+
+fn support_reading(support: &SupportBuff) -> SupportReading {
+    let remaining = match support.remaining {
+        Some(left) => {
+            t!("ui-renderer-support-remaining", seconds = format!("{:.0}", left.value().max(0.0))).into_owned()
+        }
+        None => t!("ui-renderer-support-no_limit").into_owned(),
+    };
+
+    SupportReading {
+        icon_key: support.icon_key.clone(),
+        name: support.name.clone(),
+        from: t!(
+            "ui-renderer-support-from",
+            ship = support.caster_ship.clone(),
+            player = support.caster_player.clone()
+        )
+        .into_owned(),
+        color: support.color,
+        remaining,
+        description: support.description.clone(),
     }
 }
 

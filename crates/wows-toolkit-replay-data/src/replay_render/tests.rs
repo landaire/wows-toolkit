@@ -31,12 +31,14 @@ use wows_minimap_renderer::draw_command::ConsumableAvailability;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::FontHint;
 use wows_minimap_renderer::draw_command::HitPoints;
+use wows_minimap_renderer::draw_command::RosterBadge;
 use wows_minimap_renderer::draw_command::RosterConsumable;
 use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
 use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
+use wows_minimap_renderer::draw_command::SupportBuff;
 use wows_minimap_renderer::draw_command::SupportPhase;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
@@ -118,6 +120,8 @@ use crate::replay_render::export::must_use_cpu;
 use crate::replay_render::export::video_length_label;
 use crate::replay_render::hover::advantage_hover;
 use crate::replay_render::hover::consumable_at;
+use crate::replay_render::hover::ship_supports;
+use crate::replay_render::hover::support_badge_at;
 use crate::replay_render::motion::FrameMotion;
 use crate::replay_render::options::adopt_saved_self_ranges;
 use crate::replay_render::options::defaults_to_save;
@@ -128,6 +132,7 @@ use crate::replay_render::playback::Playback;
 use crate::replay_render::playback::Tick;
 use crate::replay_render::playback::mmss;
 use crate::replay_render::raster::raster_commands;
+use crate::replay_render::roster_focus::roster_row_at;
 use crate::replay_render::ships::ALL_RANGES;
 use crate::replay_render::ships::NO_RANGES;
 use crate::replay_render::ships::ShipChoices;
@@ -2209,6 +2214,100 @@ fn a_ping_mark_counts_down_between_frames() {
     assert_eq!(remaining_at(11.6), None, "the mark ran out before the next frame");
 }
 
+fn roster_row(entity_id: EntityId) -> RosterRow {
+    RosterRow {
+        entity_id,
+        team_id: 0,
+        player_name: "gapedd".to_string(),
+        clan_tag: None,
+        clan_color: None,
+        ship_name: "Des Moines".to_string(),
+        ship_param_id: None,
+        class_icon_key: None,
+        species: None,
+        hp: None,
+        heal_availability: ConsumableAvailability::Unavailable,
+        is_dead: false,
+        is_self: false,
+        is_spotted: false,
+        is_disconnected: false,
+        kills: 0,
+        damage_dealt: 0.0,
+        seconds_since_damage: None,
+        consumables: Vec::new(),
+        badges: Vec::new(),
+    }
+}
+
+fn support_buff(caster: u32, remaining: Option<f32>) -> SupportBuff {
+    SupportBuff {
+        caster_id: EntityId::from(caster),
+        icon_key: format!("PCY08{caster}"),
+        name: format!("Support {caster}"),
+        description: format!("Description {caster}"),
+        caster_ship: format!("Ship {caster}"),
+        caster_player: format!("player{caster}"),
+        color: [255, 255, 255],
+        remaining: remaining.map(Seconds::new),
+    }
+}
+
+/// A support badge on a roster row wins over the row it sits in, and the
+/// hover lists every support on the ship, soonest-ending first, whatever
+/// order the row shows them in.
+#[test]
+fn a_support_badge_hover_lists_the_ships_supports() {
+    let entity_id = EntityId::from(7u32);
+    let mut row = roster_row(entity_id);
+    row.badges = vec![
+        RosterBadge::Support(support_buff(1, None)),
+        RosterBadge::Support(support_buff(2, Some(40.0))),
+        RosterBadge::Support(support_buff(3, Some(12.4))),
+    ];
+    let commands = vec![DrawCommand::TeamRoster {
+        side: RosterSide::Friendly,
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 400,
+        rows: vec![row],
+    }];
+    let regions = vec![
+        DrawnRegion { rect: [0.0, 0.0, 200.0, 40.0], kind: RegionKind::RosterRow { entity_id } },
+        DrawnRegion { rect: [60.0, 20.0, 30.0, 12.0], kind: RegionKind::RosterSupport { entity_id } },
+    ];
+
+    assert_eq!(support_badge_at(&regions, (65.0, 25.0)), Some(entity_id), "the badge, not the row");
+    assert_eq!(roster_row_at(&regions, (65.0, 25.0)).map(|row| row.entity_id), Some(entity_id), "the row still has it");
+    assert_eq!(support_badge_at(&regions, (10.0, 10.0)), None, "the rest of the row is no badge");
+
+    let readings = ship_supports(&commands, entity_id);
+    let names: Vec<&str> = readings.iter().map(|reading| reading.name.as_str()).collect();
+    assert_eq!(names, ["Support 3", "Support 2", "Support 1"]);
+    assert_eq!(readings[0].description, "Description 3");
+    assert!(readings[0].from.contains("Ship 3") && readings[0].from.contains("player3"), "{}", readings[0].from);
+    assert!(readings[0].remaining.contains("12"), "{}", readings[0].remaining);
+}
+
+/// With the rosters off, a map badge's hover reads the supports the badge
+/// itself carries.
+#[test]
+fn a_map_badge_hover_reads_the_badge_without_rosters() {
+    let entity_id = EntityId::from(7u32);
+    let commands = vec![DrawCommand::SupportBadge {
+        entity_id,
+        pos: MinimapPos { x: 100.0, y: 100.0 },
+        support: support_buff(2, Some(5.0)),
+        phase: SupportPhase::Timed { remaining: Seconds::new(5.0), duration: Seconds::new(50.0) },
+        active: vec![support_buff(2, Some(5.0)), support_buff(1, Some(30.0))],
+    }];
+
+    let names: Vec<String> = ship_supports(&commands, entity_id).into_iter().map(|reading| reading.name).collect();
+
+    assert_eq!(names, ["Support 2", "Support 1"]);
+    assert!(ship_supports(&commands, EntityId::from(8u32)).is_empty(), "another ship has none");
+}
+
 /// A support badge follows its ship between baked frames and counts its
 /// buff down on the game clock, held at zero while the baked frame still has
 /// the badge.
@@ -2217,12 +2316,10 @@ fn a_support_badge_follows_its_ship_and_counts_down() {
     let mut track = track(vec![10.0, 12.0]);
     let badge = |x: f32| DrawCommand::SupportBadge {
         entity_id: EntityId::from(7u32),
-        caster_id: EntityId::from(9u32),
         pos: MinimapPos { x, y: 0.0 },
-        slot: 0,
-        icon_key: "PCY082_SupportMG".to_owned(),
+        support: support_buff(9, Some(1.5)),
         phase: SupportPhase::Timed { remaining: Seconds::new(1.5), duration: Seconds::new(50.0) },
-        color: [255, 255, 255],
+        active: vec![support_buff(9, Some(1.5))],
     };
     track.frames[0] = vec![drawn_ship(7, "seven", 10.0, false), badge(10.0)];
     track.frames[1] = vec![drawn_ship(7, "seven", 30.0, false), badge(30.0)];
@@ -2239,6 +2336,55 @@ fn a_support_badge_follows_its_ship_and_counts_down() {
     assert!((x - 20.0).abs() < 1e-4, "halfway along with its ship: {x}");
     assert!((remaining - 0.5).abs() < 1e-4);
     assert_eq!(badge_at(11.6).map(|(_, remaining)| remaining), Some(0.0), "the server has not taken the buff off");
+}
+
+/// What a hover over a support reads, on the map badge and on the roster
+/// row, counts down between baked frames with the badge's arc.
+#[test]
+fn support_times_count_down_between_frames() {
+    let entity_id = EntityId::from(7u32);
+    let mut track = track(vec![10.0, 12.0]);
+    let mut row = roster_row(entity_id);
+    row.badges = vec![RosterBadge::Support(support_buff(1, Some(20.0))), RosterBadge::Support(support_buff(2, None))];
+    let roster =
+        DrawCommand::TeamRoster { side: RosterSide::Friendly, x: 0, y: 0, width: 200, height: 400, rows: vec![row] };
+    let badge = DrawCommand::SupportBadge {
+        entity_id,
+        pos: MinimapPos { x: 10.0, y: 0.0 },
+        support: support_buff(1, Some(20.0)),
+        phase: SupportPhase::Timed { remaining: Seconds::new(20.0), duration: Seconds::new(50.0) },
+        active: vec![support_buff(1, Some(20.0)), support_buff(2, None)],
+    };
+    track.frames[0] = vec![drawn_ship(7, "seven", 10.0, false), badge, roster];
+    let moved = moved_to(&track, 11.5);
+
+    let left = |supports: Vec<&SupportBuff>| -> Vec<Option<f32>> {
+        supports.into_iter().map(|support| support.remaining.map(|left| left.value())).collect()
+    };
+    let on_map = moved.iter().find_map(|command| match command {
+        DrawCommand::SupportBadge { support, active, .. } => {
+            Some(left(std::iter::once(support).chain(active).collect()))
+        }
+        _ => None,
+    });
+    let on_roster = moved.iter().find_map(|command| match command {
+        DrawCommand::TeamRoster { rows, .. } => Some(left(
+            rows[0]
+                .badges
+                .iter()
+                .filter_map(|badge| match badge {
+                    RosterBadge::Support(support) => Some(support),
+                    RosterBadge::PingMark { .. } => None,
+                })
+                .collect(),
+        )),
+        _ => None,
+    });
+
+    assert_eq!(on_map, Some(vec![Some(18.5), Some(18.5), None]), "the shown one and the list, no limit left alone");
+    assert_eq!(on_roster, Some(vec![Some(18.5), None]));
+    let names: Vec<String> = ship_supports(&moved, entity_id).into_iter().map(|reading| reading.remaining).collect();
+    assert!(names[0].contains("18"), "the hover reads the moved time: {names:?}");
 }
 
 /// A support delivery's line keeps one end on the caster and the other on the

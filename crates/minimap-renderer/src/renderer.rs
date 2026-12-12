@@ -34,6 +34,7 @@ use wows_replay_insights::build::ResolvedBuild;
 use wows_replays::analyzer::battle_controller::ChatChannel;
 use wows_replays::analyzer::battle_controller::ConnectionChangeKind;
 use wows_replays::analyzer::battle_controller::GameMessage;
+use wows_replays::analyzer::battle_controller::Player;
 use wows_replays::analyzer::battle_controller::state::ActiveConsumable;
 use wows_replays::analyzer::battle_controller::state::ConsumableInventory;
 use wows_replays::analyzer::battle_controller::state::ControlPointType;
@@ -71,6 +72,7 @@ use crate::draw_command::SUBMARINE_PALETTE;
 use crate::draw_command::Seconds;
 use crate::draw_command::ShipConfigCircleKind;
 use crate::draw_command::ShipVisibility;
+use crate::draw_command::SupportBuff;
 use crate::draw_command::SupportPhase;
 use crate::map_data;
 use crate::timing::PlaybackRate;
@@ -425,6 +427,37 @@ struct Support {
     activated_at: GameClock,
     icon_key: String,
     phase: SupportPhase,
+}
+
+impl Support {
+    /// What is left of its buff: `None` for one with no time limit or one
+    /// still on its way.
+    fn remaining(&self) -> Option<Seconds> {
+        match self.phase {
+            SupportPhase::Timed { remaining, .. } => Some(remaining),
+            SupportPhase::Delivery | SupportPhase::Unlimited => None,
+        }
+    }
+}
+
+/// What a ship's one map badge shows out of `supports`, all sent to that ship
+/// in the order they were sent, and the supports working on the ship,
+/// soonest-ending first.
+///
+/// The badge shows the support that ends soonest, as its arc is the next to
+/// run out; a ship whose supports are all on their way shows the first sent.
+/// `None` for no supports.
+fn badge_supports(supports: &[Support]) -> Option<(&Support, Vec<&Support>)> {
+    let ends_in = |support: &Support| match support.phase {
+        SupportPhase::Timed { remaining, .. } => remaining.value(),
+        SupportPhase::Unlimited | SupportPhase::Delivery => f32::INFINITY,
+    };
+    let mut active: Vec<&Support> = supports.iter().filter(|support| support.phase != SupportPhase::Delivery).collect();
+    // Stable, so supports ending together keep the order they were sent in.
+    active.sort_by(|left, right| ends_in(left).total_cmp(&ends_in(right)));
+    let shown = active.first().copied().or_else(|| supports.first())?;
+
+    Some((shown, active))
 }
 
 /// A submarine's sonar mark on a ship, as it stands at the frame's clock.
@@ -885,8 +918,13 @@ impl<'a> MinimapRenderer<'a> {
                 .values()
                 .find(|category| category.consumable_type(self.version) == *consumable && category.buff().is_some())?,
         };
-        let buff_id =
-            |name: Option<&str>| GameParamProvider::game_param_by_name(self.game_params, name?).map(|buff| buff.id());
+        // A hidden buff is one the game never shows the player, so neither is it
+        // shown here.
+        let buff_id = |name: Option<&str>| {
+            GameParamProvider::game_param_by_name(self.game_params, name?)
+                .filter(|buff| !buff.modifier_param().is_some_and(|modifier| modifier.hidden()))
+                .map(|buff| buff.id())
+        };
         let buff = buff_id(category.buff());
         let buff_on_self = buff_id(category.buff_on_self());
         if buff.is_none() && buff_on_self.is_none() {
@@ -996,6 +1034,60 @@ impl<'a> MinimapRenderer<'a> {
         supports.sort_by_key(|support| (support.target, support.activated_at, support.caster));
 
         supports
+    }
+
+    /// The color a ship is drawn in, which is what its supports are drawn in.
+    fn caster_color(&self, caster: EntityId) -> [u8; 3] {
+        let relation = self.player_relations.get(&caster).copied().unwrap_or(Relation::new(2));
+        ship_color_rgb(relation, self.division_mates.contains(&caster))
+    }
+
+    /// A player's ship and name as the rosters show them, the name anonymized
+    /// as the options ask.
+    fn roster_names(&self, entity_id: EntityId, player: &Player) -> (String, String) {
+        let ship_name = self.ship_display_names.get(&entity_id).cloned().unwrap_or_else(|| {
+            self.game_params
+                .localized_name_from_param(player.vehicle())
+                .unwrap_or_else(|| player.vehicle().name().to_string())
+        });
+        let player_name = self.player_names.get(&entity_id).cloned().unwrap_or_else(|| {
+            let raw = player.initial_state().username();
+            let name = if player.is_bot() && raw.starts_with("IDS_") {
+                self.game_params.localized_name_from_id(&TranslationKey::new(raw)).unwrap_or_else(|| raw.to_string())
+            } else {
+                raw.to_string()
+            };
+            self.options.player_names.player_name(&name).into_owned()
+        });
+
+        (ship_name, player_name)
+    }
+
+    /// `support` as its badges carry it, with what a hover over one reads.
+    fn support_buff(&self, controller: &BattleView<'_>, support: &Support) -> SupportBuff {
+        let (caster_ship, caster_player) = match controller.player_entities().get(&support.caster) {
+            Some(player) => self.roster_names(support.caster, player),
+            None => (
+                self.ship_display_names.get(&support.caster).cloned().unwrap_or_default(),
+                self.player_names.get(&support.caster).cloned().unwrap_or_default(),
+            ),
+        };
+
+        SupportBuff {
+            caster_id: support.caster,
+            name: wowsunpack::game_params::translations::translate_consumable(&support.icon_key, self.game_params)
+                .unwrap_or_else(|| support.icon_key.clone()),
+            description: wowsunpack::game_params::translations::translate_consumable_description(
+                &support.icon_key,
+                self.game_params,
+            )
+            .unwrap_or_default(),
+            icon_key: support.icon_key.clone(),
+            caster_ship,
+            caster_player,
+            color: self.caster_color(support.caster),
+            remaining: support.remaining(),
+        }
     }
 
     /// Look up detection radius for a consumable on a specific ship from GameParams.
@@ -2003,33 +2095,30 @@ impl<'a> MinimapRenderer<'a> {
             let (Some(from), Some(to)) = (support_ship_px(support.caster), support_ship_px(support.target)) else {
                 continue;
             };
-            let relation = self.player_relations.get(&support.caster).copied().unwrap_or(Relation::new(2));
             commands.push(DrawCommand::SupportDelivery {
                 caster_id: support.caster,
                 target_id: support.target,
                 from,
                 to,
-                color: ship_color_rgb(relation, self.division_mates.contains(&support.caster)),
+                color: self.caster_color(support.caster),
             });
         }
+        // One badge per ship, however many supports it has, so a busy ship
+        // stays readable; a hover lists the rest.
         let mut support_badges = Vec::new();
-        let mut slot = 0u8;
-        let mut previous_target = None;
-        for support in supports {
-            slot = if previous_target == Some(support.target) { slot.saturating_add(1) } else { 0 };
-            previous_target = Some(support.target);
-            let Some(pos) = support_ship_px(support.target) else {
+        for ship_supports in supports.chunk_by(|left, right| left.target == right.target) {
+            let Some((shown, active)) = badge_supports(ship_supports) else {
                 continue;
             };
-            let relation = self.player_relations.get(&support.caster).copied().unwrap_or(Relation::new(2));
+            let Some(pos) = support_ship_px(shown.target) else {
+                continue;
+            };
             support_badges.push(DrawCommand::SupportBadge {
-                entity_id: support.target,
-                caster_id: support.caster,
+                entity_id: shown.target,
                 pos,
-                slot,
-                icon_key: support.icon_key,
-                phase: support.phase,
-                color: ship_color_rgb(relation, self.division_mates.contains(&support.caster)),
+                support: self.support_buff(controller, shown),
+                phase: shown.phase,
+                active: active.into_iter().map(|support| self.support_buff(controller, support)).collect(),
             });
         }
 
@@ -2940,15 +3029,13 @@ impl<'a> MinimapRenderer<'a> {
         // The same supports and sonar marks the map draws beside the ships.
         let mut badges: HashMap<EntityId, Vec<RosterBadge>> = HashMap::new();
         for support in self.supports(controller, clock) {
-            let remaining = match support.phase {
-                SupportPhase::Delivery => continue,
-                SupportPhase::Timed { remaining, .. } => Some(remaining),
-                SupportPhase::Unlimited => None,
-            };
+            if support.phase == SupportPhase::Delivery {
+                continue;
+            }
             badges
                 .entry(support.target)
                 .or_default()
-                .push(RosterBadge::Support { icon_key: support.icon_key, remaining });
+                .push(RosterBadge::Support(self.support_buff(controller, &support)));
         }
         for mark in self.live_ping_marks(controller, clock) {
             badges.entry(mark.target).or_default().push(RosterBadge::PingMark {
@@ -3047,17 +3134,7 @@ impl<'a> MinimapRenderer<'a> {
             };
             let seconds_since_damage = last_damage_clock.map(|c| (clock.0 - c).max(0.0));
 
-            let player_name = self.player_names.get(&entity_id).cloned().unwrap_or_else(|| {
-                let raw = player.initial_state().username();
-                let name = if player.is_bot() && raw.starts_with("IDS_") {
-                    self.game_params
-                        .localized_name_from_id(&TranslationKey::new(raw))
-                        .unwrap_or_else(|| raw.to_string())
-                } else {
-                    raw.to_string()
-                };
-                self.options.player_names.player_name(&name).into_owned()
-            });
+            let (ship_name, player_name) = self.roster_names(entity_id, player);
             let clan_tag = self.player_clan_tags.get(&entity_id).cloned().or_else(|| {
                 let c = player.initial_state().clan();
                 (!c.is_empty()).then(|| self.options.player_names.clan_tag(c).into_owned())
@@ -3065,11 +3142,6 @@ impl<'a> MinimapRenderer<'a> {
             let clan_color = self.player_clan_colors.get(&entity_id).copied().flatten().or_else(|| {
                 let raw = player.initial_state().clan_color();
                 (raw != 0).then_some([((raw & 0xFF0000) >> 16) as u8, ((raw & 0xFF00) >> 8) as u8, (raw & 0xFF) as u8])
-            });
-            let ship_name = self.ship_display_names.get(&entity_id).cloned().unwrap_or_else(|| {
-                self.game_params
-                    .localized_name_from_param(player.vehicle())
-                    .unwrap_or_else(|| player.vehicle().name().to_string())
             });
             let ship_param_id = Some(player.vehicle().id());
             // Ship-class icon key: the species name (e.g. "Destroyer"). A
@@ -3965,5 +4037,75 @@ mod support_pairing_tests {
     fn earlier_and_late_records_are_not_claimed() {
         assert_eq!(landings(&[100.0], &[90.0]), vec![None]);
         assert_eq!(landings(&[100.0, 140.0], &[145.0]), vec![None, Some(145.0)]);
+    }
+}
+
+#[cfg(test)]
+mod support_badge_tests {
+    use super::*;
+
+    fn support(caster: u32, activated_at: f32, phase: SupportPhase) -> Support {
+        Support {
+            caster: EntityId::from(caster),
+            target: EntityId::from(7u32),
+            activated_at: GameClock(activated_at),
+            icon_key: format!("from{caster}"),
+            phase,
+        }
+    }
+
+    fn timed(remaining: f32) -> SupportPhase {
+        SupportPhase::Timed { remaining: Seconds::new(remaining), duration: Seconds::new(50.0) }
+    }
+
+    fn casters(supports: &[&Support]) -> Vec<EntityId> {
+        supports.iter().map(|support| support.caster).collect()
+    }
+
+    /// With several supports working on a ship, its one badge shows the one
+    /// that runs out first, wherever it was in the order they were sent,
+    /// and stands for every one working on the ship.
+    #[test]
+    fn the_badge_shows_the_support_that_ends_soonest() {
+        let supports = [
+            support(1, 100.0, SupportPhase::Unlimited),
+            support(2, 110.0, timed(30.0)),
+            support(3, 120.0, timed(12.0)),
+            support(4, 125.0, SupportPhase::Delivery),
+        ];
+
+        let (shown, active) = badge_supports(&supports).expect("a badge");
+
+        assert_eq!(shown.caster, EntityId::from(3u32));
+        assert_eq!(
+            casters(&active),
+            [3u32, 2, 1].map(EntityId::from),
+            "soonest first, no limit last, the one on its way not counted"
+        );
+    }
+
+    /// Supports ending together keep the order they were sent in.
+    #[test]
+    fn supports_ending_together_keep_their_order() {
+        let supports = [support(1, 100.0, timed(20.0)), support(2, 101.0, timed(20.0))];
+
+        let (shown, active) = badge_supports(&supports).expect("a badge");
+
+        assert_eq!(shown.caster, EntityId::from(1u32));
+        assert_eq!(casters(&active), [1u32, 2].map(EntityId::from));
+    }
+
+    /// A ship whose supports are all on their way shows the first sent as on
+    /// its way, with none counted as working.
+    #[test]
+    fn a_ship_with_supports_only_on_their_way_shows_the_first_sent() {
+        let supports = [support(1, 100.0, SupportPhase::Delivery), support(2, 101.0, SupportPhase::Delivery)];
+
+        let (shown, active) = badge_supports(&supports).expect("a badge");
+
+        assert_eq!(shown.caster, EntityId::from(1u32));
+        assert_eq!(shown.phase, SupportPhase::Delivery);
+        assert!(active.is_empty());
+        assert!(badge_supports(&[]).is_none(), "and a ship with none has no badge");
     }
 }

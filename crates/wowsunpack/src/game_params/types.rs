@@ -4035,6 +4035,12 @@ pub struct ModifierParam {
     /// left out.
     #[cfg_attr(feature = "serde", serde(default))]
     levels: Vec<Vec<CrewSkillModifier>>,
+
+    /// Whether the client leaves the buff out of what it shows the player, as
+    /// it does for most consumables' effects on the ship using them.
+    #[cfg_attr(feature = "serde", serde(default))]
+    #[builder(default)]
+    hidden: bool,
 }
 
 impl ModifierParam {
@@ -4044,6 +4050,10 @@ impl ModifierParam {
 
     pub fn levels(&self) -> &[Vec<CrewSkillModifier>] {
         &self.levels
+    }
+
+    pub fn hidden(&self) -> bool {
+        self.hidden
     }
 
     /// Whether it applies to ships of `species`.

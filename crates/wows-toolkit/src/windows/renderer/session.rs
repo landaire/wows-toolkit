@@ -63,8 +63,11 @@ use wows_toolkit_replay_data::replay_render::export::must_use_cpu;
 use wows_toolkit_replay_data::replay_render::export::suggested_name;
 use wows_toolkit_replay_data::replay_render::export::temporary_output;
 use wows_toolkit_replay_data::replay_render::hover::ConsumableHover;
+use wows_toolkit_replay_data::replay_render::hover::SupportReading;
 use wows_toolkit_replay_data::replay_render::hover::consumable_at;
 use wows_toolkit_replay_data::replay_render::hover::hover_changed;
+use wows_toolkit_replay_data::replay_render::hover::ship_supports;
+use wows_toolkit_replay_data::replay_render::hover::support_badge_at;
 use wows_toolkit_replay_data::replay_render::motion::FrameMotion;
 use wows_toolkit_replay_data::replay_render::options::adopt_saved_self_ranges;
 use wows_toolkit_replay_data::replay_render::options::defaults_to_save;
@@ -218,6 +221,15 @@ pub struct HoveredConsumable {
     pub at: ElementPoint,
 }
 
+/// The ship whose support badge is under the pointer, and where the card listing its supports is
+/// anchored. The supports themselves are read off the frame as drawn at playback's clock, so the
+/// card counts down with the badges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HoveredSupports {
+    pub entity_id: EntityId,
+    pub at: ElementPoint,
+}
+
 /// A roster row the reader opened, and the card listing that player's events beside it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerCard {
@@ -249,6 +261,7 @@ pub struct RendererSession {
     /// Counts the redraws a running session asks for, which move peers' cursors and pings.
     pub collab_frame: RwSignal<u64, LocalStorage>,
     pub hovered: RwSignal<Option<HoveredConsumable>, LocalStorage>,
+    pub hovered_supports: RwSignal<Option<HoveredSupports>, LocalStorage>,
     /// The roster row opened into a card of its player's events.
     pub card: RwSignal<Option<PlayerCard>, LocalStorage>,
     /// The canvas of the frame on screen, `None` until the first one lands.
@@ -422,6 +435,7 @@ impl RendererSession {
             collab: RwSignal::new_local(collab),
             collab_frame: RwSignal::new_local(0),
             hovered: RwSignal::new_local(None),
+            hovered_supports: RwSignal::new_local(None),
             card: RwSignal::new_local(None),
             frame_size: RwSignal::new_local(None),
             ctrl_held: RwSignal::new_local(false),
@@ -1409,6 +1423,9 @@ impl RendererSession {
         if self.hovered.with_untracked(Option::is_some) {
             self.hovered.set(None);
         }
+        if self.hovered_supports.with_untracked(Option::is_some) {
+            self.hovered_supports.set(None);
+        }
         self.run.update_value(|run| run.pointer = None);
         self.focus_row(None);
     }
@@ -1422,13 +1439,26 @@ impl RendererSession {
         }
     }
 
-    /// Focuses the map on the row under where the pointer last was in the frame on screen: rows
-    /// move as ships sink, and go when the rosters are turned off, under a pointer at rest.
+    /// Focuses the map on the row, and reads the support badge, under where the pointer last was
+    /// in the frame on screen: rows move as ships sink, badges move with their ships and come and
+    /// go with their supports, and rows go when the rosters are turned off, under a pointer at rest.
     fn refocus_row(self) {
         let Some(pointer) = self.with_run_value(|run| run.pointer).flatten() else { return };
         let Some(canvas) = self.map.with_untracked(|map| map.canvas_point(pointer)) else { return };
-        let row = self.with_run_value(|run| roster_row_at(&run.regions, canvas)).flatten();
+        let (row, badge) = self
+            .with_run_value(|run| (roster_row_at(&run.regions, canvas), support_badge_at(&run.regions, canvas)))
+            .unwrap_or_default();
         self.focus_row(row.map(|row| row.entity_id));
+        self.hover_supports(badge, pointer);
+    }
+
+    /// Shows the supports on `entity_id`'s ship in a card at the pointer, or none.
+    fn hover_supports(self, entity_id: Option<EntityId>, position: WindowPoint) {
+        let at = self.map.with_untracked(|map| map.to_element(position)).unwrap_or_default();
+        let now = entity_id.map(|entity_id| HoveredSupports { entity_id, at });
+        if self.hovered_supports.with_untracked(|shown| *shown != now) {
+            self.hovered_supports.set(now);
+        }
     }
 
     /// A secondary press on the map: puts down the tool in hand and drops what was half-drawn,
@@ -1456,6 +1486,21 @@ impl RendererSession {
         let motion = self.motion(&track, at)?;
 
         Some(motion.commands_at(&track, clock, |_| true).collect())
+    }
+
+    /// Every support working on `entity_id`'s ship as the frame where playback is draws it, moved
+    /// on to playback's clock, so a hover reads what the badges show between baked frames.
+    /// Reactive.
+    pub fn ship_supports_at(self, entity_id: EntityId) -> Vec<SupportReading> {
+        let Some(track) = self.track() else { return Vec::new() };
+        let (at, clock) = self.playback.with(|playback| (playback.at(), playback.clock(&track)));
+        let Some(motion) = self.motion(&track, at) else { return Vec::new() };
+        let keep = |command: &DrawCommand| {
+            matches!(command, DrawCommand::TeamRoster { .. } | DrawCommand::SupportBadge { .. })
+        };
+        let commands: Vec<DrawCommand> = motion.commands_at(&track, clock, keep).collect();
+
+        ship_supports(&commands, entity_id)
     }
 
     /// How frame `at` of `track` moves on to the next, worked out once for every draw between the
@@ -1753,22 +1798,27 @@ impl RendererSession {
         self.with_run_value(|run| run.replay_id.cursor_scope())
     }
 
-    /// Reads the roster icon under the pointer, and focuses the map on the ship whose row it is
-    /// over.
+    /// Reads the roster icon or support badge under the pointer, and focuses the map on the ship
+    /// whose row it is over.
     fn update_hover(self, position: WindowPoint) {
         self.run.update_value(|run| run.pointer = Some(position));
         let Some(track) = self.track_untracked() else { return };
         let at = self.playback.with_untracked(Playback::at);
         let (canvas, element) = self.map.with_untracked(|map| (map.canvas_point(position), map.to_element(position)));
-        let (found, row) = match (canvas, track.commands(at)) {
+        let (found, row, badge) = match (canvas, track.commands(at)) {
             (Some(canvas), Some(commands)) => self
                 .with_run_value(|run| {
-                    (consumable_at(&run.regions, commands, canvas), roster_row_at(&run.regions, canvas))
+                    (
+                        consumable_at(&run.regions, commands, canvas),
+                        roster_row_at(&run.regions, canvas),
+                        support_badge_at(&run.regions, canvas),
+                    )
                 })
                 .unwrap_or_default(),
-            _ => (None, None),
+            _ => (None, None, None),
         };
         self.focus_row(row.map(|row| row.entity_id));
+        self.hover_supports(badge, position);
         let changed = self
             .hovered
             .with_untracked(|hovered| hover_changed(hovered.as_ref().map(|shown| &shown.hover), found.as_ref()));

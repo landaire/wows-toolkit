@@ -26,8 +26,9 @@ pub fn roster_row_of(regions: &[DrawnRegion], entity_id: EntityId) -> Option<Ros
 fn row_of(region: &DrawnRegion) -> Option<RosterRowAt> {
     match region.kind {
         RegionKind::RosterRow { entity_id } => Some(RosterRowAt { entity_id, rect: region.rect }),
-        // A consumable icon lies inside its row, whose own region holds the point too.
-        RegionKind::RosterConsumable { .. } => None,
+        // A consumable icon or a badge lies inside its row, whose own region holds the point too.
+        RegionKind::RosterConsumable { .. } | RegionKind::RosterSupport { .. } => None,
+        RegionKind::MapSupport { .. } => None,
     }
 }
 
