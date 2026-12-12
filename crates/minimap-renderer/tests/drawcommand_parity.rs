@@ -347,9 +347,21 @@ fn normalize(cmd: &DrawCommand) -> String {
                 fmt_pos(*front)
             )
         }
-        DrawCommand::PingedShip { entity_id, owner_id, pos, stack, hits, remaining, lifetime, age, color } => {
+        DrawCommand::PingedShip {
+            entity_id,
+            owner_id,
+            pos,
+            yaw,
+            source_bearing,
+            ring,
+            hits,
+            remaining,
+            lifetime,
+            age,
+            color,
+        } => {
             format!(
-                "PingedShip eid={entity_id:?} owner={owner_id:?} pos={} stack={stack} hits={hits} remaining={:.1} lifetime={:.1} age={:.1} color={color:?}",
+                "PingedShip eid={entity_id:?} owner={owner_id:?} pos={} yaw={yaw:.3} bearing={source_bearing:.3} ring={ring} hits={hits} remaining={:.1} lifetime={:.1} age={:.1} color={color:?}",
                 fmt_pos(*pos),
                 remaining.value(),
                 lifetime.value(),

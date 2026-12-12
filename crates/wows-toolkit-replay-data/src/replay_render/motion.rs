@@ -181,7 +181,10 @@ impl FrameMotion {
 
         for (step, command) in self.steps.iter_mut().zip(commands) {
             let shift = match command {
-                DrawCommand::Ship { entity_id, .. } => ships.get(entity_id).copied(),
+                // A sonar mark is fixed to its ship, so it turns with it too.
+                DrawCommand::Ship { entity_id, .. } | DrawCommand::PingedShip { entity_id, .. } => {
+                    ships.get(entity_id).copied()
+                }
                 DrawCommand::CameraDirection { entity_id, yaw, .. } => ships.get(entity_id).map(|ship| {
                     // A camera line the next frame does not draw keeps its heading.
                     let turn = cameras_ahead.get(entity_id).map_or(0.0, |ahead| turn_between(*yaw, *ahead));
@@ -191,7 +194,6 @@ impl FrameMotion {
                 | DrawCommand::ConsumableRadius { entity_id, .. }
                 | DrawCommand::SubmarineSurveillanceRadius { entity_id, .. }
                 | DrawCommand::SubmarineStatus { entity_id, .. }
-                | DrawCommand::PingedShip { entity_id, .. }
                 | DrawCommand::SubmarineColor { entity_id, .. }
                 | DrawCommand::SupportBadge { entity_id, .. }
                 | DrawCommand::ConsumableIcons { entity_id, .. }
@@ -602,7 +604,9 @@ fn shift_by(command: &mut DrawCommand, shift: Shift, fraction: f32) {
         pos.y += dy * fraction;
     };
     match command {
-        DrawCommand::Ship { pos, yaw, .. } | DrawCommand::CameraDirection { pos, yaw, .. } => {
+        DrawCommand::Ship { pos, yaw, .. }
+        | DrawCommand::CameraDirection { pos, yaw, .. }
+        | DrawCommand::PingedShip { pos, yaw, .. } => {
             nudge(pos, shift.dx, shift.dy);
             *yaw += shift.turn * fraction;
         }
@@ -617,7 +621,6 @@ fn shift_by(command: &mut DrawCommand, shift: Shift, fraction: f32) {
         | DrawCommand::ConsumableRadius { pos, .. }
         | DrawCommand::SubmarineSurveillanceRadius { pos, .. }
         | DrawCommand::SubmarineStatus { pos, .. }
-        | DrawCommand::PingedShip { pos, .. }
         | DrawCommand::SubmarineColor { pos, .. }
         | DrawCommand::SupportBadge { pos, .. }
         | DrawCommand::ConsumableIcons { pos, .. }

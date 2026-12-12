@@ -17,6 +17,7 @@ use wowsunpack::game_params::types::Vehicle as VehicleParams;
 use wowsunpack::game_params::types::WorldDistance;
 
 use crate::components::GameId;
+use crate::components::MinimapPlacement;
 use crate::components::Transform3d;
 use crate::components::Vehicle;
 use crate::components::VehicleState;
@@ -28,6 +29,7 @@ use crate::resources::PingerWave;
 use crate::resources::PingerWaveEnd;
 use crate::resources::Pingers;
 use crate::resources::PlayerIndex;
+use crate::units::Radians;
 use crate::units::Seconds;
 
 /// How far from a wave's end point the marked ship's last known position may
@@ -72,6 +74,7 @@ pub fn handle_pinger_shot_kills<G: ResourceLoader>(
             .iter_mut()
             .rev()
             .find(|wave| wave.shot.owner_id == kill.owner_id && wave.shot.shot_id == kill.shot_id);
+        let origin = wave.as_ref().map(|wave| wave.shot.position);
         if let Some(wave) = wave
             && wave.end.is_none()
         {
@@ -81,15 +84,20 @@ pub fn handle_pinger_shot_kills<G: ResourceLoader>(
         if kill.hit_type != Recognized::Known(PingerHitType::Enemy) {
             continue;
         }
-        mark_ship(kill.owner_id, kill.position, clock, world, resources);
+        mark_ship(kill.owner_id, kill.position, origin, clock, world, resources);
     }
 }
 
 /// Mark the enemy of `owner` nearest to where its wave ended. Without the
-/// owner's sector lifetimes there is no honest expiry, so no mark is made.
+/// owner's sector lifetimes there is no honest expiry, and without a place
+/// the ping came from no side to draw it on, so then no mark is made.
+///
+/// The ping came from where the wave was sent, or, for a wave this client
+/// was not sent, from where its submarine was last seen.
 fn mark_ship<G: ResourceLoader>(
     owner: EntityId,
     position: WorldPos,
+    origin: Option<WorldPos>,
     clock: GameClock,
     world: &mut World,
     resources: &G,
@@ -100,6 +108,13 @@ fn mark_ship<G: ResourceLoader>(
     let Some(params) = owner_pinger(world, owner, resources) else {
         return;
     };
+    let Some(source) = origin.or_else(|| last_position(world, owner)) else {
+        return;
+    };
+    let (Some(target_position), Some(target_heading)) = (last_position(world, target), heading(world, target)) else {
+        return;
+    };
+    let source_bearing = relative_bearing(target_position, target_heading, source);
 
     let key = PingMarkKey { owner, target };
     let mut pingers = world.resource_mut::<Pingers>();
@@ -126,6 +141,7 @@ fn mark_ship<G: ResourceLoader>(
             lifetime,
             expires_at: clock + lifetime.value(),
             resettable: params.resettable(),
+            source_bearing,
         },
     );
 }
@@ -149,6 +165,12 @@ pub fn handle_wave_hit_from_enemy<G: ResourceLoader>(
         Some(resettable) => resettable,
         None => owner_pinger(world, hit.shooter, resources).is_some_and(|params| params.resettable()),
     };
+    let Some(target_heading) = heading(world, hit.target) else {
+        return;
+    };
+    // The wave came from the opposite of where it was heading.
+    let source = Radians::from(hit.wave_yaw.value() + std::f32::consts::PI);
+    let source_bearing = wrap_angle(source - target_heading);
     let mut pingers = world.resource_mut::<Pingers>();
     pingers.expire(clock);
     pingers.marks.insert(
@@ -159,6 +181,7 @@ pub fn handle_wave_hit_from_enemy<G: ResourceLoader>(
             lifetime: hit.lifetime,
             expires_at: clock + hit.lifetime.value(),
             resettable,
+            source_bearing,
         },
     );
 }
@@ -166,6 +189,40 @@ pub fn handle_wave_hit_from_enemy<G: ResourceLoader>(
 /// Damage Control on `target` clears the marks on it that it can clear.
 pub fn clear_resettable_marks(target: EntityId, world: &mut World) {
     world.resource_mut::<Pingers>().marks.retain(|key, mark| key.target != target || !mark.resettable);
+}
+
+/// The bearing of `source` seen from a ship at `position` heading `heading`,
+/// clockwise from its bow, in (-pi, pi]. Headings and bearings are compass
+/// style: 0 is +Z, increasing toward +X.
+pub fn relative_bearing(position: WorldPos, heading: Radians, source: WorldPos) -> Radians {
+    let absolute = Radians::from((source.x - position.x).atan2(source.z - position.z));
+
+    wrap_angle(absolute - heading)
+}
+
+fn wrap_angle(angle: Radians) -> Radians {
+    use std::f32::consts::PI;
+    use std::f32::consts::TAU;
+
+    Radians::from(PI - (PI - angle.value()).rem_euclid(TAU))
+}
+
+fn last_position(world: &World, id: EntityId) -> Option<WorldPos> {
+    let entity = world.resource::<EntityIndex>().get(id)?;
+
+    world.get_entity(entity).ok()?.get::<Transform3d>().map(|transform| transform.pos)
+}
+
+/// A vehicle's compass heading: its minimap heading, which is what its icon
+/// is drawn at, else its world yaw.
+fn heading(world: &World, id: EntityId) -> Option<Radians> {
+    let entity = world.resource::<EntityIndex>().get(id)?;
+    let entity = world.get_entity(entity).ok()?;
+
+    entity
+        .get::<MinimapPlacement>()
+        .map(|placement| placement.heading.to_radians())
+        .or_else(|| entity.get::<Transform3d>().map(|transform| transform.yaw))
 }
 
 /// The living vehicle, not on `owner`'s team, whose last known position is
@@ -304,6 +361,8 @@ mod tests {
             shooter: EntityId::from(2u32),
             lifetime: Seconds::new(lifetime),
             count,
+            // Travelling west, so sent from the east.
+            wave_yaw: Radians::new(-std::f32::consts::FRAC_PI_2),
             weapon_type: Some(Recognized::Known(weapon)),
             resettable: Some(true),
         }
@@ -312,6 +371,21 @@ mod tests {
     fn mark(world: &World, owner: u32) -> Option<PingMark> {
         let key = PingMarkKey { owner: EntityId::from(owner), target: EntityId::from(1u32) };
         world.resource::<Pingers>().marks.get(&key).copied()
+    }
+
+    /// A source due east of a ship heading north is on its right; the same
+    /// source seen from the ship heading east is dead ahead.
+    #[test]
+    fn source_bearing_is_measured_clockwise_from_the_bow() {
+        let ship = WorldPos::new(100.0, 0.0, 100.0);
+        let east = WorldPos::new(150.0, 0.0, 100.0);
+
+        let north = relative_bearing(ship, Radians::new(0.0), east);
+        assert!((north.value() - std::f32::consts::FRAC_PI_2).abs() < 1e-5, "{north:?}");
+        let heading_east = relative_bearing(ship, Radians::new(std::f32::consts::FRAC_PI_2), east);
+        assert!(heading_east.value().abs() < 1e-5, "{heading_east:?}");
+        let heading_south = relative_bearing(ship, Radians::new(std::f32::consts::PI), east);
+        assert!((heading_south.value() + std::f32::consts::FRAC_PI_2).abs() < 1e-5, "{heading_south:?}");
     }
 
     /// The server's own word on a hit to the recording player's ship replaces
@@ -323,12 +397,27 @@ mod tests {
             wowsunpack::game_params::provider::GameMetadataProvider::from_params_no_specs(Vec::new()).expect("empty");
         let mut world = World::new();
         world.insert_resource(Pingers::default());
+        world.insert_resource(EntityIndex::default());
+        let ship = world
+            .spawn((
+                GameId(EntityId::from(1u32)),
+                Transform3d {
+                    pos: WorldPos::new(0.0, 0.0, 0.0),
+                    yaw: Radians::new(0.0),
+                    pitch: Radians::new(0.0),
+                    roll: Radians::new(0.0),
+                    last_updated: GameClock(1.0),
+                },
+            ))
+            .id();
+        world.resource_mut::<EntityIndex>().insert(EntityId::from(1u32), ship);
         let inferred = PingMark {
             hits: 1,
             marked_at: GameClock(10.0),
             lifetime: Seconds::new(25.0),
             expires_at: GameClock(35.0),
             resettable: false,
+            source_bearing: Radians::new(0.0),
         };
         for owner in [2u32, 3] {
             world
@@ -345,6 +434,10 @@ mod tests {
         assert_eq!(replaced.hits, 2);
         assert_eq!(replaced.expires_at, GameClock(77.0));
         assert!(replaced.resettable);
+        assert!(
+            (replaced.source_bearing.value() - std::f32::consts::FRAC_PI_2).abs() < 1e-5,
+            "a wave heading west came from the right of a ship heading north"
+        );
 
         clear_resettable_marks(EntityId::from(1u32), &mut world);
         assert_eq!(mark(&world, 2), None);

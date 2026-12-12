@@ -40,6 +40,7 @@ use wowsunpack::models::fire_nodes::BurnNodeIndex;
 
 use crate::countdown::Countdown;
 use crate::units::MatchWinner;
+use crate::units::Radians;
 use crate::units::Seconds;
 
 /// Current replay clock.
@@ -402,6 +403,10 @@ pub struct PingMark {
     pub expires_at: GameClock,
     /// Whether the marked ship's Damage Control clears this mark.
     pub resettable: bool,
+    /// Where the ping came from, as a bearing from the marked ship relative
+    /// to its heading at the hit, clockwise. The game fixes the mark to the
+    /// ship, so it turns with the ship from then on.
+    pub source_bearing: Radians,
 }
 
 /// Name of the `Vehicle` property carrying the burn bitmask.

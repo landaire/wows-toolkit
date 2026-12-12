@@ -1461,37 +1461,16 @@ pub fn draw_command_to_shapes(
             }
         }
 
-        DrawCommand::PingedShip { pos, stack, hits, remaining, lifetime, age, color, .. } => {
-            use wows_minimap_renderer::draw_command::PING_MARK_ARC_ALPHA;
-            use wows_minimap_renderer::draw_command::PING_MARK_HALO_ALPHA;
-            use wows_minimap_renderer::draw_command::PING_MARK_RING_ALPHA;
-            use wows_minimap_renderer::draw_command::PingMarkRing;
+        DrawCommand::PingedShip { pos, yaw, source_bearing, ring, hits, remaining, lifetime, age, color, .. } => {
+            use wows_minimap_renderer::draw_command::PING_MARK_ALPHA;
+            use wows_minimap_renderer::draw_command::PingMarkArcs;
 
-            let ring = PingMarkRing::new(*pos, *stack, *remaining, *lifetime, *age);
-            let center = transform.minimap_to_screen(&ring.center);
-            let radius = transform.scale_distance(ring.radius);
-            let width = transform.scale_stroke(ring.width);
-            shapes.push(Shape::circle_filled(center, radius, color_from_rgba(*color, PING_MARK_HALO_ALPHA)));
-            shapes.push(Shape::circle_stroke(
-                center,
-                radius,
-                Stroke::new(width, color_from_rgba(*color, PING_MARK_RING_ALPHA)),
-            ));
-            if !ring.countdown.is_empty() {
-                let points: Vec<Pos2> = ring.countdown.iter().map(|at| transform.minimap_to_screen(at)).collect();
-                shapes.push(Shape::line(points, Stroke::new(width, color_from_rgba(*color, PING_MARK_ARC_ALPHA))));
+            let marks = PingMarkArcs::new(*pos, *yaw, *source_bearing, *ring, *hits, *remaining, *lifetime, *age);
+            let stroke = Stroke::new(transform.scale_stroke(marks.width), color_from_rgba(*color, PING_MARK_ALPHA));
+            for arc in &marks.arcs {
+                let points: Vec<Pos2> = arc.iter().map(|at| transform.minimap_to_screen(at)).collect();
+                shapes.push(Shape::line(points, stroke));
             }
-
-            let badge = transform.minimap_to_screen(&ring.badge);
-            shapes.push(Shape::circle_filled(
-                badge,
-                transform.scale_distance(ring.badge_radius),
-                color_from_rgb(*color),
-            ));
-            let font = egui::FontId::proportional(transform.scale_distance(9.0));
-            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(hits.to_string(), font, Color32::BLACK));
-            let corner = badge - galley.size() / 2.0;
-            shapes.push(Shape::galley(corner, galley, Color32::BLACK));
         }
 
         DrawCommand::SubmarineColor { pos, color, .. } => {

@@ -94,17 +94,14 @@ pub const PINGER_FRONT_ALPHA: f32 = 1.0;
 /// read at video resolution.
 pub const PINGER_FRONT_WIDTH: f32 = 3.0;
 
-/// Opacity of a ping mark's full ring, under the arc that counts it down.
-pub const PING_MARK_RING_ALPHA: f32 = 0.4;
+/// Opacity of a ping mark's arcs.
+pub const PING_MARK_ALPHA: f32 = 1.0;
 
-/// Opacity of the arc counting a ping mark down.
-pub const PING_MARK_ARC_ALPHA: f32 = 1.0;
-
-/// Opacity of the halo filling a ping mark's ring.
-pub const PING_MARK_HALO_ALPHA: f32 = 0.14;
-
-/// How long a fresh ping mark pulses, thicker than it settles to.
+/// How long a fresh ping mark flashes, thicker than it settles to.
 pub const PING_MARK_PULSE: Seconds = Seconds::new(1.5);
+
+/// How far round the ship a ping mark's arc reaches, in radians: 70 degrees.
+pub const PING_MARK_SPAN: f32 = 70.0 * std::f32::consts::PI / 180.0;
 
 /// Colors handed to submarines in roster order, so the waves and marks of
 /// several submarines read apart. None is a team color or a consumable
@@ -149,54 +146,72 @@ impl PingerWaveFront {
     }
 }
 
-/// A [`DrawCommand::PingedShip`] as drawn, in minimap pixels: a thick ring in
-/// the submarine's color around the ship with a faint halo inside, an arc
-/// along it that shrinks clockwise from the top as the mark runs out, and a
-/// badge with the hit count. Each submarine marking one ship gets its own
-/// ring outside the last and its own place for the badge.
+/// A [`DrawCommand::PingedShip`] as drawn, in minimap pixels: one thick arc
+/// per hit just outside the ship icon, centred on the side the ping came
+/// from, each hit's arc outside the last. The arcs shorten toward their
+/// centre as the mark runs out, and are drawn thicker for a moment after a
+/// hit.
 #[derive(Debug, Clone)]
-pub struct PingMarkRing {
-    pub center: MinimapPos,
-    pub radius: f32,
-    /// Stroke width of the ring and its countdown arc, in screen pixels.
+pub struct PingMarkArcs {
+    /// One run of points per hit, innermost first. Empty once the mark has
+    /// run out.
+    pub arcs: Vec<Vec<MinimapPos>>,
+    /// Stroke width, in screen pixels.
     pub width: f32,
-    /// The countdown arc. Empty once the mark has run out.
-    pub countdown: Vec<MinimapPos>,
-    pub badge: MinimapPos,
-    pub badge_radius: f32,
 }
 
-impl PingMarkRing {
-    pub fn new(center: MinimapPos, stack: u8, remaining: Seconds, lifetime: Seconds, age: Seconds) -> Self {
-        const FIRST_RADIUS: f32 = crate::ICON_SIZE as f32 * 0.75;
-        const RING_GAP: f32 = 5.0;
-        const WIDTH: f32 = 3.0;
+impl PingMarkArcs {
+    /// `yaw` is the ship's icon heading as [`DrawCommand::Ship`] carries it
+    /// (counter-clockwise from east), and `source_bearing` where the ping came
+    /// from, clockwise from the bow. `ring` is how many arc widths out the
+    /// innermost arc sits.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        center: MinimapPos,
+        yaw: f32,
+        source_bearing: f32,
+        ring: u8,
+        hits: u8,
+        remaining: Seconds,
+        lifetime: Seconds,
+        age: Seconds,
+    ) -> Self {
+        const FIRST_RADIUS: f32 = crate::ICON_SIZE as f32 * 0.7;
+        const RING_GAP: f32 = 6.0;
+        const WIDTH: f32 = 4.0;
         const PULSE_EXTRA_WIDTH: f32 = 3.0;
-        const SEGMENTS: usize = 40;
-        const BADGE_RADIUS: f32 = 5.0;
-        // Badges start at the upper right and step clockwise per ring.
-        const BADGE_FIRST_ANGLE: f32 = -std::f32::consts::FRAC_PI_4;
-        const BADGE_STEP: f32 = 0.6;
+        const SEGMENTS: usize = 48;
 
-        let radius = FIRST_RADIUS + f32::from(stack) * RING_GAP;
         let pulse = 1.0 - (age.value() / PING_MARK_PULSE.value()).clamp(0.0, 1.0);
         let width = WIDTH + PULSE_EXTRA_WIDTH * pulse;
         let fraction =
             if lifetime.value() > 0.0 { (remaining.value() / lifetime.value()).clamp(0.0, 1.0) } else { 0.0 };
-        // Clockwise on screen from the top; minimap y grows downward.
-        let countdown = if fraction > 0.0 {
-            arc_points(center, radius, -std::f32::consts::FRAC_PI_2, std::f32::consts::TAU * fraction, SEGMENTS)
-        } else {
-            Vec::new()
-        };
-        let badge_angle = BADGE_FIRST_ANGLE + f32::from(stack) * BADGE_STEP;
-        let badge_distance = radius + BADGE_RADIUS;
-        let badge = MinimapPos {
-            x: center.x + badge_distance * badge_angle.cos(),
-            y: center.y + badge_distance * badge_angle.sin(),
-        };
+        if fraction <= 0.0 {
+            return Self { arcs: Vec::new(), width };
+        }
 
-        Self { center, radius, width, countdown, badge, badge_radius: BADGE_RADIUS }
+        // The source lies `source_bearing` clockwise of the bow, and the bow
+        // points `yaw` counter-clockwise of east, so on screen it lies at
+        // `yaw - source_bearing`; minimap y grows downward, which negates it.
+        let middle = source_bearing - yaw;
+        let sweep = PING_MARK_SPAN * fraction;
+        let arcs = (0..hits.max(1))
+            .map(|hit| {
+                let radius = FIRST_RADIUS + f32::from(ring.saturating_add(hit)) * RING_GAP;
+                arc_points(center, radius, middle - sweep / 2.0, sweep, SEGMENTS)
+            })
+            .collect();
+
+        Self { arcs, width }
+    }
+
+    /// Whether arcs centred on these two bearings would run into each other
+    /// at the same distance from the ship.
+    pub fn overlap(first_bearing: f32, second_bearing: f32) -> bool {
+        let apart = (second_bearing - first_bearing + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+
+        apart.abs() < PING_MARK_SPAN
     }
 }
 
@@ -992,15 +1007,19 @@ pub enum DrawCommand {
     /// trace from where it was sent to its front, and its front as a
     /// [`PingerWaveFront`].
     PingerWave { owner_id: EntityId, shot_id: ShotId, origin: MinimapPos, front: MinimapPos, color: [u8; 3] },
-    /// A ship a submarine's sonar has marked, drawn as a [`PingMarkRing`] in
+    /// A ship a submarine's sonar has marked, drawn as [`PingMarkArcs`] in
     /// the submarine's color.
     PingedShip {
         entity_id: EntityId,
         owner_id: EntityId,
         pos: MinimapPos,
-        /// Which of the marks on this ship this is, innermost first, in the
-        /// order the submarines' colors were handed out.
-        stack: u8,
+        /// The ship's icon heading, as [`DrawCommand::Ship`] carries it.
+        yaw: f32,
+        /// Where the ping came from, in radians clockwise from the ship's bow.
+        source_bearing: f32,
+        /// How many arc widths out from the ship the innermost arc sits, so
+        /// marks from several submarines on one side do not overlap.
+        ring: u8,
         /// Hits that built the mark: each further hit uses the next, longer,
         /// sector of the submarine's pinger.
         hits: u8,
@@ -1560,5 +1579,62 @@ mod battery_fraction_tests {
         assert_eq!(BatteryFraction::from_charge(50.0, 100.0).map(BatteryFraction::value), Some(0.5));
         assert_eq!(BatteryFraction::from_charge(120.0, 100.0).map(BatteryFraction::value), Some(1.0));
         assert_eq!(BatteryFraction::from_charge(50.0, 0.0), None);
+    }
+}
+
+#[cfg(test)]
+mod ping_mark_arcs_tests {
+    use std::f32::consts::FRAC_PI_2;
+
+    use super::MinimapPos;
+    use super::PingMarkArcs;
+    use super::Seconds;
+
+    const CENTER: MinimapPos = MinimapPos { x: 100.0, y: 100.0 };
+
+    /// The middle of the first arc, relative to the ship.
+    fn middle(yaw: f32, source_bearing: f32) -> (f32, f32) {
+        let marks = PingMarkArcs::new(
+            CENTER,
+            yaw,
+            source_bearing,
+            0,
+            1,
+            Seconds::new(10.0),
+            Seconds::new(10.0),
+            Seconds::new(5.0),
+        );
+        let arc = &marks.arcs[0];
+        let middle = arc[arc.len() / 2];
+
+        (middle.x - CENTER.x, middle.y - CENTER.y)
+    }
+
+    /// A ping from due east of a ship heading north marks its right, which is
+    /// east on screen; once the ship has turned to head east, the same mark
+    /// is still on its right, now south on screen.
+    #[test]
+    fn the_arc_sits_on_the_source_side_and_turns_with_the_ship() {
+        let heading_north = FRAC_PI_2;
+        let (dx, dy) = middle(heading_north, FRAC_PI_2);
+        assert!(dx > 5.0 && dy.abs() < 0.5, "({dx}, {dy})");
+
+        let heading_east = 0.0;
+        let (dx, dy) = middle(heading_east, FRAC_PI_2);
+        assert!(dy > 5.0 && dx.abs() < 0.5, "({dx}, {dy})");
+    }
+
+    /// Each hit adds an arc outside the last, and a run-out mark draws none.
+    #[test]
+    fn hits_stack_outward_and_a_lapsed_mark_draws_nothing() {
+        let arcs = |hits: u8, remaining: f32| {
+            PingMarkArcs::new(CENTER, 0.0, 0.0, 0, hits, Seconds::new(remaining), Seconds::new(25.0), Seconds::new(5.0))
+                .arcs
+        };
+        let two = arcs(2, 10.0);
+        assert_eq!(two.len(), 2);
+        let distance = |at: MinimapPos| ((at.x - CENTER.x).powi(2) + (at.y - CENTER.y).powi(2)).sqrt();
+        assert!(distance(two[1][0]) > distance(two[0][0]));
+        assert!(arcs(1, 0.0).is_empty());
     }
 }

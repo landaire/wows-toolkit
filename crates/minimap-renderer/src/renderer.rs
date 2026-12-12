@@ -62,6 +62,7 @@ use crate::draw_command::DrawCommand;
 use crate::draw_command::FontHint;
 use crate::draw_command::HitPoints;
 use crate::draw_command::KillFeedEntry;
+use crate::draw_command::PingMarkArcs;
 use crate::draw_command::RibbonCount;
 use crate::draw_command::RowShade;
 use crate::draw_command::STATS_RIBBON_CELL_W;
@@ -434,6 +435,8 @@ struct LivePingMark {
     marked_at: GameClock,
     lifetime: Seconds,
     expires_at: GameClock,
+    /// Where the ping came from, clockwise from the ship's bow.
+    source_bearing: f32,
     color: [u8; 3],
 }
 
@@ -912,6 +915,7 @@ impl<'a> MinimapRenderer<'a> {
                         marked_at: mark.marked_at,
                         lifetime: mark.lifetime,
                         expires_at: mark.expires_at,
+                        source_bearing: mark.source_bearing.value(),
                         color,
                     },
                 ))
@@ -1929,11 +1933,22 @@ impl<'a> MinimapRenderer<'a> {
 
         // Sonar marks sit under the marked ship's icon, where the ship is drawn.
         if self.options.show_pingers {
-            let mut stack = 0u8;
+            // Marks on one ship whose arcs would cross move out past the arcs
+            // already placed, in color order, so each stays readable.
+            let mut placed: Vec<(f32, u8)> = Vec::new();
             let mut previous_target = None;
             for mark in self.live_ping_marks(controller, clock) {
-                stack = if previous_target == Some(mark.target) { stack.saturating_add(1) } else { 0 };
+                if previous_target != Some(mark.target) {
+                    placed.clear();
+                }
                 previous_target = Some(mark.target);
+                let ring = placed
+                    .iter()
+                    .filter(|(bearing, _)| PingMarkArcs::overlap(*bearing, mark.source_bearing))
+                    .map(|(_, outside)| *outside)
+                    .max()
+                    .unwrap_or(0);
+                placed.push((mark.source_bearing, ring.saturating_add(mark.hits)));
                 if dead_ships.get(&mark.target).is_some_and(|dead| clock >= dead.clock) {
                     continue;
                 }
@@ -1946,11 +1961,21 @@ impl<'a> MinimapRenderer<'a> {
                 let Some(pos) = pos else {
                     continue;
                 };
+                // The icon's heading, worked out as the ship loop below does.
+                let Some(yaw) = minimap_positions
+                    .get(&mark.target)
+                    .map(|mm| std::f32::consts::FRAC_PI_2 - mm.heading.to_radians().value())
+                    .or_else(|| ship_positions.get(&mark.target).map(|t| t.yaw.value()))
+                else {
+                    continue;
+                };
                 commands.push(DrawCommand::PingedShip {
                     entity_id: mark.target,
                     owner_id: mark.owner,
                     pos,
-                    stack,
+                    yaw,
+                    source_bearing: mark.source_bearing,
+                    ring,
                     hits: mark.hits,
                     remaining: Seconds::new(mark.expires_at - clock),
                     lifetime: mark.lifetime,

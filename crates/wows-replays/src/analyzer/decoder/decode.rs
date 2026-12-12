@@ -1202,6 +1202,8 @@ pub struct WaveHitFromEnemy {
     pub lifetime: Seconds,
     /// Hits that built the mark, counting this one.
     pub count: u8,
+    /// Heading the wave travelled when it hit: 0 is +Z, increasing toward +X.
+    pub wave_yaw: Radians,
     /// `None` for `NONE`.
     pub weapon_type: Option<Recognized<WeaponType, u32>>,
     /// Whether the ship's Damage Control clears the mark. `None` on builds
@@ -2839,10 +2841,11 @@ where
                 // args: [shooterID PLAYER_ID, localPoint VECTOR3, side INT8, lifetime FLOAT,
                 //        currentWidth FLOAT, count UINT8, waveYaw FLOAT, ownerWeaponType WEAPON_TYPE,
                 //        isResettable BOOL]
-                let (Some(shooter), Some(lifetime), Some(count), Some(weapon_type)) = (
+                let (Some(shooter), Some(lifetime), Some(count), Some(wave_yaw), Some(weapon_type)) = (
                     args.first().and_then(ArgValue::as_i32),
                     args.get(3).and_then(ArgValue::as_f32),
                     args.get(5).and_then(ArgValue::as_u32).and_then(|count| u8::try_from(count).ok()),
+                    args.get(6).and_then(ArgValue::as_f32),
                     args.get(7).and_then(ArgValue::as_u32),
                 ) else {
                     return DecodedPacketPayload::EntityMethod(packet);
@@ -2852,6 +2855,7 @@ where
                     shooter: EntityId::from(shooter),
                     lifetime: Seconds::new(lifetime),
                     count,
+                    wave_yaw: Radians::from(wave_yaw),
                     weapon_type: WeaponType::from_raw(weapon_type),
                     resettable: args.get(8).and_then(ArgValue::as_u32).map(|flag| flag != 0),
                 })
