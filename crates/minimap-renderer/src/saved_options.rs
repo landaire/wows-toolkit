@@ -98,6 +98,8 @@ pub struct SavedRenderOptions {
     pub show_stats_panel: bool,
     #[serde(default = "yes")]
     pub show_team_rosters: bool,
+    #[serde(default = "yes")]
+    pub animations: bool,
     /// Encode in software even where the GPU could do it.
     #[serde(default)]
     pub prefer_cpu_encoder: bool,
@@ -154,6 +156,7 @@ impl Default for SavedRenderOptions {
             // swapped in when a merged replay is loaded.
             show_stats_panel: true,
             show_team_rosters: false,
+            animations: true,
             prefer_cpu_encoder: false,
             video_codec: None,
             include_pre_battle: false,
@@ -253,6 +256,7 @@ impl SavedRenderOptions {
         options.show_score_timer = self.show_score_timer;
         options.show_stats_panel = self.show_stats_panel;
         options.show_team_rosters = self.show_team_rosters;
+        options.animations = self.animations;
     }
 
     /// Takes these layers from `options`, leaving every field the options do not
@@ -289,6 +293,7 @@ impl SavedRenderOptions {
         self.show_score_timer = options.show_score_timer;
         self.show_stats_panel = options.show_stats_panel;
         self.show_team_rosters = options.show_team_rosters;
+        self.animations = options.animations;
     }
 }
 
@@ -415,6 +420,7 @@ mod tests {
             show_score_timer: false,
             show_stats_panel: false,
             show_team_rosters: true,
+            animations: false,
             ..SavedRenderOptions::default()
         };
 

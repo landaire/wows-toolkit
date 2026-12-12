@@ -24,6 +24,8 @@ pub(crate) struct Surface {
     width: u32,
     height: u32,
     scale: RenderScale,
+    /// The canvas point the surface's top-left corner stands for.
+    origin: (i32, i32),
 }
 
 impl Surface {
@@ -31,14 +33,28 @@ impl Surface {
     pub(crate) fn new(width: u32, height: u32, scale: RenderScale) -> Option<Self> {
         let pixels = Pixmap::new(scale.pixels(width), scale.pixels(height))?;
 
-        Some(Self { pixels, width, height, scale })
+        Some(Self { pixels, width, height, scale, origin: (0, 0) })
+    }
+
+    /// A transparent surface covering only the canvas rectangle `width` by
+    /// `height` from `(left, top)`, drawn on in canvas pixels like the canvas.
+    /// What falls outside it is not kept.
+    pub(crate) fn new_at(left: i32, top: i32, width: u32, height: u32, scale: RenderScale) -> Option<Self> {
+        let pixels = Pixmap::new(scale.pixels(width), scale.pixels(height))?;
+
+        Some(Self { pixels, width, height, scale, origin: (left, top) })
+    }
+
+    /// The canvas point the top-left corner stands for.
+    pub(crate) fn origin(&self) -> (i32, i32) {
+        self.origin
     }
 
     /// `pixels`, already rasterised at `scale`, as a surface `width` by `height` canvas pixels.
     pub(crate) fn from_pixels(pixels: Pixmap, width: u32, height: u32, scale: RenderScale) -> Self {
         debug_assert_eq!((pixels.width(), pixels.height()), (scale.pixels(width), scale.pixels(height)));
 
-        Self { pixels, width, height, scale }
+        Self { pixels, width, height, scale, origin: (0, 0) }
     }
 
     /// Width in canvas pixels.
@@ -101,7 +117,7 @@ impl Surface {
     ///
     /// Copied pixel for pixel: the layer is already at this size, and resampling it would blur it.
     pub(crate) fn draw_surface(&mut self, x: i32, y: i32, layer: &Surface, paint: &PixmapPaint) {
-        let (x, y) = (self.to_pixel(x), self.to_pixel(y));
+        let (x, y) = self.to_pixel_at(x, y);
         self.pixels.draw_pixmap(x, y, layer.pixels.as_ref(), paint, Transform::identity(), None);
     }
 
@@ -112,7 +128,7 @@ impl Surface {
     /// pixmap through. The map layer is composited at least once a frame, and through that pipeline
     /// it costs more than the rest of a frame's fixed work together.
     pub(crate) fn composite(&mut self, x: i32, y: i32, layer: &Surface) {
-        let (x, y) = (self.to_pixel(x), self.to_pixel(y));
+        let (x, y) = self.to_pixel_at(x, y);
         let (to_width, to_height) = (self.pixels.width() as i32, self.pixels.height() as i32);
         let (from_width, from_height) = (layer.pixels.width() as i32, layer.pixels.height() as i32);
         let (left, top) = (x.max(0), y.max(0));
@@ -149,24 +165,25 @@ impl Surface {
     /// A copy of the canvas rectangle `rect`, at this surface's scale.
     pub(crate) fn clone_rect(&self, rect: IntRect) -> Option<Self> {
         let scale = self.scale;
-        let pixel_rect = IntRect::from_xywh(
-            self.to_pixel(rect.x()),
-            self.to_pixel(rect.y()),
-            scale.pixels(rect.width()),
-            scale.pixels(rect.height()),
-        )?;
+        let (x, y) = self.to_pixel_at(rect.x(), rect.y());
+        let pixel_rect = IntRect::from_xywh(x, y, scale.pixels(rect.width()), scale.pixels(rect.height()))?;
         let pixels = self.pixels.clone_rect(pixel_rect)?;
 
-        Some(Self { pixels, width: rect.width(), height: rect.height(), scale })
+        Some(Self { pixels, width: rect.width(), height: rect.height(), scale, origin: (0, 0) })
     }
 
     fn to_pixels(&self, transform: Transform) -> Transform {
         let factor = self.scale.factor();
-        transform.post_scale(factor, factor)
+        let (left, top) = self.origin;
+        transform.post_translate(-left as f32, -top as f32).post_scale(factor, factor)
     }
 
-    fn to_pixel(&self, at: i32) -> i32 {
-        (at as f32 * self.scale.factor()).round() as i32
+    /// The pixel canvas point `(x, y)` falls on.
+    fn to_pixel_at(&self, x: i32, y: i32) -> (i32, i32) {
+        let factor = self.scale.factor();
+        let (left, top) = self.origin;
+
+        (((x - left) as f32 * factor).round() as i32, ((y - top) as f32 * factor).round() as i32)
     }
 }
 
@@ -216,6 +233,28 @@ mod tests {
                     "at scale {factor} with the layer at ({x}, {y})"
                 );
             }
+        }
+    }
+
+    /// A layer over part of the canvas draws what the canvas would draw there, at any scale.
+    #[test]
+    fn a_layer_at_an_origin_lands_where_the_canvas_draws() {
+        for scale in [RenderScale::ONE, RenderScale::new(1.5).expect("a scale")] {
+            let rect = Rect::from_xywh(12.0, 9.0, 5.0, 4.0).expect("a rect");
+            let paint = || {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(200, 40, 10, 255);
+                paint
+            };
+            let mut direct = Surface::new(40, 30, scale).expect("a canvas");
+            direct.fill_rect(rect, &paint(), Transform::identity());
+
+            let mut layer = Surface::new_at(10, 8, 12, 10, scale).expect("a layer");
+            layer.fill_rect(rect, &paint(), Transform::identity());
+            let mut through = Surface::new(40, 30, scale).expect("a canvas");
+            through.draw_surface(10, 8, &layer, &PixmapPaint::default());
+
+            assert_eq!(direct.pixels().data(), through.pixels().data());
         }
     }
 }

@@ -350,6 +350,7 @@ mod tests {
             is_self: false,
             player_name: Some(format!("player{entity}")),
             ship_name: None,
+            sinking: None,
         }
     }
 

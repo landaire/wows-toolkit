@@ -2,6 +2,10 @@
 
 use std::time::Duration;
 
+use wows_minimap_renderer::timing::PlaybackRate;
+use wows_minimap_renderer::transition::AnimationClock;
+use wows_minimap_renderer::transition::RETAINED_RATE;
+use wows_minimap_renderer::transition::RateChange;
 use wows_replays::types::GameClock;
 
 /// How many game seconds pass per second of wall time.
@@ -19,6 +23,12 @@ impl Speed {
 
     pub fn label(self) -> String {
         format!("{}x", self.0)
+    }
+
+    /// The rate the clip plays at; `None` for a speed of zero, which does not
+    /// play.
+    pub fn rate(self) -> Option<PlaybackRate> {
+        PlaybackRate::new(self.0 as f32)
     }
 }
 
@@ -38,6 +48,9 @@ pub struct Playback {
     position: GameClock,
     playing: bool,
     speed: Speed,
+    /// Where the speed last changed and what it was before, so transitions
+    /// running then carry on from where they were.
+    speed_change: Option<(GameClock, Speed)>,
 }
 
 impl Playback {
@@ -46,7 +59,7 @@ impl Playback {
     pub fn new(clocks: Vec<GameClock>) -> Option<Self> {
         let first = *clocks.first()?;
 
-        Some(Self { clocks, position: first, playing: true, speed: Speed::DEFAULT })
+        Some(Self { clocks, position: first, playing: true, speed: Speed::DEFAULT, speed_change: None })
     }
 
     pub fn start(&self) -> GameClock {
@@ -80,7 +93,23 @@ impl Playback {
     }
 
     pub fn set_speed(&mut self, speed: Speed) {
+        if speed != self.speed {
+            self.speed_change = Some((self.position, self.speed));
+        }
         self.speed = speed;
+    }
+
+    /// The clock and speed a frame drawn now places its transitions at.
+    /// `None` at a speed that does not play.
+    pub fn animation_clock(&self) -> Option<AnimationClock> {
+        let clock = AnimationClock::new(self.position, self.speed.rate()?);
+        let change = self.speed_change.and_then(|(at, previous)| Some(RateChange { at, previous: previous.rate()? }));
+        let clock = match change {
+            Some(change) => clock.with_rate_change(change),
+            None => clock,
+        };
+
+        Some(clock.within(RETAINED_RATE))
     }
 
     /// Moves on by `wall` of real time at the current speed. Running off the

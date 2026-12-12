@@ -1123,6 +1123,7 @@ ui-renderer-settings-chat_label = Chat
 ui-renderer-settings-kill_feed = Eliminatiefeed
 ui-renderer-settings-score_label = Score
 ui-renderer-settings-score_timers = Scoretimers
+ui-renderer-settings-animations = Animaties
 ui-renderer-settings-team_advantage = Teamvoordeel
 ui-renderer-settings-team_rosters = Teamopstellingen
 ui-renderer-settings-stats_panel = Statistiekenpaneel

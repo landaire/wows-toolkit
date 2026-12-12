@@ -51,6 +51,24 @@ pub fn team_hp_fraction(rows: impl IntoIterator<Item = (f32, f32)>) -> Option<f3
     Some((total_current / total_max).clamp(0.0, 1.0))
 }
 
+/// A roster side's HP bar at `clock`: where it is filled to and where the
+/// chunk of HP just lost ends, over the side's whole max HP. `None` when no
+/// max HP is known.
+pub fn team_health_shown(
+    rows: &[crate::draw_command::RosterRow],
+    clock: Option<crate::transition::AnimationClock>,
+) -> Option<(f32, f32)> {
+    let shown: Vec<(f32, f32, f32)> = rows
+        .iter()
+        .filter_map(|row| Some((row.shown_health(clock)?, row.hp?.max)))
+        .map(|((fill, chunk), max)| (fill * max, chunk * max, max))
+        .collect();
+    let fill = team_hp_fraction(shown.iter().map(|(fill, _, max)| (*fill, *max)))?;
+    let chunk = team_hp_fraction(shown.iter().map(|(_, chunk, max)| (*chunk, *max)))?;
+
+    Some((fill, chunk))
+}
+
 /// Scale an RGB color toward black by `factor` in `[0, 1]` (1.0 = unchanged).
 pub fn darken(color: [u8; 3], factor: f32) -> [u8; 3] {
     let f = factor.clamp(0.0, 1.0);
@@ -258,7 +276,9 @@ pub mod roster {
         (density, rows)
     }
 
-    fn row(width: f32, top: f32, height: f32, density: Density, dead: bool) -> RowLayout {
+    /// One row's parts at `top`, `height` tall, in a panel `width` wide laid
+    /// out at `density`.
+    pub fn row(width: f32, top: f32, height: f32, density: Density, dead: bool) -> RowLayout {
         let right = width - PAD_X;
         let line = |y: f32, h: f32| {
             let class_icon = Area { x: PAD_X, y, w: h, h };
@@ -327,6 +347,45 @@ pub mod roster {
                 }
             }
         }
+    }
+
+    /// Where a row is drawn at `clock`, unplaced, laid out as `dead` says:
+    /// where `place` has it while it slides, else at `layout`, which
+    /// [`rows`] gave it.
+    pub fn moving_row(
+        width: f32,
+        density: Density,
+        layout: RowLayout,
+        place: Option<&crate::transition::Track<crate::transition::RowPlace>>,
+        dead: bool,
+        clock: Option<crate::transition::AnimationClock>,
+    ) -> RowLayout {
+        match place {
+            Some(place) => {
+                let shown = place.shown(clock, crate::transition::SETTLE);
+                row(width, shown.top, shown.height, density, dead)
+            }
+            None => row(width, layout.area.y, layout.area.h, density, dead),
+        }
+    }
+
+    /// Whether an alive row is still sliding at `clock`. Such rows are drawn
+    /// last, over an opaque [`BACKGROUND_RGB`], so a row they pass is hidden
+    /// under them rather than showing through.
+    pub fn slides_over(
+        dead: bool,
+        place: Option<&crate::transition::Track<crate::transition::RowPlace>>,
+        clock: Option<crate::transition::AnimationClock>,
+    ) -> bool {
+        // Below this many panel pixels from its place a row counts as settled.
+        const SETTLED: f32 = 0.01;
+
+        let Some(place) = place.filter(|_| !dead) else {
+            return false;
+        };
+        let (shown, latest) = (place.shown(clock, crate::transition::SETTLE), place.latest());
+
+        (shown.top - latest.top).abs() > SETTLED || (shown.height - latest.height).abs() > SETTLED
     }
 
     /// Most of a shared first line a long ship name keeps from a long player name.
@@ -652,6 +711,7 @@ mod tests {
             reload_time_secs: 0.0,
             active_remaining_secs: Some(163.0),
             availability: ConsumableAvailability::Active,
+            activated_at: None,
         };
         assert_eq!(roster::slot_label_forms(&consumable, false), ["2m"]);
         assert_eq!(roster::slot_label_forms(&consumable, true), ["3/4", "3"], "a dead ship runs nothing");

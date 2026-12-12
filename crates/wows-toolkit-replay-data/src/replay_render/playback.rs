@@ -5,6 +5,9 @@ use std::time::Duration;
 use wows_minimap_renderer::timing::FPS;
 use wows_minimap_renderer::timing::PlaybackRate;
 use wows_minimap_renderer::timing::SPEED_LADDER;
+use wows_minimap_renderer::transition::AnimationClock;
+use wows_minimap_renderer::transition::RETAINED_RATE;
+use wows_minimap_renderer::transition::RateChange;
 use wows_replays::types::GameClock;
 
 use crate::replay_render::track::FrameIndex;
@@ -31,6 +34,17 @@ pub struct Playback {
     past: f32,
     playing: bool,
     speed: f32,
+    /// Where the speed last changed and what it was before, so transitions
+    /// running then carry on from where they were.
+    speed_change: Option<SpeedChange>,
+}
+
+/// Where a [`Playback`]'s speed last changed, and the speed before it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SpeedChange {
+    at: FrameIndex,
+    past: f32,
+    previous: f32,
 }
 
 /// What one tick of a running transport did.
@@ -48,7 +62,7 @@ pub enum Tick {
 
 impl Playback {
     pub fn new() -> Self {
-        Self { at: FrameIndex::FIRST, past: 0.0, playing: false, speed: DEFAULT_SPEED }
+        Self { at: FrameIndex::FIRST, past: 0.0, playing: false, speed: DEFAULT_SPEED, speed_change: None }
     }
 
     /// The frame at or before where playback is: what it draws, moved on by [`Self::clock`].
@@ -121,11 +135,28 @@ impl Playback {
         true
     }
 
+    /// The clock and speed a frame of `track` drawn now places its transitions
+    /// at. `None` for a speed that does not play.
+    pub fn animation_clock(&self, track: &Track) -> Option<AnimationClock> {
+        let clock = AnimationClock::new(self.clock(track), PlaybackRate::new(self.speed)?);
+        let change = self.speed_change.and_then(|change| {
+            let at = GameClock(track.seconds_at(change.at) + change.past);
+            Some(RateChange { at, previous: PlaybackRate::new(change.previous)? })
+        });
+        let clock = match change {
+            Some(change) => clock.with_rate_change(change),
+            None => clock,
+        };
+
+        Some(clock.within(RETAINED_RATE))
+    }
+
     /// Changes the speed. Returns whether it changed.
     pub fn set_speed(&mut self, speed: f32) -> bool {
         if (self.speed - speed).abs() < f32::EPSILON {
             return false;
         }
+        self.speed_change = Some(SpeedChange { at: self.at, past: self.past, previous: self.speed });
         self.speed = speed;
 
         true

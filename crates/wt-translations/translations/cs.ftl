@@ -1120,6 +1120,7 @@ ui-renderer-settings-chat_label = Chat
 ui-renderer-settings-kill_feed = Přehled zabití
 ui-renderer-settings-score_label = Skóre
 ui-renderer-settings-score_timers = Časovače skóre
+ui-renderer-settings-animations = Animace
 ui-renderer-settings-team_advantage = Výhoda týmu
 ui-renderer-settings-team_rosters = Sestavy týmů
 ui-renderer-settings-stats_panel = Panel statistik

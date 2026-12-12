@@ -6,7 +6,9 @@
 //! the way from the earlier frame to the later one that the clock has reached, and the game timer
 //! and the time left on sonar marks and support buffs count on.
 //! Everything else is drawn as the earlier frame has it, so a kill, a ribbon or a chat line shows
-//! once the frame that recorded it is reached.
+//! once the frame that recorded it is reached. The transitions a command carries
+//! ([`wows_minimap_renderer::transition`]) are kept as they are: the rasterizer places them at the
+//! clock it draws.
 
 use std::collections::HashMap;
 
@@ -614,13 +616,13 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
     }
 
     // A sonar mark runs out, and its pulse fades, on the game clock whether
-    // or not its ship moves.
-    if let DrawCommand::PingedShip { remaining, age, .. } = &mut command {
+    // or not its ship moves. One that already ended is drawn on as it fades.
+    if let DrawCommand::PingedShip { remaining, age, fade, .. } = &mut command {
         let left = remaining.value() - past;
-        if left <= 0.0 {
+        if left <= 0.0 && !fade.is_ended() {
             return None;
         }
-        *remaining = Seconds::new(left);
+        *remaining = Seconds::new(left.max(0.0));
         *age = Seconds::new(age.value() + past);
     }
 

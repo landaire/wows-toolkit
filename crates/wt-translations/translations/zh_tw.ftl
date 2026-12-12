@@ -1000,6 +1000,7 @@ ui-renderer-settings-chat_label = 聊天
 ui-renderer-settings-kill_feed = 擊沉動態
 ui-renderer-settings-score_label = 分數
 ui-renderer-settings-score_timers = 分數計時器
+ui-renderer-settings-animations = 動畫
 ui-renderer-settings-team_advantage = 隊伍優勢
 ui-renderer-settings-team_rosters = 隊伍名單
 ui-renderer-settings-stats_panel = 統計面板

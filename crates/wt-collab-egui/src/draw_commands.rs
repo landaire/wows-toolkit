@@ -32,6 +32,9 @@ use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
 use wows_minimap_renderer::draw_command::timer_countdown;
 use wows_minimap_renderer::panel_math::roster;
+use wows_minimap_renderer::transition;
+use wows_minimap_renderer::transition::AnimationClock;
+use wows_minimap_renderer::transition::Fade;
 use wt_translations::TextResolver;
 use wt_translations::TranslatableText;
 
@@ -114,6 +117,44 @@ pub fn color_from_rgb(rgb: [u8; 3]) -> Color32 {
 
 pub fn color_from_rgba(rgb: [u8; 3], alpha: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], (alpha * 255.0) as u8)
+}
+
+/// Multiplies the opacity of every shape in `shapes` by `opacity`.
+fn fade_shapes(shapes: &mut [Shape], opacity: f32) {
+    if opacity >= 1.0 {
+        return;
+    }
+    for shape in shapes {
+        egui::epaint::shape_transform::adjust_colors(shape, move |color| *color = color.gamma_multiply(opacity));
+    }
+}
+
+/// The ship icon texture a live ship is drawn with, and the variant key it
+/// was looked up by.
+fn live_ship_texture<'t>(
+    icons: &'t HashMap<String, TextureHandle>,
+    species: Option<&String>,
+    visibility: wows_minimap_renderer::ShipVisibility,
+    is_self: bool,
+) -> (Option<String>, Option<&'t TextureHandle>) {
+    use wows_minimap_renderer::ShipVisibility;
+
+    let fallback_key = match (visibility, is_self) {
+        (ShipVisibility::Visible, true) => "Auxiliary_self",
+        (ShipVisibility::Visible, false) => "Auxiliary",
+        (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => "Auxiliary_invisible",
+    };
+    let Some(species) = species else {
+        return (None, icons.get(fallback_key));
+    };
+    let variant_key = match (visibility, is_self) {
+        (ShipVisibility::Visible, true) => format!("{species}_self"),
+        (ShipVisibility::Visible, false) => species.clone(),
+        (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => format!("{species}_invisible"),
+    };
+    let texture = icons.get(&variant_key).or_else(|| icons.get(species)).or_else(|| icons.get(fallback_key));
+
+    (Some(variant_key), texture)
 }
 
 /// Build an unrotated textured quad mesh for a plane/consumable icon.
@@ -527,6 +568,9 @@ fn render_glow_text_overlay(
 ///
 /// `player_build_regions` collects one entry per roster row, covering the
 /// whole row, for build popovers and row hover. Pass `None` to skip.
+///
+/// `animation` is the clock and speed the command's transitions are placed
+/// at; `None` draws them finished.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_command_to_shapes(
     cmd: &DrawCommand,
@@ -538,6 +582,7 @@ pub fn draw_command_to_shapes(
     text_resolver: &dyn TextResolver,
     hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
     player_build_regions: Option<&mut Vec<PlayerBuildHoverRegion>>,
+    animation: Option<AnimationClock>,
 ) -> Vec<Shape> {
     let mut shapes = Vec::new();
     let ws = transform.window_scale;
@@ -681,37 +726,8 @@ pub fn draw_command_to_shapes(
             let icon_size = transform.scale_distance(ICON_SIZE);
 
             {
-                let fallback_key = match (*visibility, *is_self) {
-                    (wows_minimap_renderer::ShipVisibility::Visible, true) => "Auxiliary_self",
-                    (wows_minimap_renderer::ShipVisibility::Visible, false) => "Auxiliary",
-                    (
-                        wows_minimap_renderer::ShipVisibility::MinimapOnly
-                        | wows_minimap_renderer::ShipVisibility::Undetected,
-                        _,
-                    ) => "Auxiliary_invisible",
-                };
-
-                let (variant_key, texture) = if let Some(sp) = species {
-                    let variant_key = match (*visibility, *is_self) {
-                        (wows_minimap_renderer::ShipVisibility::Visible, true) => format!("{}_self", sp),
-                        (wows_minimap_renderer::ShipVisibility::Visible, false) => sp.clone(),
-                        (
-                            wows_minimap_renderer::ShipVisibility::MinimapOnly
-                            | wows_minimap_renderer::ShipVisibility::Undetected,
-                            _,
-                        ) => {
-                            format!("{}_invisible", sp)
-                        }
-                    };
-                    let tex = textures
-                        .ship_icons
-                        .get(&variant_key)
-                        .or_else(|| textures.ship_icons.get(sp))
-                        .or_else(|| textures.ship_icons.get(fallback_key));
-                    (Some(variant_key), tex)
-                } else {
-                    (None, textures.ship_icons.get(fallback_key))
-                };
+                let (variant_key, texture) =
+                    live_ship_texture(textures.ship_icons, species.as_ref(), *visibility, *is_self);
 
                 // Gold icon-shaped outline for detected teammates (drawn before icon).
                 // The outline texture is padded by SHIP_ICON_OUTLINE_THICKNESS pixels
@@ -762,7 +778,11 @@ pub fn draw_command_to_shapes(
             draw_ship_labels(ctx, center, transform.scale_distance(1.0), pname, sname, arm_color, &mut shapes);
         }
 
-        DrawCommand::HealthBar { pos, fraction, fill_color, background_color, background_alpha, .. } => {
+        DrawCommand::HealthBar { pos, fraction, fill_color, background_color, background_alpha, health, .. } => {
+            let (fill, chunk) = match health {
+                Some(track) => (track.fill(animation), track.damage_chunk(animation)),
+                None => (*fraction, *fraction),
+            };
             let bar_w = transform.scale_distance(20.0);
             let bar_h = transform.scale_distance(3.0);
             let center = transform.minimap_to_screen(pos);
@@ -776,7 +796,17 @@ pub fn draw_command_to_shapes(
                 color_from_rgba(*background_color, *background_alpha),
             ));
 
-            let fill_w = fraction.clamp(0.0, 1.0) * bar_w;
+            let fill_w = fill.clamp(0.0, 1.0) * bar_w;
+            let chunk_w = (chunk.clamp(0.0, 1.0) * bar_w).max(fill_w);
+            if chunk_w > fill_w {
+                let chunk_rect =
+                    Rect::from_min_size(Pos2::new(bar_x + fill_w, bar_y), Vec2::new(chunk_w - fill_w, bar_h));
+                shapes.push(Shape::rect_filled(
+                    chunk_rect,
+                    CornerRadius::ZERO,
+                    color_from_rgba(transition::CHUNK_RGB, transition::CHUNK_ALPHA),
+                ));
+            }
             if fill_w > 0.0 {
                 let fill_rect = Rect::from_min_size(Pos2::new(bar_x, bar_y), Vec2::new(fill_w, bar_h));
                 shapes.push(Shape::rect_filled(fill_rect, CornerRadius::ZERO, color_from_rgb(*fill_color)));
@@ -824,9 +854,23 @@ pub fn draw_command_to_shapes(
             ));
         }
 
-        DrawCommand::DeadShip { pos, yaw, species, color, is_self, player_name, ship_name, .. } => {
+        DrawCommand::DeadShip { pos, yaw, species, color, is_self, player_name, ship_name, sinking, .. } => {
             let center = transform.minimap_to_screen(pos);
             let icon_size = transform.scale_distance(ICON_SIZE);
+            // The live icon shrinks and fades as the marker fades in.
+            let shown = sinking.map_or(1.0, |sinking| transition::eased(animation, sinking.at, transition::SETTLE));
+            if let Some(sinking) = sinking
+                && shown < 1.0
+                && let (_, Some(live)) =
+                    live_ship_texture(textures.ship_icons, species.as_ref(), sinking.visibility, *is_self)
+            {
+                let [r, g, b] = sinking.color.unwrap_or([255, 255, 255]);
+                let alpha = (sinking.opacity * (1.0 - shown) * 255.0) as u8;
+                let size = icon_size * (1.0 + (transition::SINK_SCALE - 1.0) * shown);
+                let tint = Color32::from_rgba_unmultiplied(r, g, b, alpha);
+                shapes.push(make_rotated_icon_mesh(live.id(), center, size, *yaw, tint));
+            }
+            let marker_from = shapes.len();
             {
                 let fallback_key = if *is_self { "Auxiliary_dead_self" } else { "Auxiliary_dead" };
                 let variant_key = species
@@ -855,6 +899,7 @@ pub fn draw_command_to_shapes(
                     });
                 }
             }
+            fade_shapes(&mut shapes[marker_from..], shown);
             if label_opts.show_dead_ship_names {
                 let pname = if label_opts.show_player_names { player_name.as_deref() } else { None };
                 let sname = if label_opts.show_ship_names { ship_name.as_deref() } else { None };
@@ -886,7 +931,12 @@ pub fn draw_command_to_shapes(
             team0_timer,
             team1_timer,
             advantage,
+            team0_track,
+            team1_track,
         } => {
+            let bar = |track: &Option<transition::Track<f32>>, score: i32| {
+                track.as_ref().map_or(score as f32, |track| track.shown(animation, transition::SETTLE))
+            };
             let advantage_label = advantage
                 .map(|(level, _)| text_resolver.resolve(&TranslatableText::Advantage(level)))
                 .unwrap_or_default();
@@ -907,7 +957,7 @@ pub fn draw_command_to_shapes(
             ));
 
             // Team 0 progress: grows from left edge toward center
-            let t0_frac = (*team0 as f32 / max_score).clamp(0.0, 1.0);
+            let t0_frac = (bar(team0_track, *team0) / max_score).clamp(0.0, 1.0);
             let t0_width = t0_frac * (half - center_gap);
             if t0_width > 0.0 {
                 shapes.push(Shape::rect_filled(
@@ -918,7 +968,7 @@ pub fn draw_command_to_shapes(
             }
 
             // Team 1 progress: grows from right edge toward center
-            let t1_frac = (*team1 as f32 / max_score).clamp(0.0, 1.0);
+            let t1_frac = (bar(team1_track, *team1) / max_score).clamp(0.0, 1.0);
             let t1_width = t1_frac * (half - center_gap);
             if t1_width > 0.0 {
                 shapes.push(Shape::rect_filled(
@@ -1157,7 +1207,10 @@ pub fn draw_command_to_shapes(
             ));
         }
 
-        DrawCommand::KillFeed { entries } => {
+        DrawCommand::KillFeed { entries, arrival } => {
+            // How far right a new entry starts before it slides into place.
+            const SLIDE_IN: f32 = 24.0;
+
             let name_font = game_font(12.0 * ws);
             let line_h = 20.0 * ws;
             let icon_size = ICON_SIZE * ws;
@@ -1172,8 +1225,23 @@ pub fn draw_command_to_shapes(
             let map_right_edge = transform.origin.x
                 + (transform.map_x_offset + wows_minimap_renderer::MINIMAP_SIZE as f32) * transform.window_scale;
 
+            let shown = entries.len().min(5);
+            let eased = arrival.map(|arrival| (arrival, transition::eased(animation, arrival.at, transition::SETTLE)));
+            let feed_right_edge = map_right_edge;
             for (i, entry) in entries.iter().take(5).enumerate() {
-                let y = start.y + i as f32 * line_h;
+                let (dx, dy, opacity) = match eased {
+                    Some((arrival, eased)) if eased < 1.0 => {
+                        if i >= shown.saturating_sub(arrival.added as usize) {
+                            (SLIDE_IN * (1.0 - eased), 0.0, eased)
+                        } else {
+                            (0.0, arrival.moved_up as f32 * 20.0 * (1.0 - eased), 1.0)
+                        }
+                    }
+                    _ => (0.0, 0.0, 1.0),
+                };
+                let map_right_edge = feed_right_edge + (dx * ws).round();
+                let y = start.y + i as f32 * line_h + (dy * ws).round();
+                let first = shapes.len();
 
                 let killer_color = color_from_rgb(entry.killer_color);
                 let victim_color = color_from_rgb(entry.victim_color);
@@ -1254,6 +1322,7 @@ pub fn draw_command_to_shapes(
                         Color32::from_rgba_unmultiplied(0, 0, 0, 140),
                     ));
                     shapes.push(Shape::galley(Pos2::new(x, y), galley, Color32::WHITE));
+                    fade_shapes(&mut shapes[first..], opacity);
                     continue;
                 }
 
@@ -1347,6 +1416,7 @@ pub fn draw_command_to_shapes(
                 if let Some(galley) = victim_ship_galley {
                     shapes.push(Shape::galley(Pos2::new(x, y), galley, Color32::TRANSPARENT));
                 }
+                fade_shapes(&mut shapes[first..], opacity);
             }
         }
 
@@ -1461,12 +1531,19 @@ pub fn draw_command_to_shapes(
             }
         }
 
-        DrawCommand::PingedShip { pos, yaw, source_bearing, ring, hits, remaining, lifetime, age, color, .. } => {
+        DrawCommand::PingedShip {
+            pos, yaw, source_bearing, ring, hits, remaining, lifetime, age, color, fade, ..
+        } => {
             use wows_minimap_renderer::draw_command::PING_MARK_ALPHA;
             use wows_minimap_renderer::draw_command::PingMarkArcs;
 
+            let opacity = fade.opacity(animation);
+            if opacity <= 0.0 {
+                return shapes;
+            }
             let marks = PingMarkArcs::new(*pos, *yaw, *source_bearing, *ring, *hits, *remaining, *lifetime, *age);
-            let stroke = Stroke::new(transform.scale_stroke(marks.width), color_from_rgba(*color, PING_MARK_ALPHA));
+            let width = transform.scale_stroke(marks.width * fade.scale(animation));
+            let stroke = Stroke::new(width, color_from_rgba(*color, PING_MARK_ALPHA * opacity));
             for arc in &marks.arcs {
                 let points: Vec<Pos2> = arc.iter().map(|at| transform.minimap_to_screen(at)).collect();
                 shapes.push(Shape::line(points, stroke));
@@ -1520,7 +1597,7 @@ pub fn draw_command_to_shapes(
             }
         }
 
-        DrawCommand::SupportBadge { pos, support, phase, active, .. } => {
+        DrawCommand::SupportBadge { pos, support, phase, active, fade, .. } => {
             use wows_minimap_renderer::draw_command::SUPPORT_ARC_WIDTH;
             use wows_minimap_renderer::draw_command::SUPPORT_BADGE_DISC_ALPHA;
             use wows_minimap_renderer::draw_command::SUPPORT_COUNT_ALPHA;
@@ -1530,8 +1607,13 @@ pub fn draw_command_to_shapes(
             use wows_minimap_renderer::draw_command::SupportBadgeShape;
             use wows_minimap_renderer::draw_command::SupportPhase;
 
+            let opacity = fade.opacity(animation);
+            if opacity <= 0.0 {
+                return shapes;
+            }
             let badge = SupportBadgeShape::new(*pos, *phase, active.len());
             let center = transform.minimap_to_screen(&badge.center);
+            let first = shapes.len();
             shapes.push(Shape::circle_filled(
                 center,
                 transform.scale_distance(badge.radius),
@@ -1564,6 +1646,13 @@ pub fn draw_command_to_shapes(
                 let x = at.x - label.size().x * 0.5;
                 push_line_text(&mut shapes, label, x, line);
             }
+            // A badge appearing grows out of its own center.
+            let size = fade.scale(animation);
+            let grow = egui::emath::TSTransform::new(center.to_vec2() * (1.0 - size), size);
+            for shape in &mut shapes[first..] {
+                shape.transform(grow);
+            }
+            fade_shapes(&mut shapes[first..], opacity);
         }
 
         DrawCommand::PatrolRadius { pos, radius_px, color, alpha, .. } => {
@@ -2244,7 +2333,18 @@ pub fn draw_command_to_shapes(
         DrawCommand::TeamRoster { side, x, y, width, height, rows } => {
             let panel = [*x, *y, *width, *height];
             let sinks = RosterSinks { consumables: hover_regions, players: player_build_regions };
-            team_roster_shapes(&mut shapes, transform, *side, panel, rows, textures, ctx, text_resolver, sinks);
+            team_roster_shapes(
+                &mut shapes,
+                transform,
+                *side,
+                panel,
+                rows,
+                textures,
+                ctx,
+                text_resolver,
+                sinks,
+                animation,
+            );
         }
     }
 
@@ -2321,6 +2421,7 @@ fn team_roster_shapes(
     ctx: &egui::Context,
     text_resolver: &dyn TextResolver,
     mut sinks: RosterSinks<'_>,
+    animation: Option<AnimationClock>,
 ) {
     let ws = transform.window_scale;
     let [x, y, width, height] = panel;
@@ -2365,17 +2466,35 @@ fn team_roster_shapes(
         CornerRadius::ZERO,
         color_from_rgba(wows_minimap_renderer::panel_math::darken(accent_rgb, 0.4), 0.95),
     ));
-    if let Some(fraction) = wows_minimap_renderer::panel_math::team_hp_fraction(
-        rows.iter().filter_map(|row| row.hp).map(|hp| (hp.current, hp.max)),
-    ) {
-        let fill = roster::Area { w: bar.w * fraction, ..bar };
+    if let Some((fill, chunk)) = wows_minimap_renderer::panel_math::team_health_shown(rows, animation) {
+        if chunk > fill {
+            let lost = roster::Area { x: bar.x + bar.w * fill, w: bar.w * (chunk - fill), ..bar };
+            let chunk_color = color_from_rgba(transition::CHUNK_RGB, transition::CHUNK_ALPHA);
+            shapes.push(Shape::rect_filled(area_rect(lost), CornerRadius::ZERO, chunk_color));
+        }
+        let fill = roster::Area { w: bar.w * fill, ..bar };
         shapes.push(Shape::rect_filled(area_rect(fill), CornerRadius::ZERO, accent));
     }
 
     let is_dead: Vec<bool> = rows.iter().map(|row| row.is_dead).collect();
-    let (_, layouts) = roster::rows(w, h, &is_dead);
-    for (row, layout) in rows.iter().zip(layouts) {
-        let layout = roster::row_placed(layout, origin.x, origin.y, ws);
+    let (density, layouts) = roster::rows(w, h, &is_dead);
+    // Rows still sliding go last, over an opaque ground, so a row they pass is hidden under them.
+    let sliding = |row: &RosterRow| roster::slides_over(row.is_dead, row.place.as_ref(), animation);
+    let staying = rows.iter().zip(&layouts).filter(|(row, _)| !sliding(row));
+    let moving = rows.iter().zip(&layouts).filter(|(row, _)| sliding(row));
+    for (row, layout) in staying.chain(moving) {
+        let at = |dead: bool| {
+            let moving = roster::moving_row(w, density, *layout, row.place.as_ref(), dead, animation);
+            roster::row_placed(moving, origin.x, origin.y, ws)
+        };
+        let layout = at(row.is_dead);
+        if sliding(row) {
+            shapes.push(Shape::rect_filled(
+                area_rect(layout.area),
+                CornerRadius::ZERO,
+                color_from_rgb(roster::BACKGROUND_RGB),
+            ));
+        }
         if let Some(sink) = sinks.players.as_deref_mut() {
             sink.push(PlayerBuildHoverRegion {
                 rect: area_rect(layout.area),
@@ -2386,6 +2505,19 @@ fn team_roster_shapes(
                 clan_tag: row.clan_tag.clone(),
             });
         }
+        // A row that just sank fades from its alive style to its dead one as it shrinks.
+        let dead_style = row.dead_style(animation);
+        if row.is_dead && dead_style < 1.0 {
+            let alive = RosterRow { is_dead: false, ..row.clone() };
+            let mut faded = Vec::new();
+            roster_row_shapes(&mut faded, side, &alive, &at(false), textures, ctx, text_resolver, ws, None, animation);
+            // What the alive layout puts past the shrinking row is left off.
+            let area = area_rect(layout.area);
+            faded.retain(|shape| area.contains_rect(shape.visual_bounding_rect()));
+            fade_shapes(&mut faded, 1.0 - dead_style);
+            shapes.extend(faded);
+        }
+        let first = shapes.len();
         roster_row_shapes(
             shapes,
             side,
@@ -2396,7 +2528,11 @@ fn team_roster_shapes(
             text_resolver,
             ws,
             sinks.consumables.as_deref_mut(),
+            animation,
         );
+        if row.is_dead {
+            fade_shapes(&mut shapes[first..], dead_style);
+        }
     }
 }
 
@@ -2411,6 +2547,7 @@ fn roster_row_shapes(
     text_resolver: &dyn TextResolver,
     ws: f32,
     hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
+    animation: Option<AnimationClock>,
 ) {
     let font = |size: f32| game_font(size * ws);
     let accent_rgb = side.accent_rgb();
@@ -2503,7 +2640,9 @@ fn roster_row_shapes(
     }
 
     match layout.detail {
-        Some(detail) => roster_detail_shapes(shapes, row, &player_text, detail, textures, ctx, text_resolver, ws),
+        Some(detail) => {
+            roster_detail_shapes(shapes, row, &player_text, detail, textures, ctx, text_resolver, ws, animation);
+        }
         None => {
             let player = fitted_galley(ctx, &player_text, &player_font, player_color, player_room);
             push_line_text(shapes, player, ship_end + dot_room + gap, title);
@@ -2511,11 +2650,11 @@ fn roster_row_shapes(
     }
 
     if let Some(strip) = layout.consumables {
-        roster_consumable_shapes(shapes, row, layout, strip, textures, ctx, ws, hover_regions);
+        roster_consumable_shapes(shapes, row, layout, strip, textures, ctx, ws, hover_regions, animation);
     }
 
-    if let (Some(bar), Some(hp)) = (layout.hp_bar, row.hp) {
-        roster_hp_bar_shapes(shapes, row, hp, bar);
+    if let (Some(bar), Some(hp), Some(shown)) = (layout.hp_bar, row.hp, row.shown_health(animation)) {
+        roster_hp_bar_shapes(shapes, row, hp, shown, bar);
         if let Some(line) = layout.hp_text {
             let text = format_number_egui(hp.current.max(0.0) as i64);
             let hp_font = font(roster::HP_TEXT_SIZE);
@@ -2537,13 +2676,14 @@ fn roster_detail_shapes(
     ctx: &egui::Context,
     text_resolver: &dyn TextResolver,
     ws: f32,
+    animation: Option<AnimationClock>,
 ) {
     let small = game_font(roster::SMALL_TEXT_SIZE * ws);
     let gap = roster::GAP * ws;
-    let labels: Vec<Arc<egui::Galley>> = row
-        .badges
+    let badges: Vec<(&RosterBadge, Fade)> = row.drawn_badges().collect();
+    let labels: Vec<Arc<egui::Galley>> = badges
         .iter()
-        .map(|badge| {
+        .map(|(badge, _)| {
             let (text, color) = match badge {
                 RosterBadge::Support(support) => (
                     support.remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default(),
@@ -2557,11 +2697,10 @@ fn roster_detail_shapes(
         })
         .collect();
     // Badge widths are worked out at the panel's own scale, as the layout is.
-    let widths: Vec<f32> = row
-        .badges
+    let widths: Vec<f32> = badges
         .iter()
         .zip(&labels)
-        .map(|(badge, label)| {
+        .map(|((badge, _), label)| {
             let label_w = if label.text().is_empty() { 0.0 } else { label.size().x / ws };
             match badge {
                 RosterBadge::Support(_) => roster::support_badge_width(label_w),
@@ -2578,18 +2717,22 @@ fn roster_detail_shapes(
     push_line_text(shapes, name, detail.x, detail);
 
     let cy = detail.y + detail.h * 0.5;
-    let size = roster::BADGE_SIZE * ws;
-    for ((badge, label), width) in row.badges.iter().zip(labels).zip(&widths).take(shown) {
+    let full = roster::BADGE_SIZE * ws;
+    for (((badge, fade), label), width) in badges.iter().zip(labels).zip(&widths).take(shown) {
         let width = width * ws;
+        let opacity = fade.opacity(animation);
+        let size = full * fade.scale(animation);
+        let first = shapes.len();
         match badge {
             RosterBadge::Support(support) => {
-                let icon = Rect::from_min_size(Pos2::new(x, cy - size * 0.5), Vec2::splat(size));
+                let icon_center = Pos2::new(x + full * 0.5, cy);
+                let icon = Rect::from_center_size(icon_center, Vec2::splat(size));
                 match textures.consumable_icons.and_then(|icons| icons.get(&support.icon_key)) {
                     Some(texture) => push_texture(shapes, texture, icon, Color32::WHITE),
                     None => shapes.push(Shape::circle_filled(icon.center(), size * 0.5, Color32::from_gray(90))),
                 }
                 if !label.text().is_empty() {
-                    push_line_text(shapes, label, x + size + roster::BADGE_LABEL_GAP * ws, detail);
+                    push_line_text(shapes, label, x + full + roster::BADGE_LABEL_GAP * ws, detail);
                 }
             }
             RosterBadge::PingMark { color, .. } => {
@@ -2599,6 +2742,7 @@ fn roster_detail_shapes(
                 push_line_text(shapes, label, x + roster::BADGE_PAD_X * ws, detail);
             }
         }
+        fade_shapes(&mut shapes[first..], opacity);
         x += width + gap;
     }
 }
@@ -2614,6 +2758,7 @@ fn roster_consumable_shapes(
     ctx: &egui::Context,
     ws: f32,
     mut hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
+    animation: Option<AnimationClock>,
 ) {
     use wows_minimap_renderer::draw_command::ChargeCount;
 
@@ -2641,6 +2786,12 @@ fn roster_consumable_shapes(
             }
             None => shapes.push(Shape::rect_filled(slot_rect, CornerRadius::ZERO, color_from_rgba([60, 60, 60], 0.7))),
         }
+        if let Some(lit) = consumable.activated_at {
+            let alpha = transition::FLASH_ALPHA * (1.0 - transition::eased(animation, lit, transition::FLASH));
+            if alpha > 0.0 {
+                shapes.push(Shape::rect_filled(slot_rect, CornerRadius::ZERO, color_from_rgba([255, 255, 255], alpha)));
+            }
+        }
 
         // Unlimited consumables stay blank; no number says "no cap". The
         // label and its 1 px shadow stay inside the slot.
@@ -2665,29 +2816,35 @@ fn roster_hp_bar_shapes(
     shapes: &mut Vec<Shape>,
     row: &RosterRow,
     hp: wows_minimap_renderer::draw_command::HitPoints,
+    (fill, chunk): (f32, f32),
     bar: roster::Area,
 ) {
     shapes.push(Shape::rect_filled(area_rect(bar), CornerRadius::ZERO, color_from_rgba(roster::HP_TRACK_RGB, 0.86)));
-    let fill_w = bar.w * hp.fraction();
+    let fill_w = bar.w * fill;
     shapes.push(Shape::rect_filled(
         area_rect(roster::Area { w: fill_w, ..bar }),
         CornerRadius::ZERO,
-        hp_bar_color_egui(hp.fraction()),
+        hp_bar_color_egui(fill),
     ));
-    let Some(color) = row.heal_availability.healable_rgb() else { return };
-    if hp.healable <= 0.0 {
-        return;
+    if let Some(color) = row.heal_availability.healable_rgb()
+        && hp.healable > 0.0
+    {
+        let bright_w = (bar.w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, bar.w - fill_w);
+        if bright_w > 0.0 {
+            let bright = roster::Area { x: bar.x + fill_w, w: bright_w, ..bar };
+            shapes.push(Shape::rect_filled(area_rect(bright), CornerRadius::ZERO, color_from_rgba(color, 0.85)));
+        }
+        let dim_w = ((bar.w * (hp.healable / hp.max)).min(bar.w - fill_w) - bright_w).max(0.0);
+        if dim_w > 0.0 {
+            let dim = roster::Area { x: bar.x + fill_w + bright_w, w: dim_w, ..bar };
+            let dim_color = color_from_rgba(wows_minimap_renderer::panel_math::darken(color, 0.5), 0.85);
+            shapes.push(Shape::rect_filled(area_rect(dim), CornerRadius::ZERO, dim_color));
+        }
     }
-    let bright_w = (bar.w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, bar.w - fill_w);
-    if bright_w > 0.0 {
-        let bright = roster::Area { x: bar.x + fill_w, w: bright_w, ..bar };
-        shapes.push(Shape::rect_filled(area_rect(bright), CornerRadius::ZERO, color_from_rgba(color, 0.85)));
-    }
-    let dim_w = ((bar.w * (hp.healable / hp.max)).min(bar.w - fill_w) - bright_w).max(0.0);
-    if dim_w > 0.0 {
-        let dim = roster::Area { x: bar.x + fill_w + bright_w, w: dim_w, ..bar };
-        let dim_color = color_from_rgba(wows_minimap_renderer::panel_math::darken(color, 0.5), 0.85);
-        shapes.push(Shape::rect_filled(area_rect(dim), CornerRadius::ZERO, dim_color));
+    if chunk > fill {
+        let lost = roster::Area { x: bar.x + fill_w, w: bar.w * (chunk - fill), ..bar };
+        let chunk_color = color_from_rgba(transition::CHUNK_RGB, transition::CHUNK_ALPHA);
+        shapes.push(Shape::rect_filled(area_rect(lost), CornerRadius::ZERO, chunk_color));
     }
 }
 
@@ -2804,6 +2961,7 @@ mod camera_direction_tests {
             &DefaultTextResolver,
             None,
             None,
+            None,
         );
 
         let [Shape::Path(path)] = shapes.as_slice() else { panic!("one filled path, got {shapes:?}") };
@@ -2873,6 +3031,7 @@ mod camera_direction_tests {
                 &DefaultTextResolver,
                 None,
                 None,
+                None,
             );
             surveillance_shapes = draw_command_to_shapes(
                 &surveillance,
@@ -2882,6 +3041,7 @@ mod camera_direction_tests {
                 &DrawCommandLabelOptions::default(),
                 None,
                 &DefaultTextResolver,
+                None,
                 None,
                 None,
             );

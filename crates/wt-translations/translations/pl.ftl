@@ -1168,6 +1168,7 @@ ui-renderer-settings-chat_label = Czat
 ui-renderer-settings-kill_feed = Lista zabójstw
 ui-renderer-settings-score_label = Wynik
 ui-renderer-settings-score_timers = Liczniki punktów
+ui-renderer-settings-animations = Animacje
 ui-renderer-settings-team_advantage = Przewaga drużyny
 ui-renderer-settings-team_rosters = Składy drużyn
 ui-renderer-settings-stats_panel = Panel statystyk

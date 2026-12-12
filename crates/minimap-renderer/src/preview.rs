@@ -20,6 +20,7 @@ use crate::drawing::DrawnRegion;
 use crate::drawing::ImageTarget;
 use crate::drawing::RosterFocus;
 use crate::render_scale::RenderScale;
+use crate::transition::AnimationClock;
 use crate::viewport::MapViewport;
 use wowsunpack::data::Version;
 
@@ -137,7 +138,14 @@ impl PreviewRenderer {
     /// Takes any sequence of borrowed commands, so a caller showing a subset
     /// of a track filters it here rather than cloning the commands it keeps.
     pub fn render<'a>(&mut self, commands: impl IntoIterator<Item = &'a DrawCommand>) -> RgbImage {
-        self.draw(MapViewport::default(), RenderScale::ONE, commands);
+        self.draw(MapViewport::default(), RenderScale::ONE, None, commands);
+        self.target.frame()
+    }
+
+    /// One frame of `commands`, drawn over the whole map with their
+    /// transitions placed at `animation`.
+    pub fn render_animated(&mut self, animation: Option<AnimationClock>, commands: &[DrawCommand]) -> RgbImage {
+        self.draw(MapViewport::default(), RenderScale::ONE, animation, commands);
         self.target.frame()
     }
 
@@ -148,27 +156,28 @@ impl PreviewRenderer {
     /// is shared by every preview of a map: one that remembered a zoom would
     /// zoom the others with it.
     pub fn render_at(&mut self, viewport: MapViewport, commands: &[DrawCommand]) -> RgbImage {
-        self.draw(viewport, RenderScale::ONE, commands);
+        self.draw(viewport, RenderScale::ONE, None, commands);
         self.target.frame()
     }
 
     /// One frame of `commands` at `scale`, written over `out` as tightly packed opaque BGRA rows,
     /// the layout a texture takes, with the roster rows `focus` names styled as pointed at or
-    /// opened.
+    /// opened, and transitions placed at `animation`.
     ///
     /// The regions are handed back with the frame rather than kept: one renderer is shared by
     /// every preview of a map, so regions left on it would belong to whichever frame was drawn
-    /// last. The scale and focus are given per frame for the same reason.
+    /// last. The scale, focus and clock are given per frame for the same reason.
     pub fn render_regions_bgra(
         &mut self,
         viewport: MapViewport,
         scale: RenderScale,
         focus: RosterFocus,
+        animation: Option<AnimationClock>,
         commands: &[DrawCommand],
         out: &mut Vec<u8>,
     ) -> DrawnFrame {
         self.target.set_roster_focus(focus);
-        self.draw(viewport, scale, commands);
+        self.draw(viewport, scale, animation, commands);
         self.target.set_roster_focus(RosterFocus::default());
         self.target.write_bgra(out);
 
@@ -183,10 +192,12 @@ impl PreviewRenderer {
         &mut self,
         viewport: MapViewport,
         scale: RenderScale,
+        animation: Option<AnimationClock>,
         commands: impl IntoIterator<Item = &'a DrawCommand>,
     ) {
         self.target.set_map_viewport(viewport);
         self.target.set_render_scale(scale);
+        self.target.set_animation_clock(animation);
         self.target.begin_frame();
         for command in commands {
             self.target.draw(command);

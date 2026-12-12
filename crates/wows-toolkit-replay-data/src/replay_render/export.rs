@@ -22,6 +22,8 @@ use wows_minimap_renderer::encoder::EncoderStatus;
 use wows_minimap_renderer::error::VideoError;
 use wows_minimap_renderer::timing::ExportTiming;
 use wows_minimap_renderer::timing::ExportWindow;
+use wows_minimap_renderer::transition::AnimationClock;
+use wows_minimap_renderer::transition::RETAINED_RATE;
 use wows_minimap_renderer::video::CodecChoice;
 use wows_replays::types::GameClock;
 use wt_translations::t;
@@ -255,6 +257,15 @@ impl ExportFrames {
     pub fn duration_seconds(&self) -> f32 {
         self.window.seconds()
     }
+
+    /// The clock and speed the frame last yielded places its transitions at;
+    /// `None` with animations off, or before the first frame.
+    pub fn animation_clock(&self) -> Option<AnimationClock> {
+        let index = self.written.checked_sub(1)?;
+        let at = GameClock(self.window.start().seconds() + self.step * index as f32);
+
+        self.layers.options.animations.then(|| AnimationClock::new(at, self.rate).within(RETAINED_RATE))
+    }
 }
 
 impl Iterator for ExportFrames {
@@ -363,13 +374,16 @@ pub fn encode_track(
     // The encoder writes `output` only once it finishes, so a cancelled encode leaves whatever was
     // there before untouched.
     let total = frames.len() as u64;
-    for (index, commands) in frames.enumerate() {
+    let mut frames = frames;
+    let mut index = 0;
+    while let Some(commands) = frames.next() {
         if cancel.load(Ordering::Relaxed) {
             return Err(ExportError::Cancelled);
         }
-        let image = drawing.render(&commands);
+        let image = drawing.render_animated(frames.animation_clock(), &commands);
         encoder.submit_frame(&image).map_err(|report| ExportError::Frame { index, report })?;
-        progress(ExportProgress { done: index as u64 + 1, total, stage: ExportStage::Encoding });
+        index += 1;
+        progress(ExportProgress { done: index as u64, total, stage: ExportStage::Encoding });
     }
     if cancel.load(Ordering::Relaxed) {
         return Err(ExportError::Cancelled);

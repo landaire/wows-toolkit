@@ -56,6 +56,9 @@ use wows_minimap_renderer::timing::SPEED_LADDER;
 use wows_minimap_renderer::toggles::TOGGLES;
 use wows_minimap_renderer::toggles::Toggle;
 use wows_minimap_renderer::trail::BakedTrails;
+use wows_minimap_renderer::transition::AnimationClock;
+use wows_minimap_renderer::transition::Change;
+use wows_minimap_renderer::transition::Fade;
 use wows_minimap_renderer::viewport::MapViewport;
 use wows_replay_insights::timeline::HealthSnapshot;
 use wows_replay_insights::timeline::KIND_COUNT;
@@ -697,7 +700,7 @@ fn a_batch_draws_the_saved_layers() {
     assert_eq!(crate::minimap_preview::layout_for(&options), SidePanelLayout::StatsPanel, "on its own canvas");
     assert!(options.show_ship_config, "the saved range circles are filmed");
     assert!(
-        !should_draw_command(&DrawCommand::KillFeed { entries: Vec::new() }, &options, show_dead_ships),
+        !should_draw_command(&DrawCommand::KillFeed { entries: Vec::new(), arrival: None }, &options, show_dead_ships),
         "and the kill feed it replaces is not"
     );
 }
@@ -808,6 +811,7 @@ fn dead_ship(entity: u32, player: &str) -> DrawCommand {
         is_self: false,
         player_name: Some(player.to_owned()),
         ship_name: None,
+        sinking: None,
     }
 }
 
@@ -1487,7 +1491,7 @@ fn the_timer_counts_on_and_events_wait_for_their_frame() {
     };
     let mut track = track(vec![0.0, 2.0]);
     track.frames[0] = vec![timer(599.5, 10.5)];
-    track.frames[1] = vec![timer(597.5, 12.5), DrawCommand::KillFeed { entries: Vec::new() }];
+    track.frames[1] = vec![timer(597.5, 12.5), DrawCommand::KillFeed { entries: Vec::new(), arrival: None }];
 
     let between = moved_to(&track, 1.75);
     let [DrawCommand::Timer { time_remaining, elapsed, remaining }] = &between[..] else {
@@ -2110,6 +2114,7 @@ fn a_roster_icon_reads_what_the_frame_drew() {
         reload_time_secs: 0.0,
         active_remaining_secs: None,
         availability: ConsumableAvailability::Ready,
+        activated_at: None,
     };
     let commands = vec![DrawCommand::TeamRoster {
         side: RosterSide::Friendly,
@@ -2138,6 +2143,11 @@ fn a_roster_icon_reads_what_the_frame_drew() {
             seconds_since_damage: None,
             consumables: vec![consumable("Damage Control"), consumable("Repair Party")],
             badges: Vec::new(),
+            health: None,
+            place: None,
+            sunk_at: None,
+            badge_fades: Vec::new(),
+            ending_badges: Vec::new(),
         }],
     }];
     // The frame is laid out at its own size, so a canvas pixel is a window
@@ -2203,6 +2213,7 @@ fn a_ping_mark_counts_down_between_frames() {
         lifetime: Seconds::new(25.0),
         age: Seconds::new(0.0),
         color: [255, 0, 0],
+        fade: wows_minimap_renderer::transition::Fade::SETTLED,
     };
     track.frames[0] = vec![mark];
     let remaining_at = |clock: f32| {
@@ -2239,6 +2250,11 @@ fn roster_row(entity_id: EntityId) -> RosterRow {
         seconds_since_damage: None,
         consumables: Vec::new(),
         badges: Vec::new(),
+        health: None,
+        place: None,
+        sunk_at: None,
+        badge_fades: Vec::new(),
+        ending_badges: Vec::new(),
     }
 }
 
@@ -2303,6 +2319,7 @@ fn a_map_badge_hover_reads_the_badge_without_rosters() {
         support: support_buff(2, Some(5.0)),
         phase: SupportPhase::Timed { remaining: Seconds::new(5.0), duration: Seconds::new(50.0) },
         active: vec![support_buff(2, Some(5.0)), support_buff(1, Some(30.0))],
+        fade: wows_minimap_renderer::transition::Fade::SETTLED,
     }];
 
     let names: Vec<String> = ship_supports(&commands, entity_id).into_iter().map(|reading| reading.name).collect();
@@ -2323,6 +2340,7 @@ fn a_support_badge_follows_its_ship_and_counts_down() {
         support: support_buff(9, Some(1.5)),
         phase: SupportPhase::Timed { remaining: Seconds::new(1.5), duration: Seconds::new(50.0) },
         active: vec![support_buff(9, Some(1.5))],
+        fade: wows_minimap_renderer::transition::Fade::SETTLED,
     };
     track.frames[0] = vec![drawn_ship(7, "seven", 10.0, false), badge(10.0)];
     track.frames[1] = vec![drawn_ship(7, "seven", 30.0, false), badge(30.0)];
@@ -2357,6 +2375,7 @@ fn support_times_count_down_between_frames() {
         support: support_buff(1, Some(20.0)),
         phase: SupportPhase::Timed { remaining: Seconds::new(20.0), duration: Seconds::new(50.0) },
         active: vec![support_buff(1, Some(20.0)), support_buff(2, None)],
+        fade: wows_minimap_renderer::transition::Fade::SETTLED,
     };
     track.frames[0] = vec![drawn_ship(7, "seven", 10.0, false), badge, roster];
     let moved = moved_to(&track, 11.5);
@@ -2594,7 +2613,7 @@ fn the_stats_panel_switch_decides_what_reaches_the_frame() {
     let mut track = track(vec![0.0]);
     track.frames[0] = vec![
         DrawCommand::StatsPanel { x: 768, width: 250 },
-        DrawCommand::KillFeed { entries: Vec::new() },
+        DrawCommand::KillFeed { entries: Vec::new(), arrival: None },
         DrawCommand::TeamRoster { side: RosterSide::Friendly, x: 0, y: 0, width: 200, height: 400, rows: Vec::new() },
     ];
     let kinds = |options: &RenderOptions| -> Vec<&'static str> {
@@ -3552,4 +3571,68 @@ fn placed_ranges_are_told_once_this_end_is_the_frame_source() {
     state.lock().frame_source_id = 1;
     report.report(&link, replay_id);
     assert_eq!(told(&sent), 1, "and again on taking over once more");
+}
+
+/// A transition a baked frame carries is drawn between that frame and the next as evaluating it
+/// at the drawn clock gives, so a hit eases, and a sonar mark that ended fades, at the playback
+/// clock rather than the bake's.
+#[test]
+fn transitions_between_baked_frames_are_placed_at_the_drawn_clock() {
+    let ship = EntityId::from(4u32);
+    let health = wows_minimap_renderer::transition::Track {
+        settled: 1.0,
+        changes: vec![Change { at: GameClock(10.0), to: 0.4 }],
+    };
+    let bar = |x: f32| DrawCommand::HealthBar {
+        entity_id: ship,
+        pos: MinimapPos { x, y: 100.0 },
+        fraction: 0.4,
+        fill_color: [0, 255, 0],
+        background_color: [50, 50, 50],
+        background_alpha: 0.7,
+        health: Some(health.clone()),
+    };
+    let ended_mark = DrawCommand::PingedShip {
+        entity_id: ship,
+        owner_id: EntityId::from(9u32),
+        pos: MinimapPos { x: 100.0, y: 100.0 },
+        yaw: 0.0,
+        source_bearing: 0.0,
+        ring: 0,
+        hits: 1,
+        remaining: Seconds::new(0.1),
+        lifetime: Seconds::new(30.0),
+        age: Seconds::new(29.9),
+        color: [255, 0, 255],
+        fade: Fade { appeared: None, ended: Some(GameClock(10.0)) },
+    };
+    let mut track = track(vec![10.0, 10.5]);
+    track.frames = vec![vec![bar(100.0), ended_mark], vec![bar(110.0)]];
+    let rate = PlaybackRate::new(2.0).expect("a positive rate");
+
+    for clock in [10.0, 10.2, 10.45] {
+        let drawn = moved_to(&track, clock);
+        let at = Some(AnimationClock::new(GameClock(clock), rate));
+
+        let carried = drawn
+            .iter()
+            .find_map(|command| match command {
+                DrawCommand::HealthBar { health: Some(carried), .. } => Some(carried),
+                _ => None,
+            })
+            .expect("the bar keeps its track between frames");
+        assert_eq!(carried.fill(at), health.fill(at), "fill at {clock}");
+        assert_eq!(carried.damage_chunk(at), health.damage_chunk(at), "chunk at {clock}");
+
+        let fade = drawn
+            .iter()
+            .find_map(|command| match command {
+                DrawCommand::PingedShip { fade, .. } => Some(*fade),
+                _ => None,
+            })
+            .expect("an ended mark is drawn on while it fades");
+        assert_eq!(fade.opacity(at), Fade { appeared: None, ended: Some(GameClock(10.0)) }.opacity(at));
+    }
+    let halfway = Some(AnimationClock::new(GameClock(10.2), rate));
+    assert!(health.fill(halfway) < 1.0 && health.fill(halfway) > 0.4, "the hit is part way down at 10.2");
 }

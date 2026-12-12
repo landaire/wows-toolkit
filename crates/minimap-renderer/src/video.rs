@@ -28,6 +28,7 @@ use crate::timing::ExportTiming;
 use crate::timing::ExportWindow;
 use crate::timing::FPS;
 use crate::timing::PlaybackRate;
+use crate::transition::AnimationClock;
 
 #[derive(Clone, Debug)]
 pub enum DumpMode {
@@ -286,6 +287,9 @@ impl VideoEncoder {
             // torpedoes (paced by the render clock) animate between packets.
             let frame_seconds = self.window.start().seconds() + index as f32 * self.frame_step;
             renderer.set_render_clock(GameClock(frame_seconds));
+            target.set_animation_clock(
+                renderer.options.animations.then(|| AnimationClock::new(GameClock(frame_seconds), self.rate)),
+            );
 
             renderer.populate_players(controller);
             renderer.update_squadron_info(controller);
@@ -466,6 +470,8 @@ impl VideoEncoder {
         target: &mut ImageTarget,
     ) -> rootcause::Result<(), VideoError> {
         self.draw_frames(self.frame_count, controller, renderer, target);
+        // The final state is drawn settled.
+        target.set_animation_clock(None);
 
         let mut writer = BufWriter::new(stdout().lock());
 

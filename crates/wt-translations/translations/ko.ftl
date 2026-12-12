@@ -988,6 +988,7 @@ ui-renderer-settings-chat_label = 채팅
 ui-renderer-settings-kill_feed = 격침 피드
 ui-renderer-settings-score_label = 점수
 ui-renderer-settings-score_timers = 점수 타이머
+ui-renderer-settings-animations = 애니메이션
 ui-renderer-settings-team_advantage = 팀 우위
 ui-renderer-settings-team_rosters = 팀 명단
 ui-renderer-settings-stats_panel = 통계 패널

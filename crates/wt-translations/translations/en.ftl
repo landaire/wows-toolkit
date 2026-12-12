@@ -1839,6 +1839,7 @@ ui-renderer-settings-chat_label = Chat
 ui-renderer-settings-kill_feed = Kill Feed
 ui-renderer-settings-score_label = Score
 ui-renderer-settings-score_timers = Score Timers
+ui-renderer-settings-animations = Animations
 ui-renderer-settings-team_advantage = Team Advantage
 ui-renderer-settings-team_rosters = Team Rosters
 ui-renderer-settings-stats_panel = Stats Panel

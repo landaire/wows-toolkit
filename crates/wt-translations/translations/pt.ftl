@@ -1086,6 +1086,7 @@ ui-renderer-settings-chat_label = Chat
 ui-renderer-settings-kill_feed = Feed de eliminações
 ui-renderer-settings-score_label = Pontuação
 ui-renderer-settings-score_timers = Temporizadores de pontuação
+ui-renderer-settings-animations = Animações
 ui-renderer-settings-team_advantage = Vantagem da equipa
 ui-renderer-settings-team_rosters = Listas das equipas
 ui-renderer-settings-stats_panel = Painel de estatísticas

@@ -1109,8 +1109,18 @@ impl WebApp {
         let text_resolver = DefaultTextResolver;
 
         for cmd in commands {
-            let cmd_shapes =
-                draw_command_to_shapes(cmd, transform, &textures, ctx, &label_opts, None, &text_resolver, None, None);
+            let cmd_shapes = draw_command_to_shapes(
+                cmd,
+                transform,
+                &textures,
+                ctx,
+                &label_opts,
+                None,
+                &text_resolver,
+                None,
+                None,
+                None,
+            );
             let target_painter = if cmd.is_hud() { painter } else { map_painter };
             let clipped = command_clip_rect(cmd, transform).map(|rect| target_painter.with_clip_rect(rect));
             let target_painter = clipped.as_ref().unwrap_or(target_painter);

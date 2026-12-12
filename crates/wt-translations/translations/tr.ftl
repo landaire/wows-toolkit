@@ -960,6 +960,7 @@ ui-renderer-settings-chat_label = Sohbet
 ui-renderer-settings-kill_feed = Öldürme Akışı
 ui-renderer-settings-score_label = Puan
 ui-renderer-settings-score_timers = Puan Sayaçları
+ui-renderer-settings-animations = Animasyonlar
 ui-renderer-settings-team_advantage = Takım Avantajı
 ui-renderer-settings-team_rosters = Takım Kadroları
 ui-renderer-settings-stats_panel = İstatistik Paneli

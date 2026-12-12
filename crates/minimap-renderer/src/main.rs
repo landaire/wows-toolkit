@@ -126,6 +126,10 @@ struct Args {
     #[arg(long)]
     no_chat: bool,
 
+    /// Draw every state change at once rather than easing it in
+    #[arg(long)]
+    no_animations: bool,
+
     /// Show position trail heatmap (rainbow coloring)
     #[arg(long)]
     show_trails: bool,
@@ -163,6 +167,17 @@ struct Args {
     /// video. By default rendering begins at battle start.
     #[arg(long)]
     include_pre_battle: bool,
+
+    /// Start the video this many seconds into the stretch it would otherwise
+    /// cover: after the battle starts, or after the replay does with
+    /// --include-pre-battle.
+    #[arg(long, value_name = "SECONDS", value_parser = window_seconds)]
+    from: Option<f32>,
+
+    /// End the video this many seconds into the same stretch. Must be after
+    /// --from.
+    #[arg(long, value_name = "SECONDS", value_parser = window_seconds)]
+    to: Option<f32>,
 
     /// Fit the rendered stretch of the replay into a video this many seconds
     /// long, from 1 to 600. The default is 60. Mutually exclusive with --speed.
@@ -383,6 +398,7 @@ fn main() -> Result<(), Report> {
         no_armament: args.no_armament,
         no_kill_feed: args.no_kill_feed,
         no_chat: args.no_chat,
+        no_animations: args.no_animations,
         show_trails: args.show_trails,
         no_dead_trails: args.no_dead_trails,
         show_speed_trails: args.show_speed_trails,
@@ -471,8 +487,15 @@ fn main() -> Result<(), Report> {
         info!(start = %render_start, "Skipping pre-battle phase");
     }
 
-    let Some(window) = ExportWindow::new(render_start, session.total_duration()) else {
-        bail!("the replay ends at {} before the video would start at {render_start}", session.total_duration());
+    if let (Some(from), Some(to)) = (args.from, args.to)
+        && to <= from
+    {
+        bail!("--to ({to}) must be after --from ({from})");
+    }
+    let end = args.to.map_or(session.total_duration(), |to| (render_start + to).min(session.total_duration()));
+    let start = render_start + args.from.unwrap_or(0.0);
+    let Some(window) = ExportWindow::new(start, end) else {
+        bail!("the video would end at {end} before it starts at {start}");
     };
 
     let (cw, ch) = target.canvas_size();
@@ -588,6 +611,16 @@ fn main() -> Result<(), Report> {
 
     info!("Done");
     Ok(())
+}
+
+/// A window edge in seconds: finite and not negative.
+fn window_seconds(text: &str) -> Result<f32, String> {
+    let seconds: f32 = text.parse().map_err(|err| format!("{err}"))?;
+    if seconds.is_finite() && seconds >= 0.0 {
+        Ok(seconds)
+    } else {
+        Err(format!("{text} is not a finite number of seconds at or after zero"))
+    }
 }
 
 fn available_codecs_for(kind: EncoderKind, status: &wows_minimap_renderer::encoder::EncoderStatus) -> String {

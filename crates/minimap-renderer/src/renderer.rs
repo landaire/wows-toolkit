@@ -66,11 +66,15 @@ use crate::draw_command::ChatEntry;
 use crate::draw_command::ConsumableAvailability;
 use crate::draw_command::DamageBreakdownEntry;
 use crate::draw_command::DrawCommand;
+use crate::draw_command::EndingBadge;
 use crate::draw_command::FontHint;
 use crate::draw_command::HitPoints;
+use crate::draw_command::KillFeedArrival;
 use crate::draw_command::KillFeedEntry;
 use crate::draw_command::PingMarkArcs;
 use crate::draw_command::RibbonCount;
+use crate::draw_command::RosterBadge;
+use crate::draw_command::RosterRow;
 use crate::draw_command::RowShade;
 use crate::draw_command::STATS_RIBBON_CELL_W;
 use crate::draw_command::STATS_RIBBON_ROW_H;
@@ -78,6 +82,7 @@ use crate::draw_command::SUBMARINE_PALETTE;
 use crate::draw_command::Seconds;
 use crate::draw_command::ShipConfigCircleKind;
 use crate::draw_command::ShipVisibility;
+use crate::draw_command::Sinking;
 use crate::draw_command::SupportBuff;
 use crate::draw_command::SupportPhase;
 use crate::draw_command::TargetCertainty;
@@ -85,6 +90,12 @@ use crate::map_data;
 use crate::timing::PlaybackRate;
 use crate::trail::BakedTrails;
 use crate::trail::hue_to_rgb;
+use crate::transition;
+use crate::transition::History;
+use crate::transition::Lerp;
+use crate::transition::Presence;
+use crate::transition::RowPlace;
+use crate::transition::Track;
 
 use crate::HUD_HEIGHT;
 use crate::MINIMAP_SIZE;
@@ -480,6 +491,248 @@ struct LivePingMark {
     color: [u8; 3],
 }
 
+/// How a live ship's icon was last drawn, for the fade when it sinks.
+#[derive(Debug, Clone, Copy)]
+struct ShipLook {
+    color: Option<[u8; 3]>,
+    visibility: ShipVisibility,
+    opacity: f32,
+}
+
+/// Tells a roster badge apart from the others on its row from frame to frame.
+#[derive(Debug, Clone, PartialEq)]
+enum BadgeKey {
+    Support { caster: EntityId, icon_key: String },
+    PingMark { color: [u8; 3] },
+}
+
+impl BadgeKey {
+    fn of(badge: &RosterBadge) -> Self {
+        match badge {
+            RosterBadge::Support(support) => {
+                Self::Support { caster: support.caster_id, icon_key: support.icon_key.clone() }
+            }
+            RosterBadge::PingMark { color, .. } => Self::PingMark { color: *color },
+        }
+    }
+}
+
+/// What the renderer remembers between frames so that its commands carry the
+/// state changes a rasterizer eases. Every change starts at the clock of the
+/// first frame that drew it.
+#[derive(Default)]
+struct Animation {
+    map_health: HashMap<EntityId, History<f32>>,
+    roster_health: HashMap<EntityId, History<f32>>,
+    roster_places: HashMap<EntityId, History<RowPlace>>,
+    /// Roster rows the last frame drew alive.
+    roster_alive: HashSet<EntityId>,
+    roster_sunk: HashMap<EntityId, GameClock>,
+    /// Consumables running in the last frame, by ship and icon.
+    consumables_running: HashSet<(EntityId, String)>,
+    consumables_activated: HashMap<(EntityId, String), GameClock>,
+    /// Live ships the last frame drew.
+    ships_drawn: HashMap<EntityId, ShipLook>,
+    sinkings: HashMap<EntityId, Sinking>,
+    /// The friendly and the enemy score.
+    scores: [Option<History<f32>>; 2],
+    /// The kill feed's entries in the last frame, by victim and clock; `None`
+    /// before any frame drew the feed.
+    kill_feed: Option<Vec<(EntityId, GameClock)>>,
+    kill_feed_arrival: Option<KillFeedArrival>,
+    ping_marks: Presence<(EntityId, EntityId), DrawCommand>,
+    support_badges: Presence<EntityId, DrawCommand>,
+    roster_badges: Presence<(EntityId, BadgeKey), (EntityId, RosterBadge)>,
+}
+
+impl Animation {
+    /// The score bar's two fills.
+    fn scores(&mut self, at: GameClock, scores: [f32; 2], retention: f32) -> [Option<Track<f32>>; 2] {
+        let mut tracks = [None, None];
+        for ((history, score), track) in self.scores.iter_mut().zip(scores).zip(&mut tracks) {
+            match history {
+                Some(history) => {
+                    history.observe(at, score, retention);
+                    *track = history.track();
+                }
+                None => *history = Some(History::new(score)),
+            }
+        }
+
+        tracks
+    }
+
+    /// Records the live ships a frame drew. One drawn alive again (a respawn)
+    /// sinks afresh next time.
+    fn drew_ships(&mut self, drawn: HashMap<EntityId, ShipLook>) {
+        self.sinkings.retain(|entity_id, _| !drawn.contains_key(entity_id));
+        self.ships_drawn = drawn;
+    }
+
+    /// The fade of `entity_id`'s live icon into its dead marker, for a ship
+    /// the frames before drew alive.
+    fn sinking(&mut self, entity_id: EntityId, at: GameClock, retention: f32) -> Option<Sinking> {
+        if let Some(sinking) = self.sinkings.get(&entity_id) {
+            return (at - sinking.at <= retention).then_some(*sinking);
+        }
+        let look = self.ships_drawn.get(&entity_id)?;
+        let sinking = Sinking { at, color: look.color, visibility: look.visibility, opacity: look.opacity };
+        self.sinkings.insert(entity_id, sinking);
+
+        Some(sinking)
+    }
+
+    /// How the kill feed's entries, `keys` oldest first, last changed.
+    fn kill_feed(
+        &mut self,
+        at: GameClock,
+        keys: Vec<(EntityId, GameClock)>,
+        retention: f32,
+    ) -> Option<KillFeedArrival> {
+        if let Some(previous) = &self.kill_feed {
+            let added = keys.iter().filter(|key| !previous.contains(key)).count() as u32;
+            let moved_up = keys
+                .iter()
+                .find(|key| previous.contains(key))
+                .and_then(|first| previous.iter().position(|key| key == first))
+                .unwrap_or(0) as u32;
+            if added > 0 || moved_up > 0 {
+                self.kill_feed_arrival = Some(KillFeedArrival { at, added, moved_up });
+            }
+        }
+        self.kill_feed = Some(keys);
+
+        self.kill_feed_arrival.filter(|arrival| at - arrival.at <= retention)
+    }
+
+    /// Fills in how each row of both rosters, laid out in panels `width` by
+    /// `height`, moves, fills, fades and lights.
+    fn rosters(
+        &mut self,
+        at: GameClock,
+        mut sides: [&mut [RosterRow]; 2],
+        width: f32,
+        height: f32,
+        retention: f32,
+        fade_retention: f32,
+    ) {
+        let mut alive = HashSet::new();
+        let mut running = HashSet::new();
+        let mut current_badges = Vec::new();
+        for rows in &sides {
+            for row in rows.iter() {
+                current_badges.extend(
+                    row.badges
+                        .iter()
+                        .map(|badge| ((row.entity_id, BadgeKey::of(badge)), (row.entity_id, badge.clone()))),
+                );
+            }
+        }
+
+        for rows in sides.iter_mut() {
+            let is_dead: Vec<bool> = rows.iter().map(|row| row.is_dead).collect();
+            let (_, layouts) = crate::panel_math::roster::rows(width, height, &is_dead);
+            for (row, layout) in rows.iter_mut().zip(&layouts) {
+                let entity_id = row.entity_id;
+                let known = self.roster_places.contains_key(&entity_id);
+                let place = RowPlace { top: layout.area.y, height: layout.area.h };
+                row.place = observed(&mut self.roster_places, entity_id, at, place, retention);
+                row.health =
+                    row.hp.and_then(|hp| observed(&mut self.roster_health, entity_id, at, hp.fraction(), retention));
+
+                if row.is_dead {
+                    if !self.roster_sunk.contains_key(&entity_id) && self.roster_alive.contains(&entity_id) {
+                        self.roster_sunk.insert(entity_id, at);
+                    }
+                } else {
+                    // A row alive again (a respawn) sinks afresh next time.
+                    self.roster_sunk.remove(&entity_id);
+                    alive.insert(entity_id);
+                }
+                row.sunk_at = self.roster_sunk.get(&entity_id).copied().filter(|sunk| at - *sunk <= retention);
+
+                for consumable in &mut row.consumables {
+                    let key = (entity_id, consumable.icon_key.clone());
+                    let is_running = consumable.active_remaining_secs.is_some();
+                    if is_running && known && !self.consumables_running.contains(&key) {
+                        self.consumables_activated.insert(key.clone(), at);
+                    }
+                    consumable.activated_at =
+                        self.consumables_activated.get(&key).copied().filter(|lit| at - *lit <= retention);
+                    if is_running {
+                        running.insert(key);
+                    }
+                }
+            }
+        }
+        self.roster_alive = alive;
+        self.consumables_running = running;
+
+        let drawn = self.roster_badges.update(at, current_badges, fade_retention);
+        for ((entity_id, badge), fade) in drawn {
+            let Some(row) = sides.iter_mut().flat_map(|rows| rows.iter_mut()).find(|row| row.entity_id == entity_id)
+            else {
+                continue;
+            };
+            if !fade.is_ended() {
+                row.badge_fades.push(fade);
+            } else if !row.is_dead {
+                row.ending_badges.push(EndingBadge { badge, fade });
+            }
+        }
+    }
+}
+
+/// The track of the value `key` draws as `value` in the frame at `at`; `None`
+/// for a value first drawn now or not easing.
+fn observed<K: Eq + std::hash::Hash, T: Lerp + PartialEq>(
+    histories: &mut HashMap<K, History<T>>,
+    key: K,
+    at: GameClock,
+    value: T,
+    retention: f32,
+) -> Option<Track<T>> {
+    match histories.entry(key) {
+        std::collections::hash_map::Entry::Occupied(mut entry) => {
+            entry.get_mut().observe(at, value, retention);
+            entry.get().track()
+        }
+        std::collections::hash_map::Entry::Vacant(entry) => {
+            entry.insert(History::new(value));
+            None
+        }
+    }
+}
+
+/// `commands`, each the element keyed beside it, faded by `presence` as of the
+/// frame at `at`, with the elements that ended after them.
+fn faded<K: PartialEq + Clone>(
+    presence: &mut Presence<K, DrawCommand>,
+    at: GameClock,
+    commands: Vec<(K, DrawCommand)>,
+    retention: f32,
+) -> Vec<DrawCommand> {
+    presence
+        .update(at, commands, retention)
+        .into_iter()
+        .map(|(mut command, new_fade)| {
+            match &mut command {
+                DrawCommand::PingedShip { fade, .. } => *fade = new_fade,
+                DrawCommand::SupportBadge { fade, active, .. } => {
+                    *fade = new_fade;
+                    // An ended badge reads as nothing under a pointer.
+                    if new_fade.is_ended() {
+                        active.clear();
+                    }
+                }
+                // Only the commands above come and go with a fade.
+                _ => {}
+            }
+            command
+        })
+        .collect()
+}
+
 /// Streaming minimap renderer.
 ///
 /// Reads live state from `BattleControllerState` at each frame boundary
@@ -573,6 +826,8 @@ pub struct MinimapRenderer<'a> {
 
     /// Paces the activity feed's reflow animation in displayed time.
     playback_rate: PlaybackRate,
+
+    animation: Animation,
 }
 
 impl<'a> MinimapRenderer<'a> {
@@ -618,6 +873,7 @@ impl<'a> MinimapRenderer<'a> {
             salvo_flight_times: None,
             // Until told otherwise, frames are shown as fast as the game ran.
             playback_rate: PlaybackRate::REAL_TIME,
+            animation: Animation::default(),
         }
     }
 
@@ -631,6 +887,14 @@ impl<'a> MinimapRenderer<'a> {
     /// How much game time each second of displayed output covers.
     pub fn set_playback_rate(&mut self, rate: PlaybackRate) {
         self.playback_rate = rate;
+    }
+
+    /// How long a change, and an ended element, stay in the commands, in game
+    /// seconds; `None` with animations off.
+    fn retentions(&self) -> Option<(f32, f32)> {
+        self.options
+            .animations
+            .then(|| (transition::retention(self.playback_rate), transition::fade_retention(self.playback_rate)))
     }
 
     /// Install the shared position timeline used to smooth motion between packets.
@@ -737,6 +1001,7 @@ impl<'a> MinimapRenderer<'a> {
         self.position_history.clear();
         // Note: self_silhouette is an asset, not frame state — preserved across reset.
         self.self_entity_id = None;
+        self.animation = Animation::default();
     }
 
     /// Populate player info from controller state (once).
@@ -1530,15 +1795,23 @@ impl<'a> MinimapRenderer<'a> {
                     (None, None)
                 };
 
+                let team0 = scores[friendly_idx].score as i32;
+                let team1 = scores[enemy_idx].score as i32;
+                let [team0_track, team1_track] = match self.retentions() {
+                    Some((retention, _)) => self.animation.scores(clock, [team0 as f32, team1 as f32], retention),
+                    None => [None, None],
+                };
                 commands.push(DrawCommand::ScoreBar {
-                    team0: scores[friendly_idx].score as i32,
-                    team1: scores[enemy_idx].score as i32,
+                    team0,
+                    team1,
                     team0_color: TEAM0_COLOR,
                     team1_color: TEAM1_COLOR,
                     max_score,
                     team0_timer,
                     team1_timer,
                     advantage,
+                    team0_track,
+                    team1_track,
                 });
 
                 if let Some(breakdown) = advantage_breakdown {
@@ -2087,6 +2360,8 @@ impl<'a> MinimapRenderer<'a> {
                     if self.options.show_player_names { self.player_names.get(entity_id).cloned() } else { None };
                 let ship_name =
                     if self.options.show_ship_names { self.ship_display_names.get(entity_id).cloned() } else { None };
+                let sinking =
+                    self.retentions().and_then(|(retention, _)| self.animation.sinking(*entity_id, clock, retention));
                 commands.push(DrawCommand::DeadShip {
                     entity_id: *entity_id,
                     pos: px,
@@ -2096,6 +2371,7 @@ impl<'a> MinimapRenderer<'a> {
                     is_self: relation.is_self(),
                     player_name,
                     ship_name,
+                    sinking,
                 });
             }
         }
@@ -2106,6 +2382,7 @@ impl<'a> MinimapRenderer<'a> {
             // already placed, in color order, so each stays readable.
             let mut placed: Vec<(f32, u8)> = Vec::new();
             let mut previous_target = None;
+            let mut marks = Vec::new();
             for mark in self.live_ping_marks(controller, clock) {
                 if previous_target != Some(mark.target) {
                     placed.clear();
@@ -2138,7 +2415,7 @@ impl<'a> MinimapRenderer<'a> {
                 else {
                     continue;
                 };
-                commands.push(DrawCommand::PingedShip {
+                let command = DrawCommand::PingedShip {
                     entity_id: mark.target,
                     owner_id: mark.owner,
                     pos,
@@ -2150,7 +2427,15 @@ impl<'a> MinimapRenderer<'a> {
                     lifetime: mark.lifetime,
                     age: Seconds::new(clock - mark.marked_at),
                     color: mark.color,
-                });
+                    fade: transition::Fade::SETTLED,
+                };
+                marks.push(((mark.target, mark.owner), command));
+            }
+            match self.retentions() {
+                Some((_, fade_retention)) => {
+                    commands.extend(faded(&mut self.animation.ping_marks, clock, marks, fade_retention));
+                }
+                None => commands.extend(marks.into_iter().map(|(_, command)| command)),
             }
         }
 
@@ -2190,15 +2475,27 @@ impl<'a> MinimapRenderer<'a> {
             let Some(pos) = support_ship_px(shown.target) else {
                 continue;
             };
-            support_badges.push(DrawCommand::SupportBadge {
-                entity_id: shown.target,
-                pos,
-                support: self.support_buff(controller, shown),
-                phase: shown.phase,
-                active: active.into_iter().map(|support| self.support_buff(controller, support)).collect(),
-            });
+            support_badges.push((
+                shown.target,
+                DrawCommand::SupportBadge {
+                    entity_id: shown.target,
+                    pos,
+                    support: self.support_buff(controller, shown),
+                    phase: shown.phase,
+                    active: active.into_iter().map(|support| self.support_buff(controller, support)).collect(),
+                    fade: transition::Fade::SETTLED,
+                },
+            ));
         }
+        let support_badges = match self.retentions() {
+            Some((_, fade_retention)) if self.options.show_consumables => {
+                faded(&mut self.animation.support_badges, clock, support_badges, fade_retention)
+            }
+            _ => support_badges.into_iter().map(|(_, command)| command).collect(),
+        };
 
+        let retentions = self.retentions();
+        let mut ships_drawn = HashMap::new();
         for entity_id in &all_ship_ids {
             // Render any entity that we know is a ship (from arena state, vehicle
             // entity, or previously resolved species) OR that has a minimap position
@@ -2265,6 +2562,10 @@ impl<'a> MinimapRenderer<'a> {
                         .unwrap_or_else(|| map_info.normalized_to_minimap(&mm.pos, MINIMAP_SIZE));
                     let speed_raw = controller.vehicle_props(*entity_id).map(|p| p.server_speed_raw()).unwrap_or(0);
                     self.record_position(*entity_id, px, clock, speed_raw);
+                    ships_drawn.insert(
+                        *entity_id,
+                        ShipLook { color: Some(color), visibility: ShipVisibility::Visible, opacity: 1.0 },
+                    );
                     commands.push(DrawCommand::Ship {
                         entity_id: *entity_id,
                         pos: px,
@@ -2282,6 +2583,9 @@ impl<'a> MinimapRenderer<'a> {
                     });
                     if has_hp_bar && let Some(frac) = health_fraction {
                         let fill_color = hp_bar_color(frac);
+                        let health = retentions.and_then(|(retention, _)| {
+                            observed(&mut self.animation.map_health, *entity_id, clock, frac, retention)
+                        });
                         commands.push(DrawCommand::HealthBar {
                             entity_id: *entity_id,
                             pos: px,
@@ -2289,6 +2593,7 @@ impl<'a> MinimapRenderer<'a> {
                             fill_color,
                             background_color: HP_BAR_BG_COLOR,
                             background_alpha: HP_BAR_BG_ALPHA,
+                            health,
                         });
                     }
                     if self.options.show_submarine_status
@@ -2318,6 +2623,10 @@ impl<'a> MinimapRenderer<'a> {
                 } else {
                     continue;
                 };
+                ships_drawn.insert(
+                    *entity_id,
+                    ShipLook { color: None, visibility: ShipVisibility::Undetected, opacity: UNDETECTED_OPACITY },
+                );
                 commands.push(DrawCommand::Ship {
                     entity_id: *entity_id,
                     pos: px,
@@ -2340,6 +2649,8 @@ impl<'a> MinimapRenderer<'a> {
                 }
             }
         }
+
+        self.animation.drew_ships(ships_drawn);
 
         // 7. Planes
         if self.options.show_planes {
@@ -2700,6 +3011,7 @@ impl<'a> MinimapRenderer<'a> {
         if self.options.show_kill_feed && !self.options.stats_panel_visible() {
             let kills = controller.kills();
             let mut recent_kills = Vec::new();
+            let mut keys = Vec::new();
             for kill in kills.iter().rev() {
                 // Skip kills where the victim isn't a known player (e.g. buildings in Operations)
                 if !self.player_names.contains_key(&kill.victim) {
@@ -2707,14 +3019,17 @@ impl<'a> MinimapRenderer<'a> {
                 }
                 if clock >= kill.clock && clock <= kill.clock + KILL_FEED_DURATION {
                     recent_kills.push(self.kill_feed_entry(kill));
+                    keys.push((kill.victim, kill.clock));
                     if recent_kills.len() >= 5 {
                         break;
                     }
                 }
             }
+            keys.reverse();
+            let arrival = self.retentions().and_then(|(retention, _)| self.animation.kill_feed(clock, keys, retention));
             if !recent_kills.is_empty() {
                 recent_kills.reverse();
-                commands.push(DrawCommand::KillFeed { entries: recent_kills });
+                commands.push(DrawCommand::KillFeed { entries: recent_kills, arrival });
             }
         }
 
@@ -3085,17 +3400,20 @@ impl<'a> MinimapRenderer<'a> {
         }
 
         if self.options.show_team_rosters {
-            self.emit_team_rosters(controller, &mut commands);
+            self.emit_team_rosters(controller, clock, &mut commands);
         }
 
         commands
     }
 
-    fn emit_team_rosters(&self, controller: &BattleView<'_>, commands: &mut Vec<DrawCommand>) {
+    fn emit_team_rosters(
+        &mut self,
+        controller: &BattleView<'_>,
+        frame_clock: GameClock,
+        commands: &mut Vec<DrawCommand>,
+    ) {
         use crate::draw_command::ChargeCount as CmdChargeCount;
-        use crate::draw_command::RosterBadge;
         use crate::draw_command::RosterConsumable;
-        use crate::draw_command::RosterRow;
         use crate::draw_command::RosterSide;
 
         let dead = controller.dead_ships();
@@ -3271,6 +3589,7 @@ impl<'a> MinimapRenderer<'a> {
                                 reload_time_secs: slot.reload_time,
                                 active_remaining_secs,
                                 availability,
+                                activated_at: None,
                             }
                         })
                         .collect()
@@ -3299,6 +3618,11 @@ impl<'a> MinimapRenderer<'a> {
                 seconds_since_damage,
                 consumables,
                 badges: if is_dead { Vec::new() } else { badges.remove(&entity_id).unwrap_or_default() },
+                health: None,
+                place: None,
+                sunk_at: None,
+                badge_fades: Vec::new(),
+                ending_badges: Vec::new(),
             };
 
             if relation.is_enemy() {
@@ -3327,6 +3651,21 @@ impl<'a> MinimapRenderer<'a> {
         let roster_w = crate::TEAM_ROSTER_WIDTH as i32;
         let roster_h = MINIMAP_SIZE as i32;
         let roster_y = HUD_HEIGHT as i32;
+        match self.retentions() {
+            Some((retention, fade_retention)) => self.animation.rosters(
+                frame_clock,
+                [&mut friendly, &mut enemy],
+                roster_w as f32,
+                roster_h as f32,
+                retention,
+                fade_retention,
+            ),
+            None => {
+                for row in friendly.iter_mut().chain(&mut enemy) {
+                    row.badge_fades = vec![transition::Fade::SETTLED; row.badges.len()];
+                }
+            }
+        }
         if !friendly.is_empty() {
             commands.push(DrawCommand::TeamRoster {
                 side: RosterSide::Friendly,
@@ -3899,6 +4238,7 @@ mod ship_layer_tests {
     use wows_replays::analyzer::Analyzer;
     use wows_replays::packet2::EntityCreatePacket;
     use wows_replays::packet2::EntityMethodPacket;
+    use wows_replays::packet2::EntityPropertyPacket;
     use wows_replays::packet2::Packet;
     use wows_replays::packet2::PacketType;
     use wows_replays::packet2::PacketTypeId;
@@ -3953,7 +4293,8 @@ mod ship_layer_tests {
             PacketType::EntityCreate(_) => PacketTypeId::EntityCreate,
             PacketType::EntityMethod(_) => PacketTypeId::EntityMethod,
             PacketType::Position(_) => PacketTypeId::Position,
-            _ => unreachable!("the fixture uses entity creation, method and position packets"),
+            PacketType::EntityProperty(_) => PacketTypeId::EntityProperty,
+            _ => unreachable!("the fixture uses entity creation, method, position and property packets"),
         };
         world.process(&Packet { packet_size: 0, packet_type, clock: GameClock(2.0), payload, raw: &[], leftover: &[] });
     }
@@ -4146,6 +4487,124 @@ mod ship_layer_tests {
         }
     }
 
+    /// A hit is eased from the frame that first draws it, its lost HP held as a
+    /// chunk before it drains, and a sinking fades the live icon from the frame
+    /// that first draws the ship sunk.
+    #[test]
+    fn a_hit_and_a_sinking_start_their_transitions_at_the_frame_that_drew_them() {
+        use crate::timing::PlaybackRate;
+        use crate::transition::AnimationClock;
+        use crate::transition::CHUNK_HOLD;
+        use crate::transition::SETTLE;
+
+        let meta = replay_meta();
+        let metadata = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("empty game metadata");
+        let ship = EntityId::from(2u32);
+        let killer = EntityId::from(3u32);
+        let mut world = BattleWorld::new(&meta, &metadata, None);
+        for entity_id in [ship, killer] {
+            process(
+                &mut world,
+                PacketType::EntityCreate(EntityCreatePacket {
+                    entity_id,
+                    spec_idx: 0,
+                    entity_type: "Vehicle",
+                    space_id: 0,
+                    vehicle_id: None,
+                    position: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+                    rotation: Rot3 { yaw: 0.0, pitch: 0.0, roll: 0.0 },
+                    state_length: 0,
+                    props: HashMap::from([
+                        ("health", ArgValue::Float32(1000.0)),
+                        ("maxHealth", ArgValue::Float32(1000.0)),
+                    ]),
+                }),
+            );
+        }
+        let seen = [ship, killer]
+            .iter()
+            .map(|entity_id| {
+                ArgValue::FixedDict(HashMap::from([
+                    ("vehicleID", ArgValue::Uint32(entity_id.raw())),
+                    ("packedData", ArgValue::Uint32(1024 | (1024 << 11))),
+                ]))
+            })
+            .collect();
+        process(
+            &mut world,
+            PacketType::EntityMethod(EntityMethodPacket {
+                entity_id: ship,
+                method: "updateMinimapVisionInfo",
+                args: vec![ArgValue::Array(seen), ArgValue::Array(Vec::new())],
+            }),
+        );
+
+        let mut renderer = MinimapRenderer::new(
+            Some(MapInfo { space_size: 5000 }),
+            &metadata,
+            Version::from_client_exe(&meta.clientVersionFromExe),
+            RenderOptions::default(),
+        );
+        renderer.player_relations.insert(ship, Relation::new(2));
+        let mut frame_at = |world: &mut BattleWorld<'_, '_, GameMetadataProvider>, clock: f32| {
+            renderer.render_clock = Some(GameClock(clock));
+            renderer.draw_frame(&world.view())
+        };
+        let health_of = |commands: &[DrawCommand]| {
+            commands.iter().find_map(|command| match command {
+                DrawCommand::HealthBar { entity_id, health, .. } if *entity_id == ship => Some(health.clone()),
+                _ => None,
+            })
+        };
+
+        let first = frame_at(&mut world, 2.0);
+        assert_eq!(health_of(&first), Some(None), "a bar first drawn has nothing to ease");
+
+        process(
+            &mut world,
+            PacketType::EntityProperty(EntityPropertyPacket {
+                entity_id: ship,
+                property: "health",
+                value: ArgValue::Float32(400.0),
+            }),
+        );
+        let hit = frame_at(&mut world, 3.0);
+        let track = health_of(&hit).flatten().expect("the hit is eased");
+        assert_eq!(track.settled, 1.0);
+        assert_eq!(track.changes.len(), 1);
+        assert_eq!(track.changes[0].at, GameClock(3.0));
+        assert!((track.changes[0].to - 0.4).abs() < 1e-6);
+
+        let real_time = PlaybackRate::REAL_TIME;
+        let at = |clock: f32| Some(AnimationClock::new(GameClock(clock), real_time));
+        let held = 3.0 + CHUNK_HOLD.game_seconds(real_time) - 0.01;
+        assert!((track.damage_chunk(at(held)) - 1.0).abs() < 1e-6, "the lost HP is held");
+        assert!((track.fill(at(3.0 + SETTLE.game_seconds(real_time))) - 0.4).abs() < 1e-6, "the fill is down");
+        assert!((track.damage_chunk(at(4.0)) - 0.4).abs() < 1e-6, "the chunk has drained");
+
+        process(
+            &mut world,
+            PacketType::EntityMethod(EntityMethodPacket {
+                entity_id: ship,
+                method: "receiveVehicleDeath",
+                args: vec![
+                    ArgValue::Int32(ship.raw() as i32),
+                    ArgValue::Int32(killer.raw() as i32),
+                    ArgValue::Uint32(0),
+                ],
+            }),
+        );
+        let sunk = frame_at(&mut world, 4.5);
+        let sinking = sunk.iter().find_map(|command| match command {
+            DrawCommand::DeadShip { entity_id, sinking, .. } if *entity_id == ship => Some(*sinking),
+            _ => None,
+        });
+        let sinking = sinking.expect("the wreck is drawn").expect("the live icon gives way to it");
+        assert_eq!(sinking.at, GameClock(4.5));
+        assert_eq!(sinking.visibility, crate::draw_command::ShipVisibility::Visible);
+        assert_eq!(sinking.color, Some(super::ship_color_rgb(Relation::new(2), false)));
+    }
+
     /// A sonar wave sent at t=2 is drawn from where it was sent to where its
     /// front is at the render clock, and not at all before it starts or once
     /// its front has covered its distance.
@@ -4313,5 +4772,122 @@ mod support_badge_tests {
         assert_eq!(shown.phase, SupportPhase::Delivery);
         assert!(active.is_empty());
         assert!(badge_supports(&[]).is_none(), "and a ship with none has no badge");
+    }
+}
+
+#[cfg(test)]
+mod roster_animation_tests {
+    use super::*;
+    use crate::panel_math::roster;
+    use crate::transition::Change;
+
+    fn row(entity: u32, is_dead: bool) -> RosterRow {
+        RosterRow {
+            entity_id: EntityId::from(entity),
+            team_id: 0,
+            player_name: format!("player{entity}"),
+            clan_tag: None,
+            clan_color: None,
+            ship_name: format!("ship{entity}"),
+            ship_param_id: None,
+            class_icon_key: None,
+            species: None,
+            hp: Some(HitPoints { current: 1000.0, max: 1000.0, healable: 0.0, healable_per_charge: 0.0 }),
+            heal_availability: ConsumableAvailability::Unavailable,
+            is_dead,
+            is_self: false,
+            is_spotted: false,
+            is_disconnected: false,
+            kills: 0,
+            damage_dealt: 0.0,
+            seconds_since_damage: None,
+            consumables: Vec::new(),
+            badges: Vec::new(),
+            health: None,
+            place: None,
+            sunk_at: None,
+            badge_fades: Vec::new(),
+            ending_badges: Vec::new(),
+        }
+    }
+
+    fn animate(animation: &mut Animation, at: f32, rows: &mut [RosterRow]) {
+        let (width, height) = (crate::TEAM_ROSTER_WIDTH as f32, MINIMAP_SIZE as f32);
+        animation.rosters(GameClock(at), [rows, &mut []], width, height, 100.0, 10.0);
+    }
+
+    /// The row of a ship that sank fades to the dead style from the frame that
+    /// first drew it sunk while it shrinks into the dead section, and the rows
+    /// below it slide up into its place.
+    #[test]
+    fn a_sinking_moves_and_restyles_the_rows_from_the_frame_that_drew_it() {
+        let mut animation = Animation::default();
+        let mut before = [row(1, false), row(2, false), row(3, false)];
+        animate(&mut animation, 10.0, &mut before);
+        assert!(before.iter().all(|row| row.place.is_none() && row.sunk_at.is_none()), "nothing moves at first");
+
+        let mut after = [row(1, false), row(3, false), row(2, true)];
+        animate(&mut animation, 11.0, &mut after);
+
+        let (_, old) = roster::rows(crate::TEAM_ROSTER_WIDTH as f32, MINIMAP_SIZE as f32, &[false; 3]);
+        let (_, new) = roster::rows(crate::TEAM_ROSTER_WIDTH as f32, MINIMAP_SIZE as f32, &[false, false, true]);
+        let place = |layout: &roster::RowLayout| RowPlace { top: layout.area.y, height: layout.area.h };
+
+        let [first, third, sunk] = &after;
+        assert_eq!(first.place, None, "the first row stays where it was");
+        assert_eq!(
+            third.place,
+            Some(Track { settled: place(&old[2]), changes: vec![Change { at: GameClock(11.0), to: place(&new[1]) }] })
+        );
+        assert_eq!(
+            sunk.place,
+            Some(Track { settled: place(&old[1]), changes: vec![Change { at: GameClock(11.0), to: place(&new[2]) }] })
+        );
+        assert_eq!(sunk.sunk_at, Some(GameClock(11.0)));
+        assert_eq!(first.sunk_at, None);
+    }
+
+    /// A ship that comes back (a respawn) and sinks again restyles from the
+    /// frame that drew the second sinking.
+    #[test]
+    fn every_sinking_of_a_respawning_ship_is_eased() {
+        let mut animation = Animation::default();
+        animate(&mut animation, 10.0, &mut [row(1, false), row(2, false)]);
+        animate(&mut animation, 11.0, &mut [row(1, false), row(2, true)]);
+        animate(&mut animation, 20.0, &mut [row(1, false), row(2, false)]);
+
+        let mut again = [row(1, false), row(2, true)];
+        animate(&mut animation, 21.0, &mut again);
+
+        assert_eq!(again[1].sunk_at, Some(GameClock(21.0)));
+    }
+
+    /// A ship that comes back and sinks again fades its icon from the frame
+    /// that drew the second sinking.
+    #[test]
+    fn every_sinking_of_a_respawning_ship_fades_its_icon() {
+        let ship = EntityId::from(2u32);
+        let drawn =
+            || HashMap::from([(ship, ShipLook { color: None, visibility: ShipVisibility::Visible, opacity: 1.0 })]);
+        let mut animation = Animation::default();
+        animation.drew_ships(drawn());
+        assert_eq!(animation.sinking(ship, GameClock(11.0), 100.0).map(|sinking| sinking.at), Some(GameClock(11.0)));
+        animation.drew_ships(HashMap::new());
+
+        animation.drew_ships(drawn());
+        let again = animation.sinking(ship, GameClock(21.0), 100.0);
+
+        assert_eq!(again.map(|sinking| sinking.at), Some(GameClock(21.0)));
+    }
+
+    /// A row already sunk when drawing began is drawn dead from the start.
+    #[test]
+    fn a_ship_sunk_before_the_first_frame_has_no_sinking() {
+        let mut animation = Animation::default();
+        let mut rows = [row(1, false), row(2, true)];
+        animate(&mut animation, 10.0, &mut rows);
+        animate(&mut animation, 11.0, &mut rows);
+
+        assert_eq!(rows[1].sunk_at, None);
     }
 }

@@ -1978,7 +1978,9 @@ impl RendererSession {
             return;
         };
 
-        let (at, clock) = self.playback.with_untracked(|playback| (playback.at(), playback.clock(&track)));
+        let (at, clock, animation_clock) = self
+            .playback
+            .with_untracked(|playback| (playback.at(), playback.clock(&track), playback.animation_clock(&track)));
         let Some(motion) = self.motion(&track, at) else {
             self.run.update_value(|run| run.renderers.push(renderer));
             return;
@@ -2001,11 +2003,13 @@ impl RendererSession {
             drawn_on.extend(aim);
             drawn_on
         });
-        let shown = self.layers.with_untracked(|layers| {
+        let (shown, animation) = self.layers.with_untracked(|layers| {
             let options = fit_to_canvas(&layers.options, layout);
-            self.choices.with_untracked(|choices| {
+            let shown = self.choices.with_untracked(|choices| {
                 raster_commands(&track, &motion, clock, &options, layers.show_dead_ships, choices, drawn_on)
-            })
+            });
+            let animation = animation_clock.filter(|_| options.animations);
+            (shown, animation)
         });
         self.broadcast(&track, &motion, clock, placed);
 
@@ -2017,7 +2021,7 @@ impl RendererSession {
             let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut drawing = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let mut bgra = Vec::new();
-                let drawn = drawing.render_regions_bgra(view, scale, focus, &shown, &mut bgra);
+                let drawn = drawing.render_regions_bgra(view, scale, focus, animation, &shown, &mut bgra);
                 let (width, height) = drawn.pixels;
                 let size = FrameSize { width: drawn.canvas.0, height: drawn.canvas.1 };
 

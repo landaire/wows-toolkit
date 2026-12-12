@@ -794,6 +794,8 @@ fn battle_frame(
         view,
         wows_minimap_renderer::RenderScale::ONE,
         wows_minimap_renderer::drawing::RosterFocus::default(),
+        // A peer is sent frames without the speed they play at, so they are drawn settled.
+        None,
         commands,
         &mut bgra,
     );
@@ -1321,6 +1323,8 @@ mod tests {
             team0_timer: None,
             team1_timer: None,
             advantage: None,
+            team0_track: None,
+            team1_track: None,
         };
 
         let frame = super::battle_frame(&mut renderer, MapViewport::default(), &[score]);

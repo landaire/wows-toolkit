@@ -142,7 +142,15 @@ fn normalize(cmd: &DrawCommand) -> String {
                 round2(*opacity)
             )
         }
-        DrawCommand::HealthBar { entity_id, pos, fraction, fill_color, background_color, background_alpha } => {
+        DrawCommand::HealthBar {
+            entity_id,
+            pos,
+            fraction,
+            fill_color,
+            background_color,
+            background_alpha,
+            health: _,
+        } => {
             format!(
                 "HealthBar eid={entity_id:?} pos={} frac={:.3} fc={fill_color:?} bg={background_color:?} bga={:.2}",
                 fmt_pos(*pos),
@@ -150,7 +158,7 @@ fn normalize(cmd: &DrawCommand) -> String {
                 round2(*background_alpha)
             )
         }
-        DrawCommand::DeadShip { entity_id, pos, yaw, species, color, is_self, player_name, ship_name } => {
+        DrawCommand::DeadShip { entity_id, pos, yaw, species, color, is_self, player_name, ship_name, sinking: _ } => {
             format!(
                 "DeadShip eid={entity_id:?} pos={} yaw={:.3} sp={species:?} color={color:?} self={is_self} pn={player_name:?} sn={ship_name:?}",
                 fmt_pos(*pos),
@@ -249,6 +257,8 @@ fn normalize(cmd: &DrawCommand) -> String {
             team0_timer,
             team1_timer,
             advantage,
+            team0_track: _,
+            team1_track: _,
         } => {
             format!(
                 "ScoreBar t0={team0} t1={team1} c0={team0_color:?} c1={team1_color:?} max={max_score} t0t={team0_timer:?} t1t={team1_timer:?} adv={advantage:?}"
@@ -263,7 +273,7 @@ fn normalize(cmd: &DrawCommand) -> String {
         DrawCommand::PreBattleCountdown { seconds } => {
             format!("PreBattleCountdown s={seconds}")
         }
-        DrawCommand::KillFeed { entries } => {
+        DrawCommand::KillFeed { entries, arrival: _ } => {
             let names: Vec<String> = entries
                 .iter()
                 .map(|e| {
@@ -367,6 +377,7 @@ fn normalize(cmd: &DrawCommand) -> String {
             lifetime,
             age,
             color,
+            fade: _,
         } => {
             format!(
                 "PingedShip eid={entity_id:?} owner={owner_id:?} pos={} yaw={yaw:.3} bearing={source_bearing:.3} ring={ring} hits={hits} remaining={:.1} lifetime={:.1} age={:.1} color={color:?}",
@@ -386,7 +397,7 @@ fn normalize(cmd: &DrawCommand) -> String {
                 fmt_pos(*to)
             )
         }
-        DrawCommand::SupportBadge { entity_id, pos, support, phase, active } => {
+        DrawCommand::SupportBadge { entity_id, pos, support, phase, active, fade: _ } => {
             let phase = match phase {
                 wows_minimap_renderer::draw_command::SupportPhase::Delivery => "delivery".to_owned(),
                 wows_minimap_renderer::draw_command::SupportPhase::Timed { remaining, duration } => {
@@ -480,7 +491,8 @@ fn capture(filename: &str) -> CapturedFrames {
     }
 
     let map_info = Some(MapInfo { space_size: 30000 });
-    let options = RenderOptions::default();
+    // Two frames far apart would read as transitions; this pins what one frame draws.
+    let options = RenderOptions { animations: false, ..RenderOptions::default() };
     let mut renderer = MinimapRenderer::new(map_info, res.provider, version, options);
     let salvo_flight_times = wows_battle_world::scan::scan_salvo_flight_times(
         &replay_count.meta,

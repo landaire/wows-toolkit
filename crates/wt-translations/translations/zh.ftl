@@ -988,6 +988,7 @@ ui-renderer-settings-chat_label = 聊天
 ui-renderer-settings-kill_feed = 击沉通知
 ui-renderer-settings-score_label = 分数
 ui-renderer-settings-score_timers = 分数计时器
+ui-renderer-settings-animations = 动画
 ui-renderer-settings-team_advantage = 团队优势
 ui-renderer-settings-team_rosters = 队伍名单
 ui-renderer-settings-stats_panel = 统计面板

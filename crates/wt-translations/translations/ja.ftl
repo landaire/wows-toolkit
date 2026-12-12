@@ -994,6 +994,7 @@ ui-renderer-settings-chat_label = チャット
 ui-renderer-settings-kill_feed = 撃沈フィード
 ui-renderer-settings-score_label = スコア
 ui-renderer-settings-score_timers = スコアタイマー
+ui-renderer-settings-animations = アニメーション
 ui-renderer-settings-team_advantage = チームアドバンテージ
 ui-renderer-settings-team_rosters = チーム編成
 ui-renderer-settings-stats_panel = 統計パネル

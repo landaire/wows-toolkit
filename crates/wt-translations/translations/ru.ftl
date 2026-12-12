@@ -1182,6 +1182,7 @@ ui-renderer-settings-chat_label = Чат
 ui-renderer-settings-kill_feed = Лента убийств
 ui-renderer-settings-score_label = Счёт
 ui-renderer-settings-score_timers = Таймеры очков
+ui-renderer-settings-animations = Анимации
 ui-renderer-settings-team_advantage = Преимущество команды
 ui-renderer-settings-team_rosters = Составы команд
 ui-renderer-settings-stats_panel = Панель статистики

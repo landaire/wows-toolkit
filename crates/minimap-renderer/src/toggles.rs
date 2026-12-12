@@ -196,6 +196,12 @@ pub const TOGGLES: &[Toggle] = &[
         write: |o, _, v| o.show_score_timer = v,
     },
     Toggle {
+        id: "renderer-opt-animations",
+        label_key: "ui-renderer-settings-animations",
+        read: |o, _| o.animations,
+        write: |o, _, v| o.animations = v,
+    },
+    Toggle {
         id: "renderer-opt-team-rosters",
         label_key: "ui-renderer-settings-team_rosters",
         read: |o, _| o.show_team_rosters,

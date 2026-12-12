@@ -1000,6 +1000,7 @@ ui-renderer-settings-chat_label = แชท
 ui-renderer-settings-kill_feed = ฟีดสังหาร
 ui-renderer-settings-score_label = คะแนน
 ui-renderer-settings-score_timers = ตัวจับเวลาคะแนน
+ui-renderer-settings-animations = แอนิเมชัน
 ui-renderer-settings-team_advantage = ข้อได้เปรียบทีม
 ui-renderer-settings-team_rosters = รายชื่อทีม
 ui-renderer-settings-stats_panel = แผงสถิติ

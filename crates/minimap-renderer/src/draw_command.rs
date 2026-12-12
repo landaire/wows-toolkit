@@ -19,6 +19,10 @@ pub use wowsunpack::game_types::Ribbon;
 use wowsunpack::game_types::ShotId;
 
 use crate::map_data::MinimapPos;
+use crate::transition::AnimationClock;
+use crate::transition::Fade;
+use crate::transition::RowPlace;
+use crate::transition::Track;
 
 /// Cell metrics for the stats-panel ribbon grid. Cells are fixed width so the
 /// command emitter (which positions the activity feed below the grid) and the
@@ -788,6 +792,8 @@ pub enum DrawCommand {
         fill_color: [u8; 3],
         background_color: [u8; 3],
         background_alpha: f32,
+        /// How the fill reached `fraction`, while it is still easing there.
+        health: Option<Track<f32>>,
     },
     /// Dead ship marker
     DeadShip {
@@ -802,6 +808,9 @@ pub enum DrawCommand {
         player_name: Option<String>,
         /// Localized ship name to render above the icon (below player name)
         ship_name: Option<String>,
+        /// The ship's live icon giving way to this marker, for a while after
+        /// the frame that first drew the ship sunk.
+        sinking: Option<Sinking>,
     },
     /// Arms race buff zone circle
     BuffZone {
@@ -954,6 +963,10 @@ pub enum DrawCommand {
         /// Which team has the advantage and at what level. None = even or disabled.
         /// Tuple is (level, team_index) where team_index is 0 or 1.
         advantage: Option<(AdvantageLevel, u8)>,
+        /// How each bar's fill reached its score, while it is still easing
+        /// there.
+        team0_track: Option<Track<f32>>,
+        team1_track: Option<Track<f32>>,
     },
     /// Team advantage indicator (shown in score bar area)
     TeamAdvantage {
@@ -980,7 +993,11 @@ pub enum DrawCommand {
     /// Pre-battle countdown overlay (large centered number before battle starts)
     PreBattleCountdown { seconds: i64 },
     /// Kill feed entries with rich data
-    KillFeed { entries: Vec<KillFeedEntry> },
+    KillFeed {
+        entries: Vec<KillFeedEntry>,
+        /// The latest change to the entries, while it is still easing in.
+        arrival: Option<KillFeedArrival>,
+    },
     /// Chat overlay on the left side of the minimap
     ChatOverlay { entries: Vec<ChatEntry> },
     /// Battle result overlay (shown at end of match)
@@ -1078,6 +1095,7 @@ pub enum DrawCommand {
         /// Time since the latest hit.
         age: Seconds,
         color: [u8; 3],
+        fade: Fade,
     },
     /// A submarine's color, as a [`submarine_color_bar`] under its labels, so
     /// its waves and marks can be told from other submarines'.
@@ -1097,6 +1115,7 @@ pub enum DrawCommand {
         /// Every support working on the ship, soonest-ending first. Empty
         /// while the shown one is still on its way.
         active: Vec<SupportBuff>,
+        fade: Fade,
     },
     /// Where a ship's selected weapon is aimed and what at, drawn as an
     /// [`AimShape`]: a dashed line from the ship to the aim point, a crosshair
@@ -1120,6 +1139,43 @@ pub enum DrawCommand {
         distance: Meters,
         target: Option<AimTarget>,
     },
+}
+
+/// A sunk ship's live icon as last drawn, shrinking and fading from `at`
+/// while its dead marker fades in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub struct Sinking {
+    /// The clock of the first frame that drew the ship sunk.
+    pub at: GameClock,
+    /// The live icon's tint, visibility and opacity, as its last
+    /// [`DrawCommand::Ship`] had them.
+    pub color: Option<[u8; 3]>,
+    pub visibility: ShipVisibility,
+    pub opacity: f32,
+}
+
+/// How a [`DrawCommand::KillFeed`]'s entries last changed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub struct KillFeedArrival {
+    /// The clock of the first frame that drew the change.
+    pub at: GameClock,
+    /// How many of the newest entries the change added. They slide and fade
+    /// in.
+    pub added: u32,
+    /// How many lines the entries that were already there moved up, as the
+    /// oldest made way. They slide up into place.
+    pub moved_up: u32,
+}
+
+/// A [`RosterBadge`] that is no longer acting on its ship, drawn while it
+/// fades out.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub struct EndingBadge {
+    pub badge: RosterBadge,
+    pub fade: Fade,
 }
 
 /// The weapon a [`DrawCommand::ShipAim`] is for: the one the ship has selected,
@@ -1375,6 +1431,52 @@ pub struct RosterRow {
     /// support buffs first, in the order they were sent, then sonar marks in
     /// the submarines' color order.
     pub badges: Vec<RosterBadge>,
+
+    /// How the HP bar's fill reached the fraction `hp` gives, while it is
+    /// still easing there.
+    pub health: Option<Track<f32>>,
+    /// How the row reached the place [`crate::panel_math::roster::rows`]
+    /// gives it, while it is still sliding there.
+    pub place: Option<Track<RowPlace>>,
+    /// The clock of the first frame that drew the ship sunk, while the row is
+    /// still fading to the dead style.
+    pub sunk_at: Option<GameClock>,
+    /// How each of `badges` fades in, one per badge.
+    pub badge_fades: Vec<Fade>,
+    /// Badges that ended, drawn after `badges` while they fade out.
+    pub ending_badges: Vec<EndingBadge>,
+}
+
+impl RosterRow {
+    /// Every badge the row draws, in order, with how it fades: `badges`, then
+    /// `ending_badges`. A badge with no fade of its own is drawn as it is.
+    pub fn drawn_badges(&self) -> impl Iterator<Item = (&RosterBadge, Fade)> {
+        let fades = self.badge_fades.iter().copied().chain(std::iter::repeat(Fade::SETTLED));
+        let ending = self.ending_badges.iter().map(|ending| (&ending.badge, ending.fade));
+
+        self.badges.iter().zip(fades).chain(ending)
+    }
+
+    /// Where the HP bar is filled to at `clock`, and where the chunk of HP it
+    /// just lost ends, as fractions of max. `None` until max HP is known.
+    pub fn shown_health(&self, clock: Option<AnimationClock>) -> Option<(f32, f32)> {
+        let hp = self.hp?;
+
+        Some(match &self.health {
+            Some(track) => (track.fill(clock), track.damage_chunk(clock)),
+            None => (hp.fraction(), hp.fraction()),
+        })
+    }
+
+    /// How far the row is drawn in the dead style at `clock`, from 0 (alive)
+    /// to 1 (dead).
+    pub fn dead_style(&self, clock: Option<AnimationClock>) -> f32 {
+        if !self.is_dead {
+            return 0.0;
+        }
+
+        self.sunk_at.map_or(1.0, |sunk| crate::transition::eased(clock, sunk, crate::transition::SETTLE))
+    }
 }
 
 /// Something acting on a roster row's ship, read off the same model that
@@ -1436,6 +1538,9 @@ pub struct RosterConsumable {
     pub active_remaining_secs: Option<f32>,
     /// Availability of this consumable (drives the charge-count label color).
     pub availability: ConsumableAvailability,
+    /// The clock of the frame that first drew it running, while its slot is
+    /// still lit for it.
+    pub activated_at: Option<GameClock>,
 }
 
 /// What a hover over one of a roster's consumable icons reads.
@@ -1577,6 +1682,7 @@ mod consumable_reading_tests {
             reload_time_secs: 80.0,
             active_remaining_secs: None,
             availability: ConsumableAvailability::Ready,
+            activated_at: None,
         }
     }
 

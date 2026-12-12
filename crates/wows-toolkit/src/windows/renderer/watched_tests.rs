@@ -639,6 +639,8 @@ fn the_watched_view_draws_the_hud_peers_and_drawings() {
         team0_timer: Some("4:12".to_owned()),
         team1_timer: None,
         advantage: None,
+        team0_track: None,
+        team1_track: None,
     };
     let ships = vec![
         reviewed_ship(1, "Destroyer", true, 220.0, 520.0),

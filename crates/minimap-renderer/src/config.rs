@@ -54,6 +54,10 @@ pub struct RenderOptions {
     /// an aim, so only a viewer that shows the one a reader points at bakes them,
     /// and a video or CLI render does not compute aims nobody sees.
     pub bake_ship_aim: bool,
+    /// Ease state changes (HP bars, roster rows, badges, sunk ships, the
+    /// score and the kill feed) over displayed time instead of drawing each
+    /// frame as it stands.
+    pub animations: bool,
 }
 
 impl Default for RenderOptions {
@@ -93,6 +97,7 @@ impl Default for RenderOptions {
             ship_config_visibility: ShipConfigVisibility::default(),
             player_names: NameDisplay::Real,
             bake_ship_aim: false,
+            animations: true,
         }
     }
 }
@@ -127,6 +132,7 @@ pub struct CliOverrides {
     pub no_armament: bool,
     pub no_kill_feed: bool,
     pub no_chat: bool,
+    pub no_animations: bool,
     pub show_trails: bool,
     pub no_dead_trails: bool,
     pub show_speed_trails: bool,
@@ -179,6 +185,8 @@ pub struct RendererConfig {
     pub show_score_timer: bool,
     pub show_stats_panel: bool,
     pub show_team_rosters: bool,
+    /// Ease state changes over displayed time.
+    pub animations: bool,
     /// Include the pre-battle phase (spawn and countdown) at the start of the
     /// video. When false, rendering begins at battle start.
     pub include_pre_battle: bool,
@@ -222,6 +230,7 @@ impl Default for RendererConfig {
             show_score_timer: true,
             show_stats_panel: true,
             show_team_rosters: false,
+            animations: true,
             include_pre_battle: false,
             video_length: None,
             speed: None,
@@ -294,6 +303,7 @@ impl RendererConfig {
             ship_config_visibility: ShipConfigVisibility::default(),
             player_names: NameDisplay::Real,
             bake_ship_aim: false,
+            animations: self.animations,
         }
     }
 
@@ -382,6 +392,10 @@ show_stats_panel = true
 # consumables). Mutually exclusive with the stats panel.
 show_team_rosters = false
 
+# Ease state changes (HP bars, roster rows, badges, sunk ships, the score and the
+# kill feed) over a fraction of a second of video
+animations = true
+
 # Include the pre-battle phase (spawn and countdown) at the start of the video.
 # When false, rendering begins at battle start.
 include_pre_battle = false
@@ -444,6 +458,9 @@ video_length = 60
         }
         if overrides.no_chat {
             self.show_chat = false;
+        }
+        if overrides.no_animations {
+            self.animations = false;
         }
         // Team rosters and the stats panel are exclusive, as the viewer's
         // checkboxes are. When both arrive enabled (e.g. team_rosters via CLI

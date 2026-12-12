@@ -14,6 +14,7 @@ use wows_minimap_renderer::RenderOptions;
 use wows_minimap_renderer::STATS_PANEL_WIDTH;
 use wows_minimap_renderer::TEAM_ROSTER_WIDTH;
 use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::transition::AnimationClock;
 use wows_replays::types::EntityId;
 use wt_translations::TextResolver;
 
@@ -107,6 +108,9 @@ pub struct MinimapView<'a> {
     pub grid: Option<GridStyleFn<'a>>,
     /// Fill behind the map, painted across the whole allocated rect.
     pub background: Color32,
+    /// The clock and speed transitions are placed at; `None` draws them
+    /// finished.
+    pub animation: Option<AnimationClock>,
 }
 
 /// Builds a grid style for a resolved window scale.
@@ -215,6 +219,7 @@ impl MinimapView<'_> {
                 self.text_resolver,
                 None,
                 None,
+                self.animation,
             );
             let target = if is_hud { painter } else { &map_painter };
             for shape in shapes {
@@ -251,6 +256,7 @@ impl MinimapView<'_> {
                     self.text_resolver,
                     Some(&mut consumable_hover_regions),
                     Some(&mut player_build_regions),
+                    self.animation,
                 );
                 let clipped = command_clip_rect(cmd, &stats_transform).map(|rect| painter.with_clip_rect(rect));
                 let target = clipped.as_ref().unwrap_or(painter);
@@ -313,7 +319,7 @@ mod filter_tests {
 
     #[test]
     fn the_kill_feed_hides_behind_a_visible_stats_panel() {
-        let feed = DrawCommand::KillFeed { entries: Vec::new() };
+        let feed = DrawCommand::KillFeed { entries: Vec::new(), arrival: None };
         let panel = RenderOptions {
             show_kill_feed: true,
             show_stats_panel: true,
@@ -334,7 +340,7 @@ mod filter_tests {
     fn rosters_replacing_the_stats_panel_bring_the_kill_feed_back() {
         // `stats_panel_visible` is false when rosters win, so the feed is not
         // suppressed even though `show_stats_panel` is still set.
-        let feed = DrawCommand::KillFeed { entries: Vec::new() };
+        let feed = DrawCommand::KillFeed { entries: Vec::new(), arrival: None };
         let both = RenderOptions {
             show_kill_feed: true,
             show_stats_panel: true,
@@ -362,6 +368,7 @@ mod filter_tests {
             is_self: false,
             player_name: None,
             ship_name: None,
+            sinking: None,
         };
         let opts = RenderOptions::default();
         assert!(should_draw_command(&dead, &opts, true));
@@ -531,6 +538,7 @@ mod paint_order_tests {
                 text_resolver: &DefaultTextResolver,
                 grid: None,
                 background: Color32::BLACK,
+                animation: None,
             };
             view.show(ui, Vec2::splat(800.0), egui::Sense::hover());
         });

@@ -371,6 +371,7 @@ impl Demo {
             line_width: 1.0,
             label_font: game_font(11.0 * window_scale),
         };
+        let animation = self.playback.animation_clock().filter(|_| self.options.animations);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         let (response, _) = MinimapView {
             commands: &commands,
@@ -384,6 +385,7 @@ impl Demo {
             text_resolver: &DefaultTextResolver,
             grid: Some(&grid),
             background: MAP_BACKGROUND,
+            animation,
         }
         .show(&mut child, size, Sense::click());
         ui.advance_cursor_after_rect(area);

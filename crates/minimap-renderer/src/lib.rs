@@ -33,6 +33,7 @@ pub mod toggles;
 #[cfg(feature = "track-file")]
 pub mod track_file;
 pub mod trail;
+pub mod transition;
 #[cfg(feature = "rendering")]
 pub mod video;
 pub mod viewport;

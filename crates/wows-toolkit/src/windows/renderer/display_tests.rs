@@ -73,6 +73,8 @@ const DEAD_TRAILS: &str = "renderer-opt-dead-trails";
 const RANGES: &str = "renderer-opt-ship-ranges";
 const ROSTERS: &str = "renderer-opt-team-rosters";
 const STATS: &str = "renderer-opt-stats-panel";
+/// Places transitions at the playback clock rather than drawing them finished; no command comes or goes.
+const ANIMATIONS: &str = "renderer-opt-animations";
 const CHAT: &str = "renderer-opt-chat";
 const KILL_FEED: &str = "renderer-opt-kill-feed";
 const SHIP_POSITION: MinimapPos = MinimapPos { x: 250.0, y: 200.0 };
@@ -154,7 +156,7 @@ const MAP_SWITCHES: &[DisplaySwitch] = &[
 #[test]
 fn map_switches_redraw_the_paused_frame_in_both_directions() {
     let mut covered: Vec<_> = MAP_SWITCHES.iter().map(|case| case.id).collect();
-    covered.extend([AGE_TRAILS, SPEED_TRAILS, DEAD_TRAILS, RANGES, ROSTERS, STATS]);
+    covered.extend([AGE_TRAILS, SPEED_TRAILS, DEAD_TRAILS, RANGES, ROSTERS, STATS, ANIMATIONS]);
     covered.sort_unstable();
     let mut offered: Vec<_> = TOGGLES.iter().map(|toggle| toggle.id).collect();
     offered.sort_unstable();
@@ -555,6 +557,8 @@ fn map_commands() -> Vec<DrawCommand> {
             team0_timer: Some("3:15".into()),
             team1_timer: Some("5:32".into()),
             advantage: Some((AdvantageLevel::Weak, 0)),
+            team0_track: None,
+            team1_track: None,
         },
         DrawCommand::TeamAdvantage {
             level: Some(AdvantageLevel::Weak),
@@ -599,6 +603,7 @@ fn map_commands() -> Vec<DrawCommand> {
             is_self: false,
             player_name: Some("Lost".into()),
             ship_name: Some("Cruiser".into()),
+            sinking: None,
         },
         ship(),
         DrawCommand::HealthBar {
@@ -608,6 +613,7 @@ fn map_commands() -> Vec<DrawCommand> {
             fill_color: color,
             background_color: [0; 3],
             background_alpha: 0.7,
+            health: None,
         },
         DrawCommand::SubmarineStatus {
             entity_id,
@@ -628,6 +634,7 @@ fn map_commands() -> Vec<DrawCommand> {
             lifetime: Seconds::new(65.0),
             age: Seconds::new(5.0),
             color: [255, 0, 0],
+            fade: wows_minimap_renderer::transition::Fade::SETTLED,
         },
         DrawCommand::SubmarineColor { entity_id, pos: SHIP_POSITION, color: [0, 200, 255] },
         DrawCommand::SubmarineSurveillanceRadius {
@@ -666,7 +673,7 @@ fn map_commands() -> Vec<DrawCommand> {
             player_name: None,
             ship_name: None,
         },
-        DrawCommand::KillFeed { entries: vec![kill()] },
+        DrawCommand::KillFeed { entries: vec![kill()], arrival: None },
         DrawCommand::ChatOverlay { entries: vec![chat()] },
         DrawCommand::Timer { time_remaining: Some(590), elapsed: ElapsedClock(10.0), remaining: None },
         DrawCommand::BattleResultOverlay {
@@ -732,6 +739,11 @@ fn roster_row(entity_id: EntityId, player_name: &str, ship_name: &str) -> Roster
         seconds_since_damage: None,
         consumables: Vec::new(),
         badges: Vec::new(),
+        health: None,
+        place: None,
+        sunk_at: None,
+        badge_fades: Vec::new(),
+        ending_badges: Vec::new(),
     }
 }
 
@@ -873,6 +885,7 @@ fn a_support_badge_shows_every_support_on_its_ship() {
         support: support(6, "Fire Extinguishing", 12.0),
         phase: SupportPhase::Timed { remaining: Seconds::new(12.0), duration: Seconds::new(50.0) },
         active: vec![support(6, "Fire Extinguishing", 12.0), support(5, "Main Battery Boost", 40.0)],
+        fade: wows_minimap_renderer::transition::Fade::SETTLED,
     });
     commands.push(DrawCommand::TeamRoster {
         side: RosterSide::Friendly,

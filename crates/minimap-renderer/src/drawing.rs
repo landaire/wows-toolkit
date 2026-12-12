@@ -56,6 +56,9 @@ use crate::draw_command::RowShade;
 use crate::draw_command::ShipVisibility;
 use crate::draw_command::timer_countdown;
 use crate::panel_math::roster;
+use crate::transition;
+use crate::transition::AnimationClock;
+use crate::transition::Fade;
 use wows_replays::types::ElapsedClock;
 use wows_replays::types::TimeRemaining;
 use wt_translations::DefaultTextResolver;
@@ -175,8 +178,9 @@ fn draw_text(pm: &mut Surface, color: [u8; 3], x: i32, y: i32, scale: PxScale, f
     let factor = pm.scale().factor();
     let scale = PxScale { x: scale.x * factor, y: scale.y * factor };
     let scaled = font.as_scaled(scale);
-    let mut cursor_x = x as f32 * factor;
-    let baseline_y = y as f32 * factor + scaled.ascent();
+    let (left, top) = pm.origin();
+    let mut cursor_x = (x - left) as f32 * factor;
+    let baseline_y = (y - top) as f32 * factor + scaled.ascent();
     let pixels = pm.pixels_mut();
     let w = pixels.width() as i32;
     let h = pixels.height() as i32;
@@ -492,11 +496,14 @@ fn draw_ship_labels(
 }
 
 /// Draw a health bar below a ship icon.
+/// A ship's HP bar filled to `fill`, with the HP lost from there to `chunk`
+/// drawn lighter.
 fn draw_health_bar(
     pm: &mut Surface,
     x: f32,
     y: f32,
-    fraction: f32,
+    fill: f32,
+    chunk: f32,
     fill_color: [u8; 3],
     bg_color: [u8; 3],
     bg_alpha: f32,
@@ -507,16 +514,80 @@ fn draw_health_bar(
     let bar_x = x - bar_w / 2.0;
     let bar_y = y + 10.0 * scale;
 
-    let fill_w = (fraction.clamp(0.0, 1.0) * bar_w).round();
+    let fill_w = (fill.clamp(0.0, 1.0) * bar_w).round();
+    let chunk_w = (chunk.clamp(0.0, 1.0) * bar_w).round().max(fill_w);
 
     // Background portion
-    if fill_w < bar_w {
-        draw_filled_rect(pm, bar_x + fill_w, bar_y, bar_w - fill_w, bar_h, bg_color, bg_alpha);
+    if chunk_w < bar_w {
+        draw_filled_rect(pm, bar_x + chunk_w, bar_y, bar_w - chunk_w, bar_h, bg_color, bg_alpha);
+    }
+    if chunk_w > fill_w {
+        draw_filled_rect(
+            pm,
+            bar_x + fill_w,
+            bar_y,
+            chunk_w - fill_w,
+            bar_h,
+            transition::CHUNK_RGB,
+            transition::CHUNK_ALPHA,
+        );
     }
     // Filled portion
     if fill_w > 0.0 {
         draw_filled_rect(pm, bar_x, bar_y, fill_w, bar_h, fill_color, 1.0);
     }
+}
+
+/// Draws what `paint` draws onto `pm` at `opacity`, as one layer, so shapes
+/// and text that overlap fade together, as the egui backend fades each shape.
+/// The layer covers only `bounds`, a canvas rectangle `[x, y, w, h]`; what is
+/// drawn past it is left off.
+fn draw_faded(pm: &mut Surface, opacity: f32, bounds: [f32; 4], paint: impl FnOnce(&mut Surface)) {
+    if opacity <= 0.0 {
+        return;
+    }
+    if opacity >= 1.0 {
+        paint(pm);
+        return;
+    }
+    let [x, y, w, h] = bounds;
+    let (left, top) = (x.floor() as i32, y.floor() as i32);
+    let (right, bottom) = ((x + w).ceil() as i32, (y + h).ceil() as i32);
+    if right <= left || bottom <= top {
+        return;
+    }
+    let Some(mut layer) = Surface::new_at(left, top, (right - left) as u32, (bottom - top) as u32, pm.scale()) else {
+        return;
+    };
+    paint(&mut layer);
+
+    let layer_paint = PixmapPaint { opacity, blend_mode: BlendMode::SourceOver, quality: FilterQuality::Nearest };
+    pm.draw_surface(left, top, &layer, &layer_paint);
+}
+
+/// The icon a live ship is drawn with: its species' variant for its
+/// visibility, else the species', else the generic one.
+fn live_ship_icon<'a>(
+    icons: &'a HashMap<String, ShipIcon>,
+    species: Option<&String>,
+    visibility: ShipVisibility,
+    is_self: bool,
+) -> Option<&'a ShipIcon> {
+    let fallback_key = match (visibility, is_self) {
+        (ShipVisibility::Visible, true) => "Auxiliary_self",
+        (ShipVisibility::Visible, false) => "Auxiliary",
+        (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => "Auxiliary_invisible",
+    };
+    let Some(species) = species else {
+        return icons.get(fallback_key);
+    };
+    let variant_key = match (visibility, is_self) {
+        (ShipVisibility::Visible, true) => format!("{species}_self"),
+        (ShipVisibility::Visible, false) => species.clone(),
+        (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => format!("{species}_invisible"),
+    };
+
+    icons.get(&variant_key).or_else(|| icons.get(species)).or_else(|| icons.get(fallback_key))
 }
 
 fn draw_submarine_status(
@@ -663,6 +734,8 @@ fn draw_score_bar(
     pm: &mut Surface,
     team0_score: i32,
     team1_score: i32,
+    team0_bar: f32,
+    team1_bar: f32,
     team0_color: [u8; 3],
     team1_color: [u8; 3],
     max_score: i32,
@@ -683,14 +756,14 @@ fn draw_score_bar(
     draw_filled_rect(pm, 0.0, 0.0, width, bar_height, [30, 30, 30], 0.8);
 
     // Team 0 progress: grows from left edge toward center
-    let t0_frac = (team0_score as f32 / max_score).clamp(0.0, 1.0);
+    let t0_frac = (team0_bar / max_score).clamp(0.0, 1.0);
     let t0_width = t0_frac * (half - center_gap);
     if t0_width > 0.0 {
         draw_filled_rect(pm, 0.0, 0.0, t0_width, bar_height, team0_color, 1.0);
     }
 
     // Team 1 progress: grows from right edge toward center
-    let t1_frac = (team1_score as f32 / max_score).clamp(0.0, 1.0);
+    let t1_frac = (team1_bar / max_score).clamp(0.0, 1.0);
     let t1_width = t1_frac * (half - center_gap);
     if t1_width > 0.0 {
         draw_filled_rect(pm, width - t1_width, 0.0, t1_width, bar_height, team1_color, 1.0);
@@ -893,7 +966,12 @@ fn draw_kill_feed(
     ship_icons: &HashMap<String, ShipIcon>,
     death_cause_icons: &HashMap<String, RgbaImage>,
     right_edge: u32,
+    arrival: Option<crate::draw_command::KillFeedArrival>,
+    clock: Option<AnimationClock>,
 ) {
+    // How far right a new entry starts before it slides into place.
+    const SLIDE_IN: f32 = 24.0;
+
     let default_font = &fonts.primary;
     let default_name_scale = fonts.scale(12.0);
     let line_height = 20i32;
@@ -909,113 +987,150 @@ fn draw_kill_feed(
     let (_, text_h) = text_size(default_name_scale, default_font, "Ag");
     let text_h = text_h as i32;
 
+    let shown = entries.len().min(5);
+    let eased = arrival.map(|arrival| (arrival, transition::eased(clock, arrival.at, transition::SETTLE)));
     for (i, entry) in entries.iter().take(5).enumerate() {
-        let y = crate::HUD_HEIGHT as i32 + i as i32 * line_height;
+        let (dx, dy, opacity) = match eased {
+            Some((arrival, eased)) if eased < 1.0 => {
+                if i >= shown.saturating_sub(arrival.added as usize) {
+                    (SLIDE_IN * (1.0 - eased), 0.0, eased)
+                } else {
+                    (0.0, (arrival.moved_up as i32 * line_height) as f32 * (1.0 - eased), 1.0)
+                }
+            }
+            _ => (0.0, 0.0, 1.0),
+        };
+        let (dx, dy) = (dx.round() as i32, dy.round() as i32);
+        let y = crate::HUD_HEIGHT as i32 + i as i32 * line_height + dy;
         let icon_y = y + (text_h - icon_size) / 2;
+        let strip = [0.0, (y - 2) as f32, width as f32 + SLIDE_IN + 2.0, (line_height + 4) as f32];
+        draw_faded(pm, opacity, strip, |pm| {
+            // Get death cause icon key
+            let cause_key = death_cause_icon_key(entry.cause.as_ref());
+            let has_cause_icon = death_cause_icons.contains_key(cause_key);
+            let cause_w = if has_cause_icon { cause_icon_size } else { 0 } as u32;
 
-        // Get death cause icon key
-        let cause_key = death_cause_icon_key(entry.cause.as_ref());
-        let has_cause_icon = death_cause_icons.contains_key(cause_key);
-        let cause_w = if has_cause_icon { cause_icon_size } else { 0 } as u32;
+            // Pick appropriate fonts for each text segment
+            let killer_name = entry.killer_name.as_deref().unwrap_or("");
+            let (killer_name_font, killer_name_scale) = fonts.font_and_scale(killer_name, 12.0);
+            let (victim_name_font, victim_name_scale) = fonts.font_and_scale(&entry.victim_name, 12.0);
+            let killer_ship = entry.killer_ship_name.as_deref().unwrap_or("");
+            let victim_ship = entry.victim_ship_name.as_deref().unwrap_or("");
+            let (killer_ship_font, killer_ship_scale) = fonts.font_and_scale(killer_ship, 12.0);
+            let (victim_ship_font, victim_ship_scale) = fonts.font_and_scale(victim_ship, 12.0);
 
-        // Pick appropriate fonts for each text segment
-        let killer_name = entry.killer_name.as_deref().unwrap_or("");
-        let (killer_name_font, killer_name_scale) = fonts.font_and_scale(killer_name, 12.0);
-        let (victim_name_font, victim_name_scale) = fonts.font_and_scale(&entry.victim_name, 12.0);
-        let killer_ship = entry.killer_ship_name.as_deref().unwrap_or("");
-        let victim_ship = entry.victim_ship_name.as_deref().unwrap_or("");
-        let (killer_ship_font, killer_ship_scale) = fonts.font_and_scale(killer_ship, 12.0);
-        let (victim_ship_font, victim_ship_scale) = fonts.font_and_scale(victim_ship, 12.0);
+            // Measure all text segments
+            let (killer_name_w, _) = text_size(killer_name_scale, killer_name_font, killer_name);
+            let (killer_ship_w, _) = if !killer_ship.is_empty() {
+                text_size(killer_ship_scale, killer_ship_font, killer_ship)
+            } else {
+                (0, 0)
+            };
+            let (victim_name_w, _) = text_size(victim_name_scale, victim_name_font, &entry.victim_name);
+            let (victim_ship_w, _) = if !victim_ship.is_empty() {
+                text_size(victim_ship_scale, victim_ship_font, victim_ship)
+            } else {
+                (0, 0)
+            };
 
-        // Measure all text segments
-        let (killer_name_w, _) = text_size(killer_name_scale, killer_name_font, killer_name);
-        let (killer_ship_w, _) =
-            if !killer_ship.is_empty() { text_size(killer_ship_scale, killer_ship_font, killer_ship) } else { (0, 0) };
-        let (victim_name_w, _) = text_size(victim_name_scale, victim_name_font, &entry.victim_name);
-        let (victim_ship_w, _) =
-            if !victim_ship.is_empty() { text_size(victim_ship_scale, victim_ship_font, victim_ship) } else { (0, 0) };
+            // Determine if we have icons
+            let has_killer_icon =
+                entry.killer_species.is_some() && ship_icons.contains_key(entry.killer_species.as_ref().unwrap());
+            let has_victim_icon =
+                entry.victim_species.is_some() && ship_icons.contains_key(entry.victim_species.as_ref().unwrap());
 
-        // Determine if we have icons
-        let has_killer_icon =
-            entry.killer_species.is_some() && ship_icons.contains_key(entry.killer_species.as_ref().unwrap());
-        let has_victim_icon =
-            entry.victim_species.is_some() && ship_icons.contains_key(entry.victim_species.as_ref().unwrap());
+            // Total width calculation:
+            // killer_name [gap icon gap] killer_ship gap cause gap victim_name [gap icon gap] victim_ship
+            let mut total_w = killer_name_w as i32;
+            if has_killer_icon {
+                total_w += gap + icon_size + gap;
+            } else if killer_ship_w > 0 {
+                total_w += gap;
+            }
+            if killer_ship_w > 0 {
+                total_w += killer_ship_w as i32;
+            }
+            total_w += gap * 2 + cause_w as i32 + gap * 2;
+            total_w += victim_name_w as i32;
+            if has_victim_icon {
+                total_w += gap + icon_size + gap;
+            } else if victim_ship_w > 0 {
+                total_w += gap;
+            }
+            if victim_ship_w > 0 {
+                total_w += victim_ship_w as i32;
+            }
 
-        // Total width calculation:
-        // killer_name [gap icon gap] killer_ship gap cause gap victim_name [gap icon gap] victim_ship
-        let mut total_w = killer_name_w as i32;
-        if has_killer_icon {
-            total_w += gap + icon_size + gap;
-        } else if killer_ship_w > 0 {
-            total_w += gap;
-        }
-        if killer_ship_w > 0 {
-            total_w += killer_ship_w as i32;
-        }
-        total_w += gap * 2 + cause_w as i32 + gap * 2;
-        total_w += victim_name_w as i32;
-        if has_victim_icon {
-            total_w += gap + icon_size + gap;
-        } else if victim_ship_w > 0 {
-            total_w += gap;
-        }
-        if victim_ship_w > 0 {
-            total_w += victim_ship_w as i32;
-        }
+            // Draw a semi-transparent background for readability
+            let bg_x = (width - total_w - right_margin * 2 + dx) as f32;
+            let bg_y = y as f32 - 1.0;
+            draw_filled_rect(pm, bg_x, bg_y, (total_w + right_margin * 2) as f32, (line_height) as f32, [0, 0, 0], 0.5);
 
-        // Draw a semi-transparent background for readability
-        let bg_x = (width - total_w - right_margin * 2) as f32;
-        let bg_y = y as f32 - 1.0;
-        draw_filled_rect(pm, bg_x, bg_y, (total_w + right_margin * 2) as f32, (line_height) as f32, [0, 0, 0], 0.5);
+            let mut x = width - total_w - right_margin + dx;
 
-        let mut x = width - total_w - right_margin;
+            // Killer name (team-colored)
+            draw_text_shadow(pm, entry.killer_color, x, y, killer_name_scale, killer_name_font, killer_name);
+            x += killer_name_w as i32;
 
-        // Killer name (team-colored)
-        draw_text_shadow(pm, entry.killer_color, x, y, killer_name_scale, killer_name_font, killer_name);
-        x += killer_name_w as i32;
+            // Killer ship icon (friendly=left, enemy=right)
+            if has_killer_icon {
+                x += gap;
+                let icon = &ship_icons[entry.killer_species.as_ref().unwrap()];
+                draw_kill_feed_icon(
+                    pm,
+                    icon.raster(),
+                    x,
+                    icon_y,
+                    icon_size,
+                    entry.killer_color,
+                    !entry.killer_is_friendly,
+                );
+                x += icon_size + gap;
+            } else if killer_ship_w > 0 {
+                x += gap;
+            }
 
-        // Killer ship icon (friendly=left, enemy=right)
-        if has_killer_icon {
-            x += gap;
-            let icon = &ship_icons[entry.killer_species.as_ref().unwrap()];
-            draw_kill_feed_icon(pm, icon.raster(), x, icon_y, icon_size, entry.killer_color, !entry.killer_is_friendly);
-            x += icon_size + gap;
-        } else if killer_ship_w > 0 {
-            x += gap;
-        }
+            // Killer ship name
+            if killer_ship_w > 0 {
+                draw_text_shadow(pm, entry.killer_color, x, y, killer_ship_scale, killer_ship_font, killer_ship);
+                x += killer_ship_w as i32;
+            }
 
-        // Killer ship name
-        if killer_ship_w > 0 {
-            draw_text_shadow(pm, entry.killer_color, x, y, killer_ship_scale, killer_ship_font, killer_ship);
-            x += killer_ship_w as i32;
-        }
+            // Death cause icon (or fallback gap)
+            x += gap * 2;
+            if let Some(cause_icon) = death_cause_icons.get(cause_key) {
+                let cause_center_y = icon_y + cause_icon_size / 2;
+                draw_icon(pm, cause_icon, (x + cause_icon_size / 2) as f32, cause_center_y as f32, 1.0);
+            }
+            x += cause_w as i32 + gap * 2;
 
-        // Death cause icon (or fallback gap)
-        x += gap * 2;
-        if let Some(cause_icon) = death_cause_icons.get(cause_key) {
-            let cause_center_y = icon_y + cause_icon_size / 2;
-            draw_icon(pm, cause_icon, (x + cause_icon_size / 2) as f32, cause_center_y as f32, 1.0);
-        }
-        x += cause_w as i32 + gap * 2;
+            // Victim name (team-colored)
+            draw_text_shadow(pm, entry.victim_color, x, y, victim_name_scale, victim_name_font, &entry.victim_name);
+            x += victim_name_w as i32;
 
-        // Victim name (team-colored)
-        draw_text_shadow(pm, entry.victim_color, x, y, victim_name_scale, victim_name_font, &entry.victim_name);
-        x += victim_name_w as i32;
+            // Victim ship icon (friendly=left, enemy=right)
+            if has_victim_icon {
+                x += gap;
+                let icon = &ship_icons[entry.victim_species.as_ref().unwrap()];
+                draw_kill_feed_icon(
+                    pm,
+                    icon.raster(),
+                    x,
+                    icon_y,
+                    icon_size,
+                    entry.victim_color,
+                    !entry.victim_is_friendly,
+                );
+                x += icon_size + gap;
+            } else if victim_ship_w > 0 {
+                x += gap;
+            }
 
-        // Victim ship icon (friendly=left, enemy=right)
-        if has_victim_icon {
-            x += gap;
-            let icon = &ship_icons[entry.victim_species.as_ref().unwrap()];
-            draw_kill_feed_icon(pm, icon.raster(), x, icon_y, icon_size, entry.victim_color, !entry.victim_is_friendly);
-            x += icon_size + gap;
-        } else if victim_ship_w > 0 {
-            x += gap;
-        }
-
-        // Victim ship name
-        if victim_ship_w > 0 {
-            draw_text_shadow(pm, entry.victim_color, x, y, victim_ship_scale, victim_ship_font, victim_ship);
-        }
+            // Victim ship name
+            if victim_ship_w > 0 {
+                draw_text_shadow(pm, entry.victim_color, x, y, victim_ship_scale, victim_ship_font, victim_ship);
+            }
+        });
     }
 }
 
@@ -1812,6 +1927,7 @@ struct RosterAssets<'a> {
     consumable_icons: &'a HashMap<String, RgbaImage>,
     death_cause_icons: &'a HashMap<String, RgbaImage>,
     text_resolver: &'a dyn TextResolver,
+    clock: Option<AnimationClock>,
 }
 
 /// Text set in the font that renders it, cut to a width with an ellipsis.
@@ -1880,15 +1996,41 @@ fn draw_team_roster(
     draw_roster_header(pm, side, ox, oy, w, rows, assets);
 
     let is_dead: Vec<bool> = rows.iter().map(|row| row.is_dead).collect();
-    let (_, layouts) = roster::rows(w, h, &is_dead);
-    for (row, layout) in rows.iter().zip(layouts) {
-        let layout = roster::row_placed(layout, ox, oy, 1.0);
+    let (density, layouts) = roster::rows(w, h, &is_dead);
+    // Rows still sliding go last, over an opaque ground, so a row they pass is hidden under them.
+    let sliding = |row: &RosterRow| roster::slides_over(row.is_dead, row.place.as_ref(), assets.clock);
+    let staying = rows.iter().zip(&layouts).filter(|(row, _)| !sliding(row));
+    let moving = rows.iter().zip(&layouts).filter(|(row, _)| sliding(row));
+    for (row, layout) in staying.chain(moving) {
+        let at = |dead: bool| {
+            let moving = roster::moving_row(w, density, *layout, row.place.as_ref(), dead, assets.clock);
+            roster::row_placed(moving, ox, oy, 1.0)
+        };
+        let layout = at(row.is_dead);
         let area = layout.area;
+        if sliding(row) {
+            draw_filled_rect(pm, area.x, area.y, area.w, area.h, roster::BACKGROUND_RGB, 1.0);
+        }
         regions.push(DrawnRegion {
             rect: [area.x, area.y, area.w, area.h],
             kind: RegionKind::RosterRow { entity_id: row.entity_id },
         });
-        draw_roster_row(pm, side, accent, row, &layout, assets, focus, regions);
+
+        // A row that just sank fades from its alive style to its dead one as it shrinks.
+        let dead_style = row.dead_style(assets.clock);
+        if row.is_dead && dead_style < 1.0 {
+            let clip = [area.x, area.y, area.w, area.h];
+            let alive = RosterRow { is_dead: false, ..row.clone() };
+            let alive_layout = at(false);
+            draw_faded(pm, 1.0 - dead_style, clip, |pm| {
+                draw_roster_row(pm, side, accent, &alive, &alive_layout, assets, focus, &mut Vec::new());
+            });
+            draw_faded(pm, dead_style, clip, |pm| {
+                draw_roster_row(pm, side, accent, row, &layout, assets, focus, regions);
+            });
+        } else {
+            draw_roster_row(pm, side, accent, row, &layout, assets, focus, regions);
+        }
     }
 }
 
@@ -1929,10 +2071,12 @@ fn draw_roster_header(
 
     let bar = header.bar.placed(ox, oy, 1.0);
     draw_filled_rect(pm, bar.x, bar.y, bar.w, bar.h, crate::panel_math::darken(accent, 0.4), 0.95);
-    if let Some(fraction) =
-        crate::panel_math::team_hp_fraction(rows.iter().filter_map(|row| row.hp).map(|hp| (hp.current, hp.max)))
-    {
-        draw_filled_rect(pm, bar.x, bar.y, bar.w * fraction, bar.h, accent, 1.0);
+    if let Some((fill, chunk)) = crate::panel_math::team_health_shown(rows, assets.clock) {
+        if chunk > fill {
+            let (x, w) = (bar.x + bar.w * fill, bar.w * (chunk - fill));
+            draw_filled_rect(pm, x, bar.y, w, bar.h, transition::CHUNK_RGB, transition::CHUNK_ALPHA);
+        }
+        draw_filled_rect(pm, bar.x, bar.y, bar.w * fill, bar.h, accent, 1.0);
     }
 }
 
@@ -2055,8 +2199,8 @@ fn draw_roster_row(
         draw_roster_consumables(pm, row, layout, strip, assets, regions);
     }
 
-    if let (Some(bar), Some(hp)) = (layout.hp_bar, row.hp) {
-        draw_roster_hp_bar(pm, row, hp, bar);
+    if let (Some(bar), Some(hp), Some(shown)) = (layout.hp_bar, row.hp, row.shown_health(assets.clock)) {
+        draw_roster_hp_bar(pm, row, hp, shown, bar);
         if let Some(line) = layout.hp_text {
             let text = format_number(hp.current.max(0.0) as i64);
             let figure = FittedText::whole(fonts, &text, roster::HP_TEXT_SIZE);
@@ -2076,10 +2220,10 @@ fn draw_roster_detail(
     regions: &mut Vec<DrawnRegion>,
 ) {
     let fonts = assets.fonts;
-    let labels: Vec<String> = row
-        .badges
+    let badges: Vec<(&RosterBadge, Fade)> = row.drawn_badges().collect();
+    let labels: Vec<String> = badges
         .iter()
-        .map(|badge| match badge {
+        .map(|(badge, _)| match badge {
             RosterBadge::Support(support) => {
                 support.remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default()
             }
@@ -2090,11 +2234,10 @@ fn draw_roster_detail(
         .collect();
     let fitted: Vec<FittedText<'_, '_>> =
         labels.iter().map(|label| FittedText::whole(fonts, label, roster::SMALL_TEXT_SIZE)).collect();
-    let widths: Vec<f32> = row
-        .badges
+    let widths: Vec<f32> = badges
         .iter()
         .zip(&fitted)
-        .map(|(badge, label)| match badge {
+        .map(|((badge, _), label)| match badge {
             RosterBadge::Support(_) => {
                 roster::support_badge_width(if label.text.is_empty() { 0.0 } else { label.width })
             }
@@ -2108,29 +2251,36 @@ fn draw_roster_detail(
 
     let mut x = detail.x + name.width + roster::GAP;
     let cy = detail.y + detail.h * 0.5;
-    for ((badge, label), width) in row.badges.iter().zip(&fitted).zip(&widths).take(shown) {
-        match badge {
+    for (((badge, fade), label), width) in badges.iter().zip(&fitted).zip(&widths).take(shown) {
+        let size = roster::BADGE_SIZE * fade.scale(assets.clock);
+        if let RosterBadge::Support(_) = badge
+            && !fade.is_ended()
+        {
+            let full = roster::BADGE_SIZE;
+            regions.push(DrawnRegion {
+                rect: [x, cy - full * 0.5, *width, full],
+                kind: RegionKind::RosterSupport { entity_id: row.entity_id },
+            });
+        }
+        let bounds = [x - 1.0, detail.y, *width + 2.0, detail.h];
+        draw_faded(pm, fade.opacity(assets.clock), bounds, |pm| match badge {
             RosterBadge::Support(support) => {
-                let size = roster::BADGE_SIZE;
-                regions.push(DrawnRegion {
-                    rect: [x, cy - size * 0.5, *width, size],
-                    kind: RegionKind::RosterSupport { entity_id: row.entity_id },
-                });
+                let icon_x = x + roster::BADGE_SIZE * 0.5;
                 match assets.consumable_icons.get(&support.icon_key) {
-                    Some(icon) => draw_icon_sized(pm, icon, x + size * 0.5, cy, size, 1.0),
-                    None => draw_filled_circle(pm, x + size * 0.5, cy, size * 0.5, [90, 90, 90], 0.9),
+                    Some(icon) => draw_icon_sized(pm, icon, icon_x, cy, size, 1.0),
+                    None => draw_filled_circle(pm, icon_x, cy, size * 0.5, [90, 90, 90], 0.9),
                 }
                 if !label.text.is_empty() {
-                    label.draw(pm, roster::BADGE_LABEL_RGB, x + size + roster::BADGE_LABEL_GAP, detail);
+                    label.draw(pm, roster::BADGE_LABEL_RGB, x + roster::BADGE_SIZE + roster::BADGE_LABEL_GAP, detail);
                 }
             }
             RosterBadge::PingMark { color, .. } => {
-                let pill_y = cy - roster::BADGE_SIZE * 0.5;
+                let pill_y = cy - size * 0.5;
                 let fill = crate::panel_math::darken(*color, 0.3);
-                draw_rounded_rect(pm, x, pill_y, *width, roster::BADGE_SIZE, 3.0, fill, 0.9);
+                draw_rounded_rect(pm, x, pill_y, *width, size, 3.0, fill, 0.9);
                 label.draw(pm, *color, x + roster::BADGE_PAD_X, detail);
             }
-        }
+        });
         x += width + roster::GAP;
     }
 }
@@ -2168,6 +2318,12 @@ fn draw_roster_consumables(
             }
             None => draw_filled_rect(pm, slot.x, slot.y, slot.w, slot.h, [60, 60, 60], 0.7),
         }
+        if let Some(lit) = consumable.activated_at {
+            let alpha = transition::FLASH_ALPHA * (1.0 - transition::eased(assets.clock, lit, transition::FLASH));
+            if alpha > 0.0 {
+                draw_filled_rect(pm, slot.x, slot.y, slot.w, slot.h, [255, 255, 255], alpha);
+            }
+        }
 
         // Unlimited consumables stay blank; no number says "no cap". The
         // label and its 1 px shadow stay inside the slot.
@@ -2186,22 +2342,26 @@ fn draw_roster_consumables(
 
 /// An alive row's HP bar with the heal it can still restore: bright for the
 /// next charge, dim for the rest of the pool.
-fn draw_roster_hp_bar(pm: &mut Surface, row: &RosterRow, hp: HitPoints, bar: roster::Area) {
+fn draw_roster_hp_bar(pm: &mut Surface, row: &RosterRow, hp: HitPoints, (fill, chunk): (f32, f32), bar: roster::Area) {
     draw_filled_rect(pm, bar.x, bar.y, bar.w, bar.h, roster::HP_TRACK_RGB, 0.86);
-    let fill_w = bar.w * hp.fraction();
-    draw_filled_rect(pm, bar.x, bar.y, fill_w, bar.h, hp_bar_color_lerp(hp.fraction()), 1.0);
-    let Some(color) = row.heal_availability.healable_rgb() else { return };
-    if hp.healable <= 0.0 {
-        return;
+    let fill_w = bar.w * fill;
+    draw_filled_rect(pm, bar.x, bar.y, fill_w, bar.h, hp_bar_color_lerp(fill), 1.0);
+    if let Some(color) = row.heal_availability.healable_rgb()
+        && hp.healable > 0.0
+    {
+        let bright_w = (bar.w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, bar.w - fill_w);
+        if bright_w > 0.0 {
+            draw_filled_rect(pm, bar.x + fill_w, bar.y, bright_w, bar.h, color, 0.85);
+        }
+        let dim_w = ((bar.w * (hp.healable / hp.max)).min(bar.w - fill_w) - bright_w).max(0.0);
+        if dim_w > 0.0 {
+            let dim = crate::panel_math::darken(color, 0.5);
+            draw_filled_rect(pm, bar.x + fill_w + bright_w, bar.y, dim_w, bar.h, dim, 0.85);
+        }
     }
-    let bright_w = (bar.w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, bar.w - fill_w);
-    if bright_w > 0.0 {
-        draw_filled_rect(pm, bar.x + fill_w, bar.y, bright_w, bar.h, color, 0.85);
-    }
-    let dim_w = ((bar.w * (hp.healable / hp.max)).min(bar.w - fill_w) - bright_w).max(0.0);
-    if dim_w > 0.0 {
-        let dim = crate::panel_math::darken(color, 0.5);
-        draw_filled_rect(pm, bar.x + fill_w + bright_w, bar.y, dim_w, bar.h, dim, 0.85);
+    if chunk > fill {
+        let chunk_w = bar.w * (chunk - fill);
+        draw_filled_rect(pm, bar.x + fill_w, bar.y, chunk_w, bar.h, transition::CHUNK_RGB, transition::CHUNK_ALPHA);
     }
 }
 
@@ -2532,6 +2692,9 @@ pub struct ImageTarget {
     focus_layers: Option<FocusLayers>,
     /// Resolves translatable game text (battle results, advantage labels, etc.)
     text_resolver: Arc<dyn TextResolver>,
+    /// The clock and speed transitions are evaluated at; `None` draws every
+    /// transition finished.
+    animation: Option<AnimationClock>,
 }
 
 impl ImageTarget {
@@ -2644,6 +2807,7 @@ impl ImageTarget {
             roster_focus: RosterFocus::default(),
             focus_layers: None,
             text_resolver: Arc::new(DefaultTextResolver),
+            animation: None,
         }
     }
 
@@ -2655,6 +2819,12 @@ impl ImageTarget {
     /// What the last frame drew that a pointer can rest on.
     pub fn drawn_regions(&self) -> &[DrawnRegion] {
         &self.regions
+    }
+
+    /// Evaluates transitions at `clock` from the next frame on; `None` draws
+    /// every transition finished.
+    pub fn set_animation_clock(&mut self, clock: Option<AnimationClock>) {
+        self.animation = clock;
     }
 
     /// Styles the roster rows `focus` names from the next frame on.
@@ -3174,24 +3344,7 @@ impl RenderTarget for ImageTarget {
                 let x = view.x(pos.x);
                 let y = view.y(pos.y);
 
-                let fallback_key = match (*visibility, *is_self) {
-                    (ShipVisibility::Visible, true) => "Auxiliary_self",
-                    (ShipVisibility::Visible, false) => "Auxiliary",
-                    (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => "Auxiliary_invisible",
-                };
-                let lookup_keys: Vec<String> = if let Some(sp) = species.as_ref() {
-                    let variant_key = match (*visibility, *is_self) {
-                        (ShipVisibility::Visible, true) => format!("{}_self", sp),
-                        (ShipVisibility::Visible, false) => sp.clone(),
-                        (ShipVisibility::MinimapOnly, _) => format!("{}_invisible", sp),
-                        (ShipVisibility::Undetected, _) => format!("{}_invisible", sp),
-                    };
-                    vec![variant_key, sp.clone(), fallback_key.to_string()]
-                } else {
-                    vec![fallback_key.to_string()]
-                };
-
-                let Some(icon) = lookup_keys.iter().find_map(|key| self.ship_icons.get(key)) else {
+                let Some(icon) = live_ship_icon(&self.ship_icons, species.as_ref(), *visibility, *is_self) else {
                     return;
                 };
 
@@ -3218,12 +3371,19 @@ impl RenderTarget for ImageTarget {
                     grow,
                 );
             }
-            DrawCommand::HealthBar { pos, fraction, fill_color, background_color, background_alpha, .. } => {
+            DrawCommand::HealthBar {
+                pos, fraction, fill_color, background_color, background_alpha, health, ..
+            } => {
+                let (fill, chunk) = match health {
+                    Some(track) => (track.fill(self.animation), track.damage_chunk(self.animation)),
+                    None => (*fraction, *fraction),
+                };
                 draw_health_bar(
                     &mut self.map_layer,
                     view.x(pos.x),
                     view.y(pos.y),
-                    *fraction,
+                    fill,
+                    chunk,
                     *fill_color,
                     *background_color,
                     *background_alpha,
@@ -3242,9 +3402,31 @@ impl RenderTarget for ImageTarget {
                     grow,
                 );
             }
-            DrawCommand::DeadShip { pos, yaw, species, color, is_self, player_name, ship_name, .. } => {
+            DrawCommand::DeadShip { pos, yaw, species, color, is_self, player_name, ship_name, sinking, .. } => {
                 let x = view.x(pos.x);
                 let y = view.y(pos.y);
+
+                // The live icon shrinks and fades as the marker fades in.
+                let shown =
+                    sinking.map_or(1.0, |sinking| transition::eased(self.animation, sinking.at, transition::SETTLE));
+                if let Some(sinking) = sinking
+                    && shown < 1.0
+                    && let Some(live) = live_ship_icon(&self.ship_icons, species.as_ref(), sinking.visibility, *is_self)
+                {
+                    let size = 1.0 + (transition::SINK_SCALE - 1.0) * shown;
+                    self.ship_icon_rasterizer.draw(
+                        &mut self.map_layer,
+                        live,
+                        x,
+                        y,
+                        *yaw,
+                        sinking.color,
+                        sinking.opacity * (1.0 - shown),
+                        grow * size,
+                        false,
+                        false,
+                    );
+                }
 
                 let fallback_key = if *is_self { "Auxiliary_dead_self" } else { "Auxiliary_dead" };
                 let icon = if let Some(sp) = species.as_ref() {
@@ -3261,7 +3443,18 @@ impl RenderTarget for ImageTarget {
                     return;
                 };
 
-                self.ship_icon_rasterizer.draw(&mut self.map_layer, icon, x, y, *yaw, *color, 1.0, grow, false, false);
+                self.ship_icon_rasterizer.draw(
+                    &mut self.map_layer,
+                    icon,
+                    x,
+                    y,
+                    *yaw,
+                    *color,
+                    shown,
+                    grow,
+                    false,
+                    false,
+                );
                 draw_ship_labels(
                     &mut self.map_layer,
                     x,
@@ -3327,8 +3520,22 @@ impl RenderTarget for ImageTarget {
                 }
             }
             DrawCommand::PingedShip {
-                pos, yaw, source_bearing, ring, hits, remaining, lifetime, age, color, ..
+                pos,
+                yaw,
+                source_bearing,
+                ring,
+                hits,
+                remaining,
+                lifetime,
+                age,
+                color,
+                fade,
+                ..
             } => {
+                let opacity = fade.opacity(self.animation);
+                if opacity <= 0.0 {
+                    return;
+                }
                 let marks = crate::draw_command::PingMarkArcs::new(
                     *pos,
                     *yaw,
@@ -3339,17 +3546,11 @@ impl RenderTarget for ImageTarget {
                     *lifetime,
                     *age,
                 );
-                let alpha = (crate::draw_command::PING_MARK_ALPHA * 255.0).round() as u8;
+                let alpha = (crate::draw_command::PING_MARK_ALPHA * opacity * 255.0).round() as u8;
+                let width = marks.width * fade.scale(self.animation);
                 for arc in &marks.arcs {
                     let points: Vec<(f32, f32)> = arc.iter().map(|p| (view.x(p.x), view.y(p.y))).collect();
-                    draw_run(
-                        &mut self.map_layer,
-                        &points,
-                        false,
-                        false,
-                        [color[0], color[1], color[2], alpha],
-                        marks.width,
-                    );
+                    draw_run(&mut self.map_layer, &points, false, false, [color[0], color[1], color[2], alpha], width);
                 }
             }
             DrawCommand::SubmarineColor { pos, color, .. } => {
@@ -3391,54 +3592,79 @@ impl RenderTarget for ImageTarget {
                     );
                 }
             }
-            DrawCommand::SupportBadge { entity_id, pos, support, phase, active } => {
+            DrawCommand::SupportBadge { entity_id, pos, support, phase, active, fade } => {
+                let opacity = fade.opacity(self.animation);
+                if opacity <= 0.0 {
+                    return;
+                }
+                let size = fade.scale(self.animation);
                 let badge = crate::draw_command::SupportBadgeShape::new(*pos, *phase, active.len());
-                let x = view.x(badge.center.x);
-                let y = view.y(badge.center.y);
-                draw_filled_circle(
-                    &mut self.map_layer,
-                    x,
-                    y,
-                    view.length(badge.radius),
-                    support.color,
-                    crate::draw_command::SUPPORT_BADGE_DISC_ALPHA,
-                );
-                if let Some(icon) = self.consumable_icons.get(&support.icon_key) {
-                    let opacity = match phase {
-                        crate::draw_command::SupportPhase::Delivery => crate::draw_command::SUPPORT_DELIVERY_ICON_ALPHA,
-                        crate::draw_command::SupportPhase::Timed { .. }
-                        | crate::draw_command::SupportPhase::Unlimited => 1.0,
-                    };
-                    draw_icon_sized(&mut self.map_layer, icon, x, y, view.length(badge.icon_size), opacity);
-                }
-                let points: Vec<(f32, f32)> = badge.countdown.iter().map(|p| (view.x(p.x), view.y(p.y))).collect();
-                draw_run(
-                    &mut self.map_layer,
-                    &points,
-                    false,
-                    false,
-                    [255, 255, 255, 255],
-                    crate::draw_command::SUPPORT_ARC_WIDTH,
-                );
-                if let Some(chip) = &badge.count_chip {
-                    let (cx, cy, radius) = (view.x(chip.center.x), view.y(chip.center.y), view.length(chip.radius));
+                let center = badge.center;
+                // A badge appearing grows out of its own center.
+                let place = |point: crate::map_data::MinimapPos| {
+                    (view.x(center.x + (point.x - center.x) * size), view.y(center.y + (point.y - center.y) * size))
+                };
+                let (x, y) = place(center);
+                let consumable_icons = &self.consumable_icons;
+                let fonts = &self.fonts;
+                // Room past the badge's own bounds for the countdown arc's stroke.
+                const STROKE_ROOM: f32 = 3.0;
+                let [left, top, width, height] = badge.bounds();
+                let bounds = [
+                    view.x(left) - STROKE_ROOM,
+                    view.y(top) - STROKE_ROOM,
+                    view.length(width) + 2.0 * STROKE_ROOM,
+                    view.length(height) + 2.0 * STROKE_ROOM,
+                ];
+                draw_faded(&mut self.map_layer, opacity, bounds, |layer| {
                     draw_filled_circle(
-                        &mut self.map_layer,
-                        cx,
-                        cy,
-                        radius,
-                        crate::draw_command::SUPPORT_COUNT_RGB,
-                        crate::draw_command::SUPPORT_COUNT_ALPHA,
+                        layer,
+                        x,
+                        y,
+                        view.length(badge.radius * size),
+                        support.color,
+                        crate::draw_command::SUPPORT_BADGE_DISC_ALPHA,
                     );
-                    let label = FittedText::whole(
-                        &self.fonts,
-                        &chip.label,
-                        view.length(crate::draw_command::SUPPORT_COUNT_TEXT_SIZE),
+                    if let Some(icon) = consumable_icons.get(&support.icon_key) {
+                        let icon_opacity = match phase {
+                            crate::draw_command::SupportPhase::Delivery => {
+                                crate::draw_command::SUPPORT_DELIVERY_ICON_ALPHA
+                            }
+                            crate::draw_command::SupportPhase::Timed { .. }
+                            | crate::draw_command::SupportPhase::Unlimited => 1.0,
+                        };
+                        draw_icon_sized(layer, icon, x, y, view.length(badge.icon_size * size), icon_opacity);
+                    }
+                    let points: Vec<(f32, f32)> = badge.countdown.iter().map(|point| place(*point)).collect();
+                    draw_run(
+                        layer,
+                        &points,
+                        false,
+                        false,
+                        [255, 255, 255, 255],
+                        crate::draw_command::SUPPORT_ARC_WIDTH,
                     );
-                    let line = roster::Area { x: cx - radius, y: cy - radius, w: radius * 2.0, h: radius * 2.0 };
-                    label.draw(&mut self.map_layer, [255, 255, 255], cx - label.width * 0.5, line);
-                }
-                if !active.is_empty() {
+                    if let Some(chip) = &badge.count_chip {
+                        let (cx, cy) = place(chip.center);
+                        let radius = view.length(chip.radius * size);
+                        draw_filled_circle(
+                            layer,
+                            cx,
+                            cy,
+                            radius,
+                            crate::draw_command::SUPPORT_COUNT_RGB,
+                            crate::draw_command::SUPPORT_COUNT_ALPHA,
+                        );
+                        let label = FittedText::whole(
+                            fonts,
+                            &chip.label,
+                            view.length(crate::draw_command::SUPPORT_COUNT_TEXT_SIZE * size),
+                        );
+                        let line = roster::Area { x: cx - radius, y: cy - radius, w: radius * 2.0, h: radius * 2.0 };
+                        label.draw(layer, [255, 255, 255], cx - label.width * 0.5, line);
+                    }
+                });
+                if !active.is_empty() && !fade.is_ended() {
                     let [left, top, width, height] = badge.bounds();
                     let drawn = [view.x(left), view.y(top), view.length(width), view.length(height)];
                     if let Some(rect) = self.map_rect_on_canvas(drawn) {
@@ -3478,7 +3704,13 @@ impl RenderTarget for ImageTarget {
                 team0_timer,
                 team1_timer,
                 advantage,
+                team0_track,
+                team1_track,
             } => {
+                let bar = |track: &Option<transition::Track<f32>>, score: i32| {
+                    track.as_ref().map_or(score as f32, |track| track.shown(self.animation, transition::SETTLE))
+                };
+                let (team0_bar, team1_bar) = (bar(team0_track, *team0), bar(team1_track, *team1));
                 let advantage_label = advantage
                     .map(|(level, _)| self.text_resolver.resolve(&TranslatableText::Advantage(level)))
                     .unwrap_or_default();
@@ -3487,6 +3719,8 @@ impl RenderTarget for ImageTarget {
                     &mut self.canvas,
                     *team0,
                     *team1,
+                    team0_bar,
+                    team1_bar,
                     *team0_color,
                     *team1_color,
                     *max_score,
@@ -3710,7 +3944,7 @@ impl RenderTarget for ImageTarget {
                     draw_text_shadow(&mut self.map_layer, *color, best[0], best[1], scale, font, text);
                 }
             }
-            DrawCommand::KillFeed { entries } => {
+            DrawCommand::KillFeed { entries, arrival } => {
                 draw_kill_feed(
                     &mut self.canvas,
                     entries,
@@ -3718,6 +3952,8 @@ impl RenderTarget for ImageTarget {
                     &self.ship_icons,
                     &self.death_cause_icons,
                     self.map_x_offset + self.map_width,
+                    *arrival,
+                    self.animation,
                 );
             }
             DrawCommand::ChatOverlay { entries } => {
@@ -4137,6 +4373,7 @@ impl RenderTarget for ImageTarget {
                         consumable_icons: &self.consumable_icons,
                         death_cause_icons: &self.death_cause_icons,
                         text_resolver: self.text_resolver.as_ref(),
+                        clock: self.animation,
                     },
                     self.roster_focus,
                     &mut self.regions,
@@ -4321,7 +4558,14 @@ mod tests {
             },
             None => crate::draw_command::SupportPhase::Delivery,
         };
-        DrawCommand::SupportBadge { entity_id: EntityId::from(7u32), pos, support: support(9, 20.0), phase, active }
+        DrawCommand::SupportBadge {
+            entity_id: EntityId::from(7u32),
+            pos,
+            support: support(9, 20.0),
+            phase,
+            active,
+            fade: crate::transition::Fade::SETTLED,
+        }
     }
 
     /// The map badge regions a frame of `commands` records at `viewport`.
@@ -4817,6 +5061,7 @@ mod region_tests {
             reload_time_secs: 60.0,
             active_remaining_secs: None,
             availability: ConsumableAvailability::Ready,
+            activated_at: None,
         }
     }
 
@@ -4847,6 +5092,11 @@ mod region_tests {
             seconds_since_damage: None,
             consumables,
             badges: Vec::new(),
+            health: None,
+            place: None,
+            sunk_at: None,
+            badge_fades: Vec::new(),
+            ending_badges: Vec::new(),
         }
     }
 
@@ -4859,6 +5109,7 @@ mod region_tests {
             consumable_icons: &HashMap::new(),
             death_cause_icons: &HashMap::new(),
             text_resolver: &DefaultTextResolver,
+            clock: None,
         };
         draw_team_roster(
             &mut canvas,

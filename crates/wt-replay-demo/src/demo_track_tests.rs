@@ -69,7 +69,7 @@ fn committed_demo_track_loads_and_matches_viewer() {
             DrawCommand::Ship { species: Some(species), .. } | DrawCommand::DeadShip { species: Some(species), .. } => {
                 assert!(ship_icons.contains(species.as_str()), "missing ship icon {species:?}");
             }
-            DrawCommand::KillFeed { entries } => {
+            DrawCommand::KillFeed { entries, .. } => {
                 for entry in entries {
                     if let Some(species) = &entry.killer_species {
                         assert!(ship_icons.contains(species.as_str()), "missing killer ship icon {species:?}");
