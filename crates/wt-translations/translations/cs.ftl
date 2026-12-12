@@ -383,6 +383,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Odesláno pro { $ship } ({ $player })
    *[other] Odesláno pro { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } od { $ship } ({ $player })
+   *[other] { $consumable } od { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Přijatý podpůrný spotřební materiál ({ $total }):
 ui-replay-autoload_latest = Automaticky načíst nejnovější záznam
 ui-replay-autoload_latest_tooltip = Otevřít bitvu, jakmile ji hra dokončí zapisovat
 ui-replay-anonymize_names = Anonymizovat jména hráčů

@@ -608,6 +608,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Sent to { $ship } ({ $player })
    *[other] Sent to { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } from { $ship } ({ $player })
+   *[other] { $consumable } from { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Support consumables received ({ $total }):
 ui-replay-autoload_latest = Autoload Latest Replay
 ui-replay-autoload_latest_tooltip = Open a match as soon as the game finishes writing it
 ui-replay-anonymize_names = Anonymize player names

@@ -1,0 +1,12 @@
+---
+source: crates/wows-replay-insights/tests/support_consumables.rs
+expression: text
+---
+4273911792 (_TojiFushiguro) received 2
+  tacticalBuffGunBoost [PCY082_SupportMG] from 3518969840 (G4ngB4r3ng) x1
+  tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] from 3518969840 (G4ngB4r3ng) x1
+3550394128 (Freya_Wein) received 1
+  tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] from 3298768880 (patscarp) x1
+3539940816 (stasmik_JUL) received 2
+  tacticalBuffAuxBoost [PCY083_SupportAux] from 3518969840 (G4ngB4r3ng) x1
+  tacticalBuffHealConsumableReload [PCY084_SupportHealConsumableReload] from 3518969840 (G4ngB4r3ng) x1

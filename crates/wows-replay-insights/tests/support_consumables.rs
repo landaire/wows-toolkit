@@ -68,21 +68,16 @@ fn timeline_names_each_support_consumable_and_its_recipient() {
     insta::assert_snapshot!(lines.join("\n"));
 }
 
+/// The fixture replay's battle report and what it normalizes to.
 #[cfg(feature = "battle-report")]
-#[test]
-fn report_lists_the_ships_each_support_consumable_went_to() {
-    use std::fmt::Write as _;
-
+fn normalized_report(
+    loaded: &Loaded,
+) -> (wows_battle_world::report::BattleReport, wows_replay_insights::battle_report::NormalizedBattleReport) {
     use wows_battle_world::BattleWorld;
     use wows_battle_world::ids::ShotTracking;
     use wows_replay_insights::battle_report::NormalizedBattleReport;
     use wows_replays::analyzer::Analyzer;
     use wowsunpack::data::ResourceLoader;
-
-    let Some(loaded) = try_load() else {
-        eprintln!("Skipping: game data for build 13699633 not available");
-        return;
-    };
 
     let mut world = BattleWorld::new(&loaded.replay.meta, &loaded.provider, Some(&loaded.constants));
     world.set_shot_tracking(ShotTracking::Untracked);
@@ -95,13 +90,57 @@ fn report_lists_the_ships_each_support_consumable_went_to() {
     let report = world.into_report();
 
     // Recipients come from the packet stream alone; the results constants only
-    // resolve the server's results block, which this test does not read.
+    // resolve the server's results block, which these tests do not read.
     let normalized = NormalizedBattleReport::from_battle_report(
         &report,
         &loaded.replay.meta,
         &loaded.provider,
         &serde_json::Value::Null,
     );
+    (report, normalized)
+}
+
+/// A locale change names every support's caster and recipient again, players included.
+#[cfg(feature = "battle-report")]
+#[test]
+fn a_locale_change_renames_who_sent_and_received_supports() {
+    const SCRIBBLE: &str = "not a name";
+
+    let Some(loaded) = try_load() else {
+        eprintln!("Skipping: game data for build 13699633 not available");
+        return;
+    };
+    let (report, normalized) = normalized_report(&loaded);
+    assert!(normalized.players.iter().any(|player| !player.supports_received.is_empty()), "the fixture has supports");
+
+    for (player, original) in report.players().iter().zip(&normalized.players) {
+        let mut scribbled = original.clone();
+        for support in scribbled.supports_received.iter_mut() {
+            support.caster_ship_name = Some(SCRIBBLE.to_owned());
+            support.caster_player_name = SCRIBBLE.to_owned();
+        }
+        for recipient in scribbled.consumables.iter_mut().flat_map(|consumable| consumable.recipients.iter_mut()) {
+            recipient.ship_name = Some(SCRIBBLE.to_owned());
+            recipient.player_name = SCRIBBLE.to_owned();
+        }
+
+        scribbled.refresh_translations(player, report.players(), &loaded.provider, &loaded.version);
+
+        assert_eq!(scribbled.supports_received, original.supports_received, "every caster is named again");
+        assert_eq!(scribbled.consumables, original.consumables, "every recipient is named again");
+    }
+}
+
+#[cfg(feature = "battle-report")]
+#[test]
+fn report_lists_the_ships_each_support_consumable_went_to() {
+    use std::fmt::Write as _;
+
+    let Some(loaded) = try_load() else {
+        eprintln!("Skipping: game data for build 13699633 not available");
+        return;
+    };
+    let (_, normalized) = normalized_report(&loaded);
 
     let mut text = String::new();
     for player in &normalized.players {
@@ -119,6 +158,44 @@ fn report_lists_the_ships_each_support_consumable_went_to() {
                 )
                 .unwrap();
             }
+        }
+    }
+
+    insta::assert_snapshot!(text);
+}
+
+#[cfg(feature = "battle-report")]
+#[test]
+fn report_lists_the_support_consumables_each_ship_received() {
+    use std::fmt::Write as _;
+
+    let Some(loaded) = try_load() else {
+        eprintln!("Skipping: game data for build 13699633 not available");
+        return;
+    };
+    let (_, normalized) = normalized_report(&loaded);
+
+    let mut text = String::new();
+    for player in normalized.players.iter().filter(|player| !player.supports_received.is_empty()) {
+        writeln!(
+            text,
+            "{} ({}) received {}",
+            player.ship_display_name(),
+            player.display_name,
+            player.supports_received.total()
+        )
+        .unwrap();
+        for support in player.supports_received.iter() {
+            writeln!(
+                text,
+                "  {} [{}] from {} ({}) x{}",
+                support.display_name,
+                support.icon_key,
+                support.caster_ship_display_name(),
+                support.caster_player_name,
+                support.count
+            )
+            .unwrap();
         }
     }
 

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConsumableResult;
 use wows_replay_insights::battle_report::DamageInteraction;
+use wows_replay_insights::battle_report::ReceivedSupports;
 use wows_replay_insights::battle_report::RibbonResult;
 use wows_replay_insights::battle_report::TranslatedBuild;
 use wows_replay_insights::battle_report::TranslatedModule;
@@ -116,6 +117,7 @@ fn base_row(db_id: i64, team_id: i64, relation: Relation, is_self: bool) -> Play
         achievements: Vec::new(),
         ribbons: Vec::new(),
         consumables: Vec::new(),
+        supports_received: ReceivedSupports::default(),
         personal_rating: None,
         rating_scope: RatingScope::Rated(RatedBattle::Random),
         match_contribution: None,

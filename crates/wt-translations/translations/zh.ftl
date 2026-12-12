@@ -357,6 +357,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] 发送给 { $ship } ({ $player })
    *[other] 发送给 { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable }，来自 { $ship } ({ $player })
+   *[other] { $consumable }，来自 { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = 收到的支援消耗品 ({ $total })：
 ui-replay-autoload_latest = 自动加载最新回放
 ui-replay-autoload_latest_tooltip = 游戏写入完成后立即打开比赛
 ui-replay-anonymize_names = 匿名化玩家名称

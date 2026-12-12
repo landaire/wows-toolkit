@@ -9,6 +9,7 @@ use wows_replay_insights::battle_report::MatchMetadata;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
 use wows_replay_insights::battle_report::ObservedResults;
+use wows_replay_insights::battle_report::ReceivedSupports;
 use wows_replay_insights::battle_report::SkillInfo;
 use wows_replays::ReplayMeta;
 use wows_replays::types::AccountId;
@@ -172,6 +173,7 @@ pub fn base_row(db_id: i64, relation: Relation, is_self: bool) -> PlayerRow {
         achievements: Vec::new(),
         ribbons: Vec::new(),
         consumables: Vec::new(),
+        supports_received: ReceivedSupports::default(),
         personal_rating: None,
         rating_scope: RatingScope::Rated(RatedBattle::Random),
         match_contribution: None,
@@ -220,6 +222,7 @@ pub fn base_normalized_player(db_id: i64, relation: Relation, is_self: bool) -> 
         achievements: Vec::new(),
         ribbons: Vec::new(),
         consumables: Vec::new(),
+        supports_received: ReceivedSupports::default(),
         heal_count: None,
         personal_rating: None,
         match_contribution: None,

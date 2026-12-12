@@ -396,6 +396,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Gesendet an { $ship } ({ $player })
    *[other] Gesendet an { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } von { $ship } ({ $player })
+   *[other] { $consumable } von { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Erhaltene Unterstützungs-Verbrauchsgüter ({ $total }):
 ui-replay-autoload_latest = Neuestes Replay automatisch laden
 ui-replay-autoload_latest_tooltip = Ein Gefecht öffnen, sobald das Spiel es fertig geschrieben hat
 ui-replay-anonymize_names = Spielernamen anonymisieren

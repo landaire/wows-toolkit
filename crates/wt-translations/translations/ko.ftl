@@ -357,6 +357,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] 전달 대상: { $ship } ({ $player })
    *[other] 전달 대상: { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } - 보낸 함선: { $ship } ({ $player })
+   *[other] { $consumable } - 보낸 함선: { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = 받은 지원 소모품 ({ $total }):
 ui-replay-autoload_latest = 최신 리플레이 자동 로드
 ui-replay-autoload_latest_tooltip = 게임이 기록을 마치는 즉시 전투 열기
 ui-replay-anonymize_names = 플레이어 이름 익명화

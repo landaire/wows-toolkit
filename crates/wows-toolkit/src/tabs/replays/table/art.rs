@@ -35,6 +35,7 @@ pub fn row_keys(row: &PlayerRow) -> impl Iterator<Item = ArtKey> + '_ {
             false => ArtKey::Ribbon(ribbon.icon_key.clone()),
         }))
         .chain(row.consumables.iter().map(|consumable| ArtKey::Consumable(consumable.icon_key.clone())))
+        .chain(row.supports_received.iter().map(|support| ArtKey::Consumable(support.icon_key.clone())))
         .chain(modules)
         .chain(signals)
         .chain(skills)

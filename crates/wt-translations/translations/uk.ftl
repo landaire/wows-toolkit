@@ -396,6 +396,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Надіслано: { $ship } ({ $player })
    *[other] Надіслано: { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } від { $ship } ({ $player })
+   *[other] { $consumable } від { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Отримане спорядження підтримки ({ $total }):
 ui-replay-autoload_latest = Автозавантаження останнього реплею
 ui-replay-autoload_latest_tooltip = Відкривати бій, щойно гра завершить його запис
 ui-replay-anonymize_names = Анонімізувати імена гравців

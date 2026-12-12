@@ -2,6 +2,7 @@
 //! achievements, ribbons, and consumables.
 
 use wows_replays::analyzer::battle_controller::Player;
+use wows_replays::types::EntityId;
 use wows_replays::types::GameParamId;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
@@ -223,6 +224,10 @@ pub struct ConsumableResult {
 /// A ship that received a support consumable, and how many times.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct ConsumableRecipient {
+    /// The receiving ship's entity, which joins it back to its player. Not part of serialized
+    /// output.
+    #[serde(skip)]
+    pub entity_id: EntityId,
     pub ship_id: GameParamId,
     /// Localized ship name. `None` when the build's translations do not name the ship.
     pub ship_name: Option<String>,
@@ -238,5 +243,83 @@ impl ConsumableRecipient {
             Some(name) => name.clone(),
             None => self.ship_id.to_string(),
         }
+    }
+}
+
+/// A support consumable another ship sent this one: which consumable, who sent it, and how many
+/// times.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct ReceivedSupport {
+    /// The consumable's translated title, as the caster's `ConsumableResult::display_name` reads.
+    pub display_name: String,
+    pub description: String,
+    /// The ability's `GameParams` name, which keys its icon.
+    pub icon_key: String,
+    /// The caster's ship entity, which joins it back to its player. Not part of serialized output.
+    #[serde(skip)]
+    pub caster_entity_id: EntityId,
+    pub caster_ship_id: GameParamId,
+    /// Localized caster ship name. `None` when the build's translations do not name the ship.
+    pub caster_ship_name: Option<String>,
+    /// The caster's display name, as `NormalizedPlayer::display_name` reads.
+    pub caster_player_name: String,
+    pub count: u32,
+}
+
+impl ReceivedSupport {
+    /// The caster ship's name for display: the localized name, else the ship's `GameParams` id.
+    pub fn caster_ship_display_name(&self) -> String {
+        match &self.caster_ship_name {
+            Some(name) => name.clone(),
+            None => self.caster_ship_id.to_string(),
+        }
+    }
+}
+
+/// The support consumables a ship received, one entry per consumable and caster, in the order
+/// the casters appear in the roster.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+#[serde(transparent)]
+pub struct ReceivedSupports(Vec<ReceivedSupport>);
+
+impl ReceivedSupports {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// How many support consumables were received, over every consumable and caster.
+    pub fn total(&self) -> u32 {
+        self.0.iter().fold(0, |total, support| total.saturating_add(support.count))
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, ReceivedSupport> {
+        self.0.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, ReceivedSupport> {
+        self.0.iter_mut()
+    }
+
+    /// Adds `support`, folding it into the entry for the same consumable and caster if there is one.
+    pub(super) fn add(&mut self, support: ReceivedSupport) {
+        let same = self
+            .0
+            .iter_mut()
+            .find(|entry| entry.icon_key == support.icon_key && entry.caster_entity_id == support.caster_entity_id);
+        match same {
+            Some(entry) => entry.count = entry.count.saturating_add(support.count),
+            None => self.0.push(support),
+        }
+    }
+}
+
+impl FromIterator<ReceivedSupport> for ReceivedSupports {
+    /// Collects `supports`, folding entries for the same consumable and caster together.
+    fn from_iter<I: IntoIterator<Item = ReceivedSupport>>(supports: I) -> Self {
+        let mut received = Self::default();
+        for support in supports {
+            received.add(support);
+        }
+        received
     }
 }

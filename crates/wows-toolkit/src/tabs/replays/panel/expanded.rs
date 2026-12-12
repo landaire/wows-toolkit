@@ -17,6 +17,7 @@ use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConsumableResult;
 use wows_replay_insights::battle_report::DAMAGE_DESCRIPTIONS;
 use wows_replay_insights::battle_report::DamageInteraction;
+use wows_replay_insights::battle_report::ReceivedSupports;
 use wows_replay_insights::battle_report::RibbonResult;
 use wows_replay_insights::battle_report::TranslatedModule;
 use wows_replay_insights::fire_chance::analysis::PerShipFireChance;
@@ -717,10 +718,14 @@ fn build_has_content(row: &PlayerRow, debug: bool, perspectives: Perspectives) -
     if row.relation.is_enemy() && !debug && perspectives == Perspectives::Own {
         return false;
     }
-    row.skill_hover_text.is_some() || row.translated_build.is_some() || !row.consumables.is_empty()
+    row.skill_hover_text.is_some()
+        || row.translated_build.is_some()
+        || !row.consumables.is_empty()
+        || !row.supports_received.is_empty()
 }
 
-/// Skills' detail: the skill-tier text, the build the replay observed, then the consumables.
+/// Skills' detail: the skill-tier text, the build the replay observed, then the consumables and
+/// the support consumables the player received.
 fn build_section(row: &PlayerRow, debug: bool, perspectives: Perspectives, art: GameArt) -> Option<AnyView> {
     if !build_has_content(row, debug, perspectives) {
         return None;
@@ -790,6 +795,16 @@ fn build_section(row: &PlayerRow, debug: bool, perspectives: Perspectives, art: 
                 parts.push(text_row(name.clone(), None));
             }
         }
+    }
+
+    if !row.supports_received.is_empty() {
+        if !parts.is_empty() {
+            parts.push(separator());
+        }
+        parts.push(heading(
+            t!("ui-replay-sections-supports_received", total = row.supports_received.total()).into_owned(),
+        ));
+        parts.push(supports_received_view(&row.supports_received, art));
     }
 
     Some(AnyView::new(view! { column(class = "wt-xr-col", attr:data-testid = "replay-build") {{parts}} }))
@@ -959,6 +974,36 @@ fn consumable_row(consumable: &ConsumableResult, art: GameArt) -> AnyView {
             {recipients}
         }
     })
+}
+
+/// Each support consumable the player received: the consumable, who sent it, and how many times.
+fn supports_received_view(supports: &ReceivedSupports, art: GameArt) -> AnyView {
+    let rows: Vec<AnyView> = supports
+        .iter()
+        .map(|support| {
+            let label = t!(
+                "ui-replay-consumable_received_from",
+                consumable = support.display_name.clone(),
+                ship = support.caster_ship_display_name(),
+                player = support.caster_player_name.clone(),
+                count = support.count
+            )
+            .into_owned();
+            let icon =
+                Icon::new(ArtKey::Consumable(support.icon_key.clone()), CONSUMABLE_ICON_SIZE, Backdrop::DarkTile);
+            let shown = icon.clone();
+            let line = AnyView::new(view! {
+                row(class = "wt-xr-table__row", attr:data-testid = "replay-support-received") {
+                    row(class = "wt-xr-table__name") {
+                        {move || shown.view(art, false)}
+                        text(class = "wt-xr-table__label") {{label}}
+                    }
+                }
+            });
+            with_tip(line, icon_tip(support.display_name.clone(), Some(&support.description), Some((art, icon))))
+        })
+        .collect();
+    AnyView::new(view! { column(class = "wt-xr-table") {{rows}} })
 }
 
 /// The effective-fire-chance block. Only the recording player's row carries one.

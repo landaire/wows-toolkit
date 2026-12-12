@@ -396,6 +396,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Verzonden naar { $ship } ({ $player })
    *[other] Verzonden naar { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } van { $ship } ({ $player })
+   *[other] { $consumable } van { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Ontvangen ondersteunende verbruiksartikelen ({ $total }):
 ui-replay-autoload_latest = Nieuwste replay automatisch laden
 ui-replay-autoload_latest_tooltip = Een wedstrijd openen zodra het spel klaar is met wegschrijven
 ui-replay-anonymize_names = Spelersnamen anonimiseren

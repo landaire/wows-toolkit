@@ -27,6 +27,7 @@ use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
 use wows_replay_insights::battle_report::PotentialDamage;
 use wows_replay_insights::battle_report::RECEIVED_DAMAGE_DESCRIPTIONS;
+use wows_replay_insights::battle_report::ReceivedSupports;
 use wows_replay_insights::battle_report::RibbonResult;
 use wows_replay_insights::battle_report::TranslatedBuild;
 use wows_replay_insights::match_contribution::MatchContributionResult;
@@ -202,6 +203,8 @@ pub struct PlayerRow {
     pub achievements: Vec<AchievementResult>,
     pub ribbons: Vec<RibbonResult>,
     pub consumables: Vec<ConsumableResult>,
+    /// The support consumables other ships sent this player.
+    pub supports_received: ReceivedSupports,
 
     /// Always `None` fresh out of `from_normalized`: PR reference data isn't
     /// loaded at report-construction time. Call
@@ -279,8 +282,9 @@ impl PlayerRow {
         self.manual_stat_hide_toggle || (!self.relation.is_self() && self.is_test_ship)
     }
 
-    /// Replaces the name, the clan tag, the earlier Twitch logins and the
-    /// players its support consumables went to with their pseudonyms.
+    /// Replaces the name, the clan tag, the earlier Twitch logins, the
+    /// players its support consumables went to and the players that sent it
+    /// support consumables with their pseudonyms.
     pub fn anonymize(&mut self) {
         self.display_name = pseudonym::player_name(&self.display_name);
         self.clan_tag = self.clan_tag.as_deref().map(bracketed_pseudonym_tag);
@@ -289,6 +293,9 @@ impl PlayerRow {
         let recipients = self.consumables.iter_mut().flat_map(|consumable| consumable.recipients.iter_mut());
         for recipient in recipients {
             recipient.player_name = pseudonym::player_name(&recipient.player_name);
+        }
+        for support in self.supports_received.iter_mut() {
+            support.caster_player_name = pseudonym::player_name(&support.caster_player_name);
         }
     }
 }
@@ -973,6 +980,7 @@ impl PlayerRow {
             achievements: np.achievements.clone(),
             ribbons: np.ribbons.clone(),
             consumables: np.consumables.clone(),
+            supports_received: np.supports_received.clone(),
             // PR data isn't loaded at report-construction time; see the
             // field doc and `ReplayReportModel::populate_personal_ratings`.
             personal_rating: np.personal_rating.clone(),

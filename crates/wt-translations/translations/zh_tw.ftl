@@ -357,6 +357,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] 傳送給 { $ship } ({ $player })
    *[other] 傳送給 { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable }，來自 { $ship } ({ $player })
+   *[other] { $consumable }，來自 { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = 收到的支援消耗品 ({ $total })：
 ui-replay-autoload_latest = 自動載入最新回放
 ui-replay-autoload_latest_tooltip = 遊戲寫入完成後立即開啟比賽
 ui-replay-anonymize_names = 匿名化玩家名稱

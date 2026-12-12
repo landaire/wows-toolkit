@@ -386,6 +386,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Wysłano do { $ship } ({ $player })
    *[other] Wysłano do { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } od { $ship } ({ $player })
+   *[other] { $consumable } od { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Otrzymany sprzęt wsparcia ({ $total }):
 ui-replay-autoload_latest = Automatycznie wczytuj najnowszą powtórkę
 ui-replay-autoload_latest_tooltip = Otwórz mecz, gdy tylko gra skończy go zapisywać
 ui-replay-anonymize_names = Anonimizuj nazwy graczy

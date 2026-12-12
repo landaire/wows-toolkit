@@ -331,6 +331,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Gönderildi: { $ship } ({ $player })
    *[other] Gönderildi: { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable }, gönderen: { $ship } ({ $player })
+   *[other] { $consumable }, gönderen: { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Alınan destek sarf malzemeleri ({ $total }):
 ui-replay-autoload_latest = En Son Tekrarı Otomatik Yükle
 ui-replay-autoload_latest_tooltip = Oyun bir maçı yazmayı bitirir bitirmez aç
 ui-replay-anonymize_names = Oyuncu adlarını anonimleştir

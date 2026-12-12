@@ -314,8 +314,17 @@ fn assert_translations_are_rebuilt(
         for burst in bursts {
             burst.victim_ship_name = Some(SCRIBBLE.to_string());
         }
+        for support in scribbled.supports_received.iter_mut() {
+            support.caster_ship_name = Some(SCRIBBLE.to_string());
+            support.caster_player_name = SCRIBBLE.to_string();
+        }
+        let recipients = scribbled.consumables.iter_mut().flat_map(|consumable| consumable.recipients.iter_mut());
+        for recipient in recipients {
+            recipient.ship_name = Some(SCRIBBLE.to_string());
+            recipient.player_name = SCRIBBLE.to_string();
+        }
 
-        scribbled.refresh_translations(player, provider, version);
+        scribbled.refresh_translations(player, report.players(), provider, version);
 
         assert_eq!(scribbled.ship_name, original.ship_name, "the ship is named again");
         assert_eq!(scribbled.display_name, original.display_name, "the player is named again");
@@ -327,6 +336,8 @@ fn assert_translations_are_rebuilt(
         let expected: Vec<&str> = original.ribbons.iter().map(|r| r.display_name.as_str()).collect();
         assert_eq!(ribbons, expected, "every ribbon is named again");
         assert_eq!(scribbled.match_contribution, original.match_contribution, "every burst victim is named again");
+        assert_eq!(scribbled.supports_received, original.supports_received, "every support caster is named again");
+        assert_eq!(scribbled.consumables, original.consumables, "every support recipient is named again");
     }
 }
 

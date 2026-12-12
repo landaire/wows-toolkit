@@ -357,6 +357,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] ส่งให้ { $ship } ({ $player })
    *[other] ส่งให้ { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } จาก { $ship } ({ $player })
+   *[other] { $consumable } จาก { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = อุปกรณ์สนับสนุนที่ได้รับ ({ $total }):
 ui-replay-autoload_latest = โหลดรีเพลย์ล่าสุดอัตโนมัติ
 ui-replay-autoload_latest_tooltip = เปิดแมตช์ทันทีที่เกมเขียนไฟล์เสร็จ
 ui-replay-anonymize_names = ซ่อนชื่อผู้เล่น

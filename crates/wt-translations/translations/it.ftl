@@ -393,6 +393,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] Inviato a { $ship } ({ $player })
    *[other] Inviato a { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } da { $ship } ({ $player })
+   *[other] { $consumable } da { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = Consumabili di supporto ricevuti ({ $total }):
 ui-replay-autoload_latest = Carica automaticamente l'ultimo replay
 ui-replay-autoload_latest_tooltip = Apri una partita non appena il gioco finisce di scriverla
 ui-replay-anonymize_names = Anonimizza i nomi dei giocatori

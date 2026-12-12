@@ -8,10 +8,12 @@ use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConsumableResult;
 use wows_replay_insights::battle_report::DamageInteraction;
 use wows_replay_insights::battle_report::Kill;
+use wows_replay_insights::battle_report::ReceivedSupport;
 use wows_replay_insights::battle_report::RibbonResult;
 use wows_replays::analyzer::decoder::DeathCause;
 use wows_replays::types::AccountId;
 use wows_replays::types::EntityId;
+use wows_replays::types::GameParamId;
 use wows_replays::types::Relation;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::load::Perspectives;
@@ -384,6 +386,50 @@ fn a_long_consumable_name_stays_clear_of_the_counts() {
         "the name {label:?} ends before the counts {count:?}"
     );
     assert!(label.size.height.0 > count.size.height.0, "the name takes a second line");
+}
+
+/// A player with no consumables of their own still lists the support consumables they received,
+/// each naming who sent it, under the total.
+#[test]
+fn received_support_consumables_name_their_sender() {
+    let support = |name: &str, ship: &str, count: u32| ReceivedSupport {
+        display_name: name.to_string(),
+        description: String::new(),
+        icon_key: format!("PCY_{name}"),
+        caster_entity_id: EntityId::from(9u32),
+        caster_ship_id: GameParamId::from(4_181_669_840u64),
+        caster_ship_name: Some(ship.to_string()),
+        caster_player_name: "caster".to_string(),
+        count,
+    };
+    let mut row = base_row(1, Relation::new(0), true);
+    row.supports_received =
+        [support("Main Battery Support", "New Jersey", 2), support("Repair Party Support", "New Jersey", 1)]
+            .into_iter()
+            .collect();
+
+    let (mut window, _) = open_detail(row, vec![ReplayColumn::Skills], false);
+
+    let heading = t!("ui-replay-sections-supports_received", total = 3).into_owned();
+    assert!(window.by_label(&heading).is_some(), "the total is shown");
+    let twice = t!(
+        "ui-replay-consumable_received_from",
+        consumable = "Main Battery Support",
+        ship = "New Jersey",
+        player = "caster",
+        count = 2
+    )
+    .into_owned();
+    assert!(window.by_label(&twice).is_some(), "{twice:?} is listed");
+    let once = t!(
+        "ui-replay-consumable_received_from",
+        consumable = "Repair Party Support",
+        ship = "New Jersey",
+        player = "caster",
+        count = 1
+    )
+    .into_owned();
+    assert!(window.by_label(&once).is_some(), "{once:?} is listed");
 }
 
 /// A row whose figures are under NDA shows the NDA line under its damage, not the breakdown.

@@ -357,6 +357,11 @@ ui-replay-consumable_sent_to = { $count ->
     [1] 送信先: { $ship } ({ $player })
    *[other] 送信先: { $ship } ({ $player }) x{ $count }
 }
+ui-replay-consumable_received_from = { $count ->
+    [1] { $consumable } - 送信元: { $ship } ({ $player })
+   *[other] { $consumable } - 送信元: { $ship } ({ $player }) x{ $count }
+}
+ui-replay-sections-supports_received = 受け取った支援消耗品 ({ $total }):
 ui-replay-autoload_latest = 最新リプレイを自動読み込み
 ui-replay-autoload_latest_tooltip = ゲームが書き込みを終えたらすぐに試合を開く
 ui-replay-anonymize_names = プレイヤー名を匿名化
