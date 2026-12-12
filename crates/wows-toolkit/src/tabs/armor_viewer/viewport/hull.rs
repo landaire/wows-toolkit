@@ -52,6 +52,7 @@ use super::state::ArmorViewportState;
 use super::state::ViewCx;
 use super::types::SceneSource;
 use super::types::ViewportChange;
+use crate::long_job::JobError;
 use crate::long_job::long_job;
 use crate::tabs::armor_viewer::panels::export::ExportRequest;
 use crate::tabs::armor_viewer::panels::export::ShipExportSeed;
@@ -391,7 +392,11 @@ impl ViewportModel {
         let cached = self.camo_texture_cache.get(id);
         cx.defer(move |state| {
             spawn_local(async move {
-                let decode = long_job(move || decode_active_camo(id, cached, &armor)).await;
+                // A decode that panicked is drawn as stock, as a failed one is.
+                let decode = long_job(move || decode_active_camo(id, cached, &armor)).await.unwrap_or_else(|err| {
+                    tracing::warn!(%err, "failed to decode camo scheme {id:?}");
+                    CamoDecode { decoded: None, textures: HashMap::new(), uvs: HashMap::new() }
+                });
                 state.update(|this, cx| this.apply_camo_decode(generation, id, decode, cx));
             });
         });
@@ -511,7 +516,7 @@ impl ViewportModel {
         let camo_generation = self.camo_generation;
         cx.defer(move |state| {
             spawn_local(async move {
-                let result = long_job(work).await;
+                let result = long_job(work).flattened().await;
                 state.update(|this, cx| this.apply_reload_result(generation, camo_generation, result, cx));
             });
         });
@@ -568,7 +573,7 @@ impl ViewportModel {
         &mut self,
         generation: u64,
         camo_generation: u64,
-        result: Result<ReloadedScene, SceneLoadError>,
+        result: Result<ReloadedScene, JobError<SceneLoadError>>,
         cx: &mut ViewCx,
     ) {
         if generation != self.reload_generation {
@@ -576,11 +581,18 @@ impl ViewportModel {
         }
         let ReloadedScene { armor, camo, rest } = match result {
             Ok(reloaded) => reloaded,
-            Err(e) if e.is_cancelled() => return,
+            Err(JobError::Failed(e)) if e.is_cancelled() => return,
             Err(e) => {
                 tracing::error!("armor viewer: failed to reload: {e}");
+                let reason = match &e {
+                    JobError::Failed(e) => e.problem(),
+                    JobError::Panicked(_) => match &self.scene_source {
+                        Some(SceneSource::Model { .. }) => ProblemReason::ModelUnreadable,
+                        Some(SceneSource::Ship { .. }) | None => ProblemReason::ShipUnreadable,
+                    },
+                };
                 if let Some(shown) = &self.current_armor {
-                    let problem = SceneProblem { subject: shown.display_name.clone().into(), reason: e.problem() };
+                    let problem = SceneProblem { subject: shown.display_name.clone().into(), reason };
                     self.show_problem(problem, cx);
                 }
                 return;

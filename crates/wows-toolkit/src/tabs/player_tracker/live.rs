@@ -51,7 +51,6 @@ use zgui::reactive::RenderEffect;
 use zgui::reactive::RwSignal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::Task;
-use zgui::reactive::blocking;
 use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
@@ -71,6 +70,7 @@ use crate::game_art::ClassIconKey;
 #[cfg(not(test))]
 use crate::http::USER_AGENT;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::Services;
 use crate::services::TokioError;
 
@@ -429,7 +429,7 @@ impl MatchModel {
 
         let icons = self.class_icons;
         let work = async move {
-            let drawn: Vec<(ClassIconKey, Vec<u8>)> = blocking(move || {
+            let drawn = short_job(move || {
                 fresh
                     .into_iter()
                     .filter_map(|key| match game_art::class_icon_png(data.vfs(), key) {
@@ -442,6 +442,14 @@ impl MatchModel {
                     .collect()
             })
             .await;
+            // The icons stay asked for, so a draw that panicked is not tried again.
+            let drawn: Vec<(ClassIconKey, Vec<u8>)> = match drawn {
+                Ok(drawn) => drawn,
+                Err(err) => {
+                    tracing::warn!(%err, "live match: the class icons were not drawn");
+                    return;
+                }
+            };
             icons.update(|icons| icons.extend(drawn.into_iter().map(|(key, png)| (key, ImageBytes::new(png)))));
         };
         self.session_owner.with_value(|owner| owner.with(|| spawn_local(work)));
@@ -498,7 +506,13 @@ impl LiveModel {
         let task = self.spawn(async move {
             // Resolving the folder reads the install's files.
             let install_dir = config.install_dir.clone();
-            let folder = blocking(move || ReplayFolder::from_app_install(&install_dir)).await;
+            let folder = match short_job(move || ReplayFolder::from_app_install(&install_dir)).await {
+                Ok(folder) => folder,
+                Err(err) => {
+                    tracing::error!(%err, "live match: the replays folder was not resolved, so the poll did not start");
+                    return;
+                }
+            };
             // Held by the task, so cancelling it ends the poll.
             let (_poll, mut changes) = match LivePoll::start_folder(&watchdog, folder) {
                 Ok(started) => started,
@@ -525,7 +539,13 @@ impl LiveModel {
         }
         let task = self.spawn(async move {
             let read = replay.clone();
-            let meta = blocking(move || ReplayFile::meta_from_file(&read)).await;
+            let meta = match short_job(move || ReplayFile::meta_from_file(&read)).await {
+                Ok(meta) => meta,
+                Err(err) => {
+                    tracing::warn!(path = %replay.display(), %err, "live match: the replay's header did not read");
+                    return;
+                }
+            };
             let live = match meta {
                 Ok(meta) => LiveMatch::from_meta(&meta),
                 Err(err) => {
@@ -612,7 +632,7 @@ impl MatchModel {
         let game_data = config.game_data.clone();
         let config = config.clone();
         let task = self.spawn(async move {
-            let loaded = long_job(move || game_data.get_or_load_build(build)).await;
+            let loaded = long_job(move || game_data.get_or_load_build(build)).flattened().await;
             if self.started_at() != Some(started_at) {
                 return;
             }
@@ -832,9 +852,16 @@ impl MatchModel {
             if self.started_at() != Some(started_at) {
                 return;
             }
-            let Some(state) = state else {
-                self.stats.set(StatsState::Failed(StatsError::NoRoster.to_string()));
-                return;
+            let state = match state {
+                Ok(Some(state)) => state,
+                Ok(None) => {
+                    self.stats.set(StatsState::Failed(StatsError::NoRoster.to_string()));
+                    return;
+                }
+                Err(err) => {
+                    self.stats.set(StatsState::Failed(err.to_string()));
+                    return;
+                }
             };
             // Written before the lookup, so the clan tags and the account join show even when the
             // lookup fails, is refused, or waits for the section to be shown.

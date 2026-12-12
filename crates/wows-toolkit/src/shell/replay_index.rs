@@ -25,7 +25,6 @@ use wt_translations::t;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::RwSignal;
 use zgui::reactive::StoredValue;
-use zgui::reactive::blocking;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::GetValue;
@@ -39,6 +38,7 @@ use zgui::task::spawn_detached;
 use zgui::task::spawn_local;
 
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::Job;
 use crate::services::Progress;
 use crate::services::progress;
@@ -348,7 +348,7 @@ impl Shell {
                 Ok::<_, IndexError>(Built { progress, rated: rating.is_some(), exported })
             });
             let mut reached = IndexProgress::default();
-            let built = progress::follow(working, received, |step| {
+            let built = progress::follow(working.flattened(), received, |step| {
                 reached = step;
                 index.progress.set(Some(step));
                 held.report(Job { name: named.clone(), progress: Progress::new(step.done, step.total) });
@@ -428,7 +428,13 @@ impl Shell {
 
         let wows_dir = PathBuf::from(wows_dir);
         spawn_local(async move {
-            let dirs = blocking(move || ReplayFolder::from_app_install(&wows_dir).content_dirs()).await;
+            let dirs = match short_job(move || ReplayFolder::from_app_install(&wows_dir).content_dirs()).await {
+                Ok(dirs) => dirs,
+                Err(err) => {
+                    tracing::warn!(%err, "replay index MC revision could not be checked");
+                    return;
+                }
+            };
             let stale = services
                 .on_tokio(async move {
                     wows_toolkit_replay_data::replay_index::has_stale_records_in(&pool, &dirs, Some(rateable_mc)).await

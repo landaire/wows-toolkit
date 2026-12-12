@@ -6,7 +6,9 @@
 //!
 //! Assets are loaded once per renderer rather than per frame: a preview plays
 //! dozens of frames off one build's icons, and reloading them from the VFS
-//! each time would dominate the cost of drawing.
+//! each time would dominate the cost of drawing. Fonts are taken from the
+//! caller instead, since every renderer of a build draws with the same ones
+//! and a set is tens of MiB.
 
 use std::collections::HashMap;
 
@@ -14,6 +16,7 @@ use image::RgbImage;
 use wowsunpack::vfs::VfsPath;
 
 use crate::assets;
+use crate::assets::GameFonts;
 use crate::draw_command::DrawCommand;
 use crate::draw_command::RenderTarget;
 use crate::drawing::DrawnRegion;
@@ -64,12 +67,18 @@ pub struct DrawnFrame {
 }
 
 impl PreviewRenderer {
-    /// Loads the assets a preview of `map_name` needs from `vfs`.
+    /// Loads the assets a preview of `map_name` needs from `vfs`, drawing
+    /// text with `fonts`.
     ///
     /// `version` selects the asset layout, which moved between builds; the
     /// loaders fall back on their own when it is absent.
-    pub fn new(vfs: &VfsPath, version: Option<&Version>, map_name: &str) -> Result<Self, PreviewRenderError> {
-        Self::with_layout(vfs, version, map_name, crate::drawing::SidePanelLayout::None)
+    pub fn new(
+        vfs: &VfsPath,
+        fonts: GameFonts,
+        version: Option<&Version>,
+        map_name: &str,
+    ) -> Result<Self, PreviewRenderError> {
+        Self::with_layout(vfs, fonts, version, map_name, crate::drawing::SidePanelLayout::None)
     }
 
     /// Loads the assets a preview of `map_name` needs, on a canvas laid out
@@ -80,13 +89,14 @@ impl PreviewRenderer {
     /// than the one every hover preview of that map shares.
     pub fn with_layout(
         vfs: &VfsPath,
+        fonts: GameFonts,
         version: Option<&Version>,
         map_name: &str,
         layout: crate::drawing::SidePanelLayout,
     ) -> Result<Self, PreviewRenderError> {
         let map_image = assets::load_map_image(map_name, vfs)
             .ok_or_else(|| PreviewRenderError::NoMapArt { map: map_name.to_string() })?;
-        Ok(Self::with_art(map_image, vfs, version, layout))
+        Ok(Self::with_art(map_image, vfs, fonts, version, layout))
     }
 
     /// The same, drawing art the caller already holds.
@@ -98,12 +108,13 @@ impl PreviewRenderer {
     pub fn with_art(
         map_image: RgbImage,
         vfs: &VfsPath,
+        fonts: GameFonts,
         version: Option<&Version>,
         layout: crate::drawing::SidePanelLayout,
     ) -> Self {
         let target = ImageTarget::with_side_panel(
             Some(map_image),
-            assets::load_game_fonts(vfs),
+            fonts,
             assets::load_ship_icons(vfs, version),
             assets::load_plane_icons(vfs, version),
             assets::load_building_icons(vfs, version),

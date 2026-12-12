@@ -14,13 +14,13 @@ use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::WithUntracked;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::IntoView;
 use zgui::view::ShowProps;
 use zgui::view::install_stylesheet;
 
+use crate::long_job::short_job;
 use crate::services::Services;
 
 const SHEET: &str = "wt-drop-scrim";
@@ -142,11 +142,26 @@ pub async fn classify(paths: Vec<PathBuf>) -> DropIntent {
         return intent;
     }
 
-    blocking(move || {
-        intent.look_at(others);
-        intent
+    let unlooked = others.len();
+    let looked = short_job(move || {
+        let mut looked = DropIntent::default();
+        looked.look_at(others);
+        looked
     })
-    .await
+    .await;
+    match looked {
+        Ok(looked) => {
+            intent.folders = looked.folders;
+            intent.skipped += looked.skipped;
+        }
+        // Paths that could not be looked at are left alone, as one of neither kind is.
+        Err(err) => {
+            tracing::warn!(%err, "drop: the dropped paths were not looked at");
+            intent.skipped += unlooked;
+        }
+    }
+
+    intent
 }
 
 /// Files being dragged over the window, with what dropping them would do.

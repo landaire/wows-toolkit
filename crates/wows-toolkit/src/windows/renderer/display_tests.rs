@@ -491,7 +491,7 @@ fn open_battle_frames_in(frames: Vec<Vec<DrawCommand>>, size: WindowSize) -> (He
             ),
             (dead, vec![(pos(400.0, 520.0), GameClock(1.0), 0), (pos(450.0, 500.0), GameClock(2.0), 200)]),
         ]),
-        |id| Some(if id == live { "Captain" } else { "Lost" }.to_owned()),
+        |id| Some(if id == live { "Captain" } else { "Lost" }.into()),
         |id| (id == dead).then_some(GameClock(4.0)),
     );
     let mut setup = Some((path, data, canvas));
@@ -542,7 +542,7 @@ fn range_circle(entity_id: EntityId, player_name: &str, kind: ShipConfigCircleKi
         dashed: kind == ShipConfigCircleKind::Detection,
         label: Some("6.0 km".into()),
         kind,
-        player_name: player_name.to_owned(),
+        player_name: player_name.into(),
         is_self: false,
     }
 }
@@ -713,7 +713,7 @@ fn kill() -> KillFeedEntry {
 
 fn chat() -> ChatEntry {
     ChatEntry {
-        clan_tag: String::new(),
+        clan_tag: Default::default(),
         clan_color: None,
         player_name: "Captain".into(),
         team_color: [20, 210, 110],
@@ -865,9 +865,9 @@ fn support(caster: u32, name: &str, remaining: f32) -> SupportBuff {
         caster_id: EntityId::from(caster),
         icon_key: "PCY001".into(),
         name: name.into(),
-        description: format!("{name} does a thing"),
+        description: format!("{name} does a thing").into(),
         caster_ship: "New Jersey".into(),
-        caster_player: format!("caster{caster}"),
+        caster_player: format!("caster{caster}").into(),
         color: [80, 200, 80],
         remaining: Some(Seconds::new(remaining)),
     }
@@ -892,7 +892,7 @@ fn a_support_badge_shows_every_support_on_its_ship() {
     commands.push(DrawCommand::SupportBadge {
         entity_id: captain,
         pos: SHIP_POSITION,
-        support: support(6, "Fire Extinguishing", 12.0),
+        support: std::sync::Arc::new(support(6, "Fire Extinguishing", 12.0)),
         phase: SupportPhase::Timed { remaining: Seconds::new(12.0), duration: Seconds::new(50.0) },
         active: vec![support(6, "Fire Extinguishing", 12.0), support(5, "Main Battery Boost", 40.0)],
         fade: wows_minimap_renderer::transition::Fade::SETTLED,
@@ -1116,7 +1116,7 @@ fn roster_consumable(
     RosterConsumable {
         icon_key: icon_key.into(),
         display_name: icon_key.into(),
-        description: String::new(),
+        description: Default::default(),
         total_charges: ChargeCount::Finite(total),
         charges_used: used,
         work_time_secs: 20.0,

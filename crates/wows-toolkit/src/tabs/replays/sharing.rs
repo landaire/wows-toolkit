@@ -30,6 +30,7 @@ use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::UpdateValue;
 
+use crate::long_job::JobPanicked;
 use crate::long_job::long_job;
 use crate::services::Services;
 use crate::services::TokioError;
@@ -51,6 +52,9 @@ pub enum ContributeError {
     NoAnchor(#[source] AnchorError),
     #[error("the send did not complete: {0}")]
     Tokio(#[source] TokioError),
+    /// Without the battle's other paths, the ledger cannot tell whether it was sent under one.
+    #[error("the replay's other paths in the install were not listed: {0}")]
+    NoOtherPaths(#[source] JobPanicked),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -97,7 +101,7 @@ impl Contributor {
     pub async fn contribute(&self, path: PathBuf, ledger: LedgerUse) -> Result<Outcome, ContributeError> {
         // The ledger and the anchor may name the battle by another of its paths: another spelling
         // of the install, or the copy the game replaced when it rewrote the file under an overlay.
-        let other_paths = self.other_paths(&path).await;
+        let other_paths = self.other_paths(&path).await.map_err(ContributeError::NoOtherPaths)?;
         if ledger == LedgerUse::Consult && self.ledger_has(other_paths.clone()).await {
             return Ok(Outcome::AlreadySent);
         }
@@ -106,7 +110,10 @@ impl Contributor {
             return Ok(Outcome::Skipped);
         }
         let (reading, cache) = (path.clone(), self.game_data.clone());
-        let parsed = match long_job(move || parse_replay(&reading, &cache, None)).await {
+        let parsed = long_job(move || parse_replay(&reading, &cache, None))
+            .await
+            .unwrap_or_else(|panicked| Err(ReplayLoadError::Panicked { report: panicked.report }));
+        let parsed = match parsed {
             Ok(parsed) => parsed,
             Err(err) => {
                 if err.is_unreadable_file() {
@@ -126,7 +133,7 @@ impl Contributor {
         shareable: Shareable,
         ledger: LedgerUse,
     ) -> Result<Outcome, ContributeError> {
-        let other_paths = self.other_paths(&path).await;
+        let other_paths = self.other_paths(&path).await.map_err(ContributeError::NoOtherPaths)?;
         if ledger == LedgerUse::Consult && self.ledger_has(other_paths.clone()).await {
             return Ok(Outcome::AlreadySent);
         }
@@ -159,16 +166,22 @@ impl Contributor {
     /// Whether the ledger already has `path`, or the battle under another of its paths in the
     /// install. A ledger that cannot be read answers `false`, and the send asks again.
     pub async fn already_contributed(&self, path: &Path) -> bool {
-        self.ledger_has(vec![path.to_path_buf()]).await || self.ledger_has(self.other_paths(path).await).await
+        if self.ledger_has(vec![path.to_path_buf()]).await {
+            return true;
+        }
+        match self.other_paths(path).await {
+            Ok(other_paths) => self.ledger_has(other_paths).await,
+            Err(_) => false,
+        }
     }
 
     /// See [`ReplayFolder::other_paths`]. Empty for a replay outside the install.
-    async fn other_paths(&self, path: &Path) -> Vec<PathBuf> {
+    async fn other_paths(&self, path: &Path) -> Result<Vec<PathBuf>, JobPanicked> {
         let Some(wows_dir) = self.services.settings.read_untracked(|settings| settings.wows_dir.clone()) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         if wows_dir.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let named = path.to_path_buf();
 
@@ -202,6 +215,14 @@ impl Contributor {
         let identities =
             long_job(move || paths.iter().filter_map(|path| ReplayFileIdentity::from_path(path)).collect::<Vec<_>>())
                 .await;
+        // Unrecorded, the replays are read again by the next sweep.
+        let identities = match identities {
+            Ok(identities) => identities,
+            Err(err) => {
+                tracing::warn!(%err, "sharing: the ineligible replays were not recorded");
+                return;
+            }
+        };
         let pool = self.pool.clone();
         let saved = self
             .services
@@ -270,7 +291,10 @@ impl Contributor {
             }
         };
         let sent: HashSet<String> = sent.into_iter().collect();
-        long_job(move || unsent_of(&folder, &sent, &unindexable, &skips)).await
+        long_job(move || unsent_of(&folder, &sent, &unindexable, &skips)).await.unwrap_or_else(|err| {
+            tracing::warn!(%err, "sharing: the unsent replays could not be listed, so nothing is swept");
+            Vec::new()
+        })
     }
 
     async fn first_seen(&self, path: &Path, other_paths: &[PathBuf]) -> Result<jiff::Timestamp, AnchorError> {

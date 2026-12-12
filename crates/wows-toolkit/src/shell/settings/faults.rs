@@ -13,9 +13,9 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 
+use crate::long_job::short_job;
 use crate::shell::Shell;
 use crate::shell::settings::Setting;
 use crate::shell::settings::SettingsSection;
@@ -200,8 +200,13 @@ pub fn watch_auto_export_dir(shell: Shell) {
         };
 
         let task = spawn_local(async move {
-            let present = blocking(move || Path::new(&wanted).is_dir()).await;
-            control.auto_export_missing.try_set(!present);
+            match short_job(move || Path::new(&wanted).is_dir()).await {
+                Ok(present) => {
+                    control.auto_export_missing.try_set(!present);
+                }
+                // Left as last marked.
+                Err(err) => tracing::warn!(%err, "settings: the auto-export directory was not checked"),
+            }
         });
         looking.set_value(Some(task));
 

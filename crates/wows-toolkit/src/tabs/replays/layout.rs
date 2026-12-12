@@ -12,9 +12,9 @@ use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 
+use crate::long_job::short_job;
 use crate::tabs::replays::workspace::Docked;
 use crate::tabs::replays::workspace::ReplayWorkspace;
 
@@ -56,8 +56,14 @@ pub fn persist(workspace: ReplayWorkspace) {
             };
             if let Some(layout) = layout.filter(|_| !workspace.touched.get_value()) {
                 let listed = layout_replays(&layout);
+                // Replays that could not be looked for are not opened again; the layout is.
                 let present: Vec<PathBuf> =
-                    blocking(move || listed.into_iter().filter(|path| path.is_file()).collect()).await;
+                    short_job(move || listed.into_iter().filter(|path| path.is_file()).collect()).await.unwrap_or_else(
+                        |err| {
+                            tracing::warn!(%err, "replays: the saved layout's replays were not looked for");
+                            Vec::new()
+                        },
+                    );
                 if !workspace.touched.get_value() {
                     restore(workspace, &layout, present);
                 }

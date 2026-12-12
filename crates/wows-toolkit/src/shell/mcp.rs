@@ -28,9 +28,9 @@ use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 
+use crate::long_job::long_job;
 use crate::services::GameDataState;
 use crate::services::mcp::McpEvent;
 use crate::services::mcp::McpStatus;
@@ -344,11 +344,17 @@ fn share_loaded_build(shell: Shell) -> RenderEffect<()> {
             let build = loaded.build();
             let provider = Arc::clone(loaded.provider());
             let vfs = loaded.vfs().clone();
-            let indexed = blocking(move || {
+            let indexed = long_job(move || {
                 GameData::from_shared(version, build, provider, catalog, vfs, &source_dir, cache_root.as_deref())
             })
             .await;
-            mcp.share_build(Some(Arc::new(indexed)));
+            match indexed {
+                Ok(indexed) => mcp.share_build(Some(Arc::new(indexed))),
+                Err(err) => {
+                    tracing::warn!(%err, "mcp: the build was not indexed for the tools");
+                    mcp.share_build(None);
+                }
+            }
         });
         if let Some(Some(earlier)) = indexing.try_update_value(|running| running.replace(task)) {
             earlier.cancel();

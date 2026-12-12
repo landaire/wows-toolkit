@@ -53,6 +53,7 @@ use crate::draw_command::RosterBadge;
 use crate::draw_command::RosterRow;
 use crate::draw_command::RosterSide;
 use crate::draw_command::RowShade;
+use crate::draw_command::SharedText;
 use crate::draw_command::ShipVisibility;
 use crate::draw_command::timer_countdown;
 use crate::panel_math::roster;
@@ -569,7 +570,7 @@ fn draw_faded(pm: &mut Surface, opacity: f32, bounds: [f32; 4], paint: impl FnOn
 /// visibility, else the species', else the generic one.
 fn live_ship_icon<'a>(
     icons: &'a HashMap<String, ShipIcon>,
-    species: Option<&String>,
+    species: Option<&str>,
     visibility: ShipVisibility,
     is_self: bool,
 ) -> Option<&'a ShipIcon> {
@@ -583,7 +584,7 @@ fn live_ship_icon<'a>(
     };
     let variant_key = match (visibility, is_self) {
         (ShipVisibility::Visible, true) => format!("{species}_self"),
-        (ShipVisibility::Visible, false) => species.clone(),
+        (ShipVisibility::Visible, false) => species.to_owned(),
         (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => format!("{species}_invisible"),
     };
 
@@ -1035,9 +1036,9 @@ fn draw_kill_feed(
 
             // Determine if we have icons
             let has_killer_icon =
-                entry.killer_species.is_some() && ship_icons.contains_key(entry.killer_species.as_ref().unwrap());
+                entry.killer_species.is_some() && ship_icons.contains_key(entry.killer_species.as_deref().unwrap());
             let has_victim_icon =
-                entry.victim_species.is_some() && ship_icons.contains_key(entry.victim_species.as_ref().unwrap());
+                entry.victim_species.is_some() && ship_icons.contains_key(entry.victim_species.as_deref().unwrap());
 
             // Total width calculation:
             // killer_name [gap icon gap] killer_ship gap cause gap victim_name [gap icon gap] victim_ship
@@ -1075,7 +1076,7 @@ fn draw_kill_feed(
             // Killer ship icon (friendly=left, enemy=right)
             if has_killer_icon {
                 x += gap;
-                let icon = &ship_icons[entry.killer_species.as_ref().unwrap()];
+                let icon = &ship_icons[entry.killer_species.as_deref().unwrap()];
                 draw_kill_feed_icon(
                     pm,
                     icon.raster(),
@@ -1111,7 +1112,7 @@ fn draw_kill_feed(
             // Victim ship icon (friendly=left, enemy=right)
             if has_victim_icon {
                 x += gap;
-                let icon = &ship_icons[entry.victim_species.as_ref().unwrap()];
+                let icon = &ship_icons[entry.victim_species.as_deref().unwrap()];
                 draw_kill_feed_icon(
                     pm,
                     icon.raster(),
@@ -1502,7 +1503,7 @@ fn draw_chat_overlay(
         clan_prefix_len: usize,
         /// Line 2: ship species key for icon + ship name
         ship_line: Option<String>,
-        ship_species: Option<String>,
+        ship_species: Option<SharedText>,
         /// Message lines (word-wrapped)
         msg_lines: Vec<String>,
         total_height: i32,
@@ -1612,8 +1613,8 @@ fn draw_chat_overlay(
         // Line 2: ship icon + ship name
         if let Some(ref ship_name) = layout.ship_line {
             let mut sx = x;
-            if let Some(ref species_key) = layout.ship_species {
-                if let Some(icon) = ship_icons.get(species_key) {
+            if let Some(species_key) = &layout.ship_species {
+                if let Some(icon) = ship_icons.get(species_key.as_str()) {
                     let icon_y = cur_y + (line_height - icon_size) / 2;
                     draw_kill_feed_icon(
                         pm,
@@ -2121,7 +2122,7 @@ fn draw_roster_row(
         roster::SEPARATOR_ALPHA,
     );
 
-    if let Some(icon) = row.class_icon_key.as_ref().and_then(|key| assets.ship_icons.get(key)) {
+    if let Some(icon) = row.class_icon_key.as_ref().and_then(|key| assets.ship_icons.get(key.as_str())) {
         let raster = icon.raster();
         let slot = layout.class_icon;
         let scale = slot.w / raster.width().max(raster.height()).max(1) as f32;
@@ -2174,7 +2175,7 @@ fn draw_roster_row(
 
     let player_text = match &row.clan_tag {
         Some(tag) => format!("[{tag}] {}", row.player_name),
-        None => row.player_name.clone(),
+        None => row.player_name.to_string(),
     };
     let spotted = row.is_spotted && !dead;
     let dot_room = if spotted { roster::GAP + 2.0 * roster::SPOTTED_DOT_RADIUS } else { 0.0 };
@@ -2276,7 +2277,7 @@ fn draw_roster_detail(
         draw_faded(pm, fade.opacity(assets.clock), bounds, |pm| match badge {
             RosterBadge::Support(support) => {
                 let icon_x = x + roster::BADGE_SIZE * 0.5;
-                match assets.consumable_icons.get(&support.icon_key) {
+                match assets.consumable_icons.get(support.icon_key.as_str()) {
                     Some(icon) => draw_icon_sized(pm, icon, icon_x, cy, size, 1.0),
                     None => draw_filled_circle(pm, icon_x, cy, size * 0.5, [90, 90, 90], 0.9),
                 }
@@ -2321,7 +2322,7 @@ fn draw_roster_consumables(
         let charges_remaining = consumable.total_charges.remaining(consumable.charges_used);
         let exhausted = matches!(charges_remaining, ChargeCount::Finite(0));
 
-        match assets.consumable_icons.get(&consumable.icon_key) {
+        match assets.consumable_icons.get(consumable.icon_key.as_str()) {
             Some(icon) => {
                 let opacity = if row.is_dead || exhausted { 0.4 } else { 0.86 };
                 draw_icon_sized(pm, icon, slot.x + slot.w * 0.5, slot.y + slot.h * 0.5, slot.w, opacity);
@@ -2653,7 +2654,11 @@ pub struct ImageTarget {
     canvas: Surface,
     /// The map art, kept so the drawn map can be rebuilt when the viewport
     /// moves.
-    map_art: RgbImage,
+    ///
+    /// This and the icon maps are never changed after construction, so they
+    /// sit behind `Arc`s: a clone drawing frames in parallel shares them
+    /// rather than copying a build's worth of icons.
+    map_art: Arc<RgbImage>,
     /// Which part of the map frames show.
     viewport: MapViewport,
     /// The drawn map with its grid, at the current viewport and scale. Cloned
@@ -2682,15 +2687,15 @@ pub struct ImageTarget {
     /// whether there is room either side to widen into.
     layout: SidePanelLayout,
     fonts: GameFonts,
-    ship_icons: HashMap<String, ShipIcon>,
+    ship_icons: Arc<HashMap<String, ShipIcon>>,
     ship_icon_rasterizer: ShipIconRasterizer,
-    plane_icons: HashMap<String, RgbaImage>,
-    building_icons: HashMap<String, RgbaImage>,
-    consumable_icons: HashMap<String, RgbaImage>,
-    ribbon_icons: HashMap<String, RgbaImage>,
-    subribbon_icons: HashMap<String, RgbaImage>,
-    death_cause_icons: HashMap<String, RgbaImage>,
-    powerup_icons: HashMap<String, RgbaImage>,
+    plane_icons: Arc<HashMap<String, RgbaImage>>,
+    building_icons: Arc<HashMap<String, RgbaImage>>,
+    consumable_icons: Arc<HashMap<String, RgbaImage>>,
+    ribbon_icons: Arc<HashMap<String, RgbaImage>>,
+    subribbon_icons: Arc<HashMap<String, RgbaImage>>,
+    death_cause_icons: Arc<HashMap<String, RgbaImage>>,
+    powerup_icons: Arc<HashMap<String, RgbaImage>>,
     /// Bounding rects [x, y, w, h] of previously placed config-circle labels in the current frame.
     placed_labels: Vec<[i32; 4]>,
     /// What this frame drew that a pointer can rest on. Cleared each frame.
@@ -2795,7 +2800,7 @@ impl ImageTarget {
             canvas: Surface::new(canvas_width, CANVAS_HEIGHT, RenderScale::ONE).unwrap(),
             map_layer: map_base.clone(),
             map_base,
-            map_art: map,
+            map_art: Arc::new(map),
             viewport,
             map_dirty: true,
             map_width: MINIMAP_SIZE,
@@ -2803,15 +2808,15 @@ impl ImageTarget {
             hud_width,
             layout,
             fonts,
-            ship_icons,
+            ship_icons: Arc::new(ship_icons),
             ship_icon_rasterizer: ShipIconRasterizer::default(),
-            plane_icons,
-            building_icons,
-            consumable_icons,
-            ribbon_icons,
-            subribbon_icons,
-            death_cause_icons,
-            powerup_icons,
+            plane_icons: Arc::new(plane_icons),
+            building_icons: Arc::new(building_icons),
+            consumable_icons: Arc::new(consumable_icons),
+            ribbon_icons: Arc::new(ribbon_icons),
+            subribbon_icons: Arc::new(subribbon_icons),
+            death_cause_icons: Arc::new(death_cause_icons),
+            powerup_icons: Arc::new(powerup_icons),
             placed_labels: Vec::new(),
             regions: Vec::new(),
             roster_focus: RosterFocus::default(),
@@ -3323,7 +3328,7 @@ impl RenderTarget for ImageTarget {
                     label,
                     *progress,
                     *invader_color,
-                    flag_icon.as_ref(),
+                    flag_icon.as_deref(),
                     &self.fonts,
                     grow,
                 );
@@ -3373,7 +3378,7 @@ impl RenderTarget for ImageTarget {
                 let x = view.x(pos.x);
                 let y = view.y(pos.y);
 
-                let Some(icon) = live_ship_icon(&self.ship_icons, species.as_ref(), *visibility, *is_self) else {
+                let Some(icon) = live_ship_icon(&self.ship_icons, species.as_deref(), *visibility, *is_self) else {
                     return;
                 };
 
@@ -3440,7 +3445,8 @@ impl RenderTarget for ImageTarget {
                     sinking.map_or(1.0, |sinking| transition::eased(self.animation, sinking.at, transition::SETTLE));
                 if let Some(sinking) = sinking
                     && shown < 1.0
-                    && let Some(live) = live_ship_icon(&self.ship_icons, species.as_ref(), sinking.visibility, *is_self)
+                    && let Some(live) =
+                        live_ship_icon(&self.ship_icons, species.as_deref(), sinking.visibility, *is_self)
                 {
                     let size = 1.0 + (transition::SINK_SCALE - 1.0) * shown;
                     self.ship_icon_rasterizer.draw(
@@ -3462,7 +3468,7 @@ impl RenderTarget for ImageTarget {
                     let variant_key = if *is_self { format!("{}_dead_self", sp) } else { format!("{}_dead", sp) };
                     self.ship_icons
                         .get(&variant_key)
-                        .or_else(|| self.ship_icons.get(sp))
+                        .or_else(|| self.ship_icons.get(sp.as_str()))
                         .or_else(|| self.ship_icons.get(fallback_key))
                 } else {
                     self.ship_icons.get(fallback_key)
@@ -3498,8 +3504,8 @@ impl RenderTarget for ImageTarget {
             DrawCommand::Plane { pos, icon_key, player_name, ship_name, .. } => {
                 let x = view.x(pos.x);
                 let y = view.y(pos.y);
-                let Some(icon) = self.plane_icons.get(icon_key) else {
-                    tracing::warn!(icon_key, "Missing plane icon, skipping");
+                let Some(icon) = self.plane_icons.get(icon_key.as_str()) else {
+                    tracing::warn!(icon_key = icon_key.as_str(), "Missing plane icon, skipping");
                     return;
                 };
                 draw_icon(&mut self.map_layer, icon, x, y, grow);
@@ -3654,7 +3660,7 @@ impl RenderTarget for ImageTarget {
                         support.color,
                         crate::draw_command::SUPPORT_BADGE_DISC_ALPHA,
                     );
-                    if let Some(icon) = consumable_icons.get(&support.icon_key) {
+                    if let Some(icon) = consumable_icons.get(support.icon_key.as_str()) {
                         let icon_opacity = match phase {
                             crate::draw_command::SupportPhase::Delivery => {
                                 crate::draw_command::SUPPORT_DELIVERY_ICON_ALPHA
@@ -3718,7 +3724,7 @@ impl RenderTarget for ImageTarget {
                 let total_w = count * icon_size + (count - 1) * gap;
                 let start_x = x - total_w / 2 + icon_size / 2;
                 for (i, icon_key) in icon_keys.iter().enumerate() {
-                    if let Some(icon) = self.consumable_icons.get(icon_key) {
+                    if let Some(icon) = self.consumable_icons.get(icon_key.as_str()) {
                         let ix = start_x + i as i32 * (icon_size + gap);
                         draw_icon(&mut self.map_layer, icon, ix as f32, base_y as f32, grow);
                     }
@@ -3736,7 +3742,7 @@ impl RenderTarget for ImageTarget {
                 team0_track,
                 team1_track,
             } => {
-                let bar = |track: &Option<transition::Track<f32>>, score: i32| {
+                let bar = |track: &Option<Arc<transition::Track<f32>>>, score: i32| {
                     track.as_ref().map_or(score as f32, |track| track.shown(self.animation, transition::SETTLE))
                 };
                 let (team0_bar, team1_bar) = (bar(team0_track, *team0), bar(team1_track, *team1));
@@ -4329,9 +4335,9 @@ impl RenderTarget for ImageTarget {
                     }
                     let sub_key = format!("sub{}", rc.icon_key);
                     let icon = if rc.is_subribbon {
-                        self.subribbon_icons.get(&sub_key).or_else(|| self.ribbon_icons.get(&rc.icon_key))
+                        self.subribbon_icons.get(&sub_key).or_else(|| self.ribbon_icons.get(rc.icon_key.as_str()))
                     } else {
-                        self.ribbon_icons.get(&rc.icon_key).or_else(|| self.subribbon_icons.get(&sub_key))
+                        self.ribbon_icons.get(rc.icon_key.as_str()).or_else(|| self.subribbon_icons.get(&sub_key))
                     };
                     let count_str = format!("x{}", rc.count);
                     let (_, th) = text_size(scale, &self.fonts.primary, &count_str);
@@ -4512,7 +4518,7 @@ mod tests {
             entity_id: EntityId::from(7u32),
             pos: MinimapPos { x: 130.0, y: 130.0 },
             yaw: std::f32::consts::FRAC_PI_2,
-            species: Some("Cruiser".to_owned()),
+            species: Some("Cruiser".into()),
             color: Some([0, 0, 255]),
             visibility: ShipVisibility::Visible,
             opacity: 1.0,
@@ -4569,11 +4575,11 @@ mod tests {
     fn support(caster: u32, remaining: f32) -> crate::draw_command::SupportBuff {
         crate::draw_command::SupportBuff {
             caster_id: EntityId::from(caster),
-            icon_key: "PCY082_SupportMG".to_owned(),
-            name: "Main Battery Boost".to_owned(),
-            description: String::new(),
-            caster_ship: "New Jersey".to_owned(),
-            caster_player: "caster".to_owned(),
+            icon_key: "PCY082_SupportMG".into(),
+            name: "Main Battery Boost".into(),
+            description: SharedText::default(),
+            caster_ship: "New Jersey".into(),
+            caster_player: "caster".into(),
             color: [80, 200, 80],
             remaining: Some(crate::draw_command::Seconds::new(remaining)),
         }
@@ -4590,7 +4596,7 @@ mod tests {
         DrawCommand::SupportBadge {
             entity_id: EntityId::from(7u32),
             pos,
-            support: support(9, 20.0),
+            support: Arc::new(support(9, 20.0)),
             phase,
             active,
             fade: crate::transition::Fade::SETTLED,
@@ -4913,7 +4919,7 @@ mod tests {
             entity_id: wows_replays::types::EntityId::from(7u32),
             pos,
             yaw: 0.0,
-            species: Some("Cruiser".to_string()),
+            species: Some("Cruiser".into()),
             color: None,
             visibility: ShipVisibility::Visible,
             opacity: 1.0,
@@ -5081,9 +5087,9 @@ mod region_tests {
 
     fn consumable(key: &str) -> RosterConsumable {
         RosterConsumable {
-            icon_key: key.to_string(),
-            display_name: key.to_string(),
-            description: String::new(),
+            icon_key: key.into(),
+            display_name: key.into(),
+            description: SharedText::default(),
             total_charges: ChargeCount::Finite(3),
             charges_used: 0,
             work_time_secs: 10.0,
@@ -5098,10 +5104,10 @@ mod region_tests {
         RosterRow {
             entity_id: EntityId::from(entity),
             team_id: 0,
-            player_name: format!("player{entity}"),
+            player_name: format!("player{entity}").into(),
             clan_tag: None,
             clan_color: None,
-            ship_name: "Smaland".to_string(),
+            ship_name: "Smaland".into(),
             ship_param_id: None,
             class_icon_key: None,
             species: None,
@@ -5227,11 +5233,11 @@ mod region_tests {
         let support = |remaining: f32| {
             RosterBadge::Support(crate::draw_command::SupportBuff {
                 caster_id: EntityId::from(9u32),
-                icon_key: "PCY082_SupportMG".to_owned(),
-                name: "Main Battery Boost".to_owned(),
-                description: String::new(),
-                caster_ship: "New Jersey".to_owned(),
-                caster_player: "caster".to_owned(),
+                icon_key: "PCY082_SupportMG".into(),
+                name: "Main Battery Boost".into(),
+                description: SharedText::default(),
+                caster_ship: "New Jersey".into(),
+                caster_player: "caster".into(),
                 color: [80, 200, 80],
                 remaining: Some(crate::draw_command::Seconds::new(remaining)),
             })

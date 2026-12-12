@@ -243,12 +243,20 @@ impl SidebarState {
             let references_catalog = Arc::clone(&catalog);
             // Hidden ships list their parts and name their models too, for when the reader shows
             // them.
-            let (all_ships, references) = long_job(move || {
+            let listed = long_job(move || {
                 let all_ships = Arc::new(references_catalog.catalog.with_hidden());
                 let references = ModelReferences::build(&all_ships, references_catalog.assets.metadata());
                 (all_ships, Arc::new(references))
             })
             .await;
+            let (all_ships, references) = match listed {
+                Ok(listed) => listed,
+                Err(err) => {
+                    tracing::warn!(%err, "armor viewer: the model references were not listed");
+                    self.model_index_failed(&catalog, &library);
+                    return;
+                }
+            };
 
             let (index_catalog, index_library, index_references) =
                 (Arc::clone(&catalog), Arc::clone(&library), Arc::clone(&references));
@@ -267,19 +275,37 @@ impl SidebarState {
                 list_all_ship_parts(&all_ships, parts_catalog.assets.metadata(), &parts_library, &references)
             });
 
-            let (index, fortifications) = index.await;
+            let (index, fortifications) = match index.await {
+                Ok(indexed) => indexed,
+                Err(err) => {
+                    tracing::warn!(%err, "armor viewer: the model tree was not indexed");
+                    self.model_index_failed(&catalog, &library);
+                    return;
+                }
+            };
             if !self.is_current(&catalog, &library) {
                 return;
             }
             self.fortifications.set_value(Arc::new(fortifications));
             self.adopt_model_index(index);
 
-            let parts = parts.await;
-            if self.is_current(&catalog, &library) {
-                self.adopt_ship_parts(parts);
+            // Without the parts, a search matches ship names only.
+            match parts.await {
+                Ok(parts) if self.is_current(&catalog, &library) => self.adopt_ship_parts(parts),
+                Ok(_) => {}
+                Err(err) => tracing::warn!(%err, "armor viewer: the ship parts were not listed"),
             }
         });
         self.index_task.set_value(Some(task));
+    }
+
+    /// Shows the model tree as unavailable after its index stopped, when `catalog` and `library` are
+    /// still the ones listed.
+    fn model_index_failed(self, catalog: &Arc<SidebarCatalog>, library: &Arc<ModelLibrary>) {
+        if self.is_current(catalog, library) {
+            self.models.set(ModelsState::Unavailable);
+            self.rebuild(Rebuild::Rematch);
+        }
     }
 
     /// Whether `catalog` and `library` are still the ones the sidebar lists.

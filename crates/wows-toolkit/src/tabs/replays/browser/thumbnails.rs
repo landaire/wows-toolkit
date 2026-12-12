@@ -16,9 +16,10 @@ use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui_image::ImageBytes;
+
+use crate::long_job::short_job;
 
 /// Pixels on each edge, twice the drawn edge so the thumbnail stays sharp at a scale of two.
 const THUMBNAIL_PIXELS: u32 = 64;
@@ -99,7 +100,12 @@ impl Thumbnails {
                 for space in fresh {
                     let cache = cache.clone();
                     let reading = space.clone();
-                    let image = blocking(move || load(&cache, source, &reading)).await;
+                    // A read that panicked shows the map as having no thumbnail.
+                    let image = short_job(move || load(&cache, source, &reading))
+                        .await
+                        .inspect_err(|err| tracing::warn!(%err, "replays: a map thumbnail was not read"))
+                        .ok()
+                        .flatten();
                     if self.work.try_with_value(|work| work.source) != Some(Some(source)) {
                         return;
                     }

@@ -181,13 +181,13 @@ pub fn ship_at(commands: &[DrawCommand], at: (f32, f32)) -> Option<PickedShip> {
             | DrawCommand::DeadShip { pos, player_name, entity_id, .. } => (pos, player_name, entity_id),
             _ => continue,
         };
-        let Some(name) = player_name.clone() else { continue };
+        let Some(name) = player_name.as_deref() else { continue };
         let away = ((pos.x - at.0).powi(2) + (pos.y - at.1).powi(2)).sqrt();
         if away > PICK_RADIUS {
             continue;
         }
         if best.as_ref().is_none_or(|(nearest, _)| away < *nearest) {
-            best = Some((away, PickedShip { entity_id: *entity_id, player_name: name }));
+            best = Some((away, PickedShip { entity_id: *entity_id, player_name: name.to_owned() }));
         }
     }
 
@@ -199,7 +199,9 @@ pub fn drawn_ships(commands: &[DrawCommand]) -> Vec<String> {
     commands
         .iter()
         .filter_map(|command| match command {
-            DrawCommand::Ship { player_name, .. } | DrawCommand::DeadShip { player_name, .. } => player_name.clone(),
+            DrawCommand::Ship { player_name, .. } | DrawCommand::DeadShip { player_name, .. } => {
+                player_name.as_deref().map(str::to_owned)
+            }
             _ => None,
         })
         .collect()
@@ -217,7 +219,7 @@ pub fn track_players(frames: &[Vec<DrawCommand>]) -> Vec<String> {
 pub fn self_player(frames: &[Vec<DrawCommand>]) -> Option<String> {
     frames.iter().flatten().find_map(|command| match command {
         DrawCommand::Ship { is_self: true, player_name, .. }
-        | DrawCommand::DeadShip { is_self: true, player_name, .. } => player_name.clone(),
+        | DrawCommand::DeadShip { is_self: true, player_name, .. } => player_name.as_deref().map(str::to_owned),
         _ => None,
     })
 }
@@ -231,7 +233,7 @@ pub fn ship_names(frames: &[Vec<DrawCommand>]) -> HashMap<EntityId, String> {
         else {
             continue;
         };
-        names.entry(*entity_id).or_insert_with(|| name.clone());
+        names.entry(*entity_id).or_insert_with(|| name.to_string());
     }
 
     names
@@ -248,10 +250,10 @@ pub fn per_ship_allows(
 ) -> bool {
     match command {
         DrawCommand::PositionTrail { player_name, .. } => {
-            player_name.as_ref().is_none_or(|name| !trail_hidden.contains(name))
+            player_name.as_ref().is_none_or(|name| !trail_hidden.contains(name.as_str()))
         }
         DrawCommand::ShipConfigCircle { player_name, kind, .. } => {
-            ship_ranges.get(player_name).is_some_and(|filter| filter.is_enabled(kind))
+            ship_ranges.get(player_name.as_str()).is_some_and(|filter| filter.is_enabled(kind))
         }
         _ => true,
     }

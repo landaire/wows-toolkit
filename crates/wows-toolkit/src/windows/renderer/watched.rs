@@ -38,6 +38,7 @@ use wows_toolkit_replay_data::replay_render::collab::CursorReport;
 use wows_toolkit_replay_data::replay_render::collab::PING_SECONDS;
 use wows_toolkit_replay_data::replay_render::collab::adopt_range_overrides;
 use wows_toolkit_replay_data::replay_render::collab::adopt_trail_overrides;
+use wows_toolkit_replay_data::replay_render::collab::decode_peer_art;
 use wows_toolkit_replay_data::replay_render::collab::ranges_by_player;
 use wows_toolkit_replay_data::replay_render::options::adopt_saved_defaults;
 use wows_toolkit_replay_data::replay_render::options::playback_options_hidden;
@@ -83,7 +84,6 @@ use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::IntoView;
@@ -104,6 +104,7 @@ use zgui_ui_primitives::Side;
 use crate::frames::FrameSink;
 use crate::frames::FrameViewProps;
 use crate::icons::AppIconProps;
+use crate::long_job::long_job;
 use crate::services::Services;
 use crate::windows::renderer::options;
 use crate::windows::renderer::options::LayerListProps;
@@ -241,23 +242,13 @@ impl WatchSession {
             let _ = nudge.unbounded_send(());
         });
 
-        let art = shared.art_png.as_ref().and_then(|png| match image::load_from_memory(png) {
-            Ok(art) => Some(Arc::new(art.to_rgb8())),
-            // Art that will not decode leaves this drawing with the build's own, which is what a
-            // peer that has the map does anyway.
-            Err(err) => {
-                tracing::warn!("watched playback: the art the host sent could not be read: {err}");
-                None
-            }
-        });
-
         let space_size = game_data
             .as_ref()
             .and_then(GameDataCache::newest_loaded)
             .and_then(|loaded| assets::load_map_info(&shared.map_name, loaded.vfs()))
             .map(|info| info.space_size as f32);
 
-        Self {
+        let watch = Self {
             clock: RwSignal::new_local(None),
             drawn: RwSignal::new_local(false),
             // What a renderer opens with, so a battle watched here starts as one played here does.
@@ -269,7 +260,7 @@ impl WatchSession {
                 replay_id,
                 space: shared.map_name,
                 space_size,
-                art,
+                art: None,
                 game_data,
                 frames,
                 wakes: Some(wakes),
@@ -289,7 +280,28 @@ impl WatchSession {
                 owner: Owner::current().expect("a watch is opened from a component's body"),
                 link,
             }),
+        };
+        if let Some(png) = shared.art_png {
+            watch.decode_art(png);
         }
+
+        watch
+    }
+
+    /// Decodes the art the host sent off the UI thread, and draws with it once it is read.
+    fn decode_art(self, png: Vec<u8>) {
+        spawn_local(async move {
+            match long_job(move || decode_peer_art(&png)).flattened().await {
+                Ok(art) => {
+                    if self.run.try_update_value(|run| run.art = Some(Arc::new(art))).is_some() {
+                        self.redraw();
+                    }
+                }
+                // Art that will not decode leaves this drawing with the build's own, which is what
+                // a peer that has the map does anyway.
+                Err(err) => tracing::warn!("watched playback: the art the host sent was not used: {err}"),
+            }
+        });
     }
 
     /// How many draws have been asked for since the watch opened.
@@ -597,8 +609,12 @@ impl WatchSession {
 
         owner.with(|| {
             spawn_local(async move {
-                let drawn = blocking(move || job.run()).await;
-                self.finish(drawn);
+                match long_job(move || job.run()).await {
+                    Ok(drawn) => self.finish(drawn),
+                    // Left marked as drawing, so no later frame is drawn: the host's next frames
+                    // would panic the same way. The last frame drawn stays on screen.
+                    Err(err) => tracing::error!(%err, "watched playback: a frame was not drawn; drawing stopped"),
+                }
             });
         });
     }

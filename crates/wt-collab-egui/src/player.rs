@@ -379,7 +379,7 @@ mod filter_tests {
     fn a_trail_survives_if_either_trail_option_is_set() {
         let trail = DrawCommand::PositionTrail {
             entity_id: wows_replays::types::EntityId::from(1u32),
-            player_name: Some("Player".to_string()),
+            player_name: Some("Player".into()),
             points: Vec::new(),
         };
         let speed_only = RenderOptions { show_trails: false, show_speed_trails: true, ..RenderOptions::default() };
@@ -511,7 +511,7 @@ mod paint_order_tests {
                 entity_id,
                 pos,
                 yaw: 0.0,
-                species: Some("Cruiser".to_string()),
+                species: Some("Cruiser".into()),
                 color: None,
                 visibility: ShipVisibility::Visible,
                 opacity: 1.0,

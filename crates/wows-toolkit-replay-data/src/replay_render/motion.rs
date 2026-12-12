@@ -11,6 +11,7 @@
 //! clock it draws.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use wows_minimap_renderer::ShipVisibility;
 use wows_minimap_renderer::draw_command::AimTarget;
@@ -638,7 +639,7 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
             if let SupportPhase::Timed { remaining, .. } = phase {
                 count_down(remaining);
             }
-            for support in std::iter::once(support).chain(active) {
+            for support in std::iter::once(Arc::make_mut(support)).chain(active) {
                 if let Some(left) = &mut support.remaining {
                     count_down(left);
                 }

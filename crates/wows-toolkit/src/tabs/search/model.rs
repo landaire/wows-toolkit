@@ -65,6 +65,7 @@ use zgui::view::TimeoutHandle;
 use zgui::view::Timers;
 
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::Services;
 use crate::services::TokioError;
 
@@ -957,7 +958,7 @@ impl Search {
             return;
         }
         self.spawn(async move {
-            let resolved = zgui::task::blocking(move || {
+            let resolved = short_job(move || {
                 let mut resolved = HashMap::new();
                 for (build, ship_id) in wanted {
                     let Some(loaded) = cache.loaded_build(build) else { continue };
@@ -968,7 +969,11 @@ impl Search {
                 resolved
             })
             .await;
-            self.resolved_ships.update(|names| names.extend(resolved));
+            // Left unnamed when the lookup panicked.
+            match resolved {
+                Ok(resolved) => self.resolved_ships.update(|names| names.extend(resolved)),
+                Err(err) => tracing::warn!(%err, "search: the ships of the results were not named"),
+            }
         });
     }
 
@@ -987,7 +992,8 @@ impl Search {
                 try_resolve_ship_name(ship_id, Some(loaded.provider()))
             })
             .await;
-            if let Some(name) = named {
+            // Left unnamed when the lookup panicked; the hook logged why.
+            if let Ok(Some(name)) = named {
                 self.resolved_ships.update(|names| {
                     names.insert(key, name);
                 });

@@ -28,12 +28,12 @@ use zgui::reactive::prelude::Track;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_detached;
 use zgui::task::spawn_local;
 
 use crate::i18n::LanguageCode;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::GameDataRequest;
 use crate::services::GameDataState;
 use crate::services::Services;
@@ -118,7 +118,12 @@ where
 
     let locale = system_locale.as_deref().and_then(wt_translations::system_locale_to_wows).map(LanguageCode::new);
     spawn_detached(async move {
-        let wows_dir = blocking(find).await;
+        // A search that panicked found no install.
+        let wows_dir = short_job(find)
+            .await
+            .inspect_err(|err| tracing::warn!(%err, "the game install was not searched for"))
+            .ok()
+            .flatten();
         // An empty cache directory is the default location, and auto-dump is off by default.
         services.game_data.adopt(GameDataRequest { wows_dir, cache_dir: String::new(), locale, auto_dump: false });
     });
@@ -190,10 +195,18 @@ pub(crate) fn check_wows_dir(shell: Shell, wows_dir: String) {
     // Detached: started once the settings land, outside any component. The check generation
     // drops the answer once the shell is gone or a directory has been looked at since.
     spawn_detached(async move {
-        let invalid = blocking(move || is_wows_dir_invalid(&wows_dir)).await;
+        let invalid = short_job(move || is_wows_dir_invalid(&wows_dir)).await;
         if shell.settings_drawer.is_latest_wows_dir_check(check) != Some(true) {
             return;
         }
+        // Not said to be invalid when it could not be looked at.
+        let invalid = match invalid {
+            Ok(invalid) => invalid,
+            Err(err) => {
+                tracing::warn!(%err, "the game directory was not checked");
+                return;
+            }
+        };
 
         shell.settings_drawer.wows_dir_invalid.set(invalid);
         if invalid {
@@ -252,7 +265,11 @@ fn maintain_game_data_cache(services: Services) {
             .read(|settings| wows_toolkit_services::game_data_cache::base(&settings.game_data_cache_dir))
             .flatten();
         let Some(base) = base else { return false };
-        spawn_detached(long_job(move || wows_toolkit_services::game_data_cache::maintain(&base)));
+        spawn_detached(async move {
+            if let Err(err) = long_job(move || wows_toolkit_services::game_data_cache::maintain(&base)).await {
+                tracing::warn!(%err, "the game data cache was not maintained");
+            }
+        });
         true
     });
     on_cleanup_local(move || drop(maintaining));
@@ -380,6 +397,7 @@ fn catch_up_index(services: Services, shell: Shell) {
 
                 Ok::<_, IndexError>(stale || has_unindexed_replays(&runtime, &pool, &folder, rateable_mc)?)
             })
+            .flattened()
             .await;
             let failed = checked.is_err();
             let done = match checked {

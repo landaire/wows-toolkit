@@ -110,8 +110,17 @@ pub fn render_many(workspace: ReplayWorkspace, paths: Vec<PathBuf>, target: Batc
                     });
                 }
             };
-            let (BatchOutcome { written, failed }, ()) = futures::future::join(batch, watch).await;
+            let (batched, ()) = futures::future::join(batch, watch).await;
             drop(job);
+            let BatchOutcome { written, failed } = match batched {
+                Ok(outcome) => outcome,
+                Err(err) => {
+                    toasts.failed(
+                        t!("ui-replay-renderer-batch_stopped", dir = shown, reason = err.to_string()).into_owned(),
+                    );
+                    return;
+                }
+            };
 
             let to_clipboard = target == BatchTarget::Clipboard;
             let copied = if to_clipboard && !written.is_empty() {

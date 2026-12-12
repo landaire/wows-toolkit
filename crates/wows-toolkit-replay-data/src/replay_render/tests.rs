@@ -152,7 +152,7 @@ use crate::replay_render::timeline::BattleEvents;
 use crate::replay_render::track::BAKE_INTERVAL;
 use crate::replay_render::track::DEFAULT_MAP_ORIGIN;
 use crate::replay_render::track::FrameIndex;
-use crate::replay_render::track::TRACK_BUDGET;
+use crate::replay_render::track::track_budget;
 use crate::replay_render::track::Track;
 use crate::replay_render::view::ElementBounds;
 use crate::replay_render::view::FrameSize;
@@ -236,7 +236,7 @@ fn recorded_trail(samples: &[(f32, f32)]) -> BakedTrails {
     let recorded = samples.iter().map(|&(clock, x)| (MinimapPos { x, y: 0.0 }, GameClock(clock), 0)).collect();
     let history = HashMap::from([(EntityId::from(1u32), recorded)]);
 
-    BakedTrails::from_history(history, |_| Some("me".to_owned()), |_| None)
+    BakedTrails::from_history(history, |_| Some("me".into()), |_| None)
 }
 
 /// Says when the battle inside a track ran.
@@ -526,7 +526,7 @@ fn drawn_ship(entity: u32, player: &str, x: f32, is_self: bool) -> DrawCommand {
         visibility: ShipVisibility::Visible,
         opacity: 1.0,
         is_self,
-        player_name: Some(player.to_owned()),
+        player_name: Some(player.into()),
         ship_name: None,
         is_detected_teammate: false,
         is_disconnected: false,
@@ -810,7 +810,7 @@ fn dead_ship(entity: u32, player: &str) -> DrawCommand {
         species: None,
         color: None,
         is_self: false,
-        player_name: Some(player.to_owned()),
+        player_name: Some(player.into()),
         ship_name: None,
         sinking: None,
     }
@@ -826,7 +826,7 @@ fn range_circle(entity: u32, player: &str) -> DrawCommand {
         dashed: true,
         label: None,
         kind: ShipConfigCircleKind::Detection,
-        player_name: player.to_owned(),
+        player_name: player.into(),
         is_self: false,
     }
 }
@@ -861,7 +861,7 @@ fn the_name_toggles_hide_names_without_rebaking() {
     let mut track = track(vec![0.0, 30.0]);
     let mut ship = drawn_ship(1, "player", 10.0, true);
     let DrawCommand::Ship { ship_name, .. } = &mut ship else { unreachable!() };
-    *ship_name = Some("ship".to_owned());
+    *ship_name = Some("ship".into());
     track.frames[0] = vec![ship];
     let mut options = RenderOptions { show_player_names: true, show_ship_names: true, ..playback_options_hidden() };
     let mut show_dead_ships = true;
@@ -874,10 +874,10 @@ fn the_name_toggles_hide_names_without_rebaking() {
         (player_name.clone(), ship_name.clone())
     };
 
-    assert_eq!(names(&options, show_dead_ships), (Some("player".to_owned()), Some("ship".to_owned())));
+    assert_eq!(names(&options, show_dead_ships), (Some("player".into()), Some("ship".into())));
 
     (toggle("renderer-opt-player-names").write)(&mut options, &mut show_dead_ships, false);
-    assert_eq!(names(&options, show_dead_ships), (None, Some("ship".to_owned())));
+    assert_eq!(names(&options, show_dead_ships), (None, Some("ship".into())));
 
     (toggle("renderer-opt-ship-names").write)(&mut options, &mut show_dead_ships, false);
     assert_eq!(names(&options, show_dead_ships), (None, None));
@@ -1387,7 +1387,7 @@ fn planes_fly_between_frames() {
         plane_id: squadron,
         owner_entity_id: EntityId::from(1u32),
         pos: MinimapPos { x, y: 0.0 },
-        icon_key: String::new(),
+        icon_key: Default::default(),
         player_name: None,
         ship_name: None,
     };
@@ -1437,7 +1437,7 @@ fn smoke_spreads_and_a_capture_fills_between_frames() {
         radius: 30,
         color: [255, 255, 255],
         alpha: 0.3,
-        label: "A".to_owned(),
+        label: "A".into(),
         progress,
         invader_color: Some([0, 255, 0]),
         flag_icon: None,
@@ -1606,13 +1606,13 @@ fn an_export_eases_feed_rows_in_at_its_own_speed() {
     let row = ActivityFeedEntry {
         clock: GameClock(5.0),
         kind: ActivityFeedKind::Chat(ChatEntry {
-            clan_tag: String::new(),
+            clan_tag: Default::default(),
             clan_color: None,
-            player_name: "me".to_owned(),
+            player_name: "me".into(),
             team_color: [0, 255, 0],
             ship_species: None,
             ship_name: None,
-            message: "o7".to_owned(),
+            message: "o7".into(),
             message_color: [255, 255, 255],
             opacity: 1.0,
             font_hint: FontHint::Primary,
@@ -1670,7 +1670,7 @@ fn every_baked_timer_is_read_at_its_frames_clock() {
         &[],
         &cache,
         &cancel,
-        TRACK_BUDGET,
+        track_budget(wows_toolkit_services::memory::MemoryMode::Normal),
         BAKE_INTERVAL,
         playback_options(),
     )
@@ -1848,7 +1848,7 @@ fn a_playback_bake_carries_every_ships_ranges() {
         &[],
         &cache,
         &cancel,
-        TRACK_BUDGET,
+        track_budget(wows_toolkit_services::memory::MemoryMode::Normal),
         BAKE_INTERVAL,
         playback_options(),
     )
@@ -1859,7 +1859,7 @@ fn a_playback_bake_carries_every_ships_ranges() {
     for commands in &baked.frames {
         for command in commands {
             if let DrawCommand::ShipConfigCircle { player_name, kind, .. } = command {
-                ships.insert(player_name.clone());
+                ships.insert(player_name.to_string());
                 kinds.insert(format!("{kind:?}"));
             }
         }
@@ -1921,7 +1921,7 @@ fn the_per_ship_filters_decide_whose_layers_are_drawn() {
 
     let trail = |name: &str| DrawCommand::PositionTrail {
         entity_id: EntityId::from(1u32),
-        player_name: Some(name.to_string()),
+        player_name: Some(name.into()),
         points: Vec::new(),
     };
     let circle = |name: &str| DrawCommand::ShipConfigCircle {
@@ -1933,7 +1933,7 @@ fn the_per_ship_filters_decide_whose_layers_are_drawn() {
         dashed: false,
         label: None,
         kind: ShipConfigCircleKind::Detection,
-        player_name: name.to_string(),
+        player_name: name.into(),
         is_self: false,
     };
 
@@ -2106,9 +2106,9 @@ fn a_roster_icon_reads_what_the_frame_drew() {
     let view = painted();
     let entity_id = EntityId::from(7u32);
     let consumable = |name: &str| RosterConsumable {
-        icon_key: format!("PCY_{name}"),
-        display_name: name.to_string(),
-        description: String::new(),
+        icon_key: format!("PCY_{name}").into(),
+        display_name: name.into(),
+        description: Default::default(),
         total_charges: ChargeCount::Finite(3),
         charges_used: 0,
         work_time_secs: 0.0,
@@ -2126,10 +2126,10 @@ fn a_roster_icon_reads_what_the_frame_drew() {
         rows: vec![RosterRow {
             entity_id,
             team_id: 0,
-            player_name: "gapedd".to_string(),
+            player_name: "gapedd".into(),
             clan_tag: None,
             clan_color: None,
-            ship_name: "Smaland".to_string(),
+            ship_name: "Smaland".into(),
             ship_param_id: None,
             class_icon_key: None,
             species: None,
@@ -2233,10 +2233,10 @@ fn roster_row(entity_id: EntityId) -> RosterRow {
     RosterRow {
         entity_id,
         team_id: 0,
-        player_name: "gapedd".to_string(),
+        player_name: "gapedd".into(),
         clan_tag: None,
         clan_color: None,
-        ship_name: "Des Moines".to_string(),
+        ship_name: "Des Moines".into(),
         ship_param_id: None,
         class_icon_key: None,
         species: None,
@@ -2262,11 +2262,11 @@ fn roster_row(entity_id: EntityId) -> RosterRow {
 fn support_buff(caster: u32, remaining: Option<f32>) -> SupportBuff {
     SupportBuff {
         caster_id: EntityId::from(caster),
-        icon_key: format!("PCY08{caster}"),
-        name: format!("Support {caster}"),
-        description: format!("Description {caster}"),
-        caster_ship: format!("Ship {caster}"),
-        caster_player: format!("player{caster}"),
+        icon_key: format!("PCY08{caster}").into(),
+        name: format!("Support {caster}").into(),
+        description: format!("Description {caster}").into(),
+        caster_ship: format!("Ship {caster}").into(),
+        caster_player: format!("player{caster}").into(),
         color: [255, 255, 255],
         remaining: remaining.map(Seconds::new),
     }
@@ -2317,7 +2317,7 @@ fn a_map_badge_hover_reads_the_badge_without_rosters() {
     let commands = vec![DrawCommand::SupportBadge {
         entity_id,
         pos: MinimapPos { x: 100.0, y: 100.0 },
-        support: support_buff(2, Some(5.0)),
+        support: Arc::new(support_buff(2, Some(5.0))),
         phase: SupportPhase::Timed { remaining: Seconds::new(5.0), duration: Seconds::new(50.0) },
         active: vec![support_buff(2, Some(5.0)), support_buff(1, Some(30.0))],
         fade: wows_minimap_renderer::transition::Fade::SETTLED,
@@ -2338,7 +2338,7 @@ fn a_support_badge_follows_its_ship_and_counts_down() {
     let badge = |x: f32| DrawCommand::SupportBadge {
         entity_id: EntityId::from(7u32),
         pos: MinimapPos { x, y: 0.0 },
-        support: support_buff(9, Some(1.5)),
+        support: Arc::new(support_buff(9, Some(1.5))),
         phase: SupportPhase::Timed { remaining: Seconds::new(1.5), duration: Seconds::new(50.0) },
         active: vec![support_buff(9, Some(1.5))],
         fade: wows_minimap_renderer::transition::Fade::SETTLED,
@@ -2373,7 +2373,7 @@ fn support_times_count_down_between_frames() {
     let badge = DrawCommand::SupportBadge {
         entity_id,
         pos: MinimapPos { x: 10.0, y: 0.0 },
-        support: support_buff(1, Some(20.0)),
+        support: Arc::new(support_buff(1, Some(20.0))),
         phase: SupportPhase::Timed { remaining: Seconds::new(20.0), duration: Seconds::new(50.0) },
         active: vec![support_buff(1, Some(20.0)), support_buff(2, None)],
         fade: wows_minimap_renderer::transition::Fade::SETTLED,
@@ -2386,7 +2386,7 @@ fn support_times_count_down_between_frames() {
     };
     let on_map = moved.iter().find_map(|command| match command {
         DrawCommand::SupportBadge { support, active, .. } => {
-            Some(left(std::iter::once(support).chain(active).collect()))
+            Some(left(std::iter::once(&**support).chain(active).collect()))
         }
         _ => None,
     });
@@ -2417,9 +2417,9 @@ fn running_consumables_count_down_between_frames() {
     let entity_id = EntityId::from(7u32);
     let mut track = track(vec![10.0, 12.0]);
     let consumable = |active: Option<f32>, reload: f32| RosterConsumable {
-        icon_key: "PCY_heal".to_string(),
-        display_name: "Repair Party".to_string(),
-        description: String::new(),
+        icon_key: "PCY_heal".into(),
+        display_name: "Repair Party".into(),
+        description: Default::default(),
         total_charges: ChargeCount::Finite(3),
         charges_used: 1,
         work_time_secs: 20.0,

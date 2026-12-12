@@ -9,6 +9,8 @@ use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::LoadedGameData;
 use wows_toolkit_replay_data::load::load_current_build;
 use wows_toolkit_replay_data::minimap_preview;
+use wows_toolkit_services::memory;
+use wows_toolkit_services::memory::PurgeRegistration;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::RwSignal;
 use zgui::reactive::StoredValue;
@@ -19,11 +21,11 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::Track;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::UpdateValue;
-use zgui::task::blocking;
 use zgui::task::spawn_detached;
 
 use crate::i18n::LanguageCode;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 
 /// What the game data is doing.
 #[derive(Clone)]
@@ -67,6 +69,8 @@ pub struct GameData {
     cache: RwSignal<Option<GameDataCache>, LocalStorage>,
     generation: StoredValue<Generation>,
     catalogs: RwSignal<CatalogRevision, LocalStorage>,
+    /// What the cache in use gives up when memory runs short.
+    purge: StoredValue<Option<PurgeRegistration>>,
 }
 
 impl GameData {
@@ -76,6 +80,7 @@ impl GameData {
             cache: RwSignal::new_local(None),
             generation: StoredValue::new(Generation::default()),
             catalogs: RwSignal::new_local(CatalogRevision::default()),
+            purge: StoredValue::new(None),
         }
     }
 
@@ -124,6 +129,7 @@ impl GameData {
 
         let Some(wows_dir) = request.wows_dir else {
             let cache = GameDataCache::without_install().with_cache_dir(&request.cache_dir).with_locale(locale);
+            self.release_on_pressure(&cache);
             self.cache.set(Some(cache));
             self.state.set(GameDataState::NoInstall);
             return;
@@ -133,6 +139,7 @@ impl GameData {
             .with_cache_dir(&request.cache_dir)
             .with_locale(locale)
             .with_auto_dump(request.auto_dump);
+        self.release_on_pressure(&cache);
         self.cache.set(Some(cache.clone()));
 
         self.state.set(GameDataState::Loading { version: None });
@@ -141,11 +148,14 @@ impl GameData {
         // UI thread, since the install may be on a share that is slow to answer.
         let version_dir = wows_dir.clone();
         spawn_detached(async move {
-            let version = blocking(move || {
+            // A read that panicked names no version, as an unreadable file does.
+            let version = short_job(move || {
                 wows_toolkit_replay_data::install::installed_version(&version_dir)
                     .map(|version| format!("{}.{}.{}", version.major, version.minor, version.patch))
             })
-            .await;
+            .await
+            .ok()
+            .flatten();
 
             // Read with `try_`, as the services may be gone by the time the read answers.
             let loading = matches!(self.state.try_get_untracked(), Some(GameDataState::Loading { .. }));
@@ -159,10 +169,12 @@ impl GameData {
         let pruned_dir = wows_dir.clone();
         let dump_base = wows_toolkit_config::game_data_dump_base_with_override(&request.cache_dir);
         spawn_detached(async move {
-            long_job(move || {
+            let pruned = long_job(move || {
                 wows_toolkit_replay_data::load::prune_stale_caches(&pruned_dir, dump_base.as_deref());
-            })
-            .await;
+            });
+            if let Err(err) = pruned.await {
+                tracing::warn!(%err, "stale build caches were not pruned");
+            }
         });
 
         spawn_detached(async move {
@@ -175,7 +187,8 @@ impl GameData {
                 }
                 loaded
             })
-            .await;
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
 
             // Read with `try_`, as the services may be gone by the time the load answers.
             if self.generation.try_get_value() != Some(generation) {
@@ -187,6 +200,17 @@ impl GameData {
             };
             self.state.try_set(state);
         });
+    }
+
+    /// Has `cache` give up all but its newest build, and the kept previews be forgotten, when
+    /// memory runs short. Replaces what the previous cache gave up.
+    fn release_on_pressure(self, cache: &GameDataCache) {
+        let cache = cache.clone();
+        let registration = memory::register_purge(move || {
+            cache.release_all_but_newest();
+            minimap_preview::forget_kept_previews();
+        });
+        self.purge.update_value(|purge| *purge = Some(registration));
     }
 
     /// Points the cache in use at the cache directory setting `dir`, from the next build loaded on.
@@ -208,13 +232,17 @@ impl GameData {
     pub fn set_locale(self, code: LanguageCode) {
         let Some(cache) = self.cache.get_untracked() else { return };
         spawn_detached(async move {
-            long_job(move || {
+            let renamed = long_job(move || {
                 cache.set_locale(code.as_str());
                 // Kept preview tracks carry ship names in the previous language. Forgotten once
                 // the names are rewritten, so a walk begun in between is not kept either.
                 minimap_preview::forget_kept_previews();
-            })
-            .await;
+            });
+            // The catalogs are refreshed either way: a rewrite that stopped may have reached some
+            // builds.
+            if let Err(err) = renamed.await {
+                tracing::warn!(%err, "the game data was not renamed for the new language");
+            }
             // `try_`, as the services may be gone by the time the rewrite is done.
             self.catalogs.try_update(|revision| revision.0 += 1);
         });

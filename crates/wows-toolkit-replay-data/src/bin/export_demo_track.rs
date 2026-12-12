@@ -171,16 +171,17 @@ impl UsedIcons {
         for command in frames.iter().flatten() {
             match command {
                 DrawCommand::Plane { icon_key, .. } => {
-                    used.planes.insert(icon_key.clone());
+                    used.planes.insert(icon_key.to_string());
                 }
                 DrawCommand::ConsumableIcons { icon_keys, .. } => {
-                    used.consumables.extend(icon_keys.iter().cloned());
+                    used.consumables.extend(icon_keys.iter().map(|key| key.to_string()));
                 }
                 DrawCommand::BuffZone { marker_name: Some(marker), .. } => {
-                    used.powerups.insert(marker.clone());
+                    used.powerups.insert(marker.to_string());
                 }
                 DrawCommand::TeamBuffs { friendly_buffs, enemy_buffs } => {
-                    used.powerups.extend(friendly_buffs.iter().chain(enemy_buffs).map(|(marker, _)| marker.clone()));
+                    used.powerups
+                        .extend(friendly_buffs.iter().chain(enemy_buffs).map(|(marker, _)| marker.to_string()));
                 }
                 _ => {}
             }

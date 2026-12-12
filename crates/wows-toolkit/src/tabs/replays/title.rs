@@ -22,7 +22,6 @@ use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::With;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -35,6 +34,7 @@ use zgui_image::ImageBytes;
 use zgui_ui::SpinnerProps;
 
 use crate::game_art;
+use crate::long_job::short_job;
 use crate::services::GameDataState;
 use crate::services::Services;
 use crate::tabs::replays::panel::PanelTitle;
@@ -94,8 +94,11 @@ pub fn ReplayTabTitle(
         }
 
         let _read = spawn_local(async move {
-            let read = blocking(move || read_art(&vfses, ship)).await;
-            art.set(Some(read));
+            // The title stays without art when its read panicked.
+            match short_job(move || read_art(&vfses, ship)).await {
+                Ok(read) => art.set(Some(read)),
+                Err(err) => tracing::warn!(%err, "replays: the ship's art for the title was not read"),
+            }
         });
     });
     on_cleanup_local(move || drop(reading));

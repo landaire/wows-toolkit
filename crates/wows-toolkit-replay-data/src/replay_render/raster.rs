@@ -12,6 +12,8 @@ use wows_minimap_renderer::config::should_draw_command;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_replays::types::GameClock;
+use wows_toolkit_services::memory;
+use wows_toolkit_services::memory::MemoryMode;
 
 use crate::load::GameDataCache;
 use crate::minimap_preview::PreviewError;
@@ -35,14 +37,23 @@ pub struct Canvas {
 /// density takes a single core more than two frame intervals of playback.
 const MOST_DRAWS_AT_ONCE: usize = 3;
 
+/// How many frames a viewport rasterises at once on a machine with `cores` cores: at most half
+/// of them, and one when memory is constrained, as each draw has a renderer copy of its own.
+fn draws_at_once(mode: MemoryMode, cores: usize) -> usize {
+    match mode {
+        MemoryMode::Normal => (cores / 2).clamp(1, MOST_DRAWS_AT_ONCE),
+        MemoryMode::Constrained => 1,
+    }
+}
+
 /// `renderer` and copies of it, one for each frame a viewport may rasterise at once, so a playing
 /// battle is drawn at its frame rate even where one frame takes longer than a frame interval.
 ///
-/// At most half the machine's cores, and always `renderer` itself first.
+/// Always `renderer` itself first.
 pub fn renderers_for_playback(renderer: SharedPreviewRenderer) -> Vec<SharedPreviewRenderer> {
     // One core is the safe reading of a machine that will not say how many it has.
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
-    let count = (cores / 2).clamp(1, MOST_DRAWS_AT_ONCE);
+    let count = draws_at_once(memory::mode(), cores);
     let copies: Vec<SharedPreviewRenderer> = {
         let held = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         (1..count).map(|_| Arc::new(Mutex::new(held.clone()))).collect()

@@ -69,7 +69,6 @@ use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::reactive::use_context;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -96,6 +95,7 @@ use zgui_ui_primitives::Binding;
 
 use crate::i18n::Locale;
 use crate::icons::AppIconProps;
+use crate::long_job::short_job;
 use crate::services::Services;
 use crate::tabs::stats::chart::hover::Hovered;
 use crate::tabs::stats::chart::hover::PlotHit;
@@ -678,7 +678,7 @@ fn copy_image(area: NodeRef, handle: StoredValue<CustomHandle<PlotElement>, Loca
     let (width, height) = (width as u32, height as u32);
 
     spawn_local(async move {
-        let copied = blocking(move || -> Result<(), CopyImageError> {
+        let copied = short_job(move || -> Result<(), CopyImageError> {
             let drawn = image::render(&data.plot(), plot, background, width, height)
                 .ok_or(CopyImageError::Size { width, height })?;
             let image = arboard::ImageData {
@@ -689,6 +689,7 @@ fn copy_image(area: NodeRef, handle: StoredValue<CustomHandle<PlotElement>, Loca
             arboard::Clipboard::new()?.set_image(image)?;
             Ok(())
         })
+        .flattened()
         .await;
 
         let Some(toasts) = toasts else { return };

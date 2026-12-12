@@ -38,10 +38,10 @@ use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui_image::ImageBytes;
 
+use crate::long_job::short_job;
 use crate::theme::Semantic;
 
 /// The relation a class icon's tone shows.
@@ -419,7 +419,7 @@ impl GameArt {
         }
 
         let read = spawn_local(async move {
-            let reads: Vec<BuildRead> = blocking(move || {
+            let reads = short_job(move || {
                 let mut reads = Vec::new();
                 for key in unread {
                     for (source, vfs) in &vfses {
@@ -434,6 +434,13 @@ impl GameArt {
                 reads
             })
             .await;
+            let reads: Vec<BuildRead> = match reads {
+                Ok(reads) => reads,
+                Err(err) => {
+                    tracing::warn!(%err, "game art: the art was not read");
+                    return;
+                }
+            };
             note_read(&reads);
             if self.work.try_with_value(|work| work.sources == sources) != Some(true) {
                 return;

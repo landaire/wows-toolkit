@@ -36,6 +36,7 @@ use wowsunpack::game_params::types::CameraTrajectory;
 use wowsunpack::game_params::types::Species;
 use zgui::reactive::spawn_local;
 
+use crate::long_job::JobError;
 use crate::long_job::long_job;
 
 use super::model::PendingArmor;
@@ -800,9 +801,9 @@ impl ViewportModel {
                 let job_cancel = cancel.clone();
                 let scene = Arc::clone(&scene);
                 spawn_local(async move {
-                    match long_job(move || job.run(&job_scene, &job_cancel)).await {
+                    match long_job(move || job.run(&job_scene, &job_cancel)).flattened().await {
                         Ok(()) => {}
-                        Err(RestJobError::Cancelled(_)) => return,
+                        Err(JobError::Failed(RestJobError::Cancelled(_))) => return,
                         Err(e) => {
                             tracing::warn!("armor viewer: {} lacks its {piece:?}: {e}", scene.display_name);
                             return;

@@ -35,11 +35,11 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::With;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_detached;
 use zgui::task::spawn_local;
 
 use crate::desktop;
+use crate::long_job::short_job;
 use crate::services::Services;
 use crate::shell::ReplayRequest;
 use crate::shell::Shell;
@@ -99,7 +99,10 @@ pub(super) fn index_mode(read: impl Fn() -> IndexRead + 'static, rank: Rank) -> 
             };
             let query = FilterQuery::new(&needle);
 
-            let (found, query) = blocking(move || (rank(&lookup, &query), query)).await;
+            let (found, query) = match short_job(move || (rank(&lookup, &query), query)).await {
+                Ok(ranked) => ranked,
+                Err(err) => return failed(err),
+            };
 
             ModeRows::Ready(found.into_iter().map(|found| seeded_row(found, &query)).collect())
         })
@@ -197,8 +200,15 @@ pub fn replay_folders(shell: Shell, history: Signal<Vec<PathBuf>, LocalStorage>)
         // can take many seconds to answer.
         let task = owner.with(|| {
             spawn_local(async move {
-                let gone: Vec<PathBuf> =
-                    blocking(move || paths.into_iter().filter(|path| !path.is_dir()).collect()).await;
+                let gone = short_job(move || paths.into_iter().filter(|path| !path.is_dir()).collect()).await;
+                // A check that panicked leaves the directories as last marked.
+                let gone: Vec<PathBuf> = match gone {
+                    Ok(gone) => gone,
+                    Err(err) => {
+                        tracing::warn!(%err, "palette: the recent directories were not checked");
+                        return;
+                    }
+                };
                 if checked.try_get_value() == Some(this) {
                     missing.try_set(gone);
                 }

@@ -44,7 +44,6 @@ use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -67,6 +66,7 @@ use zgui_ui::prelude::Binding;
 
 use crate::icons::AppIconProps;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::Job;
 use crate::services::Progress;
 use crate::services::Services;
@@ -185,6 +185,13 @@ pub fn create(workspace: ReplayWorkspace, paths: Vec<PathBuf>) {
             };
             let (reads, ()) = futures::future::join(reading, watch).await;
             drop(job);
+            let reads = match reads {
+                Ok(reads) => reads,
+                Err(err) => {
+                    toasts.failed(t!("ui-stats-card-read_failed", reason = err.to_string()).into_owned());
+                    return;
+                }
+            };
 
             open(shell, StatsCard::from_reads(reads));
         });
@@ -206,10 +213,11 @@ impl Export {
         let (card, title, colors) = (self.card.get_value(), self.title.get_untracked(), self.colors);
         let shell = self.shell;
         spawn_local(async move {
-            let copied = blocking(move || -> Result<(), CardImageError> {
+            let copied = short_job(move || -> Result<(), CardImageError> {
                 let image = render_card(&card, &title, &sections, colors).ok_or(CardImageError::Size)?;
                 copy_image(&image)
             })
+            .flattened()
             .await;
 
             let Some(toasts) = shell.try_toasts() else { return };
@@ -237,11 +245,12 @@ impl Export {
         spawn_local(async move {
             let Some(path) = chosen(shell, asked).await else { return };
             let shown = path.display().to_string();
-            let written = blocking(move || -> Result<(), CardImageError> {
+            let written = short_job(move || -> Result<(), CardImageError> {
                 let image = render_card(&card, &title, &sections, colors).ok_or(CardImageError::Size)?;
                 std::fs::write(&path, encode_png(&image)?)?;
                 Ok(())
             })
+            .flattened()
             .await;
 
             let Some(toasts) = shell.try_toasts() else { return };

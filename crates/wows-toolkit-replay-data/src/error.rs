@@ -33,6 +33,13 @@ pub enum ReplayLoadError {
     /// The replay loader is not running, so the replay was not read.
     #[error("the replay loader is not running, so {} was not read", path.display())]
     LoaderGone { path: std::path::PathBuf },
+    /// Too little memory was available to load the replay's game data, after cached data was
+    /// released.
+    #[error("not enough memory to load the game data: {needed} is needed and {available} is available")]
+    NotEnoughMemory {
+        needed: wows_toolkit_services::memory::ByteCount,
+        available: wows_toolkit_services::memory::ByteCount,
+    },
     /// Another recording was offered as this battle and is not it.
     #[error("{0}")]
     AltRefused(#[from] AltRefusal),
@@ -52,6 +59,7 @@ impl ReplayLoadError {
             | Self::Panicked { .. }
             | Self::LoaderStopped { .. }
             | Self::LoaderGone { .. }
+            | Self::NotEnoughMemory { .. }
             | Self::AltRefused(_) => false,
         }
     }

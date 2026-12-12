@@ -80,6 +80,7 @@ use zgui_ui::ToggleProps;
 use zgui_ui::ToggleSize;
 use zgui_ui_primitives::Binding;
 
+use crate::long_job::JobError;
 use crate::long_job::long_job;
 use crate::services::Job;
 use crate::services::Services;
@@ -432,7 +433,8 @@ impl ExportDialog {
                     read_model_meta(models, assets.metadata(), request).map_err(|error| error.to_string())
                 }
             })
-            .await;
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
             let current = move || model.with_untracked(|model| model.generation == reading);
             if !current() {
                 return;
@@ -462,7 +464,8 @@ impl ExportDialog {
                     tracing::warn!("armor viewer: the export size could not be modelled: {why}");
                 })
             })
-            .await;
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
             if current() {
                 model.update(|model| model.size = SizeState::Loaded(priced.ok()));
             }
@@ -510,7 +513,11 @@ impl ExportDialog {
                     ids.into_iter().map(|id| (id, None)).collect::<Vec<_>>()
                 }
             })
-            .await;
+            .await
+            .unwrap_or_else(|err| {
+                tracing::warn!(%err, "armor viewer: {} camo scheme(s) could not be priced", asking.len());
+                asking.iter().map(|id| (*id, None)).collect()
+            });
 
             model.update(|model| model.adopt_ladders(generation, asking, read));
         });
@@ -972,6 +979,7 @@ fn write_glb(
             let size = std::fs::metadata(&path).map(|meta| meta.len()).ok();
             Ok((path, size))
         })
+        .flattened()
         .await;
         report_export(shell, written, &display_name);
     });
@@ -991,7 +999,7 @@ pub fn refuse_while_exporting(shell: Shell) -> bool {
 
 /// Reports a finished export: what was written and how large it is, or why it was not. The
 /// destination is logged rather than shown: the reader chose it in the save dialog.
-fn report_export(shell: Shell, written: Result<(PathBuf, Option<u64>), ExportGlbError>, ship: &str) {
+fn report_export(shell: Shell, written: Result<(PathBuf, Option<u64>), JobError<ExportGlbError>>, ship: &str) {
     let toasts = shell.try_toasts();
     match written {
         Ok((path, size)) => {

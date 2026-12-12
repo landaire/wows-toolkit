@@ -12,6 +12,7 @@ use wows_replays::types::GameClock;
 use crate::config::RenderOptions;
 use crate::draw_command::DrawCommand;
 use crate::map_data::MinimapPos;
+use crate::shared_text::SharedText;
 
 /// A hue on the blue-to-red ramp a trail is coloured along.
 pub fn hue_to_rgb(hue: f32) -> [u8; 3] {
@@ -128,7 +129,7 @@ impl TrailHistory {
 /// One ship's part of a [`TrailHistory`].
 #[derive(Debug, Default)]
 struct ShipHistory {
-    player_name: Option<String>,
+    player_name: Option<SharedText>,
     points: Vec<TrailPoint>,
     /// Where it was last drawn and in which frame, which the next speed is measured from.
     last_seen: Option<(MinimapPos, usize)>,
@@ -195,7 +196,7 @@ impl BakedTrails {
     /// order recorded. `player_name` and `sunk_at` say whose each ship is and when it sank.
     pub fn from_history(
         history: HashMap<EntityId, Vec<(MinimapPos, GameClock, u16)>>,
-        player_name: impl Fn(EntityId) -> Option<String>,
+        player_name: impl Fn(EntityId) -> Option<SharedText>,
         sunk_at: impl Fn(EntityId) -> Option<GameClock>,
     ) -> Self {
         let mut ships: Vec<ShipTrail> = history
@@ -267,7 +268,7 @@ fn evenly_spaced<T>(items: &[T], most: usize) -> impl Iterator<Item = &T> {
 #[derive(Debug, Clone)]
 struct ShipTrail {
     entity_id: EntityId,
-    player_name: Option<String>,
+    player_name: Option<SharedText>,
     sunk_at: Option<GameClock>,
     samples: Vec<TrailSample>,
 }
@@ -332,7 +333,7 @@ mod tests {
             visibility: ShipVisibility::Visible,
             opacity: 1.0,
             is_self: false,
-            player_name: Some(format!("player{entity}")),
+            player_name: Some(format!("player{entity}").into()),
             ship_name: None,
             is_detected_teammate: false,
             is_disconnected: false,
@@ -348,7 +349,7 @@ mod tests {
             species: None,
             color: None,
             is_self: false,
-            player_name: Some(format!("player{entity}")),
+            player_name: Some(format!("player{entity}").into()),
             ship_name: None,
             sinking: None,
         }
@@ -456,7 +457,7 @@ mod tests {
 
     fn baked(samples: &[(f32, f32, u16)], sunk_at: Option<f32>) -> BakedTrails {
         let history = HashMap::from([(EntityId::from(1u32), recorded(samples))]);
-        BakedTrails::from_history(history, |_| Some("player1".to_owned()), |_| sunk_at.map(GameClock))
+        BakedTrails::from_history(history, |_| Some("player1".into()), |_| sunk_at.map(GameClock))
     }
 
     fn xs(trail: &DrawCommand) -> Vec<f32> {

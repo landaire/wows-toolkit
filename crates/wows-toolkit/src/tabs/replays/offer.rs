@@ -169,7 +169,8 @@ impl GameDataOffer {
                         Err(err) => CacheOutcome::Failed(err.to_string()),
                     }
                 })
-                .await;
+                .await
+                .unwrap_or_else(|panicked| CacheOutcome::Failed(panicked.to_string()));
                 drop(job);
                 let plan = match outcome {
                     CacheOutcome::Planned { plan } => Some(plan),

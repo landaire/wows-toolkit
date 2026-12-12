@@ -19,6 +19,7 @@ pub use wowsunpack::game_types::Ribbon;
 use wowsunpack::game_types::ShotId;
 
 use crate::map_data::MinimapPos;
+pub use crate::shared_text::SharedText;
 use crate::transition::AnimationClock;
 use crate::transition::Fade;
 use crate::transition::RowPlace;
@@ -266,15 +267,15 @@ pub enum SupportPhase {
 pub struct SupportBuff {
     pub caster_id: EntityId,
     /// Consumable icon key (e.g. "PCY082_SupportMG").
-    pub icon_key: String,
+    pub icon_key: SharedText,
     /// Localized consumable name, else the icon key.
-    pub name: String,
+    pub name: SharedText,
     /// Localized description (the in-game tooltip text). Empty when no
     /// translation is available.
-    pub description: String,
+    pub description: SharedText,
     /// The caster's ship and player, named as the rosters name them.
-    pub caster_ship: String,
-    pub caster_player: String,
+    pub caster_ship: SharedText,
+    pub caster_player: SharedText,
     /// The caster's color.
     pub color: [u8; 3],
     /// What is left of its buff; `None` for one with no time limit or one
@@ -602,19 +603,19 @@ pub enum FontHint {
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
 pub struct ChatEntry {
     /// Clan tag (e.g. "CLAN"), empty if none
-    pub clan_tag: String,
+    pub clan_tag: SharedText,
     /// Clan color as RGB, or None to use team color
     pub clan_color: Option<[u8; 3]>,
     /// Player name
-    pub player_name: String,
+    pub player_name: SharedText,
     /// Team color for the player name
     pub team_color: [u8; 3],
     /// Ship species for icon lookup (e.g. "Destroyer")
-    pub ship_species: Option<String>,
+    pub ship_species: Option<SharedText>,
     /// Localized ship name (e.g. "Shimakaze")
-    pub ship_name: Option<String>,
+    pub ship_name: Option<SharedText>,
     /// Chat message text
-    pub message: String,
+    pub message: SharedText,
     /// Color for the message text (reflects the chat channel)
     pub message_color: [u8; 3],
     /// Opacity (0.0 = fully faded, 1.0 = fully visible)
@@ -629,21 +630,21 @@ pub struct ChatEntry {
 pub struct KillFeedEntry {
     /// Killer's player name. `None` when no ship is responsible, such as a
     /// sea mine.
-    pub killer_name: Option<String>,
+    pub killer_name: Option<SharedText>,
     /// Killer's ship species (e.g. "Destroyer") for icon lookup
-    pub killer_species: Option<String>,
+    pub killer_species: Option<SharedText>,
     /// Killer's localized ship name (e.g. "Shimakaze")
-    pub killer_ship_name: Option<String>,
+    pub killer_ship_name: Option<SharedText>,
     /// Killer's team color
     pub killer_color: [u8; 3],
     /// True if killer is self or ally
     pub killer_is_friendly: bool,
     /// Victim's player name
-    pub victim_name: String,
+    pub victim_name: SharedText,
     /// Victim's ship species for icon lookup
-    pub victim_species: Option<String>,
+    pub victim_species: Option<SharedText>,
     /// Victim's localized ship name
-    pub victim_ship_name: Option<String>,
+    pub victim_ship_name: Option<SharedText>,
     /// Victim's team color
     pub victim_color: [u8; 3],
     /// True if victim is self or ally
@@ -659,10 +660,10 @@ pub struct RibbonCount {
     pub ribbon: Ribbon,
     pub count: usize,
     /// Localized display name (resolved via translate_ribbon, falls back to English).
-    pub display_name: String,
+    pub display_name: SharedText,
     /// Lowercased ribbon icon key (RIBBON_*.to_lowercase()); for subribbons the
     /// renderers prepend "sub" to look up the subribbon map.
-    pub icon_key: String,
+    pub icon_key: SharedText,
     /// When true, renderers prefer the subribbon icon (the "sub"+icon_key atlas).
     pub is_subribbon: bool,
 }
@@ -707,7 +708,7 @@ impl RowShade {
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
 pub struct DamageBreakdownEntry {
     /// Short display label (e.g. "MAIN", "TORP", "FIRE")
-    pub label: String,
+    pub label: SharedText,
     /// Accumulated enemy damage for this weapon group
     pub damage: f64,
 }
@@ -763,7 +764,7 @@ pub enum DrawCommand {
         pos: MinimapPos,
         yaw: f32,
         /// Species name for icon lookup (e.g. "Destroyer")
-        species: Option<String>,
+        species: Option<SharedText>,
         /// Tint color. None = use the icon's native colors (for last_visible/invisible variants)
         color: Option<[u8; 3]>,
         visibility: ShipVisibility,
@@ -771,9 +772,9 @@ pub enum DrawCommand {
         /// Whether this is the player's own ship (uses `_self` icon variant)
         is_self: bool,
         /// Player name to render above the icon
-        player_name: Option<String>,
+        player_name: Option<SharedText>,
         /// Localized ship name to render above the icon (below player name)
-        ship_name: Option<String>,
+        ship_name: Option<SharedText>,
         /// Whether this ship is a detected teammate (ally visible but not self)
         is_detected_teammate: bool,
         /// Whether this player is currently disconnected (latest connection
@@ -800,14 +801,14 @@ pub enum DrawCommand {
         entity_id: EntityId,
         pos: MinimapPos,
         yaw: f32,
-        species: Option<String>,
+        species: Option<SharedText>,
         /// Tint color. None = use the icon's native colors
         color: Option<[u8; 3]>,
         is_self: bool,
         /// Player name to render above the icon
-        player_name: Option<String>,
+        player_name: Option<SharedText>,
         /// Localized ship name to render above the icon (below player name)
-        ship_name: Option<String>,
+        ship_name: Option<SharedText>,
         /// The ship's live icon giving way to this marker, for a while after
         /// the frame that first drew the ship sunk.
         sinking: Option<Sinking>,
@@ -822,7 +823,7 @@ pub enum DrawCommand {
         /// Fill transparency
         alpha: f32,
         /// Marker name for icon lookup (e.g. "damage_active")
-        marker_name: Option<String>,
+        marker_name: Option<SharedText>,
     },
     /// Capture zone circle with team coloring and letter label
     CapturePoint {
@@ -834,15 +835,16 @@ pub enum DrawCommand {
         /// Fill transparency
         alpha: f32,
         /// Zone label (e.g. "A", "B", "C")
-        label: String,
+        label: SharedText,
         /// Capture progress 0.0..1.0 (0 = no capture in progress)
         progress: f32,
         /// Color of the invading team (shown as progress arc)
         invader_color: Option<[u8; 3]>,
-        /// Pre-selected flag icon for base-type capture points (drawn instead of text label)
+        /// Pre-selected flag icon for base-type capture points (drawn instead
+        /// of text label). Shared, because every frame repeats it.
         #[cfg(feature = "rendering")]
         #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Skip))]
-        flag_icon: Option<RgbaImage>,
+        flag_icon: Option<Arc<RgbaImage>>,
     },
     /// Camera/look direction wedge, filled as a [`CameraDirectionWedge`]
     /// beneath every ship icon.
@@ -876,11 +878,11 @@ pub enum DrawCommand {
         owner_entity_id: EntityId,
         pos: MinimapPos,
         /// Icon key for lookup (e.g. "controllable/fighter_he_enemy")
-        icon_key: String,
+        icon_key: SharedText,
         /// Owner player name to render above the icon
-        player_name: Option<String>,
+        player_name: Option<SharedText>,
         /// Owner's localized ship name to render above the icon
-        ship_name: Option<String>,
+        ship_name: Option<SharedText>,
     },
     /// Consumable detection radius circle (radar, hydro, etc.)
     ConsumableRadius {
@@ -909,7 +911,7 @@ pub enum DrawCommand {
         entity_id: EntityId,
         pos: MinimapPos,
         /// Icon keys for lookup (e.g. "PCY019_RLSSearch")
-        icon_keys: Vec<String>,
+        icon_keys: Vec<SharedText>,
         /// True for self/allies, false for enemies (affects tint color)
         is_friendly: bool,
         /// Whether a health bar is rendered below this ship (affects vertical offset)
@@ -926,10 +928,10 @@ pub enum DrawCommand {
         /// Whether circle should be dashed (detection) or solid
         dashed: bool,
         /// Label text (e.g. "12.0 km")
-        label: Option<String>,
+        label: Option<SharedText>,
         kind: ShipConfigCircleKind,
         /// Player name for filtering per-ship
-        player_name: String,
+        player_name: SharedText,
         /// Whether this is the replay player's own ship
         is_self: bool,
     },
@@ -937,16 +939,16 @@ pub enum DrawCommand {
     PositionTrail {
         entity_id: EntityId,
         /// Player name for filtering trails per-ship
-        player_name: Option<String>,
+        player_name: Option<SharedText>,
         /// Points with interpolated colors (oldest=blue, newest=red)
         points: Vec<(MinimapPos, [u8; 3])>,
     },
     /// Team buff indicators below the score bar (arms race)
     TeamBuffs {
         /// Friendly team buffs: (marker_name, count), sorted by sorting field
-        friendly_buffs: Vec<(String, u32)>,
+        friendly_buffs: Vec<(SharedText, u32)>,
         /// Enemy team buffs: (marker_name, count), sorted by sorting field
-        enemy_buffs: Vec<(String, u32)>,
+        enemy_buffs: Vec<(SharedText, u32)>,
     },
     /// Score bar
     ScoreBar {
@@ -957,16 +959,19 @@ pub enum DrawCommand {
         /// Win score threshold (from BattleLogic, typically 1000)
         max_score: i32,
         /// Time-to-win for team 0 (e.g. "5:32"), or None if no caps
-        team0_timer: Option<String>,
+        team0_timer: Option<SharedText>,
         /// Time-to-win for team 1 (e.g. "3:15"), or None if no caps
-        team1_timer: Option<String>,
+        team1_timer: Option<SharedText>,
         /// Which team has the advantage and at what level. None = even or disabled.
         /// Tuple is (level, team_index) where team_index is 0 or 1.
         advantage: Option<(AdvantageLevel, u8)>,
         /// How each bar's fill reached its score, while it is still easing
-        /// there.
-        team0_track: Option<Track<f32>>,
-        team1_track: Option<Track<f32>>,
+        /// there. Behind a pointer so this once-a-frame command does not
+        /// widen every other.
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Map<rkyv::with::Unshare>))]
+        team0_track: Option<Arc<Track<f32>>>,
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Map<rkyv::with::Unshare>))]
+        team1_track: Option<Arc<Track<f32>>>,
     },
     /// Team advantage indicator (shown in score bar area)
     TeamAdvantage {
@@ -1021,18 +1026,20 @@ pub enum DrawCommand {
         height: i32,
         /// Ship GameParamId — renderers resolve to localized name
         ship_param_id: Option<GameParamId>,
-        /// `None` until the ship's max health is known.
-        hp: Option<HitPoints>,
+        /// `None` until the ship's max health is known. Behind a pointer so
+        /// this once-a-frame command does not widen every other.
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Map<rkyv::with::Unshare>))]
+        hp: Option<Arc<HitPoints>>,
         /// Repair Party (heal) availability for this ship (drives healable region).
         heal_availability: ConsumableAvailability,
         /// Player name to display above the silhouette.
-        player_name: Option<String>,
+        player_name: Option<SharedText>,
         /// Clan tag (e.g. "CLAN"), empty string or None if none.
-        clan_tag: Option<String>,
+        clan_tag: Option<SharedText>,
         /// Clan color as RGB, or None to use default white.
         clan_color: Option<[u8; 3]>,
         /// Ship name to display below the player name.
-        ship_name: Option<String>,
+        ship_name: Option<SharedText>,
         /// Shared, because a baked track repeats it in every frame.
         #[cfg(feature = "rendering")]
         #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Skip))]
@@ -1043,12 +1050,17 @@ pub enum DrawCommand {
         x: i32,
         y: i32,
         width: i32,
-        /// Per-weapon-group enemy damage breakdown (sorted by damage desc)
-        breakdowns: Vec<DamageBreakdownEntry>,
+        /// Per-weapon-group enemy damage breakdown (sorted by damage desc).
+        /// The lists are behind pointers so this once-a-frame command does
+        /// not widen every other.
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Unshare))]
+        breakdowns: Arc<Vec<DamageBreakdownEntry>>,
         damage_spotting: f64,
-        spotting_breakdowns: Vec<DamageBreakdownEntry>,
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Unshare))]
+        spotting_breakdowns: Arc<Vec<DamageBreakdownEntry>>,
         damage_potential: f64,
-        potential_breakdowns: Vec<DamageBreakdownEntry>,
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Unshare))]
+        potential_breakdowns: Arc<Vec<DamageBreakdownEntry>>,
     },
     /// Compact ribbon summary in the stats panel
     StatsRibbons { x: i32, y: i32, width: i32, ribbons: Vec<RibbonCount> },
@@ -1109,8 +1121,10 @@ pub enum DrawCommand {
         entity_id: EntityId,
         pos: MinimapPos,
         /// The support the badge shows: of those working on the ship, the
-        /// one that ends soonest, else the one on its way.
-        support: SupportBuff,
+        /// one that ends soonest, else the one on its way. Behind a pointer
+        /// so this command does not widen every other.
+        #[cfg_attr(feature = "rkyv", rkyv(with = rkyv::with::Unshare))]
+        support: Arc<SupportBuff>,
         phase: SupportPhase,
         /// Every support working on the ship, soonest-ending first. Empty
         /// while the shown one is still on its way.
@@ -1393,14 +1407,14 @@ pub struct RosterRow {
     /// to decide whether the build popover may show enemy loadouts (only when
     /// at least one merged replay's recording player is on the same team).
     pub team_id: i64,
-    pub player_name: String,
-    pub clan_tag: Option<String>,
+    pub player_name: SharedText,
+    pub clan_tag: Option<SharedText>,
     pub clan_color: Option<[u8; 3]>,
-    pub ship_name: String,
+    pub ship_name: SharedText,
     pub ship_param_id: Option<GameParamId>,
     /// Lookup key for the ship class icon (DD/CA/BB/CV/SS). Matches a key in
     /// the renderer's `ship_icons` texture map (the species name).
-    pub class_icon_key: Option<String>,
+    pub class_icon_key: Option<SharedText>,
     /// Parsed ship species, used as the primary roster sort key so the order
     /// follows the in-game class hierarchy (CV/BB/CA/DD/SS) rather than the
     /// alphabetical fall-back of `class_icon_key`.
@@ -1523,13 +1537,13 @@ impl HitPoints {
 pub struct RosterConsumable {
     /// Lookup key in the consumable icon map (Ability param index, e.g.
     /// `"PCY009_CrashCrewPremium"`).
-    pub icon_key: String,
+    pub icon_key: SharedText,
     /// User-facing display name. Localized when game translations are
     /// available, otherwise the raw consumable type.
-    pub display_name: String,
+    pub display_name: SharedText,
     /// Localized description (the in-game tooltip text). Empty when no
     /// translation is available.
-    pub description: String,
+    pub description: SharedText,
     pub total_charges: ChargeCount,
     pub charges_used: u32,
     pub work_time_secs: f32,
@@ -1561,8 +1575,7 @@ pub struct ConsumableLines {
 
 /// What `consumable` reads as under a pointer.
 pub fn consumable_lines(consumable: &RosterConsumable) -> ConsumableLines {
-    let name =
-        if consumable.display_name.is_empty() { consumable.icon_key.clone() } else { consumable.display_name.clone() };
+    let name = if consumable.display_name.is_empty() { &consumable.icon_key } else { &consumable.display_name };
     let charges = match consumable.total_charges {
         ChargeCount::Unlimited => "Charges: inf".to_string(),
         ChargeCount::Finite(total) => {
@@ -1573,7 +1586,7 @@ pub fn consumable_lines(consumable: &RosterConsumable) -> ConsumableLines {
         format!("Duration: {:.0}s   Cooldown: {:.0}s", consumable.work_time_secs, consumable.reload_time_secs)
     });
     let active = consumable.active_remaining_secs.map(|left| format!("Active: {left:.0}s remaining"));
-    ConsumableLines { name, charges, timing, active, description: consumable.description.clone() }
+    ConsumableLines { name: name.to_string(), charges, timing, active, description: consumable.description.to_string() }
 }
 
 /// Mirror of `wowsunpack::game_types::ChargeCount` for the draw command
@@ -1669,13 +1682,14 @@ mod consumable_reading_tests {
     use super::ChargeCount;
     use super::ConsumableAvailability;
     use super::RosterConsumable;
+    use super::SharedText;
     use super::consumable_lines;
 
     fn consumable() -> RosterConsumable {
         RosterConsumable {
-            icon_key: "PCY009_CrashCrewPremium".to_string(),
-            display_name: "Repair Party".to_string(),
-            description: "Restores hit points.".to_string(),
+            icon_key: "PCY009_CrashCrewPremium".into(),
+            display_name: "Repair Party".into(),
+            description: "Restores hit points.".into(),
             total_charges: ChargeCount::Finite(4),
             charges_used: 1,
             work_time_secs: 28.0,
@@ -1732,7 +1746,7 @@ mod consumable_reading_tests {
     /// is looked up by, rather than reading as a nameless icon.
     #[test]
     fn an_untranslated_consumable_reads_as_its_key() {
-        let untranslated = RosterConsumable { display_name: String::new(), ..consumable() };
+        let untranslated = RosterConsumable { display_name: SharedText::default(), ..consumable() };
         assert_eq!(consumable_lines(&untranslated).name, "PCY009_CrashCrewPremium");
     }
 }

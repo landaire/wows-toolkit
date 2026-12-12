@@ -469,7 +469,8 @@ pub fn open(shell: Shell, model: LauncherModel) {
                     let stopped = GameStopped::check(&gate).map_err(|running| running.to_string())?;
                     target.write_store()?.save(&snapshot, &changes, stopped).map_err(|err| err.to_string())
                 })
-                .await;
+                .await
+                .unwrap_or_else(|panicked| Err(panicked.to_string()));
                 saving.set(false);
                 match saved {
                     Ok(_) => handle.close(),
@@ -551,7 +552,9 @@ pub fn open(shell: Shell, model: LauncherModel) {
 fn read(target: SettingsTarget, loaded: RwSignal<Loaded, LocalStorage>, form: Form) {
     loaded.set(Loaded::Reading);
     spawn_local(async move {
-        let read = long_job(move || target.read_store()?.read().map_err(|err| err.to_string())).await;
+        let read = long_job(move || target.read_store()?.read().map_err(|err| err.to_string()))
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
         match read {
             Ok(snapshot) => {
                 form.load(snapshot.settings());
@@ -785,7 +788,8 @@ pub fn ReplayRetention(shell: Shell, model: LauncherModel) -> impl IntoView {
                 let stopped = GameStopped::check(&gate).map_err(|running| running.to_string())?;
                 target.write_store()?.save(&snapshot, &changes, stopped).map_err(|err| err.to_string())
             })
-            .await;
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
             saving.set(false);
             match saved {
                 Ok(snapshot) => {

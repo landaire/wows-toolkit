@@ -702,9 +702,9 @@ mod tests {
         use crate::draw_command::RosterConsumable;
 
         let consumable = RosterConsumable {
-            icon_key: String::new(),
-            display_name: String::new(),
-            description: String::new(),
+            icon_key: Default::default(),
+            display_name: Default::default(),
+            description: Default::default(),
             total_charges: ChargeCount::Finite(4),
             charges_used: 1,
             work_time_secs: 0.0,

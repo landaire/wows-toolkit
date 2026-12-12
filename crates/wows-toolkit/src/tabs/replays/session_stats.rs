@@ -52,7 +52,9 @@ pub fn record(workspace: ReplayWorkspace, paths: Vec<PathBuf>, replace: bool) {
 
             for path in paths {
                 let (reading, cache) = (path.clone(), game_data.clone());
-                let stat = match long_job(move || read_played_game(&reading, &cache)).await {
+                // A read that panicked did not read the replay; the hook logged why.
+                let read = long_job(move || read_played_game(&reading, &cache)).await.unwrap_or(GameRead::Unreadable);
+                let stat = match read {
                     GameRead::Game(stat) => *stat,
                     GameRead::NoResults => {
                         tracing::warn!(path = %path.display(), "session stats: the replay holds no results to record");
@@ -174,7 +176,8 @@ impl SessionReads {
         self.workspace.under_tab(|| {
             spawn_local(async move {
                 let named = path.clone();
-                let read = long_job(move || read_played_game(&path, &game_data)).await;
+                // A read that panicked did not read the replay; the hook logged why.
+                let read = long_job(move || read_played_game(&path, &game_data)).await.unwrap_or(GameRead::Unreadable);
                 self.take(&named, generation, cause, read);
             });
         });

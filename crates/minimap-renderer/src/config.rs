@@ -4,6 +4,7 @@ use wows_core::pseudonym::NameDisplay;
 
 use crate::draw_command::ActivityFeedKind;
 use crate::draw_command::DrawCommand;
+use crate::draw_command::SharedText;
 use crate::draw_command::ShipConfigVisibility;
 use crate::error::TimingError;
 use crate::timing::ExportSpeed;
@@ -589,7 +590,7 @@ pub fn hide_command_parts(cmd: &mut DrawCommand, opts: &RenderOptions) {
     }
 }
 
-fn hide_names(player_name: &mut Option<String>, ship_name: &mut Option<String>, opts: &RenderOptions) {
+fn hide_names(player_name: &mut Option<SharedText>, ship_name: &mut Option<SharedText>, opts: &RenderOptions) {
     if !opts.show_player_names {
         *player_name = None;
     }

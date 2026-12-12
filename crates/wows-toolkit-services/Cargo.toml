@@ -66,6 +66,10 @@ url = "2"
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 rfd = "0.17"
 
+# The memory the machine has and has available.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+
 [dev-dependencies]
 # The settings tests drive a real in-memory database, which needs an executor.
 tokio = { version = "1", features = ["rt", "macros"] }

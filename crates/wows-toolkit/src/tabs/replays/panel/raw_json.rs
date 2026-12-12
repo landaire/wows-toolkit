@@ -160,12 +160,12 @@ enum Step {
 
 /// The payload and where each of its lines lies in it.
 struct Payload {
-    content: Rc<str>,
+    content: Rc<String>,
     lines: Rc<[Range<usize>]>,
 }
 
 impl Payload {
-    fn new(content: Rc<str>) -> Self {
+    fn new(content: Rc<String>) -> Self {
         let mut lines = Vec::new();
         let mut start = 0;
         for line in content.split_inclusive('\n') {
@@ -184,7 +184,7 @@ impl Payload {
 
 /// One payload with its search field and copy button.
 #[component]
-pub fn RawJsonPanel(content: Rc<str>) -> impl IntoView {
+pub fn RawJsonPanel(content: Rc<String>) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let shell = Shell::current();
     let payload = Rc::new(Payload::new(Rc::clone(&content)));
@@ -542,7 +542,7 @@ mod tests {
     /// A payload of `count` numbered keys, one per line.
     fn open(count: usize) -> HeadlessWindow {
         let lines: Vec<String> = (0..count).map(|line| format!("  \"key{line}\": {line},")).collect();
-        let content: Rc<str> = Rc::from(format!("{{\n{}\n}}", lines.join("\n")));
+        let content = Rc::new(format!("{{\n{}\n}}", lines.join("\n")));
         let mut window =
             HeadlessWindow::open(HeadlessOptions::new(WindowSize { width: 500.0, height: 400.0 }), move || {
                 let content = Rc::clone(&content);
@@ -647,7 +647,7 @@ mod tests {
 
     #[test]
     fn the_search_ignores_case_and_finds_every_place() {
-        let payload = Payload::new(Rc::from("{\n  \"Map\": \"map_ocean\"\r\n}"));
+        let payload = Payload::new(Rc::new("{\n  \"Map\": \"map_ocean\"\r\n}".to_owned()));
         assert_eq!(
             find_all(&payload, "MAP"),
             [Found { line: LineIndex(1), range: 3..6 }, Found { line: LineIndex(1), range: 10..13 },]

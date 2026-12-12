@@ -80,6 +80,7 @@ use crate::draw_command::STATS_RIBBON_CELL_W;
 use crate::draw_command::STATS_RIBBON_ROW_H;
 use crate::draw_command::SUBMARINE_PALETTE;
 use crate::draw_command::Seconds;
+use crate::draw_command::SharedText;
 use crate::draw_command::ShipConfigCircleKind;
 use crate::draw_command::ShipVisibility;
 use crate::draw_command::Sinking;
@@ -87,6 +88,7 @@ use crate::draw_command::SupportBuff;
 use crate::draw_command::SupportPhase;
 use crate::draw_command::TargetCertainty;
 use crate::map_data;
+use crate::shared_text::TextInterner;
 use crate::timing::PlaybackRate;
 use crate::trail::BakedTrails;
 use crate::trail::hue_to_rgb;
@@ -502,7 +504,7 @@ struct ShipLook {
 /// Tells a roster badge apart from the others on its row from frame to frame.
 #[derive(Debug, Clone, PartialEq)]
 enum BadgeKey {
-    Support { caster: EntityId, icon_key: String },
+    Support { caster: EntityId, icon_key: SharedText },
     PingMark { color: [u8; 3] },
 }
 
@@ -517,6 +519,16 @@ impl BadgeKey {
     }
 }
 
+/// A consumable's icon key and what a hover over it reads, looked up once.
+#[derive(Clone)]
+struct ConsumableText {
+    icon_key: SharedText,
+    /// `None` when the game has no translation for it.
+    name: Option<SharedText>,
+    /// Empty when the game has no translation for it.
+    description: SharedText,
+}
+
 /// What the renderer remembers between frames so that its commands carry the
 /// state changes a rasterizer eases. Every change starts at the clock of the
 /// first frame that drew it.
@@ -529,8 +541,8 @@ struct Animation {
     roster_alive: HashSet<EntityId>,
     roster_sunk: HashMap<EntityId, GameClock>,
     /// Consumables running in the last frame, by ship and icon.
-    consumables_running: HashSet<(EntityId, String)>,
-    consumables_activated: HashMap<(EntityId, String), GameClock>,
+    consumables_running: HashSet<(EntityId, SharedText)>,
+    consumables_activated: HashMap<(EntityId, SharedText), GameClock>,
     /// Live ships the last frame drew.
     ships_drawn: HashMap<EntityId, ShipLook>,
     sinkings: HashMap<EntityId, Sinking>,
@@ -746,18 +758,18 @@ pub struct MinimapRenderer<'a> {
 
     // Caches populated lazily from controller state
     squadron_info: HashMap<PlaneId, SquadronInfo>,
-    player_species: HashMap<EntityId, String>,
+    player_species: HashMap<EntityId, SharedText>,
     /// Each submarine's place in the color handout and its color, assigned
     /// once from the roster sorted by team and entity id.
     submarine_colors: HashMap<EntityId, (u8, [u8; 3])>,
-    player_names: HashMap<EntityId, String>,
+    player_names: HashMap<EntityId, SharedText>,
     ship_param_ids: HashMap<EntityId, GameParamId>,
-    ship_display_names: HashMap<EntityId, String>,
+    ship_display_names: HashMap<EntityId, SharedText>,
     player_relations: HashMap<EntityId, Relation>,
     /// Each player's team, which says who opposes whom in any number of teams.
     player_teams: HashMap<EntityId, TeamId>,
     /// Per-ship consumable icon names: (entity_id, Consumable) -> PCY name (e.g. "PCY015_SpeedBoosterPremium")
-    ship_ability_icons: HashMap<(EntityId, Recognized<Consumable>), String>,
+    ship_ability_icons: HashMap<(EntityId, Recognized<Consumable>), SharedText>,
     /// Per-ship consumable variants for detection radius lookup: (entity_id, Consumable) -> (ability_name, variant_name)
     ship_ability_variants: HashMap<(EntityId, Recognized<Consumable>), (String, String)>,
     /// Detection radius per ship consumable, resolved from the ship's equipped
@@ -767,7 +779,7 @@ pub struct MinimapRenderer<'a> {
     /// Modifier-adjusted dive capacity by submarine, in seconds.
     submarine_battery_capacity: HashMap<EntityId, f32>,
     /// Per-player clan tag: entity_id -> clan tag string
-    player_clan_tags: HashMap<EntityId, String>,
+    player_clan_tags: HashMap<EntityId, SharedText>,
     /// Per-player clan color: entity_id -> RGB color (None = use team color)
     player_clan_colors: HashMap<EntityId, Option<[u8; 3]>>,
     /// Track which entities we've already resolved ability icons for
@@ -786,7 +798,7 @@ pub struct MinimapRenderer<'a> {
     fonts: Option<GameFonts>,
 
     /// Flag icons for base-type capture points, keyed by "ally"/"enemy"/"neutral".
-    flag_icons: HashMap<String, RgbaImage>,
+    flag_icons: HashMap<String, Arc<RgbaImage>>,
 
     /// Ship silhouette for the self player's stats panel.
     self_silhouette: Option<Arc<RgbaImage>>,
@@ -828,6 +840,13 @@ pub struct MinimapRenderer<'a> {
     playback_rate: PlaybackRate,
 
     animation: Animation,
+
+    /// The text the commands carry, one copy per distinct text, so the frames
+    /// a track keeps share their names and labels. Kept across
+    /// [`Self::reset`], as text does not change with the clock.
+    texts: TextInterner,
+    /// Consumable names and descriptions by icon key, translated once.
+    consumable_texts: HashMap<String, ConsumableText>,
 }
 
 impl<'a> MinimapRenderer<'a> {
@@ -874,6 +893,8 @@ impl<'a> MinimapRenderer<'a> {
             // Until told otherwise, frames are shown as fast as the game ran.
             playback_rate: PlaybackRate::REAL_TIME,
             animation: Animation::default(),
+            texts: TextInterner::default(),
+            consumable_texts: HashMap::new(),
         }
     }
 
@@ -972,7 +993,7 @@ impl<'a> MinimapRenderer<'a> {
 
     /// Set the flag icons for base-type capture points.
     pub fn set_flag_icons(&mut self, icons: HashMap<String, RgbaImage>) {
-        self.flag_icons = icons;
+        self.flag_icons = icons.into_iter().map(|(key, icon)| (key, Arc::new(icon))).collect();
     }
 
     /// Set the game fonts for CJK fallback selection on chat messages.
@@ -1022,7 +1043,7 @@ impl<'a> MinimapRenderer<'a> {
             self.player_relations.insert(*entity_id, player.relation());
             self.player_teams.insert(*entity_id, TeamId::new(player.initial_state().team_id()));
             if let Some(species) = player.vehicle().species().and_then(|s| s.known()) {
-                self.player_species.insert(*entity_id, species.name().to_string());
+                self.player_species.insert(*entity_id, self.texts.intern(species.name()));
             }
 
             let player_name = {
@@ -1035,11 +1056,11 @@ impl<'a> MinimapRenderer<'a> {
                     raw_name.to_string()
                 }
             };
-            self.player_names.insert(*entity_id, names.player_name(&player_name).into_owned());
+            self.player_names.insert(*entity_id, self.texts.intern(&names.player_name(&player_name)));
             // Cache clan info
             let clan_tag = player.initial_state().clan();
             if !clan_tag.is_empty() {
-                self.player_clan_tags.insert(*entity_id, names.clan_tag(clan_tag).into_owned());
+                self.player_clan_tags.insert(*entity_id, self.texts.intern(&names.clan_tag(clan_tag)));
             }
             let clan_color_raw = player.initial_state().clan_color();
             let clan_color = if clan_color_raw != 0 {
@@ -1054,7 +1075,7 @@ impl<'a> MinimapRenderer<'a> {
             self.player_clan_colors.insert(*entity_id, clan_color);
             self.ship_param_ids.insert(*entity_id, player.vehicle().id());
             if let Some(name) = self.game_params.localized_name_from_param(player.vehicle()) {
-                self.ship_display_names.insert(*entity_id, name);
+                self.ship_display_names.insert(*entity_id, self.texts.intern(&name));
             }
 
             // Cache consumable variants for detection radius lookup.
@@ -1161,7 +1182,7 @@ impl<'a> MinimapRenderer<'a> {
                 if let Some(radius) = ability.categories().values().find_map(|c| c.detection_radius()) {
                     self.ship_ability_radii.insert((entity_id, consumable.clone()), radius);
                 }
-                self.ship_ability_icons.insert((entity_id, consumable), param.name().to_string());
+                self.ship_ability_icons.insert((entity_id, consumable), self.texts.intern(param.name()));
             }
         }
     }
@@ -1170,11 +1191,31 @@ impl<'a> MinimapRenderer<'a> {
     ///
     /// Uses the per-ship ability mapping if available, falling back to the
     /// hardcoded base PCY name.
-    fn consumable_icon_key(&self, entity_id: EntityId, consumable: Recognized<Consumable>) -> Option<String> {
+    fn consumable_icon_key(&mut self, entity_id: EntityId, consumable: Recognized<Consumable>) -> Option<SharedText> {
         if let Some(name) = self.ship_ability_icons.get(&(entity_id, consumable.clone())) {
             return Some(name.clone());
         }
-        consumable.into_known().and_then(consumable_to_base_icon_key).map(str::to_owned)
+        let base = consumable.into_known().and_then(consumable_to_base_icon_key)?;
+        Some(self.texts.intern(base))
+    }
+
+    /// The icon key, name and description of the consumable `icon_key`
+    /// names.
+    fn consumable_text(&mut self, icon_key: &str) -> ConsumableText {
+        if let Some(text) = self.consumable_texts.get(icon_key) {
+            return text.clone();
+        }
+        let text = ConsumableText {
+            icon_key: self.texts.intern(icon_key),
+            name: wowsunpack::game_params::translations::translate_consumable(icon_key, self.game_params)
+                .map(|name| self.texts.intern(&name)),
+            description: self.texts.intern(
+                &wowsunpack::game_params::translations::translate_consumable_description(icon_key, self.game_params)
+                    .unwrap_or_default(),
+            ),
+        };
+        self.consumable_texts.insert(icon_key.to_owned(), text.clone());
+        text
     }
 
     /// The ability `caster` sends `consumable` with, when it is a support that
@@ -1183,8 +1224,8 @@ impl<'a> MinimapRenderer<'a> {
     fn support_ability(&self, caster: EntityId, consumable: &Recognized<Consumable>) -> Option<SupportAbility> {
         let key = (caster, consumable.clone());
         let (ability_name, variant_name) = match self.ship_ability_variants.get(&key) {
-            Some((ability_name, variant_name)) => (ability_name, Some(variant_name)),
-            None => (self.ship_ability_icons.get(&key)?, None),
+            Some((ability_name, variant_name)) => (ability_name.as_str(), Some(variant_name)),
+            None => (self.ship_ability_icons.get(&key)?.as_str(), None),
         };
         let param = GameParamProvider::game_param_by_name(self.game_params, ability_name)?;
         let ability = param.ability()?;
@@ -1321,27 +1362,37 @@ impl<'a> MinimapRenderer<'a> {
 
     /// A player's ship and name as the rosters show them, the name anonymized
     /// as the options ask.
-    fn roster_names(&self, entity_id: EntityId, player: &Player) -> (String, String) {
-        let ship_name = self.ship_display_names.get(&entity_id).cloned().unwrap_or_else(|| {
-            self.game_params
-                .localized_name_from_param(player.vehicle())
-                .unwrap_or_else(|| player.vehicle().name().to_string())
-        });
-        let player_name = self.player_names.get(&entity_id).cloned().unwrap_or_else(|| {
-            let raw = player.initial_state().username();
-            let name = if player.is_bot() && raw.starts_with("IDS_") {
-                self.game_params.localized_name_from_id(&TranslationKey::new(raw)).unwrap_or_else(|| raw.to_string())
-            } else {
-                raw.to_string()
-            };
-            self.options.player_names.player_name(&name).into_owned()
-        });
+    fn roster_names(&mut self, entity_id: EntityId, player: &Player) -> (SharedText, SharedText) {
+        let ship_name = match self.ship_display_names.get(&entity_id) {
+            Some(name) => name.clone(),
+            None => {
+                let name = self
+                    .game_params
+                    .localized_name_from_param(player.vehicle())
+                    .unwrap_or_else(|| player.vehicle().name().to_string());
+                self.texts.intern(&name)
+            }
+        };
+        let player_name = match self.player_names.get(&entity_id) {
+            Some(name) => name.clone(),
+            None => {
+                let raw = player.initial_state().username();
+                let name = if player.is_bot() && raw.starts_with("IDS_") {
+                    self.game_params
+                        .localized_name_from_id(&TranslationKey::new(raw))
+                        .unwrap_or_else(|| raw.to_string())
+                } else {
+                    raw.to_string()
+                };
+                self.texts.intern(&self.options.player_names.player_name(&name))
+            }
+        };
 
         (ship_name, player_name)
     }
 
     /// `support` as its badges carry it, with what a hover over one reads.
-    fn support_buff(&self, controller: &BattleView<'_>, support: &Support) -> SupportBuff {
+    fn support_buff(&mut self, controller: &BattleView<'_>, support: &Support) -> SupportBuff {
         let (caster_ship, caster_player) = match controller.player_entities().get(&support.caster) {
             Some(player) => self.roster_names(support.caster, player),
             None => (
@@ -1349,17 +1400,13 @@ impl<'a> MinimapRenderer<'a> {
                 self.player_names.get(&support.caster).cloned().unwrap_or_default(),
             ),
         };
+        let text = self.consumable_text(&support.icon_key);
 
         SupportBuff {
             caster_id: support.caster,
-            name: wowsunpack::game_params::translations::translate_consumable(&support.icon_key, self.game_params)
-                .unwrap_or_else(|| support.icon_key.clone()),
-            description: wowsunpack::game_params::translations::translate_consumable_description(
-                &support.icon_key,
-                self.game_params,
-            )
-            .unwrap_or_default(),
-            icon_key: support.icon_key.clone(),
+            name: text.name.unwrap_or_else(|| text.icon_key.clone()),
+            description: text.description,
+            icon_key: text.icon_key,
             caster_ship,
             caster_player,
             color: self.caster_color(support.caster),
@@ -1710,9 +1757,14 @@ impl<'a> MinimapRenderer<'a> {
 
     /// Kill feed line for `kill`, with both ships resolved to their display data.
     fn kill_feed_entry(&self, kill: &KillRecord) -> KillFeedEntry {
-        let killer_name =
-            kill.killer.map(|killer| self.player_names.get(&killer).cloned().unwrap_or_else(|| format!("#{killer}")));
-        let victim_name = self.player_names.get(&kill.victim).cloned().unwrap_or_else(|| format!("#{}", kill.victim));
+        let killer_name = kill.killer.map(|killer| {
+            self.player_names.get(&killer).cloned().unwrap_or_else(|| SharedText::from(format!("#{killer}")))
+        });
+        let victim_name = self
+            .player_names
+            .get(&kill.victim)
+            .cloned()
+            .unwrap_or_else(|| SharedText::from(format!("#{}", kill.victim)));
         let killer_relation =
             kill.killer.and_then(|killer| self.player_relations.get(&killer).copied()).unwrap_or(Relation::new(2));
         let victim_relation = self.player_relations.get(&kill.victim).copied().unwrap_or(Relation::new(2));
@@ -1737,15 +1789,72 @@ impl<'a> MinimapRenderer<'a> {
     /// sender reads the name cache, so a bot's pseudonym follows its
     /// translated name as the other labels do. A sender with no relation is a
     /// system source, whose label stays.
-    fn chat_sender_name(&self, msg: &GameMessage) -> String {
+    fn chat_sender_name(&mut self, msg: &GameMessage) -> SharedText {
         if !self.options.player_names.is_pseudonym() || msg.sender_relation.is_none() {
-            return msg.sender_name.clone();
+            return self.texts.intern(&msg.sender_name);
         }
 
-        msg.player
+        match msg.player.as_ref().and_then(|player| self.player_names.get(&player.initial_state().entity_id())) {
+            Some(name) => name.clone(),
+            None => self.texts.intern(&pseudonym::player_name(&msg.sender_name)),
+        }
+    }
+
+    /// The line `msg` shows as in the chat overlay and the activity feed, at
+    /// `opacity`.
+    fn chat_entry(&mut self, msg: &GameMessage, opacity: f32) -> ChatEntry {
+        let sender_entity = msg.player.as_ref().map(|p| p.initial_state().entity_id());
+        let is_div_mate = sender_entity.map(|eid| self.division_mates.contains(&eid)).unwrap_or(false);
+        let team_color = msg.sender_relation.map(|r| ship_color_rgb(r, is_div_mate)).unwrap_or([255, 255, 255]);
+        let (clan_tag, clan_color, ship_species, ship_name) = if let Some(player) = &msg.player {
+            let state = player.initial_state();
+            let tag = self.texts.intern(&self.options.player_names.clan_tag(state.clan()));
+            let color_raw = state.clan_color();
+            let color = if color_raw != 0 {
+                Some([
+                    ((color_raw & 0xFF0000) >> 16) as u8,
+                    ((color_raw & 0xFF00) >> 8) as u8,
+                    (color_raw & 0xFF) as u8,
+                ])
+            } else {
+                None
+            };
+            let species = player.vehicle().species().and_then(species_key).map(|species| self.texts.intern(&species));
+            let name = match self.ship_display_names.get(&state.entity_id()) {
+                Some(name) => Some(name.clone()),
+                None => {
+                    self.game_params.localized_name_from_param(player.vehicle()).map(|name| self.texts.intern(&name))
+                }
+            };
+            (tag, color, species, name)
+        } else {
+            (SharedText::default(), None, None, None)
+        };
+        let message_color = match msg.channel {
+            ChatChannel::Division => [255, 215, 0], // gold
+            ChatChannel::Team => [140, 255, 140],   // light green
+            ChatChannel::Global => [255, 255, 255], // white
+            _ => [200, 200, 200],                   // gray fallback
+        };
+        let font_hint = self
+            .fonts
             .as_ref()
-            .and_then(|player| self.player_names.get(&player.initial_state().entity_id()).cloned())
-            .unwrap_or_else(|| pseudonym::player_name(&msg.sender_name))
+            .and_then(|f| f.font_hint_for_text(&msg.message))
+            .map(FontHint::Fallback)
+            .unwrap_or(FontHint::Primary);
+
+        ChatEntry {
+            clan_tag,
+            clan_color,
+            player_name: self.chat_sender_name(msg),
+            team_color,
+            ship_species,
+            ship_name,
+            message: self.texts.intern(&msg.message),
+            message_color,
+            opacity,
+            font_hint,
+        }
     }
 
     /// Produce draw commands for the current frame from controller state.
@@ -1774,10 +1883,10 @@ impl<'a> MinimapRenderer<'a> {
                     let bd = &result.breakdown;
                     let friendly_pps = if swap { bd.team1_pps } else { bd.team0_pps };
                     let enemy_pps = if swap { bd.team0_pps } else { bd.team1_pps };
-                    (
-                        format_score_timer(scores[friendly_idx].score, max_score as i64, friendly_pps),
-                        format_score_timer(scores[enemy_idx].score, max_score as i64, enemy_pps),
-                    )
+                    let mut timer = |score: i64, pps: f64| {
+                        format_score_timer(score, max_score as i64, pps).map(|timer| self.texts.intern(&timer))
+                    };
+                    (timer(scores[friendly_idx].score, friendly_pps), timer(scores[enemy_idx].score, enemy_pps))
                 } else {
                     (None, None)
                 };
@@ -1798,7 +1907,10 @@ impl<'a> MinimapRenderer<'a> {
                 let team0 = scores[friendly_idx].score as i32;
                 let team1 = scores[enemy_idx].score as i32;
                 let [team0_track, team1_track] = match self.retentions() {
-                    Some((retention, _)) => self.animation.scores(clock, [team0 as f32, team1 as f32], retention),
+                    Some((retention, _)) => self
+                        .animation
+                        .scores(clock, [team0 as f32, team1 as f32], retention)
+                        .map(|track| track.map(Arc::new)),
                     None => [None, None],
                 };
                 commands.push(DrawCommand::ScoreBar {
@@ -1850,20 +1962,20 @@ impl<'a> MinimapRenderer<'a> {
                 }
 
                 // Split into friendly and enemy, sorted by sorting; drops without one come first.
-                let mut friendly_buffs: Vec<(String, u32)> = Vec::new();
-                let mut enemy_buffs: Vec<(String, u32)> = Vec::new();
+                let mut friendly_buffs: Vec<(SharedText, u32)> = Vec::new();
+                let mut enemy_buffs: Vec<(SharedText, u32)> = Vec::new();
                 let mut friendly_sorted: Vec<_> =
                     buff_counts.iter().filter(|((team, _), _)| *team == friendly_team).collect();
                 friendly_sorted.sort_by_key(|(_, (_, sorting))| *sorting);
                 for ((_, marker), (count, _)) in &friendly_sorted {
-                    friendly_buffs.push((marker.clone(), *count));
+                    friendly_buffs.push((self.texts.intern(marker), *count));
                 }
 
                 let mut enemy_sorted: Vec<_> =
                     buff_counts.iter().filter(|((team, _), _)| *team != friendly_team).collect();
                 enemy_sorted.sort_by_key(|(_, (_, sorting))| *sorting);
                 for ((_, marker), (count, _)) in &enemy_sorted {
-                    enemy_buffs.push((marker.clone(), *count));
+                    enemy_buffs.push((self.texts.intern(marker), *count));
                 }
 
                 if !friendly_buffs.is_empty() || !enemy_buffs.is_empty() {
@@ -1896,10 +2008,11 @@ impl<'a> MinimapRenderer<'a> {
                     })
                     .unwrap_or(false);
                 let label = if is_base {
-                    "\u{2691}".to_string() // flag character (fallback if no icon)
+                    // Flag character, drawn when there is no flag icon.
+                    self.texts.intern("\u{2691}")
                 } else {
                     let letter = (b'A' + cp.index as u8) as char;
-                    letter.to_string()
+                    self.texts.intern(letter.encode_utf8(&mut [0; 4]))
                 };
                 let flag_icon = if is_base {
                     let key = cap_point_flag_key(cp.team_id, self.self_team_id);
@@ -1941,11 +2054,8 @@ impl<'a> MinimapRenderer<'a> {
                 let marker_name = bz.drop_params_id.and_then(|id| {
                     let param = GameParamProvider::game_param_by_id(self.game_params, id)?;
                     let drop = param.drop_data()?;
-                    if bz.team_id >= 0 {
-                        drop.marker_name_active().map(str::to_owned)
-                    } else {
-                        drop.marker_name_inactive().map(str::to_owned)
-                    }
+                    let name = if bz.team_id >= 0 { drop.marker_name_active() } else { drop.marker_name_inactive() };
+                    name.map(|name| self.texts.intern(name))
                 });
                 commands.push(DrawCommand::BuffZone {
                     pos: px,
@@ -2236,7 +2346,7 @@ impl<'a> MinimapRenderer<'a> {
                 && let Some(param) = GameParamProvider::game_param_by_id(self.game_params, ship_id)
                 && let Some(species) = param.species().and_then(|s| s.known())
             {
-                self.player_species.insert(*entity_id, species.name().to_string());
+                self.player_species.insert(*entity_id, self.texts.intern(species.name()));
             }
         }
 
@@ -2467,22 +2577,25 @@ impl<'a> MinimapRenderer<'a> {
         }
         // One badge per ship, however many supports it has, so a busy ship
         // stays readable; a hover lists the rest.
-        let mut support_badges = Vec::new();
-        for ship_supports in supports.chunk_by(|left, right| left.target == right.target) {
-            let Some((shown, active)) = badge_supports(ship_supports) else {
-                continue;
-            };
-            let Some(pos) = support_ship_px(shown.target) else {
-                continue;
-            };
+        let badged: Vec<(&Support, Vec<&Support>, map_data::MinimapPos)> = supports
+            .chunk_by(|left, right| left.target == right.target)
+            .filter_map(|ship_supports| {
+                let (shown, active) = badge_supports(ship_supports)?;
+                Some((shown, active, support_ship_px(shown.target)?))
+            })
+            .collect();
+        let mut support_badges = Vec::with_capacity(badged.len());
+        for (shown, active, pos) in badged {
+            let support = Arc::new(self.support_buff(controller, shown));
+            let active = active.into_iter().map(|support| self.support_buff(controller, support)).collect();
             support_badges.push((
                 shown.target,
                 DrawCommand::SupportBadge {
                     entity_id: shown.target,
                     pos,
-                    support: self.support_buff(controller, shown),
+                    support,
                     phase: shown.phase,
-                    active: active.into_iter().map(|support| self.support_buff(controller, support)).collect(),
+                    active,
                     fade: transition::Fade::SETTLED,
                 },
             ));
@@ -2670,7 +2783,7 @@ impl<'a> MinimapRenderer<'a> {
                 let icon_base = info.map(|i| i.icon_base.as_str()).unwrap_or("fighter");
                 let icon_dir = info.map(|i| i.icon_dir).unwrap_or("consumables");
                 let suffix = if is_enemy { "enemy" } else { "ally" };
-                let icon_key = format!("{}/{}_{}", icon_dir, icon_base, suffix);
+                let icon_key = self.texts.intern(&format!("{}/{}_{}", icon_dir, icon_base, suffix));
 
                 // Draw patrol circle from ward data (if this plane has an active ward)
                 if let Some(ward) = active_wards.get(&plane_id) {
@@ -2907,7 +3020,7 @@ impl<'a> MinimapRenderer<'a> {
                             color: ShipConfigCircleKind::Detection.style().0,
                             alpha: ShipConfigCircleKind::Detection.style().1,
                             dashed: ShipConfigCircleKind::Detection.style().2,
-                            label: Some(format!("{:.1} km", detection_km.value())),
+                            label: Some(self.texts.intern(&format!("{:.1} km", detection_km.value()))),
                             kind: ShipConfigCircleKind::Detection,
                             player_name: player_name.clone(),
                             is_self,
@@ -2925,7 +3038,7 @@ impl<'a> MinimapRenderer<'a> {
                             color: ShipConfigCircleKind::MainBattery.style().0,
                             alpha: ShipConfigCircleKind::MainBattery.style().1,
                             dashed: ShipConfigCircleKind::MainBattery.style().2,
-                            label: Some(format!("{:.1} km", main_battery_m.to_km().value())),
+                            label: Some(self.texts.intern(&format!("{:.1} km", main_battery_m.to_km().value()))),
                             kind: ShipConfigCircleKind::MainBattery,
                             player_name: player_name.clone(),
                             is_self,
@@ -2943,7 +3056,7 @@ impl<'a> MinimapRenderer<'a> {
                             color: ShipConfigCircleKind::SecondaryBattery.style().0,
                             alpha: ShipConfigCircleKind::SecondaryBattery.style().1,
                             dashed: ShipConfigCircleKind::SecondaryBattery.style().2,
-                            label: Some(format!("{:.1} km", secondary_m.to_km().value())),
+                            label: Some(self.texts.intern(&format!("{:.1} km", secondary_m.to_km().value()))),
                             kind: ShipConfigCircleKind::SecondaryBattery,
                             player_name: player_name.clone(),
                             is_self,
@@ -2961,7 +3074,7 @@ impl<'a> MinimapRenderer<'a> {
                             color: ShipConfigCircleKind::TorpedoRange.style().0,
                             alpha: ShipConfigCircleKind::TorpedoRange.style().1,
                             dashed: ShipConfigCircleKind::TorpedoRange.style().2,
-                            label: Some(format!("{:.1} km", torpedo_m.to_km().value())),
+                            label: Some(self.texts.intern(&format!("{:.1} km", torpedo_m.to_km().value()))),
                             kind: ShipConfigCircleKind::TorpedoRange,
                             player_name: player_name.clone(),
                             is_self,
@@ -2979,7 +3092,7 @@ impl<'a> MinimapRenderer<'a> {
                             color: ShipConfigCircleKind::Radar.style().0,
                             alpha: ShipConfigCircleKind::Radar.style().1,
                             dashed: ShipConfigCircleKind::Radar.style().2,
-                            label: Some(format!("{:.1} km", radar_m.to_km().value())),
+                            label: Some(self.texts.intern(&format!("{:.1} km", radar_m.to_km().value()))),
                             kind: ShipConfigCircleKind::Radar,
                             player_name: player_name.clone(),
                             is_self,
@@ -2997,7 +3110,7 @@ impl<'a> MinimapRenderer<'a> {
                             color: ShipConfigCircleKind::Hydro.style().0,
                             alpha: ShipConfigCircleKind::Hydro.style().1,
                             dashed: ShipConfigCircleKind::Hydro.style().2,
-                            label: Some(format!("{:.1} km", hydro_m.to_km().value())),
+                            label: Some(self.texts.intern(&format!("{:.1} km", hydro_m.to_km().value()))),
                             kind: ShipConfigCircleKind::Hydro,
                             player_name: player_name.clone(),
                             is_self,
@@ -3055,52 +3168,7 @@ impl<'a> MinimapRenderer<'a> {
                 } else {
                     1.0
                 };
-                let sender_entity = msg.player.as_ref().map(|p| p.initial_state().entity_id());
-                let is_div_mate = sender_entity.map(|eid| self.division_mates.contains(&eid)).unwrap_or(false);
-                let team_color = msg.sender_relation.map(|r| ship_color_rgb(r, is_div_mate)).unwrap_or([255, 255, 255]);
-                let (clan_tag, clan_color, ship_species, ship_name) = if let Some(ref player) = msg.player {
-                    let state = player.initial_state();
-                    let tag = self.options.player_names.clan_tag(state.clan()).into_owned();
-                    let color_raw = state.clan_color();
-                    let color = if color_raw != 0 {
-                        Some([
-                            ((color_raw & 0xFF0000) >> 16) as u8,
-                            ((color_raw & 0xFF00) >> 8) as u8,
-                            (color_raw & 0xFF) as u8,
-                        ])
-                    } else {
-                        None
-                    };
-                    let species = player.vehicle().species().and_then(species_key);
-                    let name = self.game_params.localized_name_from_param(player.vehicle());
-                    (tag, color, species, name)
-                } else {
-                    (String::new(), None, None, None)
-                };
-                let message_color = match msg.channel {
-                    ChatChannel::Division => [255, 215, 0], // gold
-                    ChatChannel::Team => [140, 255, 140],   // light green
-                    ChatChannel::Global => [255, 255, 255], // white
-                    _ => [200, 200, 200],                   // gray fallback
-                };
-                let font_hint = self
-                    .fonts
-                    .as_ref()
-                    .and_then(|f| f.font_hint_for_text(&msg.message))
-                    .map(FontHint::Fallback)
-                    .unwrap_or(FontHint::Primary);
-                chat_entries.push(ChatEntry {
-                    clan_tag,
-                    clan_color,
-                    player_name: self.chat_sender_name(msg),
-                    team_color,
-                    ship_species,
-                    ship_name,
-                    message: msg.message.clone(),
-                    message_color,
-                    opacity,
-                    font_hint,
-                });
+                chat_entries.push(self.chat_entry(msg, opacity));
                 if chat_entries.len() >= max_messages {
                     break;
                 }
@@ -3210,7 +3278,7 @@ impl<'a> MinimapRenderer<'a> {
                 width: panel_w,
                 height: 110,
                 ship_param_id,
-                hp: self_hp,
+                hp: self_hp.map(Arc::new),
                 heal_availability: self_heal_availability,
                 player_name: self_player_name,
                 clan_tag: self_clan_tag,
@@ -3236,19 +3304,22 @@ impl<'a> MinimapRenderer<'a> {
                 *groups.entry(group).or_default() += entry.total;
             }
 
-            fn build_sorted_breakdowns(groups: HashMap<&str, f64>) -> Vec<DamageBreakdownEntry> {
+            fn build_sorted_breakdowns(
+                texts: &mut TextInterner,
+                groups: HashMap<&str, f64>,
+            ) -> Arc<Vec<DamageBreakdownEntry>> {
                 let mut v: Vec<DamageBreakdownEntry> = groups
                     .into_iter()
                     .filter(|(_, dmg)| *dmg > 0.0)
-                    .map(|(label, damage)| DamageBreakdownEntry { label: label.to_string(), damage })
+                    .map(|(label, damage)| DamageBreakdownEntry { label: texts.intern(label), damage })
                     .collect();
                 v.sort_by(|a, b| b.damage.partial_cmp(&a.damage).unwrap_or(std::cmp::Ordering::Equal));
-                v
+                Arc::new(v)
             }
 
-            let breakdowns = build_sorted_breakdowns(enemy_groups);
-            let spotting_breakdowns = build_sorted_breakdowns(spot_groups);
-            let potential_breakdowns = build_sorted_breakdowns(agro_groups);
+            let breakdowns = build_sorted_breakdowns(&mut self.texts, enemy_groups);
+            let spotting_breakdowns = build_sorted_breakdowns(&mut self.texts, spot_groups);
+            let potential_breakdowns = build_sorted_breakdowns(&mut self.texts, agro_groups);
             let damage_spotting: f64 = spotting_breakdowns.iter().map(|e| e.damage).sum();
             let damage_potential: f64 = potential_breakdowns.iter().map(|e| e.damage).sum();
 
@@ -3280,8 +3351,8 @@ impl<'a> MinimapRenderer<'a> {
                         )
                     });
                     let (display_name, icon_key, is_subribbon) = match translation {
-                        Some(t) => (t.display_name, t.icon_key, t.is_subribbon),
-                        None => (ribbon_fallback_name(ribbon).to_string(), String::new(), false),
+                        Some(t) => (self.texts.intern(&t.display_name), self.texts.intern(&t.icon_key), t.is_subribbon),
+                        None => (self.texts.intern(ribbon_fallback_name(ribbon)), SharedText::default(), false),
                     };
                     RibbonCount { ribbon: *ribbon, count, display_name, icon_key, is_subribbon }
                 })
@@ -3324,57 +3395,11 @@ impl<'a> MinimapRenderer<'a> {
                     if msg.clock > clock {
                         continue;
                     }
-                    let sender_entity = msg.player.as_ref().map(|p| p.initial_state().entity_id());
-                    let is_div_mate = sender_entity.map(|eid| self.division_mates.contains(&eid)).unwrap_or(false);
-                    let team_color =
-                        msg.sender_relation.map(|r| ship_color_rgb(r, is_div_mate)).unwrap_or([255, 255, 255]);
-                    let (clan_tag, clan_color, ship_species, ship_name) = if let Some(ref player) = msg.player {
-                        let state = player.initial_state();
-                        let tag = self.options.player_names.clan_tag(state.clan()).into_owned();
-                        let color_raw = state.clan_color();
-                        let color = if color_raw != 0 {
-                            Some([
-                                ((color_raw & 0xFF0000) >> 16) as u8,
-                                ((color_raw & 0xFF00) >> 8) as u8,
-                                (color_raw & 0xFF) as u8,
-                            ])
-                        } else {
-                            None
-                        };
-                        let species = player.vehicle().species().and_then(species_key);
-                        let name = self.game_params.localized_name_from_param(player.vehicle());
-                        (tag, color, species, name)
-                    } else {
-                        (String::new(), None, None, None)
-                    };
-                    let message_color = match msg.channel {
-                        ChatChannel::Division => [255, 215, 0],
-                        ChatChannel::Team => [140, 255, 140],
-                        ChatChannel::Global => [255, 255, 255],
-                        _ => [200, 200, 200],
-                    };
-                    let font_hint = self
-                        .fonts
-                        .as_ref()
-                        .and_then(|f| f.font_hint_for_text(&msg.message))
-                        .map(FontHint::Fallback)
-                        .unwrap_or(FontHint::Primary);
                     activity_entries.push(ActivityFeedEntry {
                         clock: msg.clock,
                         reveal: activity_feed::reveal(clock - msg.clock, self.playback_rate),
                         shade: RowShade::Plain,
-                        kind: ActivityFeedKind::Chat(ChatEntry {
-                            clan_tag,
-                            clan_color,
-                            player_name: self.chat_sender_name(msg),
-                            team_color,
-                            ship_species,
-                            ship_name,
-                            message: msg.message.clone(),
-                            message_color,
-                            opacity: 1.0,
-                            font_hint,
-                        }),
+                        kind: ActivityFeedKind::Chat(self.chat_entry(msg, 1.0)),
                     });
                 }
             }
@@ -3403,6 +3428,9 @@ impl<'a> MinimapRenderer<'a> {
             self.emit_team_rosters(controller, clock, &mut commands);
         }
 
+        // Tracks keep frames for as long as they play, so drop the spare
+        // capacity the pushes left.
+        commands.shrink_to_fit();
         commands
     }
 
@@ -3530,10 +3558,13 @@ impl<'a> MinimapRenderer<'a> {
             let seconds_since_damage = last_damage_clock.map(|c| (clock.0 - c).max(0.0));
 
             let (ship_name, player_name) = self.roster_names(entity_id, player);
-            let clan_tag = self.player_clan_tags.get(&entity_id).cloned().or_else(|| {
-                let c = player.initial_state().clan();
-                (!c.is_empty()).then(|| self.options.player_names.clan_tag(c).into_owned())
-            });
+            let clan_tag = match self.player_clan_tags.get(&entity_id) {
+                Some(tag) => Some(tag.clone()),
+                None => {
+                    let c = player.initial_state().clan();
+                    (!c.is_empty()).then(|| self.texts.intern(&self.options.player_names.clan_tag(c)))
+                }
+            };
             let clan_color = self.player_clan_colors.get(&entity_id).copied().flatten().or_else(|| {
                 let raw = player.initial_state().clan_color();
                 (raw != 0).then_some([((raw & 0xFF0000) >> 16) as u8, ((raw & 0xFF00) >> 8) as u8, (raw & 0xFF) as u8])
@@ -3543,7 +3574,7 @@ impl<'a> MinimapRenderer<'a> {
             // viewer uses this to look up the same icon the minimap draws
             // beside a ship.
             let species = player.vehicle().species().and_then(|s| s.known()).copied();
-            let class_icon_key = species.map(|s| s.name().to_string());
+            let class_icon_key = species.map(|s| self.texts.intern(s.name()));
 
             let consumables: Vec<RosterConsumable> = inventories
                 .get(&entity_id)
@@ -3565,24 +3596,17 @@ impl<'a> MinimapRenderer<'a> {
                                         .find(|remaining| *remaining > 0.0)
                                 })
                             };
-                            let display_name = wowsunpack::game_params::translations::translate_consumable(
-                                &slot.icon_key,
-                                self.game_params,
-                            )
-                            .unwrap_or_else(|| slot.consumable_type_raw.clone());
-                            let description = wowsunpack::game_params::translations::translate_consumable_description(
-                                &slot.icon_key,
-                                self.game_params,
-                            )
-                            .unwrap_or_default();
+                            let text = self.consumable_text(&slot.icon_key);
+                            let display_name =
+                                text.name.unwrap_or_else(|| self.texts.intern(&slot.consumable_type_raw));
                             let availability =
                                 consumable_availability(&active, &inventories, entity_id, clock, is_dead, |c| {
                                     c.known() == slot.consumable.known()
                                 });
                             RosterConsumable {
-                                icon_key: slot.icon_key.clone(),
+                                icon_key: text.icon_key,
                                 display_name,
-                                description,
+                                description: text.description,
                                 total_charges: CmdChargeCount::from(slot.total_charges),
                                 charges_used: slot.charges_used,
                                 work_time_secs: slot.work_time,
@@ -3666,6 +3690,8 @@ impl<'a> MinimapRenderer<'a> {
                 }
             }
         }
+        friendly.shrink_to_fit();
+        enemy.shrink_to_fit();
         if !friendly.is_empty() {
             commands.push(DrawCommand::TeamRoster {
                 side: RosterSide::Friendly,
@@ -4439,9 +4465,9 @@ mod ship_layer_tests {
                     );
                     renderer.player_relations.insert(live_id, relation);
                     renderer.player_relations.insert(dead_id, relation);
-                    renderer.player_species.insert(live_id, "Submarine".to_string());
-                    renderer.player_names.insert(live_id, "live player".to_string());
-                    renderer.ship_display_names.insert(live_id, "live ship".to_string());
+                    renderer.player_species.insert(live_id, "Submarine".into());
+                    renderer.player_names.insert(live_id, "live player".into());
+                    renderer.ship_display_names.insert(live_id, "live ship".into());
 
                     // Packet-clock exports and continuous-clock playback share these commands.
                     for render_clock in [None, Some(GameClock(2.0))] {
@@ -4785,10 +4811,10 @@ mod roster_animation_tests {
         RosterRow {
             entity_id: EntityId::from(entity),
             team_id: 0,
-            player_name: format!("player{entity}"),
+            player_name: format!("player{entity}").into(),
             clan_tag: None,
             clan_color: None,
-            ship_name: format!("ship{entity}"),
+            ship_name: format!("ship{entity}").into(),
             ship_param_id: None,
             class_icon_key: None,
             species: None,

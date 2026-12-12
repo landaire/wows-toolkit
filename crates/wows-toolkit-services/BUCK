@@ -27,14 +27,18 @@ SERVICES_COMMON_DEPS = [
     "//third-party/rust:zip",
 ]
 
-# The cfg(target_os) dependency sections of Cargo.toml: the file dialogs.
+# The cfg(target_os) dependency sections of Cargo.toml: the file dialogs and the
+# memory readings.
 SERVICES_PLATFORM_DEPS = os_select(
     macos = ["//third-party/rust:rfd"],
     linux = [
         "//third-party/rust:ashpd",
         "//third-party/rust:url",
     ],
-    windows = ["//third-party/rust:rfd"],
+    windows = [
+        "//third-party/rust:rfd",
+        "//third-party/rust:windows-sys",
+    ],
 )
 
 SERVICES_DEPS = SERVICES_COMMON_DEPS + [

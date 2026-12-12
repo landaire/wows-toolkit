@@ -17,10 +17,12 @@
 //!
 //! **Caching.** Building the game VFS and [`GameMetadataProvider`] for one
 //! build loads that whole build's data and is expensive; [`GameDataCache`]
-//! loads each build once -- either from [`load_current_build`] at app
-//! startup for the current install's build, or lazily on the first replay
-//! that needs some other build -- and reuses it for every later replay
-//! recorded on the same build. The load itself runs outside any cache-wide
+//! loads a build -- either from [`load_current_build`] at app startup for the
+//! current install's build, or lazily on the first replay that needs some
+//! other build -- and reuses it for later replays recorded on the same build.
+//! It holds the install's build and the one most recently asked for; an older
+//! one is let go of and loaded again from the disk caches below when asked
+//! for. The load itself runs outside any cache-wide
 //! lock, so opening replays from two different builds concurrently does not
 //! serialize one behind the other; only same-build opens dedupe onto one
 //! load. Clone the cache (cheap: an `Arc` around a lock) to share it across
@@ -42,9 +44,11 @@
 //! `serde_json::Value::Null`, which the downstream resolvers already treat as
 //! "no overrides"; only a warning is logged.
 
+mod build_slots;
+
 use std::collections::BTreeSet;
-use std::collections::HashMap;
 use std::io::Read as _;
+use std::num::NonZeroUsize;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -67,6 +71,9 @@ use wows_replays::game_constants::GameConstants;
 use wows_replays::packet2::Parser;
 use wows_replays::types::ArenaId;
 use wows_replays::types::GameParamId;
+use wows_toolkit_services::memory;
+use wows_toolkit_services::memory::ByteCount;
+use wows_toolkit_services::memory::MemoryMode;
 use wows_toolkit_services::supervision::PanicReport;
 use wows_toolkit_viewmodel::personal_rating::PersonalRatingData;
 use wows_toolkit_viewmodel::replay_export::Match as ExportedMatch;
@@ -81,6 +88,7 @@ use wowsunpack::game_params::types::GameParamProvider;
 use wowsunpack::game_params::types::Param;
 use wowsunpack::vfs::VfsPath;
 
+use self::build_slots::BuildSlots;
 use crate::error::AltRefusal;
 use crate::error::ReplayLoadError;
 use crate::fire_chance::FireChance;
@@ -275,6 +283,10 @@ pub struct LoadedGameData {
     /// overlay reads the whole 174 MiB blob onto the heap and indexes it, and
     /// almost nothing here addresses the paths inside it.
     assets_vfs: OnceLock<AssetsLayer>,
+    /// The minimap fonts, parsed on the first call to [`Self::fonts`]. One
+    /// set is shared by every renderer of this build rather than each loading
+    /// its own: the Warhelios and CJK faces come to over 20 MiB.
+    fonts: OnceLock<wows_minimap_renderer::GameFonts>,
     /// The build this data is for. A dump of a different build of the same
     /// version reports its own, which is what a per-build cache is keyed by.
     build: u32,
@@ -357,6 +369,12 @@ impl LoadedGameData {
         })
     }
 
+    /// This build's minimap fonts, loaded on first use and shared by every
+    /// renderer drawing for it. `GameFonts` clones by refcount.
+    pub fn fonts(&self) -> &wows_minimap_renderer::GameFonts {
+        self.fonts.get_or_init(|| wows_minimap_renderer::assets::load_game_fonts(&self.vfs))
+    }
+
     /// `provider` and the files in `vfs` as `build`'s game data, for a test that names what a
     /// build holds.
     #[cfg(any(test, feature = "test-support"))]
@@ -367,6 +385,7 @@ impl LoadedGameData {
             base_constants,
             vfs,
             assets_vfs: OnceLock::new(),
+            fonts: OnceLock::new(),
             build,
             version: None,
             catalog_language: Mutex::new(None),
@@ -399,6 +418,7 @@ impl LoadedGameData {
             base_constants,
             vfs,
             assets_vfs: OnceLock::new(),
+            fonts: OnceLock::new(),
             build,
             version,
             catalog_language: Mutex::new(None),
@@ -456,6 +476,7 @@ impl LoadedGameData {
             base_constants,
             vfs,
             assets_vfs: OnceLock::new(),
+            fonts: OnceLock::new(),
             build: dump_build,
             version,
             catalog_language: Mutex::new(None),
@@ -499,8 +520,15 @@ pub fn load_game_params(vfs: &VfsPath, build: u32) -> Result<Vec<Param>, ReplayL
     }
 
     tracing::info!(build, "no GameParams disk cache; parsing from game files");
-    let provider = GameMetadataProvider::from_vfs(vfs).map_err(|e| ReplayLoadError::GameData(e.to_string()))?;
-    let params: Vec<_> = provider.params().iter().map(|param| Arc::unwrap_or_clone(Arc::clone(param))).collect();
+    // The params alone: a whole provider would also parse the entity scripts, and its params
+    // would then be copied out of it while it is still held.
+    let mut data = Vec::new();
+    vfs.join("content/GameParams.data")
+        .and_then(|file| file.open_file())
+        .map_err(|e| ReplayLoadError::GameData(e.to_string()))?
+        .read_to_end(&mut data)
+        .map_err(|e| ReplayLoadError::GameData(e.to_string()))?;
+    let params = GameMetadataProvider::params_from_data(data).map_err(|e| ReplayLoadError::GameData(e.to_string()))?;
     if let Err(e) = game_params_cache::save(&cache_path, &params) {
         tracing::warn!(build, path = %cache_path.display(), error = %e, "failed to write GameParams disk cache");
     }
@@ -520,6 +548,8 @@ type BuildSlot = OnceLock<Result<Arc<LoadedGameData>, ReplayLoadError>>;
 /// a lock); share one instance across every replay-inspector view that opens
 /// replays.
 ///
+/// At most [`resident_builds`] builds are held; see [`build_slots`].
+///
 /// The map lock only ever guards inserting/looking up a build's [`BuildSlot`];
 /// it is released before the (multi-second) VFS + `GameParams` load runs, so
 /// opening two different builds concurrently does not serialize one behind
@@ -537,8 +567,21 @@ pub struct GameDataCache {
     storage: Arc<RwLock<CacheStorage>>,
     locale: Arc<Mutex<String>>,
     locale_generation: Arc<AtomicU64>,
-    loaded: Arc<Mutex<HashMap<u32, Arc<BuildSlot>>>>,
+    loaded: Arc<Mutex<BuildSlots>>,
 }
+
+/// How many builds a [`GameDataCache`] holds: the install's own and the one most recently asked
+/// for besides it, or only the install's own when memory is constrained.
+fn resident_builds(mode: MemoryMode) -> NonZeroUsize {
+    match mode {
+        MemoryMode::Normal => NonZeroUsize::new(2).expect("nonzero"),
+        MemoryMode::Constrained => NonZeroUsize::MIN,
+    }
+}
+
+/// The memory a build load is refused without: one build's game data and the room its load
+/// works in.
+const BUILD_LOAD_NEED: ByteCount = ByteCount::mib(512);
 
 impl GameDataCache {
     pub fn new(wows_dir: PathBuf) -> Self {
@@ -554,12 +597,13 @@ impl GameDataCache {
     #[cfg(any(test, feature = "test-support"))]
     pub fn holding_for_test(data: Arc<LoadedGameData>) -> Self {
         let cache = Self::without_install();
-        let slot: BuildSlot = OnceLock::new();
-        let build = data.build();
-        let _ = slot.set(Ok(data));
-        cache.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(build, Arc::new(slot));
+        cache.slots().hold(data);
 
         cache
+    }
+
+    fn slots(&self) -> std::sync::MutexGuard<'_, BuildSlots> {
+        self.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn with_install(wows_dir: Option<PathBuf>) -> Self {
@@ -570,7 +614,7 @@ impl GameDataCache {
             storage: Arc::new(RwLock::new(storage)),
             locale: Arc::new(Mutex::new("en".to_owned())),
             locale_generation: Arc::new(AtomicU64::new(0)),
-            loaded: Arc::new(Mutex::new(HashMap::new())),
+            loaded: Arc::new(Mutex::new(BuildSlots::default())),
         }
     }
 
@@ -601,10 +645,8 @@ impl GameDataCache {
             *current = locale.to_owned();
             self.locale_generation.fetch_add(1, Ordering::AcqRel) + 1
         };
-        let slots: Vec<_> =
-            self.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).values().cloned().collect();
-        for slot in slots {
-            let Some(Ok(loaded)) = slot.get() else { continue };
+        let builds = self.slots().all_loaded();
+        for loaded in builds {
             let build = loaded.build();
             let translations =
                 load_translations_for_build(self.wows_dir.as_deref(), self.dump_base().as_deref(), build, locale);
@@ -677,11 +719,7 @@ impl GameDataCache {
     /// every build they were recorded on to label a column would cost far
     /// more than the labels are worth.
     pub fn loaded_build(&self, build: u32) -> Option<Arc<LoadedGameData>> {
-        let slot = {
-            let guard = self.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            Arc::clone(guard.get(&build)?)
-        };
-        slot.get()?.as_ref().ok().cloned()
+        self.slots().loaded(build)
     }
 
     /// The newest build already open, whatever the caller was asking about.
@@ -692,21 +730,18 @@ impl GameDataCache {
     /// loaded. `None` before the startup preload has finished, which is the
     /// case a caller shows nothing for rather than waiting.
     pub fn newest_loaded(&self) -> Option<Arc<LoadedGameData>> {
-        let builds: Vec<u32> = {
-            let guard = self.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.keys().copied().collect()
-        };
-        builds.into_iter().max().and_then(|build| self.loaded_build(build))
+        self.slots().newest()
+    }
+
+    /// Lets go of every loaded build but the newest, for a caller that needs the memory back.
+    /// A build let go of is freed once no caller holds it, and loaded again when next asked for.
+    pub fn release_all_but_newest(&self) {
+        self.slots().release_beyond(NonZeroUsize::MIN);
     }
 
     /// The greatest full version among builds already loaded.
     pub fn latest_loaded_version(&self) -> Option<Version> {
-        self.loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .values()
-            .filter_map(|slot| slot.get()?.as_ref().ok()?.version())
-            .max()
+        self.slots().all_loaded().iter().filter_map(|loaded| loaded.version()).max()
     }
 
     /// Returns `build`'s cached game data, loading and caching it first if
@@ -736,10 +771,7 @@ impl GameDataCache {
         version: Option<&Version>,
     ) -> Result<Arc<LoadedGameData>, ReplayLoadError> {
         let hint = version.map(|version| format!("{}.{}.{}", version.major, version.minor, version.patch));
-        let slot = {
-            let mut guard = self.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            Arc::clone(guard.entry(build).or_insert_with(|| Arc::new(OnceLock::new())))
-        };
+        let slot = self.slots().slot(build);
 
         let (locale, generation) = {
             let locale = self.locale.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -783,9 +815,9 @@ impl GameDataCache {
             self.dump_installed_build(build);
         }
 
-        if result.is_err() {
-            let mut guard = self.loaded.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.remove(&build);
+        match &result {
+            Ok(_) => self.slots().release_beyond(resident_builds(memory::mode())),
+            Err(_) => self.slots().forget(build, &slot),
         }
 
         result
@@ -856,21 +888,33 @@ impl GameDataCache {
         locale: &str,
     ) -> Result<Arc<LoadedGameData>, ReplayLoadError> {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            if let Some(wows_dir) = wows_dir {
-                match wowsunpack::game_data::list_available_builds(wows_dir) {
-                    Ok(available) if available.contains(&build) => {
-                        return LoadedGameData::load_build(wows_dir, build, locale);
-                    }
-                    Ok(_) => {}
-                    Err(error) => tracing::warn!(%error, "Could not list installed builds; checking cached data"),
+            let installed = wows_dir.filter(|wows_dir| match wowsunpack::game_data::list_available_builds(wows_dir) {
+                Ok(available) => available.contains(&build),
+                Err(error) => {
+                    tracing::warn!(%error, "Could not list installed builds; checking cached data");
+                    false
                 }
-            }
-
+            });
             // Not installed: the game-data cache is asked next, which is what it
             // is kept for.
-            match dump_base.and_then(|base| dump_for_build(base, build, version)) {
-                Some(dump_dir) => LoadedGameData::load_dump(&dump_dir, build, locale),
-                None => Err(ReplayLoadError::UnsupportedVersion { build, version: version.map(str::to_owned) }),
+            let source = match installed {
+                Some(wows_dir) => BuildSource::Install(wows_dir),
+                None => match dump_base.and_then(|base| dump_for_build(base, build, version)) {
+                    Some(dump_dir) => BuildSource::Dump(dump_dir),
+                    None => {
+                        return Err(ReplayLoadError::UnsupportedVersion { build, version: version.map(str::to_owned) });
+                    }
+                },
+            };
+
+            // Held until the load ends, so a load of another build started meanwhile counts it.
+            let _admission = memory::admit(BUILD_LOAD_NEED).map_err(|shortfall| ReplayLoadError::NotEnoughMemory {
+                needed: shortfall.needed,
+                available: shortfall.available,
+            })?;
+            match source {
+                BuildSource::Install(wows_dir) => LoadedGameData::load_build(wows_dir, build, locale),
+                BuildSource::Dump(dump_dir) => LoadedGameData::load_dump(&dump_dir, build, locale),
             }
         }));
 
@@ -879,6 +923,12 @@ impl GameDataCache {
             Err(panic) => Err(ReplayLoadError::GameData(format!("game data load panicked: {}", panic_message(&panic)))),
         }
     }
+}
+
+/// Where a build's game data is read from.
+enum BuildSource<'a> {
+    Install(&'a Path),
+    Dump(PathBuf),
 }
 
 /// Where builds are cached, and whether a build loaded out of the install is
@@ -1009,9 +1059,11 @@ pub fn prune_stale_caches(wows_dir: &Path, dump_base: Option<&Path>) {
     }
 }
 
-/// The build a per-build cache file belongs to, if it is one.
+/// The build a per-build cache file belongs to, if it is one. A partial write
+/// of a cache belongs to its build too, so one a crash left behind goes with it.
 fn stale_cache_build(name: &str) -> Option<u32> {
-    let rest = name.strip_prefix("game_params_").and_then(|rest| rest.strip_suffix(".bin"));
+    let params = name.strip_suffix(".partial").unwrap_or(name);
+    let rest = params.strip_prefix("game_params_").and_then(|rest| rest.strip_suffix(".bin"));
     let rest = rest.or_else(|| name.strip_prefix("constants_").and_then(|rest| rest.strip_suffix(".json")));
     rest?.parse().ok()
 }
@@ -1791,12 +1843,44 @@ mod session_stat_tests {
 
 #[cfg(test)]
 mod tests {
+    fn loaded(build: u32) -> std::sync::Arc<super::LoadedGameData> {
+        let provider = wowsunpack::game_params::provider::GameMetadataProvider::from_params_no_specs(Vec::new())
+            .expect("an empty provider builds");
+        let vfs: wowsunpack::vfs::VfsPath = wowsunpack::vfs::MemoryFS::new().into();
+        std::sync::Arc::new(super::LoadedGameData::for_test(provider, vfs, build))
+    }
+
+    /// A constrained session holds the newest build alone, and a purge leaves only the newest
+    /// of a cache that holds more.
+    #[test]
+    fn constrained_memory_holds_only_the_newest_build() {
+        use wows_toolkit_services::memory::MemoryMode;
+
+        let cache = super::GameDataCache::without_install();
+        for build in [900, 100, 200] {
+            cache.slots().hold(loaded(build));
+        }
+        cache.slots().release_beyond(super::resident_builds(MemoryMode::Normal));
+        assert!(cache.loaded_build(200).is_some(), "a normal session holds the latest asked for too");
+
+        cache.slots().release_beyond(super::resident_builds(MemoryMode::Constrained));
+        assert!(cache.loaded_build(200).is_none());
+        assert!(cache.loaded_build(900).is_some());
+
+        cache.slots().hold(loaded(300));
+        cache.release_all_but_newest();
+        assert!(cache.loaded_build(300).is_none());
+        assert!(cache.loaded_build(900).is_some());
+    }
+
     /// A per-build cache file is recognised by its name, and nothing else in the
     /// storage directory is: the settings database lives there too.
     #[test]
     fn only_a_per_build_cache_is_named_as_one() {
         assert_eq!(super::stale_cache_build("game_params_12345.bin"), Some(12345));
         assert_eq!(super::stale_cache_build("constants_12345.json"), Some(12345));
+        assert_eq!(super::stale_cache_build("game_params_12345.bin.partial"), Some(12345));
+        assert_eq!(super::stale_cache_build("constants_12345.json.partial"), None);
         assert_eq!(super::stale_cache_build("wows_toolkit.db"), None);
         assert_eq!(super::stale_cache_build("game_params.bin"), None, "the unkeyed one is handled on its own");
         assert_eq!(super::stale_cache_build("game_params_notabuild.bin"), None);

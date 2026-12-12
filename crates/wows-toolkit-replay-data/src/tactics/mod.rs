@@ -224,7 +224,7 @@ impl BoardCapPoint {
             radius: map.world_distance_to_minimap(self.radius, MINIMAP_SIZE).round() as i32,
             color: team_color(self.team),
             alpha: CAP_FILL_ALPHA,
-            label: self.letter(),
+            label: self.letter().into(),
             progress: 0.0,
             invader_color: None,
             // No flag: a board's capture points are the reader's to place, and a base's flag

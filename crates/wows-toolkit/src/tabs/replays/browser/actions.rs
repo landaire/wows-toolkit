@@ -84,7 +84,6 @@ use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_detached;
 use zgui::task::spawn_local;
 use zgui::view;
@@ -99,7 +98,10 @@ use zgui_ui::AlertDialogHeaderProps;
 use zgui_ui::AlertDialogProps;
 use zgui_ui::AlertDialogTitleProps;
 
+use crate::long_job::JobError;
+use crate::long_job::JobResult;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::GameDataState;
 use crate::services::Job;
 use crate::services::Progress;
@@ -211,6 +213,17 @@ enum RatingRepair {
 struct IndexWrite<T> {
     outcome: T,
     rated: bool,
+}
+
+impl<T, E> IndexWrite<Result<T, E>> {
+    /// The write a long job answered. One that panicked may have stored rows without a rating, so
+    /// it counts as unrated, which has them repaired.
+    fn joined(written: JobResult<Self>) -> IndexWrite<Result<T, JobError<E>>> {
+        match written {
+            Ok(IndexWrite { outcome, rated }) => IndexWrite { outcome: outcome.map_err(JobError::Failed), rated },
+            Err(panicked) => IndexWrite { outcome: Err(panicked.into()), rated: false },
+        }
+    }
 }
 
 /// When a running pass shows the rows it has written so far: every 16 replays written, or half
@@ -766,7 +779,7 @@ fn prepare(control: BrowserControl, candidates: Vec<ReindexCandidate>, confirm: 
     let builds = force_reindex::builds(&candidates);
     let reading = game_data.clone();
     control.work.spawn(async move {
-        let local: BTreeSet<Release> = blocking(move || {
+        let local = short_job(move || {
             builds
                 .iter()
                 .map(|need| need.release)
@@ -774,6 +787,11 @@ fn prepare(control: BrowserControl, candidates: Vec<ReindexCandidate>, confirm: 
                 .collect()
         })
         .await;
+        // Builds that could not be looked for count as missing, and the plan asks after them.
+        let local: BTreeSet<Release> = local.unwrap_or_else(|err| {
+            tracing::warn!(%err, "force re-index: the loaded builds were not looked through");
+            BTreeSet::new()
+        });
         let missing: Vec<Release> = force_reindex::builds(&candidates)
             .into_iter()
             .map(|need| need.release)
@@ -826,7 +844,8 @@ async fn ask_repository(control: BrowserControl, base: PathBuf, missing: &[Relea
             Err(err) => CacheOutcome::Failed(err.to_string()),
         }
     })
-    .await;
+    .await
+    .unwrap_or_else(|panicked| CacheOutcome::Failed(panicked.to_string()));
     drop(job);
 
     let fetchable = match outcome {
@@ -1038,7 +1057,8 @@ async fn download_held(
             job.report(Job { name: name.clone(), progress: Progress::new(step.done, step.total) });
             held.report(step);
         })
-        .await;
+        .await
+        .unwrap_or_else(|panicked| CacheOutcome::Failed(panicked.to_string()));
         match outcome {
             CacheOutcome::Downloaded { fetched: count, failed: builds } if builds.is_empty() => {
                 fetched += count;
@@ -1154,11 +1174,12 @@ async fn read_again(
         );
         IndexWrite { outcome, rated: rating.is_some() }
     });
-    let IndexWrite { outcome: ran, rated } = follow(reading, steps, |step| {
+    let written = follow(reading, steps, |step| {
         job.report(Job { name: name.clone(), progress: Progress::new(step.done, step.total) });
         work.shell_index.report_forced(ForcedPass::Reading(step));
     })
     .await;
+    let IndexWrite { outcome: ran, rated } = IndexWrite::joined(written);
     drop(job);
 
     let said = match ran {
@@ -1407,7 +1428,7 @@ fn run_next_pass(control: BrowserControl) {
         drop(job);
         // Read off the last step rather than the outcome, which a late error leaves without it.
         control.shell().services().session.index_updated(reached.session_games_updated);
-        pass_finished(control, id, built);
+        pass_finished(control, id, IndexWrite::joined(built));
     });
     work.passes.update(|passes| {
         passes.insert(id, PassState::Running);
@@ -1416,7 +1437,11 @@ fn run_next_pass(control: BrowserControl) {
     work.publish_busy();
 }
 
-fn pass_finished(control: BrowserControl, id: FolderId, built: IndexWrite<Result<IndexProgress, IndexError>>) {
+fn pass_finished(
+    control: BrowserControl,
+    id: FolderId,
+    built: IndexWrite<Result<IndexProgress, JobError<IndexError>>>,
+) {
     let IndexWrite { outcome, rated } = built;
     match outcome {
         Ok(progress) => {
@@ -1501,6 +1526,7 @@ pub fn reindex_stale(control: BrowserControl, id: FolderId, paths: Vec<PathBuf>)
             }
             Ok(StaleRead { rated: rating.is_some(), session_games_updated })
         })
+        .flattened()
         .await;
         match indexed {
             Ok(read) => {
@@ -1561,7 +1587,9 @@ fn import_constants(control: BrowserControl) {
 
     control.work.spawn(async move {
         let Some(path) = chosen(shell, asked).await else { return };
-        let imported = blocking(move || wows_toolkit_services::constants::import(&path, build)).await;
+        let imported = short_job(move || wows_toolkit_services::constants::import(&path, build))
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
         match imported {
             Ok(()) => {
                 shell.toasts().ok(t!("ui-replay-constants_imported", build = build).into_owned());

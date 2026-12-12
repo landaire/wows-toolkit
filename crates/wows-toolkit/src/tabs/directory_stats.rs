@@ -279,8 +279,9 @@ fn start_read(
 
     spawn_local(async move {
         let job = services.jobs.start(Job { name: t!("ui-stats-directory_reading_task").into_owned(), progress: None });
-        let mut set = ReplaySetGames::new();
-        fold_updates(rx, timers, |updates| {
+        // Lent to each fold's job and handed back; `None` once a fold panicked.
+        let mut set = Some(ReplaySetGames::new());
+        fold_updates(rx, timers, async |updates| {
             let mut shown = read.get_untracked();
             let mut found = Vec::new();
             for update in updates {
@@ -297,14 +298,33 @@ fn start_read(
                 });
             }
             read.set(shown);
-            if !found.is_empty() {
-                set.extend(found);
-                games.set(Arc::from(set.games()));
+            if found.is_empty() {
+                return;
+            }
+            let Some(mut held) = set.take() else { return };
+            // Sorted and copied on a long-job thread: the set holds every game read so far.
+            let folded = long_job(move || {
+                held.extend(found);
+                let snapshot: Arc<[PerGameStat]> = Arc::from(held.games());
+                (held, snapshot)
+            })
+            .await;
+            match folded {
+                Ok((held, snapshot)) => {
+                    set = Some(held);
+                    let replaced = games.get_untracked();
+                    games.set(snapshot);
+                    // Freed off the UI thread for the same reason.
+                    drop(long_job(move || drop(replaced)));
+                }
+                Err(err) => tracing::warn!(%err, "directory stats: the games read from here on are not shown"),
             }
         })
         .await;
-        // The reader has returned once its sender is gone; a panic in it ends the read the same way.
-        drop(reading);
+        // The reader has returned once its sender is gone, or stopped on a panic.
+        if let Err(err) = reading.await {
+            tracing::warn!(%err, "directory stats: the directory read stopped");
+        }
         read.update(|read| read.state = ReadState::Finished);
     })
 }
@@ -314,14 +334,14 @@ fn start_read(
 async fn fold_updates(
     mut rx: UnboundedReceiver<DirectoryStatsUpdate>,
     timers: Option<Timers>,
-    mut fold: impl FnMut(Vec<DirectoryStatsUpdate>),
+    mut fold: impl AsyncFnMut(Vec<DirectoryStatsUpdate>),
 ) {
     while let Some(first) = rx.next().await {
         let mut updates = vec![first];
         while let Ok(update) = rx.try_recv() {
             updates.push(update);
         }
-        fold(updates);
+        fold(updates).await;
 
         if let Some(timers) = &timers {
             let (fired, wait) = futures::channel::oneshot::channel();

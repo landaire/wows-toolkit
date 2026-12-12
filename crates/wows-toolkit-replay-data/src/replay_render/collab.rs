@@ -222,6 +222,30 @@ pub fn shared_replay(
     })
 }
 
+/// The largest map art accepted from a peer, on either side. The art is peer-sent, and decoded
+/// whole into memory.
+const MAX_PEER_ART_EDGE: u32 = 4096;
+
+/// Why the map art a peer sent was not used.
+#[derive(Debug, thiserror::Error)]
+pub enum PeerArtError {
+    #[error("the art is {width}x{height} pixels, larger than {MAX_PEER_ART_EDGE} on a side")]
+    Oversized { width: u32, height: u32 },
+    #[error("the art could not be read: {0}")]
+    Unreadable(#[from] image::ImageError),
+}
+
+/// Decodes the PNG map art a peer sent, refusing art too large to hold before it is decoded.
+pub fn decode_peer_art(png: &[u8]) -> Result<image::RgbImage, PeerArtError> {
+    let reader = || image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
+    let (width, height) = reader().into_dimensions()?;
+    if width > MAX_PEER_ART_EDGE || height > MAX_PEER_ART_EDGE {
+        return Err(PeerArtError::Oversized { width, height });
+    }
+
+    Ok(reader().decode()?.to_rgb8())
+}
+
 /// The ranges each ship shows, as a session is told them: by entity, leaving out the ships that
 /// show none and the players `names` has no ship for.
 pub fn range_overrides(choices: &ShipChoices, names: &HashMap<EntityId, String>) -> Vec<(EntityId, ShipConfigFilter)> {
@@ -277,4 +301,26 @@ pub fn track_silhouette(track: &Track) -> Option<Silhouette> {
     })?;
 
     Some(Silhouette { width: image.width(), height: image.height(), rgba: image.as_raw().clone() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Art a peer sends past the size cap is refused rather than decoded; art within it is used.
+    #[test]
+    fn peer_art_past_the_size_cap_is_refused() {
+        let png = |width, height| {
+            let mut bytes = Vec::new();
+            image::RgbImage::new(width, height)
+                .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+                .expect("the art encodes");
+            bytes
+        };
+
+        let refused = decode_peer_art(&png(MAX_PEER_ART_EDGE + 1, 1));
+        assert!(matches!(refused, Err(PeerArtError::Oversized { width: 4097, height: 1 })), "{refused:?}");
+        let decoded = decode_peer_art(&png(2, 3)).expect("art within the cap decodes");
+        assert_eq!(decoded.dimensions(), (2, 3));
+    }
 }

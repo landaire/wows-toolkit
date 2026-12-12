@@ -81,6 +81,7 @@ use zgui_ui::MenuLabelProps;
 use zgui_ui::MenuSeparatorProps;
 
 use crate::icons::AppIconProps;
+use crate::long_job::JobPanicked;
 use crate::preview::HoverPreview;
 use crate::preview::PreviewTarget;
 use crate::preview::card::HoverPreviewCardProps;
@@ -260,6 +261,7 @@ enum Shown {
     Scan,
     NoInstall,
     Empty(PathBuf),
+    Failed(JobPanicked),
     /// The install's rows wait on the game data that names their ships, of the version the
     /// install says, when it says one.
     GameData(Option<String>),
@@ -291,6 +293,7 @@ pub fn ListingView(listing: Listing, events: BrowserEvents) -> impl IntoView {
             ScanStatus::Loading => Shown::Scan,
             ScanStatus::NoInstall => Shown::NoInstall,
             ScanStatus::Empty(dir) => Shown::Empty(dir),
+            ScanStatus::Failed(err) => Shown::Failed(err),
             ScanStatus::Loaded => match services.game_data.state() {
                 GameDataState::Loading { version } if install => Shown::GameData(version),
                 _ => Shown::Rows,
@@ -309,6 +312,11 @@ pub fn ListingView(listing: Listing, events: BrowserEvents) -> impl IntoView {
             column(class = "wt-listing__state", attr:data-testid = "replay-listing-empty") {
                 text {{t!("ui-replay-no_replays_in", folder = shown_path(&dir)).into_owned()}}
                 text(class = "wt-listing__state-hint") {{t!("ui-replay-drop_folder_hint").into_owned()}}
+            }
+        }),
+        Shown::Failed(err) => AnyView::new(view! {
+            box(class = "wt-listing__state", attr:data-testid = "replay-listing-failed") {
+                text {{t!("ui-replay-listing_failed", reason = err.report.to_string()).into_owned()}}
             }
         }),
         Shown::GameData(version) => {

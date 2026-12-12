@@ -49,7 +49,7 @@ pub fn consumable_at(regions: &[DrawnRegion], commands: &[DrawCommand], at: (f32
         let DrawCommand::TeamRoster { rows, .. } = command else { continue };
         let Some(row) = rows.iter().find(|row| row.entity_id == entity_id) else { continue };
         let Some(consumable) = row.consumables.get(index) else { continue };
-        return Some(ConsumableHover { player: row.player_name.clone(), lines: consumable_lines(consumable) });
+        return Some(ConsumableHover { player: row.player_name.to_string(), lines: consumable_lines(consumable) });
     }
 
     None
@@ -136,17 +136,17 @@ fn support_reading(support: &SupportBuff) -> SupportReading {
     };
 
     SupportReading {
-        icon_key: support.icon_key.clone(),
-        name: support.name.clone(),
+        icon_key: support.icon_key.to_string(),
+        name: support.name.to_string(),
         from: t!(
             "ui-renderer-support-from",
-            ship = support.caster_ship.clone(),
-            player = support.caster_player.clone()
+            ship = support.caster_ship.to_string(),
+            player = support.caster_player.to_string()
         )
         .into_owned(),
         color: support.color,
         remaining,
-        description: support.description.clone(),
+        description: support.description.to_string(),
     }
 }
 
@@ -235,7 +235,7 @@ pub fn ship_consumables(commands: &[DrawCommand], entity_id: EntityId) -> Option
             let exhausted = consumable.total_charges.remaining(consumable.charges_used) == ChargeCount::Finite(0);
             let running = !row.is_dead && consumable.active_remaining_secs.is_some();
             ConsumableSlotReading {
-                icon_key: consumable.icon_key.clone(),
+                icon_key: consumable.icon_key.to_string(),
                 label: slot_label_forms(consumable, row.is_dead).into_iter().next(),
                 running,
                 spent: row.is_dead
@@ -255,12 +255,12 @@ fn ship_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String, 
         DrawCommand::Ship { entity_id: drawn, ship_name: Some(ship), player_name: Some(player), .. }
             if *drawn == entity_id =>
         {
-            Some((ship.clone(), player.clone()))
+            Some((ship.to_string(), player.to_string()))
         }
         DrawCommand::TeamRoster { rows, .. } => rows
             .iter()
             .find(|row| row.entity_id == entity_id)
-            .map(|row| (row.ship_name.clone(), row.player_name.clone())),
+            .map(|row| (row.ship_name.to_string(), row.player_name.to_string())),
         _ => None,
     })
 }

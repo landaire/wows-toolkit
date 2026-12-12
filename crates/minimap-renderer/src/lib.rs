@@ -26,6 +26,7 @@ pub mod render_scale;
 #[cfg(feature = "rendering")]
 pub mod renderer;
 pub mod saved_options;
+pub mod shared_text;
 #[cfg(feature = "rendering")]
 mod surface;
 pub mod timing;

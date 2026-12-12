@@ -57,7 +57,6 @@ use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -77,6 +76,7 @@ use zgui_ui::ContextMenuTriggerProps;
 use zgui_ui::MenuItemProps;
 
 use crate::icons::AppIconProps;
+use crate::long_job::short_job;
 use crate::services::Services;
 use crate::shell::Shell;
 use crate::shell::palette::modes;
@@ -590,12 +590,12 @@ impl BrowserControl {
     }
 
     /// Whether the install's directory was listed and holds no replay. `None` while it is being
-    /// listed, or while no game directory is set.
+    /// listed, while no game directory is set, or when its listing failed.
     pub fn install_listed_empty(self) -> Option<bool> {
         match self.install_listing()?.status.get() {
             ScanStatus::Empty(_) => Some(true),
             ScanStatus::Loaded => Some(false),
-            ScanStatus::NoInstall | ScanStatus::Loading => None,
+            ScanStatus::NoInstall | ScanStatus::Loading | ScanStatus::Failed(_) => None,
         }
     }
 
@@ -650,13 +650,19 @@ impl BrowserControl {
         });
         self.update_tab(id, |tab| tab.state = FolderState::Checking);
         self.spawn(async move {
-            let (key, present) = blocking(move || {
+            let named = root.clone();
+            let looked = short_job(move || {
                 // A path that does not resolve is kept as named; it is then reported missing.
                 let key = std::fs::canonicalize(&root).unwrap_or(root);
                 let present = key.is_dir();
                 (key, present)
             })
             .await;
+            // A directory that could not be looked for is reported missing, as one not found is.
+            let (key, present) = looked.unwrap_or_else(|err| {
+                tracing::warn!(%err, "replay folders: the directory was not looked for");
+                (named, false)
+            });
             let current = self.checks.try_update_value(|checks| {
                 let current = checks.get(&id) == Some(&check);
                 if current {
@@ -747,7 +753,11 @@ impl BrowserControl {
         self.spawn(async move {
             let resolving = directory.clone();
             // A directory that does not resolve is compared by the path it was named by.
-            let key = blocking(move || std::fs::canonicalize(&resolving).unwrap_or(resolving)).await;
+            let key =
+                short_job(move || std::fs::canonicalize(&resolving).unwrap_or(resolving)).await.unwrap_or_else(|err| {
+                    tracing::warn!(%err, "replay folders: the install's directory was not resolved");
+                    directory.clone()
+                });
             let current = self.install_listing().and_then(|listing| listing.directory.get_untracked());
             if current.as_ref() != Some(&directory) {
                 return;
@@ -845,7 +855,14 @@ impl BrowserControl {
     pub fn open_recent_folder(self, root: PathBuf) {
         self.spawn(async move {
             let checked = root.clone();
-            let present = blocking(move || checked.is_dir()).await;
+            // A directory that could not be looked for is kept on the list.
+            let present = match short_job(move || checked.is_dir()).await {
+                Ok(present) => present,
+                Err(err) => {
+                    tracing::warn!(%err, "replay folders: the recent directory was not looked for");
+                    return;
+                }
+            };
             if present {
                 self.open_folder(root);
                 return;

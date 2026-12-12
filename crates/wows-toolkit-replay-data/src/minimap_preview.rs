@@ -41,6 +41,8 @@ use wows_replay_insights::timeline::TimelineExtractionResult;
 use wows_replays::ReplayFile;
 use wows_replays::game_constants::GameConstants;
 use wows_replays::types::GameClock;
+use wows_toolkit_services::memory;
+use wows_toolkit_services::memory::MemoryMode;
 use wows_toolkit_viewmodel::video_name::video_file_stem;
 use wowsunpack::data::ResourceLoader;
 use wowsunpack::data::Version;
@@ -94,7 +96,12 @@ static RENDERERS: Mutex<Vec<CachedRenderer>> = Mutex::new(Vec::new());
 
 /// How many maps' art is kept. A reader sweeping a listing moves between a
 /// handful of maps, and every entry held is that map's whole art set.
-const RENDERER_CACHE_SIZE: usize = 4;
+fn renderer_cache_size(mode: MemoryMode) -> usize {
+    match mode {
+        MemoryMode::Normal => 4,
+        MemoryMode::Constrained => 1,
+    }
+}
 
 /// The renderer for `map_name` on `build`, built once and kept.
 ///
@@ -104,7 +111,7 @@ const RENDERER_CACHE_SIZE: usize = 4;
 fn renderer_for(
     build: Option<NonZeroU32>,
     map_name: &str,
-    vfs: &VfsPath,
+    loaded: &LoadedGameData,
     version: Option<&Version>,
     layout: SidePanelLayout,
 ) -> Result<SharedPreviewRenderer, PreviewError> {
@@ -126,8 +133,13 @@ fn renderer_for(
     // holding the cache through it would stall every other preview. Two
     // callers racing on the same map build it twice and the second wins,
     // which costs one extra read rather than a stall.
-    let renderer: SharedPreviewRenderer =
-        Arc::new(Mutex::new(PreviewRenderer::with_layout(vfs, version, map_name, layout)?));
+    let renderer: SharedPreviewRenderer = Arc::new(Mutex::new(PreviewRenderer::with_layout(
+        loaded.vfs(),
+        loaded.fonts().clone(),
+        version,
+        map_name,
+        layout,
+    )?));
     keep_renderer(key, &renderer, built_in);
     Ok(renderer)
 }
@@ -142,7 +154,8 @@ fn keep_renderer(key: RendererKey, renderer: &SharedPreviewRenderer, built_in: T
     }
     cache.retain(|held| held.key != key);
     cache.push(CachedRenderer { key, renderer: Arc::clone(renderer) });
-    while cache.len() > RENDERER_CACHE_SIZE {
+    let size = renderer_cache_size(memory::mode());
+    while cache.len() > size {
         cache.remove(0);
     }
 }
@@ -166,7 +179,7 @@ pub fn renderer_for_replay(
         .get_or_load_build_for(build.get(), Some(&version))
         .map_err(|err| PreviewError::NoGameData { version: version.to_path(), reason: err.to_string() })?;
 
-    let renderer = renderer_for(Some(build), &replay.meta.mapName, loaded.vfs(), Some(&version), layout)?;
+    let renderer = renderer_for(Some(build), &replay.meta.mapName, &loaded, Some(&version), layout)?;
     let origin = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).map_origin();
     Ok((renderer, origin))
 }
@@ -252,7 +265,21 @@ static TRACKS: Mutex<KeptTracks> = Mutex::new(KeptTracks { tracks: Vec::new(), g
 
 /// How many walked tracks are kept, so a reader moving back over the last few
 /// rows does not wait.
-const TRACK_CACHE_SIZE: usize = 8;
+fn track_cache_size(mode: MemoryMode) -> usize {
+    match mode {
+        MemoryMode::Normal => 8,
+        MemoryMode::Constrained => 1,
+    }
+}
+
+/// How many frames a hover preview's track keeps. Every frame stays decoded while the track
+/// plays, so a constrained session keeps half.
+fn preview_frame_budget(mode: MemoryMode) -> usize {
+    match mode {
+        MemoryMode::Normal => PREVIEW_MAX_FRAMES,
+        MemoryMode::Constrained => PREVIEW_MAX_FRAMES / 2,
+    }
+}
 
 fn track_generation() -> TrackGeneration {
     TRACKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).generation
@@ -277,7 +304,8 @@ fn keep_track(key: TrackKey, track: Arc<WalkedTrack>, walked_in: TrackGeneration
     }
     kept.tracks.retain(|held| held.key != key);
     kept.tracks.push(CachedTrack { key, track });
-    while kept.tracks.len() > TRACK_CACHE_SIZE {
+    let size = track_cache_size(memory::mode());
+    while kept.tracks.len() > size {
         kept.tracks.remove(0);
     }
 }
@@ -314,6 +342,8 @@ pub enum PreviewError {
     NoMapInfo { map: String },
     #[error("the preview was superseded")]
     Cancelled,
+    #[error("the preview work panicked: {report}")]
+    Panicked { report: wows_toolkit_services::supervision::PanicReport },
     #[error(transparent)]
     Render(#[from] wows_minimap_renderer::preview::PreviewRenderError),
 }
@@ -340,6 +370,9 @@ impl PreviewError {
             }
             Self::NoMapInfo { map } => Some(t!("ui-replay-preview_no_map", value = map).into_owned()),
             Self::Render(err) => Some(t!("ui-replay-preview_render_failed", value = err.to_string()).into_owned()),
+            Self::Panicked { report } => {
+                Some(t!("ui-replay-preview_panicked", value = report.to_string()).into_owned())
+            }
             Self::Cancelled => None,
         }
     }
@@ -373,13 +406,8 @@ pub fn bake_from_file(
     let key = TrackKey::of(path);
     if let Some(track) = key.as_ref().and_then(kept_track) {
         let loaded = load_build(game_data, track.build, &track.version)?;
-        let renderer = renderer_for(
-            Some(track.build),
-            &track.map_name,
-            loaded.vfs(),
-            Some(&track.version),
-            SidePanelLayout::None,
-        )?;
+        let renderer =
+            renderer_for(Some(track.build), &track.map_name, &loaded, Some(&track.version), SidePanelLayout::None)?;
         on_map(map_only_frames(&renderer, edge));
         return rasterise(&renderer, &track.frames, edge, cancel, on_frame);
     }
@@ -399,7 +427,7 @@ pub fn bake_from_file(
     let loaded = load_build(game_data, build, &version)?;
 
     let map_name = replay.meta.mapName.clone();
-    let renderer = renderer_for(Some(build), &map_name, loaded.vfs(), Some(&version), SidePanelLayout::None)?;
+    let renderer = renderer_for(Some(build), &map_name, &loaded, Some(&version), SidePanelLayout::None)?;
     on_map(map_only_frames(&renderer, edge));
 
     // Forgotten while walking: the commands came from a source or language
@@ -569,13 +597,13 @@ pub fn bake_track(
 
     let space_size = map_info.space_size as f32;
     let mut renderer = MinimapRenderer::new(Some(map_info), provider, session_version, options);
-    renderer.set_fonts(assets::load_game_fonts(vfs));
+    renderer.set_fonts(loaded.fonts().clone());
     // With another team's recording merged, an enemy icon no longer implies it was spotted.
     renderer.set_merged_perspectives(!merged.is_empty());
     if let Some(silhouette) = self_silhouette(&replay, provider, vfs) {
         renderer.set_self_silhouette(silhouette);
     }
-    let target = renderer_for(Some(build), &map_name, vfs, Some(&version), SidePanelLayout::None)?;
+    let target = renderer_for(Some(build), &map_name, &loaded, Some(&version), SidePanelLayout::None)?;
 
     let constants = decode_constants(&loaded, build.get(), version, game_data);
     let mut session =
@@ -684,7 +712,7 @@ pub fn render_map(
     commands: &[DrawCommand],
 ) -> Option<BgraFrame> {
     let loaded = game_data.newest_loaded()?;
-    let renderer = renderer_for(None, map_name, loaded.vfs(), None, SidePanelLayout::None).ok()?;
+    let renderer = renderer_for(None, map_name, &loaded, None, SidePanelLayout::None).ok()?;
     let canvas = {
         let mut renderer = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         renderer.render_at(view, commands)
@@ -709,7 +737,7 @@ pub fn render_map_art(
     commands: &[DrawCommand],
 ) -> Option<BgraFrame> {
     let loaded = game_data.newest_loaded()?;
-    let renderer = renderer_for_art(held_as, art, loaded.vfs());
+    let renderer = renderer_for_art(held_as, art, &loaded);
     let canvas = {
         let mut renderer = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         renderer.render_at(view, commands)
@@ -718,7 +746,7 @@ pub fn render_map_art(
 }
 
 /// The renderer kept for `held_as`, built over `art` if there is not one yet.
-fn renderer_for_art(held_as: &str, art: &image::RgbImage, vfs: &VfsPath) -> SharedPreviewRenderer {
+fn renderer_for_art(held_as: &str, art: &image::RgbImage, loaded: &LoadedGameData) -> SharedPreviewRenderer {
     let key = RendererKey { build: None, map: held_as.to_owned(), layout: SidePanelLayout::None };
     let built_in = track_generation();
     {
@@ -732,10 +760,15 @@ fn renderer_for_art(held_as: &str, art: &image::RgbImage, vfs: &VfsPath) -> Shar
     }
 
     // Built outside the lock, as `renderer_for` builds its own and for the same
-    // reason: reading a build's fonts and icons takes long enough to stall
-    // every other preview if the cache were held through it.
-    let renderer: SharedPreviewRenderer =
-        Arc::new(Mutex::new(PreviewRenderer::with_art(art.clone(), vfs, None, SidePanelLayout::None)));
+    // reason: reading a build's icons takes long enough to stall every other
+    // preview if the cache were held through it.
+    let renderer: SharedPreviewRenderer = Arc::new(Mutex::new(PreviewRenderer::with_art(
+        art.clone(),
+        loaded.vfs(),
+        loaded.fonts().clone(),
+        None,
+        SidePanelLayout::None,
+    )));
     keep_renderer(key, &renderer, built_in);
     renderer
 }
@@ -761,7 +794,7 @@ pub fn render_battle(
     commands: &[DrawCommand],
 ) -> Option<BgraFrame> {
     let loaded = game_data.newest_loaded()?;
-    let renderer = renderer_for(None, map_name, loaded.vfs(), None, SidePanelLayout::None).ok()?;
+    let renderer = renderer_for(None, map_name, &loaded, None, SidePanelLayout::None).ok()?;
     let mut renderer = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
     Some(battle_frame(&mut renderer, view, commands))
@@ -777,7 +810,7 @@ pub fn render_battle_art(
     commands: &[DrawCommand],
 ) -> Option<BgraFrame> {
     let loaded = game_data.newest_loaded()?;
-    let renderer = renderer_for_art(held_as, art, loaded.vfs());
+    let renderer = renderer_for_art(held_as, art, &loaded);
     let mut renderer = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
     Some(battle_frame(&mut renderer, view, commands))
@@ -827,7 +860,7 @@ fn walk(
 
     let session_version = Version::from_client_exe(&replay.meta.clientVersionFromExe);
     let mut renderer = MinimapRenderer::new(Some(map_info), provider, session_version, paint_options());
-    renderer.set_fonts(assets::load_game_fonts(vfs));
+    renderer.set_fonts(loaded.fonts().clone());
 
     let mut session = MergedReplays::new(provider.entity_specs(), provider, constants, session_version, replay, &[])
         .map_err(PreviewError::UnwalkableBattle)?;
@@ -835,10 +868,11 @@ fn walk(
     // which stays empty unless shot recording is on.
     session.world_mut().set_shot_tracking(ShotTracking::Tracked);
 
+    let budget = TrackSink::with_budget(preview_frame_budget(memory::mode()));
     // A recording that never shows the countdown end keeps it all rather than nothing.
     let mut sink = match session.battle_start_clock() {
-        Some(start) => TrackSink::new().starting_at(start),
-        None => TrackSink::new(),
+        Some(start) => budget.starting_at(start),
+        None => budget,
     };
     build_frame_track(&mut session, &mut renderer, 1.0 / SNAPSHOTS_PER_SECOND, cancel, &mut sink, TrailRecording::Skip);
     session.finish();
@@ -871,7 +905,7 @@ fn rasterise(
     mut on_frame: impl FnMut(BgraFrame),
 ) -> Result<(), PreviewError> {
     let options = paint_options();
-    let edge = edge.for_track(frames.len());
+    let edge = edge.for_track(frames.len(), preview_frame_budget(memory::mode()));
     for commands in frames {
         if cancel.load(Ordering::Relaxed) {
             return Err(PreviewError::Cancelled);
@@ -916,16 +950,16 @@ impl PreviewEdge {
     }
 
     /// The largest edge, no larger than this one, at which a track of `frames`
-    /// frames fits the decoded budget; never below [`PREVIEW_PX`].
+    /// frames fits the decoded budget of `frame_budget` frames at [`PREVIEW_PX`];
+    /// never below [`PREVIEW_PX`].
     ///
     /// A track's frames stay decoded for as long as it plays, so the budget
     /// holds every track to what a full one costs at scale one, whatever the
     /// display: a short battle is drawn at the display's own size, a long one
     /// on a dense display smaller, and enlarged when it is painted.
-    pub fn for_track(self, frames: usize) -> Self {
-        const BUDGET_BYTES: u64 = PREVIEW_MAX_FRAMES as u64 * PREVIEW_PX as u64 * PREVIEW_PX as u64 * 4;
-
-        let pixels_per_frame = BUDGET_BYTES / 4 / frames.max(1) as u64;
+    pub fn for_track(self, frames: usize, frame_budget: usize) -> Self {
+        let budget_pixels = frame_budget as u64 * u64::from(PREVIEW_PX) * u64::from(PREVIEW_PX);
+        let pixels_per_frame = budget_pixels / frames.max(1) as u64;
         let fitting = u32::try_from(pixels_per_frame.isqrt()).unwrap_or(u32::MAX);
         Self(self.0.min(fitting.max(PREVIEW_PX)))
     }
@@ -1184,7 +1218,7 @@ mod tests {
 
         let oldest = replay("oldest.wowsreplay");
         keep(&oldest);
-        for index in 0..super::TRACK_CACHE_SIZE {
+        for index in 0..super::track_cache_size(wows_toolkit_services::memory::mode()) {
             keep(&replay(&format!("{index}.wowsreplay")));
         }
         assert!(!super::is_walked(&oldest), "the battle walked longest ago makes room");
@@ -1207,23 +1241,32 @@ mod tests {
         use super::PREVIEW_MAX_FRAMES;
         use super::PREVIEW_PX;
         use super::PreviewEdge;
+        use super::preview_frame_budget;
         use wows_minimap_renderer::MINIMAP_SIZE;
+        use wows_toolkit_services::memory::MemoryMode;
 
         let bytes = |frames: usize, edge: u32| frames as u64 * u64::from(edge) * u64::from(edge) * 4;
         let scale_one = bytes(PREVIEW_MAX_FRAMES, PREVIEW_PX);
         let dense = PreviewEdge::for_scale_factor(2.0);
+        let budget = preview_frame_budget(MemoryMode::Normal);
 
-        let full = dense.for_track(PREVIEW_MAX_FRAMES).pixels();
+        let full = dense.for_track(PREVIEW_MAX_FRAMES, budget).pixels();
         assert!(bytes(PREVIEW_MAX_FRAMES, full) <= scale_one, "{full}px frames exceed the budget");
         assert_eq!(full, PREVIEW_PX, "and are never drawn below the preview's own size");
 
-        let short = dense.for_track(PREVIEW_MAX_FRAMES / 4).pixels();
+        let short = dense.for_track(PREVIEW_MAX_FRAMES / 4, budget).pixels();
         assert_eq!(short, MINIMAP_SIZE, "a short battle fits at the display's own size");
         assert!(bytes(PREVIEW_MAX_FRAMES / 4, short) <= scale_one);
 
-        let between = dense.for_track(PREVIEW_MAX_FRAMES / 2).pixels();
+        let between = dense.for_track(PREVIEW_MAX_FRAMES / 2, budget).pixels();
         assert!(between > PREVIEW_PX && between < MINIMAP_SIZE, "a middling one takes what fits: {between}px");
         assert!(bytes(PREVIEW_MAX_FRAMES / 2, between) <= scale_one);
+
+        // A constrained session's full track holds half the frames at the same size.
+        let constrained = preview_frame_budget(MemoryMode::Constrained);
+        let full = dense.for_track(constrained, constrained).pixels();
+        assert_eq!(full, PREVIEW_PX);
+        assert!(bytes(constrained, full) <= scale_one / 2);
     }
 
     /// The team rosters show what each player has dealt by the frame's clock,
@@ -1313,7 +1356,8 @@ mod tests {
         font.parent().create_dir_all().expect("the font's directory is made");
         font.create_file().expect("the font is made").write_all(&face).expect("the font is written");
         let art = image::RgbImage::from_pixel(MINIMAP_SIZE, MINIMAP_SIZE, image::Rgb([0, 0, 255]));
-        let mut renderer = PreviewRenderer::with_art(art, &vfs, None, SidePanelLayout::None);
+        let fonts = wows_minimap_renderer::assets::load_game_fonts(&vfs);
+        let mut renderer = PreviewRenderer::with_art(art, &vfs, fonts, None, SidePanelLayout::None);
         let score = DrawCommand::ScoreBar {
             team0: 600,
             team1: 400,

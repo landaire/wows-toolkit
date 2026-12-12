@@ -88,7 +88,6 @@ use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -109,6 +108,7 @@ use zgui_ui_primitives::Binding;
 
 use crate::icons::AppIconProps;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::player_name::PlayerNameProps;
 use crate::player_name::unbracketed;
 use crate::services::Services;
@@ -625,9 +625,10 @@ struct Loaded {
     battle_result: Option<BattleResult>,
     model: ArcRwSignal<Rc<ReplayReportModel>>,
     chat: Option<Rc<[ChatMessage]>>,
-    raw_metadata: Rc<str>,
-    raw_results: Option<Rc<str>>,
-    mapped_results: Option<Rc<str>>,
+    /// Shared rather than copied into an `Rc<str>`: a payload can be megabytes.
+    raw_metadata: Rc<String>,
+    raw_results: Option<Rc<String>>,
+    mapped_results: Option<Rc<String>>,
     own_figures: Option<OwnFigures>,
     export: ExportedMatch,
     export_stem: String,
@@ -726,7 +727,7 @@ pub fn ReplayPanel(
     let side = RwSignal::new_local(SidePanel::None);
     // What the slot shows, kept while it slides shut.
     let shown_side = RwSignal::new_local(SidePanel::None);
-    let player_metadata: RwSignal<Option<Rc<str>>, LocalStorage> = RwSignal::new_local(None);
+    let player_metadata: RwSignal<Option<Rc<String>>, LocalStorage> = RwSignal::new_local(None);
     let side_width = RwSignal::new_local(SIDE_PANEL_WIDTH);
     let alts = control.alts;
     let parsing = RwSignal::new_local(false);
@@ -873,7 +874,9 @@ pub fn ReplayPanel(
                 }
             };
             let checked = alt.clone();
-            let check = long_job(move || wows_toolkit_replay_data::load::check_alt(&primary, &checked, &cache)).await;
+            let check = long_job(move || wows_toolkit_replay_data::load::check_alt(&primary, &checked, &cache))
+                .await
+                .unwrap_or_else(|panicked| Err(ReplayLoadError::Panicked { report: panicked.report }));
             match check {
                 Ok(()) => {
                     if alts.with_untracked(|kept| kept.iter().any(|kept| same_file(kept, &alt))) {
@@ -894,7 +897,7 @@ pub fn ReplayPanel(
 
     let add_alt: Rc<dyn Fn()> = Rc::new(add_alt);
     let on_view_raw_json = UnsyncCallback::new(move |json: String| {
-        player_metadata.set(Some(Rc::from(json)));
+        player_metadata.set(Some(Rc::new(json)));
         side.set(SidePanel::RawPlayerMetadata);
     });
     let table = StoredValue::new_local(table);
@@ -1109,10 +1112,20 @@ fn apply_result(cx: ApplyCx, result: Result<ParsedReplay, ReplayLoadError>) -> O
                 on_build_missing.run(MissingBuild { build: *build, version: version.clone(), replays: 1 });
             }
             shell.toasts().failed(t!("ui-messages-replay_load_failed").into_owned());
-            state.set(LoadState::Failed(err.to_string()));
+            state.set(LoadState::Failed(failure_text(&err)));
             announce_read(events);
             None
         }
+    }
+}
+
+/// What the panel says of a failed read.
+fn failure_text(err: &ReplayLoadError) -> String {
+    match err {
+        ReplayLoadError::NotEnoughMemory { needed, available } => {
+            t!("ui-replay-not_enough_memory", needed = needed.to_string(), available = available.to_string()).into_owned()
+        }
+        _ => err.to_string(),
     }
 }
 
@@ -1188,9 +1201,9 @@ fn loaded_from_model(
         own_figures: OwnFigures::from_model(&model),
         model: ArcRwSignal::new(Rc::new(model)),
         chat: (!chat.is_empty()).then(|| Rc::from(chat)),
-        raw_metadata: Rc::from(payloads.raw_metadata),
-        raw_results: payloads.raw_results.map(Rc::from),
-        mapped_results: payloads.mapped_results.map(Rc::from),
+        raw_metadata: Rc::new(payloads.raw_metadata),
+        raw_results: payloads.raw_results.map(Rc::new),
+        mapped_results: payloads.mapped_results.map(Rc::new),
         export,
         export_stem,
         session_game,
@@ -1596,7 +1609,7 @@ fn export_match(
                 return;
             }
         };
-        let written = blocking(move || write_export(&export, &path, format)).await;
+        let written = short_job(move || write_export(&export, &path, format)).flattened().await;
         status.set(Some(match written {
             Ok(()) => t!("ui-replay-results_exported").into_owned(),
             Err(err) => {
@@ -1757,7 +1770,7 @@ fn SideContent(
     kind: RwSignal<SidePanel, LocalStorage>,
     side: RwSignal<SidePanel, LocalStorage>,
     loaded: Signal<Option<Rc<Loaded>>, LocalStorage>,
-    player_metadata: RwSignal<Option<Rc<str>>, LocalStorage>,
+    player_metadata: RwSignal<Option<Rc<String>>, LocalStorage>,
     timeline: TimelineSlot,
     chat_collapsed: Signal<bool, LocalStorage>,
     chat_count: Signal<usize, LocalStorage>,
@@ -1834,6 +1847,6 @@ fn SideContent(
     }
 }
 
-fn raw(content: Rc<str>) -> AnyView {
+fn raw(content: Rc<String>) -> AnyView {
     AnyView::new(view! { RawJsonPanel(content = content) })
 }

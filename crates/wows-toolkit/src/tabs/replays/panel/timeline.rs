@@ -27,7 +27,6 @@ use zgui::reactive::prelude::UpdateUntracked;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -38,6 +37,7 @@ use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
 use zgui_ui::SeparatorProps;
 
+use crate::long_job::short_job;
 use crate::shell::Shell;
 use crate::windows::renderer::timeline;
 use crate::windows::renderer::timeline::PickedEvent;
@@ -128,7 +128,7 @@ impl TimelineState {
 
         spawn_local(async move {
             let asked = source.clone();
-            let answer = blocking(move || read(&asked)).await;
+            let answer = short_job(move || read(&asked)).await.unwrap_or_else(|panicked| Err(panicked.to_string()));
             // A read of recordings since added or taken out is not shown.
             if read_from.try_with_value(|from| from.as_ref() == Some(&source)) != Some(true) {
                 return;
@@ -276,7 +276,7 @@ fn SaveButton(events: RwSignal<BattleEvents, LocalStorage>, map: String) -> impl
                 }
             };
             let shown = path.display().to_string();
-            match blocking(move || std::fs::write(&path, text)).await {
+            match short_job(move || std::fs::write(&path, text)).flattened().await {
                 Ok(()) => {
                     shell.toasts().ok(t!("ui-replay-timeline_saved", path = shown).into_owned());
                 }

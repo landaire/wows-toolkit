@@ -131,12 +131,13 @@ impl ReleaseSource for PublishedReleases {
     ) -> LocalBoxFuture<'static, Result<(), rootcause::Report>> {
         let proxy = proxy_url(services);
         let runtime = services.runtime();
-        Box::pin(long_job(move || {
+        let installing = long_job(move || {
             let Some(runtime) = runtime else {
                 return Err(wows_toolkit_services::update::UpdateError::NoRuntime.into());
             };
             wows_toolkit_services::update::install(&asset_url, USER_AGENT, &proxy, &progress, &runtime)
-        }))
+        });
+        Box::pin(async move { installing.await.unwrap_or_else(|panicked| Err(panicked.into())) })
     }
 }
 

@@ -307,7 +307,7 @@ fn normalize(cmd: &DrawCommand) -> String {
             ship_name,
             ..
         } => {
-            let hp = hp.map_or_else(
+            let hp = hp.as_ref().map_or_else(
                 || "hp=None".to_owned(),
                 |hp| format!("hpf={:.3} hpc={:.0} hpm={:.0}", round2(hp.fraction()), hp.current, hp.max),
             );

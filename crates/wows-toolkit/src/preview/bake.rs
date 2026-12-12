@@ -14,9 +14,9 @@ use wows_toolkit_replay_data::minimap_preview;
 use wows_toolkit_replay_data::minimap_preview::PreviewEdge;
 use wows_toolkit_replay_data::minimap_preview::PreviewError;
 use wows_toolkit_replay_data::minimap_preview::PreviewFrames;
-use zgui::task::blocking;
 
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::GameData;
 use crate::services::Settings;
 
@@ -103,10 +103,18 @@ impl PreviewBaker for GameDataBaker {
             )
         });
         let open_map = match map_name {
-            Some(name) => blocking(move || minimap_preview::map_frame(&name, &cache, edge)).boxed_local(),
+            // A map that could not be read is not shown, as one with no art is not.
+            Some(name) => short_job(move || minimap_preview::map_frame(&name, &cache, edge))
+                .map(|framed| {
+                    framed.inspect_err(|err| tracing::warn!(%err, "preview: the map was not read")).ok().flatten()
+                })
+                .boxed_local(),
             None => futures::future::ready(None).boxed_local(),
         };
 
-        Some(BakeStreams { open_map, own_map, frames, finished: finished.boxed_local() })
+        let finished = finished
+            .map(|done| done.unwrap_or_else(|panicked| Err(PreviewError::Panicked { report: panicked.report })))
+            .boxed_local();
+        Some(BakeStreams { open_map, own_map, frames, finished })
     }
 }

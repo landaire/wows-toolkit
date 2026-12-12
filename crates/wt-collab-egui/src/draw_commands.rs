@@ -30,6 +30,7 @@ use wows_minimap_renderer::draw_command::RosterBadge;
 use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
+use wows_minimap_renderer::draw_command::SharedText;
 use wows_minimap_renderer::draw_command::timer_countdown;
 use wows_minimap_renderer::panel_math::roster;
 use wows_minimap_renderer::transition;
@@ -133,7 +134,7 @@ fn fade_shapes(shapes: &mut [Shape], opacity: f32) {
 /// was looked up by.
 fn live_ship_texture<'t>(
     icons: &'t HashMap<String, TextureHandle>,
-    species: Option<&String>,
+    species: Option<&str>,
     visibility: wows_minimap_renderer::ShipVisibility,
     is_self: bool,
 ) -> (Option<String>, Option<&'t TextureHandle>) {
@@ -149,7 +150,7 @@ fn live_ship_texture<'t>(
     };
     let variant_key = match (visibility, is_self) {
         (ShipVisibility::Visible, true) => format!("{species}_self"),
-        (ShipVisibility::Visible, false) => species.clone(),
+        (ShipVisibility::Visible, false) => species.to_owned(),
         (ShipVisibility::MinimapOnly | ShipVisibility::Undetected, _) => format!("{species}_invisible"),
     };
     let texture = icons.get(&variant_key).or_else(|| icons.get(species)).or_else(|| icons.get(fallback_key));
@@ -727,7 +728,7 @@ pub fn draw_command_to_shapes(
 
             {
                 let (variant_key, texture) =
-                    live_ship_texture(textures.ship_icons, species.as_ref(), *visibility, *is_self);
+                    live_ship_texture(textures.ship_icons, species.as_deref(), *visibility, *is_self);
 
                 // Gold icon-shaped outline for detected teammates (drawn before icon).
                 // The outline texture is padded by SHIP_ICON_OUTLINE_THICKNESS pixels
@@ -738,7 +739,7 @@ pub fn draw_command_to_shapes(
                     let outline_tex = variant_key
                         .as_ref()
                         .and_then(|vk| outlines.get(vk))
-                        .or_else(|| species.as_ref().and_then(|sp| outlines.get(sp)));
+                        .or_else(|| species.as_deref().and_then(|sp| outlines.get(sp)));
                     if let Some(otex) = outline_tex {
                         let outline_size = icon_size
                             * (ICON_SIZE + 2.0 * wows_minimap_renderer::SHIP_ICON_OUTLINE_THICKNESS as f32)
@@ -750,7 +751,7 @@ pub fn draw_command_to_shapes(
                     let outline_tex = variant_key
                         .as_ref()
                         .and_then(|vk| outlines.get(vk))
-                        .or_else(|| species.as_ref().and_then(|sp| outlines.get(sp)));
+                        .or_else(|| species.as_deref().and_then(|sp| outlines.get(sp)));
                     if let Some(otex) = outline_tex {
                         let outline_size = icon_size
                             * (ICON_SIZE + 2.0 * wows_minimap_renderer::SHIP_ICON_OUTLINE_THICKNESS as f32)
@@ -862,7 +863,7 @@ pub fn draw_command_to_shapes(
             if let Some(sinking) = sinking
                 && shown < 1.0
                 && let (_, Some(live)) =
-                    live_ship_texture(textures.ship_icons, species.as_ref(), sinking.visibility, *is_self)
+                    live_ship_texture(textures.ship_icons, species.as_deref(), sinking.visibility, *is_self)
             {
                 let [r, g, b] = sinking.color.unwrap_or([255, 255, 255]);
                 let alpha = (sinking.opacity * (1.0 - shown) * 255.0) as u8;
@@ -880,7 +881,7 @@ pub fn draw_command_to_shapes(
                 let texture = variant_key
                     .as_ref()
                     .and_then(|vk| textures.ship_icons.get(vk))
-                    .or_else(|| species.as_ref().and_then(|sp| textures.ship_icons.get(sp)))
+                    .or_else(|| species.as_deref().and_then(|sp| textures.ship_icons.get(sp)))
                     .or_else(|| textures.ship_icons.get(fallback_key));
 
                 if let Some(tex) = texture {
@@ -909,7 +910,7 @@ pub fn draw_command_to_shapes(
 
         DrawCommand::Plane { pos, icon_key, player_name, ship_name, .. } => {
             let center = transform.minimap_to_screen(pos);
-            if let Some(tex) = textures.plane_icons.get(icon_key) {
+            if let Some(tex) = textures.plane_icons.get(icon_key.as_str()) {
                 let size = tex.size();
                 let w = transform.scale_distance(size[0] as f32);
                 let h = transform.scale_distance(size[1] as f32);
@@ -934,7 +935,7 @@ pub fn draw_command_to_shapes(
             team0_track,
             team1_track,
         } => {
-            let bar = |track: &Option<transition::Track<f32>>, score: i32| {
+            let bar = |track: &Option<Arc<transition::Track<f32>>>, score: i32| {
                 track.as_ref().map_or(score as f32, |track| track.shown(animation, transition::SETTLE))
             };
             let advantage_label = advantage
@@ -999,7 +1000,7 @@ pub fn draw_command_to_shapes(
             drop(t0_score_g);
 
             let t0_timer_w = team0_timer.as_ref().map(|t| {
-                let g = ctx.fonts_mut(|f| f.layout_no_wrap(t.clone(), timer_font.clone(), Color32::WHITE));
+                let g = ctx.fonts_mut(|f| f.layout_no_wrap(t.to_string(), timer_font.clone(), Color32::WHITE));
                 let w = g.size().x;
                 drop(g);
                 w
@@ -1042,7 +1043,7 @@ pub fn draw_command_to_shapes(
 
             if let Some(timer) = team0_timer {
                 t0_cursor += 4.0 * ws;
-                let tg = ctx.fonts_mut(|f| f.layout_no_wrap(timer.clone(), timer_font.clone(), timer_color));
+                let tg = ctx.fonts_mut(|f| f.layout_no_wrap(timer.to_string(), timer_font.clone(), timer_color));
                 let tw = tg.size().x;
                 let ty = score_top + (t0_score_h - tg.size().y) / 2.0;
                 shapes.push(Shape::galley(Pos2::new(t0_cursor, ty), tg, timer_color));
@@ -1063,7 +1064,7 @@ pub fn draw_command_to_shapes(
             drop(t1_score_g);
 
             let t1_timer_w = team1_timer.as_ref().map(|t| {
-                let g = ctx.fonts_mut(|f| f.layout_no_wrap(t.clone(), timer_font.clone(), Color32::WHITE));
+                let g = ctx.fonts_mut(|f| f.layout_no_wrap(t.to_string(), timer_font.clone(), Color32::WHITE));
                 let w = g.size().x;
                 drop(g);
                 w
@@ -1101,7 +1102,7 @@ pub fn draw_command_to_shapes(
             shapes.push(Shape::galley(Pos2::new(t1_cursor, t1_score_top), t1_score_galley, Color32::WHITE));
 
             if let Some(timer) = team1_timer {
-                let tg = ctx.fonts_mut(|f| f.layout_no_wrap(timer.clone(), timer_font, timer_color));
+                let tg = ctx.fonts_mut(|f| f.layout_no_wrap(timer.to_string(), timer_font, timer_color));
                 let tw = tg.size().x;
                 t1_cursor -= 4.0 * ws + tw;
                 let ty = t1_score_top + (t1_score_h - tg.size().y) / 2.0;
@@ -1249,10 +1250,10 @@ pub fn draw_command_to_shapes(
                 let cause_key = death_cause_icon_key(entry);
 
                 // A kill with no responsible ship draws no killer name.
-                let killer_name = entry.killer_name.clone().unwrap_or_default();
+                let killer_name = entry.killer_name.as_deref().unwrap_or_default().to_owned();
                 let killer_galley = ctx.fonts_mut(|f| f.layout_no_wrap(killer_name, name_font.clone(), killer_color));
                 let victim_galley =
-                    ctx.fonts_mut(|f| f.layout_no_wrap(entry.victim_name.clone(), name_font.clone(), victim_color));
+                    ctx.fonts_mut(|f| f.layout_no_wrap(entry.victim_name.to_string(), name_font.clone(), victim_color));
                 let killer_name_w = killer_galley.size().x;
                 let victim_name_w = victim_galley.size().x;
 
@@ -1465,7 +1466,7 @@ pub fn draw_command_to_shapes(
 
             if !label.is_empty() {
                 let font = game_font(11.0 * ws);
-                let galley = ctx.fonts_mut(|f| f.layout_no_wrap(label.clone(), font, Color32::WHITE));
+                let galley = ctx.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font, Color32::WHITE));
                 let text_w = galley.size().x;
                 let text_h = galley.size().y;
                 shapes.push(Shape::galley(
@@ -1619,7 +1620,7 @@ pub fn draw_command_to_shapes(
                 transform.scale_distance(badge.radius),
                 color_from_rgba(support.color, SUPPORT_BADGE_DISC_ALPHA),
             ));
-            if let Some(tex) = textures.consumable_icons.and_then(|icons| icons.get(&support.icon_key)) {
+            if let Some(tex) = textures.consumable_icons.and_then(|icons| icons.get(support.icon_key.as_str())) {
                 let opacity = match phase {
                     SupportPhase::Delivery => SUPPORT_DELIVERY_ICON_ALPHA,
                     SupportPhase::Timed { .. } | SupportPhase::Unlimited => 1.0,
@@ -1674,7 +1675,7 @@ pub fn draw_command_to_shapes(
                 let start_x = center.x - total_width / 2.0 + icon_sz / 2.0;
                 for (i, icon_key) in icon_keys.iter().enumerate() {
                     let icon_x = start_x + i as f32 * (icon_sz + gap);
-                    if let Some(tex) = consumable_icons.get(icon_key) {
+                    if let Some(tex) = consumable_icons.get(icon_key.as_str()) {
                         let half = icon_sz / 2.0;
                         let mut mesh = egui::Mesh::with_texture(tex.id());
                         let rect = Rect::from_min_max(
@@ -1838,7 +1839,7 @@ pub fn draw_command_to_shapes(
             struct ChatLayout {
                 clan_galley: Option<std::sync::Arc<egui::Galley>>,
                 name_galley: std::sync::Arc<egui::Galley>,
-                ship_icon_species: Option<String>,
+                ship_icon_species: Option<SharedText>,
                 ship_name_galley: Option<std::sync::Arc<egui::Galley>>,
                 msg_galleys: Vec<std::sync::Arc<egui::Galley>>,
                 opacity: f32,
@@ -1867,12 +1868,12 @@ pub fn draw_command_to_shapes(
                         None
                     };
                 let name_galley =
-                    ctx.fonts_mut(|f| f.layout_no_wrap(entry.player_name.clone(), header_font.clone(), team_c));
+                    ctx.fonts_mut(|f| f.layout_no_wrap(entry.player_name.to_string(), header_font.clone(), team_c));
 
                 let ship_name_galley = entry
                     .ship_name
                     .as_ref()
-                    .map(|sn| ctx.fonts_mut(|f| f.layout_no_wrap(sn.clone(), header_font.clone(), team_c)));
+                    .map(|sn| ctx.fonts_mut(|f| f.layout_no_wrap(sn.to_string(), header_font.clone(), team_c)));
                 let has_ship_line = ship_name_galley.is_some();
 
                 let msg_color = Color32::from_rgba_unmultiplied(
@@ -1883,7 +1884,7 @@ pub fn draw_command_to_shapes(
                 );
                 let msg_galleys = ctx.fonts_mut(|f| {
                     let job =
-                        egui::text::LayoutJob::simple(entry.message.clone(), msg_font.clone(), msg_color, inner_w);
+                        egui::text::LayoutJob::simple(entry.message.to_string(), msg_font.clone(), msg_color, inner_w);
                     let galley = f.layout_job(job);
                     vec![galley]
                 });
@@ -2049,9 +2050,10 @@ pub fn draw_command_to_shapes(
             }
             if let Some(name) = ship_name {
                 let color = Color32::from_rgb(180, 180, 180);
-                let galley = ctx.fonts_mut(|f| f.layout_no_wrap(name.clone(), label_small_font.clone(), color));
+                let galley = ctx.fonts_mut(|f| f.layout_no_wrap(name.to_string(), label_small_font.clone(), color));
                 let tx = inner_x + (inner_w - galley.size().x) / 2.0;
-                let shadow = ctx.fonts_mut(|f| f.layout_no_wrap(name.clone(), label_small_font.clone(), shadow_color));
+                let shadow =
+                    ctx.fonts_mut(|f| f.layout_no_wrap(name.to_string(), label_small_font.clone(), shadow_color));
                 shapes.push(Shape::galley(Pos2::new(tx + shadow_off, label_y + shadow_off), shadow, shadow_color));
                 shapes.push(Shape::galley(Pos2::new(tx, label_y), galley, color));
                 label_y += line_h;
@@ -2209,7 +2211,7 @@ pub fn draw_command_to_shapes(
             for entry in breakdowns.iter() {
                 let color = damage_label_color(&entry.label);
                 let label_galley =
-                    ctx.fonts_mut(|f| f.layout_no_wrap(entry.label.clone(), breakdown_font.clone(), label_color));
+                    ctx.fonts_mut(|f| f.layout_no_wrap(entry.label.to_string(), breakdown_font.clone(), label_color));
                 shapes.push(Shape::galley(Pos2::new(indent_x, cur_y), label_galley, Color32::TRANSPARENT));
 
                 let val_str = format_number_egui(entry.damage as i64);
@@ -2249,8 +2251,8 @@ pub fn draw_command_to_shapes(
                 // Sub-breakdown rows (indented, dimmer)
                 for entry in sub_breakdowns.iter() {
                     let sub_color = damage_label_color(&entry.label);
-                    let sub_label =
-                        ctx.fonts_mut(|f| f.layout_no_wrap(entry.label.clone(), breakdown_font.clone(), label_color));
+                    let sub_label = ctx
+                        .fonts_mut(|f| f.layout_no_wrap(entry.label.to_string(), breakdown_font.clone(), label_color));
                     shapes.push(Shape::galley(Pos2::new(indent_x, cur_y), sub_label, Color32::TRANSPARENT));
 
                     let sub_val_str = format_number_egui(entry.damage as i64);
@@ -2289,7 +2291,7 @@ pub fn draw_command_to_shapes(
                     cur_y += row_h;
                 }
                 let sub_key = format!("sub{}", rc.icon_key);
-                let rib = textures.ribbon_icons.and_then(|m| m.get(&rc.icon_key));
+                let rib = textures.ribbon_icons.and_then(|m| m.get(rc.icon_key.as_str()));
                 let subrib = textures.subribbon_icons.and_then(|m| m.get(&sub_key));
                 let icon = if rc.is_subribbon { subrib.or(rib) } else { rib.or(subrib) };
                 let count_galley =
@@ -2500,9 +2502,9 @@ fn team_roster_shapes(
                 rect: area_rect(layout.area),
                 entity_id: row.entity_id,
                 team_id: row.team_id,
-                player_name: row.player_name.clone(),
-                ship_name: row.ship_name.clone(),
-                clan_tag: row.clan_tag.clone(),
+                player_name: row.player_name.to_string(),
+                ship_name: row.ship_name.to_string(),
+                clan_tag: row.clan_tag.as_deref().map(str::to_owned),
             });
         }
         // A row that just sank fades from its alive style to its dead one as it shrinks.
@@ -2574,7 +2576,7 @@ fn roster_row_shapes(
         color_from_rgba([255, 255, 255], roster::SEPARATOR_ALPHA),
     ));
 
-    if let Some(texture) = row.class_icon_key.as_ref().and_then(|key| textures.ship_icons.get(key)) {
+    if let Some(texture) = row.class_icon_key.as_ref().and_then(|key| textures.ship_icons.get(key.as_str())) {
         let slot = layout.class_icon;
         let tint = if dead { color_from_rgba(roster::DEAD_ICON_RGB, 0.5) } else { color_from_rgb(accent_rgb) };
         let center = Pos2::new(slot.x + slot.w * 0.5, slot.y + slot.h * 0.5);
@@ -2608,7 +2610,7 @@ fn roster_row_shapes(
 
     let player_text = match &row.clan_tag {
         Some(tag) => format!("[{tag}] {}", row.player_name),
-        None => row.player_name.clone(),
+        None => row.player_name.to_string(),
     };
     let spotted = row.is_spotted && !dead;
     let dot_radius = roster::SPOTTED_DOT_RADIUS * ws;
@@ -2727,7 +2729,7 @@ fn roster_detail_shapes(
             RosterBadge::Support(support) => {
                 let icon_center = Pos2::new(x + full * 0.5, cy);
                 let icon = Rect::from_center_size(icon_center, Vec2::splat(size));
-                match textures.consumable_icons.and_then(|icons| icons.get(&support.icon_key)) {
+                match textures.consumable_icons.and_then(|icons| icons.get(support.icon_key.as_str())) {
                     Some(texture) => push_texture(shapes, texture, icon, Color32::WHITE),
                     None => shapes.push(Shape::circle_filled(icon.center(), size * 0.5, Color32::from_gray(90))),
                 }
@@ -2779,7 +2781,7 @@ fn roster_consumable_shapes(
         }
         let charges_remaining = consumable.total_charges.remaining(consumable.charges_used);
         let exhausted = matches!(charges_remaining, ChargeCount::Finite(0));
-        match icons.get(&consumable.icon_key) {
+        match icons.get(consumable.icon_key.as_str()) {
             Some(texture) => {
                 let opacity = if row.is_dead || exhausted { 0.4 } else { 0.86 };
                 push_texture(shapes, texture, slot_rect, Color32::from_white_alpha((opacity * 255.0) as u8));

@@ -267,6 +267,7 @@ impl ArmorLibrary {
                     sidebar_art: Arc::new(sidebar_art),
                 })
             })
+            .flattened()
             .await;
             drop(job);
             if self.generation.try_get_value() != Some(generation) {
@@ -285,7 +286,7 @@ impl ArmorLibrary {
             // Separate, so the ship list is usable while `assets.bin` is indexed.
             self.models.set(ModelsState::Loading);
             let job = services.jobs.start(Job { name: t!("ui-models-loading").into_owned(), progress: None });
-            let built = long_job(move || ModelAssets::build(&bundle.assets)).await;
+            let built = long_job(move || ModelAssets::build(&bundle.assets)).flattened().await;
             drop(job);
             if self.generation.try_get_value() != Some(generation) {
                 return;

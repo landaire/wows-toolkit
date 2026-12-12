@@ -11,6 +11,8 @@ use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::timing::ExportWindow;
 use wows_minimap_renderer::trail::BakedTrails;
 use wows_replays::types::GameClock;
+use wows_toolkit_services::memory;
+use wows_toolkit_services::memory::MemoryMode;
 use wowsunpack::data::Version;
 
 use crate::load::GameDataCache;
@@ -23,8 +25,14 @@ use crate::replay_render::playback::mmss;
 /// Past this the sink halves what it holds and samples half as often, so a
 /// twenty-minute battle costs what a five-minute one does. Twelve hundred
 /// frames is two minutes of game time at the bake rate below, and a whole
-/// twenty-minute battle once the stride has doubled four times.
-pub const TRACK_BUDGET: usize = 1200;
+/// twenty-minute battle once the stride has doubled four times. A constrained
+/// session keeps a quarter of that and samples the battle more coarsely.
+pub fn track_budget(mode: MemoryMode) -> usize {
+    match mode {
+        MemoryMode::Normal => 1200,
+        MemoryMode::Constrained => 300,
+    }
+}
 
 /// How much game time one baked frame covers, in seconds.
 pub const BAKE_INTERVAL: f32 = 0.5;
@@ -196,8 +204,8 @@ pub fn bake(
     cancel: &AtomicBool,
     options: RenderOptions,
 ) -> Result<(Track, SharedPreviewRenderer), RenderError> {
-    let baked =
-        crate::minimap_preview::bake_track(path, alts, game_data, cancel, TRACK_BUDGET, BAKE_INTERVAL, options)?;
+    let budget = track_budget(memory::mode());
+    let baked = crate::minimap_preview::bake_track(path, alts, game_data, cancel, budget, BAKE_INTERVAL, options)?;
 
     let track = Track {
         frames: baked.frames,

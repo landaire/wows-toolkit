@@ -32,7 +32,12 @@ pub fn pick_and_open(shell: Shell, model: LauncherModel) {
 pub fn open(shell: Shell, model: LauncherModel, replay: PathBuf, opened: impl FnOnce() + 'static) {
     spawn_detached(async move {
         let read = replay.clone();
-        let build = long_job(move || replay_build(&read)).await;
+        // A header that could not be read leaves the build to the launcher, as `replay_build` does.
+        let build = long_job(move || replay_build(&read))
+            .await
+            .inspect_err(|err| tracing::warn!(%err, "the replay header read failed"))
+            .ok()
+            .flatten();
         if shell.is_unmounted() {
             return;
         }

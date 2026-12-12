@@ -531,14 +531,20 @@ fn read_inventory(workspace: ArmorWorkspace, armor: &Arc<LoadedShipArmor>) {
         let armor = Arc::clone(&armor);
         spawn_local(async move {
             let job = services.jobs.start(Job { name: t!("ui-armor-textures-reading").into_owned(), progress: None });
-            long_job(move || {
+            let read = long_job(move || {
                 armor.textures(&models.library);
             })
             .await;
             drop(job);
-            reads.try_update(|reads| {
-                reads.remove(&scene);
-            });
+            match read {
+                Ok(()) => {
+                    reads.try_update(|reads| {
+                        reads.remove(&scene);
+                    });
+                }
+                // Left marked as read, so the effect does not start a read that panics again.
+                Err(err) => tracing::warn!(%err, "the scene's textures were not read"),
+            }
         });
 
         true
@@ -714,7 +720,7 @@ impl Extraction {
         spawn_local(async move {
             let job =
                 services.jobs.start(Job { name: t!("ui-armor-textures-extracting").into_owned(), progress: None });
-            let written = long_job(move || write_placements(&vfs, &placements)).await;
+            let written = long_job(move || write_placements(&vfs, &placements)).flattened().await;
             drop(job);
             match written {
                 Ok(count) => {

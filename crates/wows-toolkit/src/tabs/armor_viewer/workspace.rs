@@ -68,6 +68,7 @@ use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::spawn_local;
 
+use crate::long_job::JobError;
 use crate::long_job::long_job;
 use crate::services::Job;
 use crate::services::Services;
@@ -954,6 +955,7 @@ impl ArmorWorkspace {
             let landed = long_job(move || {
                 load_model_scene(&models, assets.metadata(), &asked, &cancel).map(|first| (first, models))
             })
+            .flattened()
             .await;
             if !target.is_current_load(generation) {
                 return;
@@ -962,7 +964,10 @@ impl ArmorWorkspace {
                 Ok((first, models)) => drawable_scene(first).map(|first| (first, models)),
                 Err(err) => {
                     tracing::error!("model viewer: failed to load {display_name}: {err}");
-                    Err(err.problem())
+                    Err(match err {
+                        JobError::Failed(err) => err.problem(),
+                        JobError::Panicked(_) => ProblemReason::ModelUnreadable,
+                    })
                 }
             };
             target.set_ship_loading(None);
@@ -1000,7 +1005,7 @@ impl ArmorWorkspace {
             });
             let assets = Arc::clone(&bundle.assets);
             let (asked, named) = (param_index.clone(), display_name.clone());
-            let landed = long_job(move || load_ship_at(&assets, &asked, &named, lod, hull, &cancel)).await;
+            let landed = long_job(move || load_ship_at(&assets, &asked, &named, lod, hull, &cancel)).flattened().await;
             if !target.is_current_load(started.generation) {
                 // A newer selection in the same pane superseded this load.
                 return;

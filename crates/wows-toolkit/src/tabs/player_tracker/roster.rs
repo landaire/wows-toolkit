@@ -54,7 +54,6 @@ use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::Task;
 use zgui::reactive::UnsyncCallback;
-use zgui::reactive::blocking;
 use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetValue;
@@ -90,6 +89,7 @@ use zgui_ui_icons::set::ui::ELLIPSIS;
 use crate::desktop;
 use crate::game_art::ClassIconKey;
 use crate::icons::AppIconProps;
+use crate::long_job::long_job;
 use crate::player_name::PlayerNameProps;
 use crate::services::Services;
 use crate::shell::Shell;
@@ -322,12 +322,20 @@ fn DebugReplayPicker(live: LiveModel) -> impl IntoView {
             return;
         };
         let task = spawn_local(async move {
-            let scanned = blocking(move || {
+            let scanned = long_job(move || {
                 // Nothing shows the scan's progress.
                 let (reports, _) = futures::channel::mpsc::unbounded();
                 scan_folder(&ReplayFolder::from_app_install(&install_dir), &reports)
             })
             .await;
+            // The choices listed before stay.
+            let scanned = match scanned {
+                Ok(scanned) => scanned,
+                Err(err) => {
+                    tracing::warn!(%err, "live match: the debug replays were not listed");
+                    return;
+                }
+            };
             choices.set(debug_replay_choices(scanned.files.iter().map(|file| (file.path.as_path(), &file.listed))));
         });
         listing.set_value(Some(task));

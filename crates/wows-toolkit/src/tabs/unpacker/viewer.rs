@@ -183,14 +183,32 @@ pub struct ViewerDoc {
 }
 
 impl ViewerDoc {
-    /// Shows `content` at once, plain, and starts highlighting text in the background.
+    /// Shows `content`: an image at once, and text plain once it is split into lines, then
+    /// highlighted. Both passes over the text run in the background, as a file can be megabytes.
     pub fn open(title: String, content: ViewerContent) -> Self {
         let shown = match content {
             ViewerContent::Plaintext { extension, text } => {
-                let lines = RwSignal::new_local(Rc::new(plain_lines(&text)));
+                let lines = RwSignal::new_local(Rc::new(Vec::new()));
                 spawn_local(async move {
-                    if let Some(highlighted) = long_job(move || highlight(&extension, &text)).await {
-                        lines.set(Rc::new(highlighted));
+                    let split = long_job(move || {
+                        let plain = plain_lines(&text);
+                        (text, plain)
+                    });
+                    let text = match split.await {
+                        Ok((text, plain)) => {
+                            lines.set(Rc::new(plain));
+                            text
+                        }
+                        Err(err) => {
+                            tracing::warn!(%err, "unpacker: the file was not split into lines");
+                            return;
+                        }
+                    };
+                    match long_job(move || highlight(&extension, &text)).await {
+                        Ok(Some(highlighted)) => lines.set(Rc::new(highlighted)),
+                        Ok(None) => {}
+                        // Left plain.
+                        Err(err) => tracing::warn!(%err, "unpacker: the file was not highlighted"),
                     }
                 });
                 Shown::Text(lines)

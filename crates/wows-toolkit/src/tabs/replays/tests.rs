@@ -382,10 +382,10 @@ fn seed_armor_playback(session: RendererSession, entity: EntityId) {
         rows: vec![RosterRow {
             entity_id: entity,
             team_id: 0,
-            player_name: "Player".to_owned(),
+            player_name: "Player".into(),
             clan_tag: None,
             clan_color: None,
-            ship_name: "Moskva".to_owned(),
+            ship_name: "Moskva".into(),
             ship_param_id: Some(param_id),
             class_icon_key: None,
             species: Some(Species::Cruiser),

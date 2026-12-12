@@ -19,7 +19,6 @@ use zgui::reactive::LocalStorage;
 use zgui::reactive::Signal;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::use_local_context;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -36,6 +35,7 @@ use zgui_ui_icons::set::chevron::CHEVRON_DOWN;
 use zgui_ui_icons::set::chevron::CHEVRON_RIGHT;
 
 use crate::icons::AppIconProps;
+use crate::long_job::short_job;
 use crate::player_name::PlayerNameProps;
 use crate::services::Services;
 use crate::shell::Appearance;
@@ -247,7 +247,7 @@ fn save_to_file(shell: Shell, transcript: String, title: &str) {
             }
         };
         let shown = path.display().to_string();
-        match blocking(move || std::fs::write(&path, transcript)).await {
+        match short_job(move || std::fs::write(&path, transcript)).flattened().await {
             Ok(()) => {
                 shell.toasts().ok(t!("ui-replay-chat_saved", path = shown).into_owned());
             }

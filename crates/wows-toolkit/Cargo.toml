@@ -5,6 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+# Installs dhat's allocator in place of the reserve allocator and samples the live heap; see
+# `wows_toolkit_replay_data::heap_profile`.
+dhat-heap = ["dep:dhat", "wows-toolkit-replay-data/dhat-heap"]
+
 # The release, the installer and the flake ship the executable as wows_toolkit.
 [[bin]]
 name = "wows_toolkit"
@@ -109,6 +114,8 @@ data-encoding = { workspace = true }
 # The local API: current match, ships, game translations and replays over HTTP and WebSocket.
 wows-local-api = { workspace = true }
 bytes = "1"
+# The heap profiler the `dhat-heap` feature installs.
+dhat = { version = "0.3", optional = true }
 
 # A release build has no console, so `--help`, `--version` and a refused argument are written to
 # the parent's console or shown in a message box, and `replayshark` writes its output there. The

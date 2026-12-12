@@ -465,7 +465,7 @@ fn a_placed_ships_range_circles_are_drawn() {
             .expect("a frame has arrived")
             .into_iter()
             .filter_map(|command| match command {
-                DrawCommand::ShipConfigCircle { kind, label, .. } => Some((kind, label)),
+                DrawCommand::ShipConfigCircle { kind, label, .. } => Some((kind, label.map(|label| label.to_string()))),
                 _ => None,
             })
             .collect()
@@ -577,7 +577,7 @@ fn reviewed_ship(entity: u32, species: &str, friendly: bool, x: f32, y: f32) -> 
         entity_id: EntityId::from(entity),
         pos: MinimapPos { x, y },
         yaw: 0.8,
-        species: Some(species.to_owned()),
+        species: Some(species.into()),
         color: Some(if friendly { [76, 232, 170] } else { [254, 77, 42] }),
         visibility: ShipVisibility::Visible,
         opacity: 1.0,
@@ -636,7 +636,7 @@ fn the_watched_view_draws_the_hud_peers_and_drawings() {
         team0_color: [76, 232, 170],
         team1_color: [254, 77, 42],
         max_score: 1000,
-        team0_timer: Some("4:12".to_owned()),
+        team0_timer: Some("4:12".into()),
         team1_timer: None,
         advantage: None,
         team0_track: None,

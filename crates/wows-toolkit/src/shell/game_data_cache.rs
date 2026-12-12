@@ -71,8 +71,13 @@ impl GameDataCacheJobs {
         let Some(generation) = wanted.flatten() else { return };
 
         spawn_detached(async move {
-            let measured = long_job(move || wows_toolkit_services::game_data_cache::measure(&base)).await;
-            self.state.try_update(|state| state.measured(measured, generation));
+            match long_job(move || wows_toolkit_services::game_data_cache::measure(&base)).await {
+                Ok(measured) => {
+                    self.state.try_update(|state| state.measured(measured, generation));
+                }
+                // Left measuring rather than asked again, since a measure that panics would panic again.
+                Err(err) => tracing::warn!(%err, "the game data cache was not measured"),
+            }
         });
     }
 
@@ -186,9 +191,13 @@ impl Shell {
         }
         cache.pruning.set(true);
         spawn_detached(async move {
-            let deleted = long_job(move || wows_data_mgr::dump::delete_old_versions(&base)).await;
+            let deleted = long_job(move || wows_data_mgr::dump::delete_old_versions(&base))
+                .await
+                .inspect_err(|err| tracing::warn!(%err, "old cached builds were not all deleted"))
+                .ok();
             cache.pruning.try_set(false);
-            if deleted > 0 {
+            // A prune that stopped part way may have removed builds the findings name.
+            if deleted.is_none_or(|count| count > 0) {
                 cache.forget_findings();
             }
         });
@@ -321,7 +330,8 @@ where
             cache.state.update(|state| state.progress = Some(step));
             held.report(Job { name: named.clone(), progress: Progress::new(step.done, step.total) });
         })
-        .await;
+        .await
+        .unwrap_or_else(|panicked| CacheOutcome::Failed(panicked.to_string()));
 
         drop(held);
         // `try_`, as the shell may be gone by the time the job answers.

@@ -38,6 +38,11 @@ impl PanicReport {
     fn take_recorded() -> Option<Self> {
         LAST_PANIC.try_with(|last| last.borrow_mut().take()).ok().flatten()
     }
+
+    /// The panic's text, when its payload was a string.
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
 }
 
 impl fmt::Display for PanicReport {

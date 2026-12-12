@@ -31,6 +31,7 @@ use wows_replays::types::GameClock;
 use wows_toolkit_replay_data::frame::BgraFrame;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::LoadedGameData;
+use wows_toolkit_replay_data::minimap_preview::PreviewError;
 use wows_toolkit_replay_data::minimap_preview::SharedPreviewRenderer;
 use wows_toolkit_replay_data::minimap_preview::layout_for;
 use wows_toolkit_replay_data::replay_render::annotate::Annotator;
@@ -116,6 +117,7 @@ use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_services::collab::DisplayVersions;
 use wows_toolkit_services::collab::ReplayId;
 use wows_toolkit_services::collab::SyncVersion;
+use wows_toolkit_services::supervision::PanicReport;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::protocol::CollabRenderOptions;
 use wt_collab_client::protocol::CursorAt;
@@ -147,6 +149,7 @@ use zgui::vocab::Modifiers;
 use zgui::vocab::NamedKey;
 
 use crate::frames::FrameSink;
+use crate::long_job::JobPanicked;
 use crate::long_job::long_job;
 use crate::services::Job;
 use crate::services::Progress;
@@ -780,6 +783,7 @@ impl RendererSession {
             let first = shown.is_none();
             let defaults = async move { if first { Some(load_saved_defaults(services).await) } else { None } };
             let (baked, saved) = futures::join!(baking, defaults);
+            let baked = baked.unwrap_or_else(|panicked| Err(PreviewError::Panicked { report: panicked.report }.into()));
             let current = self.with_run_value(|run| run.bake_generation == generation);
             if current != Some(true) {
                 return;
@@ -849,8 +853,9 @@ impl RendererSession {
             return;
         };
         self.spawn(async move {
-            let read =
-                long_job(move || wows_toolkit_replay_data::minimap_preview::extract_events(&path, &game_data)).await;
+            let read = long_job(move || wows_toolkit_replay_data::minimap_preview::extract_events(&path, &game_data))
+                .await
+                .unwrap_or_else(|panicked| Err(PreviewError::Panicked { report: panicked.report }));
             if self.with_run_value(|run| run.event_generation == generation) != Some(true) {
                 return;
             }
@@ -998,7 +1003,9 @@ impl RendererSession {
             Some(CanvasStart::Unneeded) | None => return,
         };
         self.spawn(async move {
-            let built = long_job(move || build_canvas(&path, &game_data, wanted)).await;
+            let built = long_job(move || build_canvas(&path, &game_data, wanted))
+                .await
+                .unwrap_or_else(|panicked| Err(PreviewError::Panicked { report: panicked.report }));
             let current = self.with_run(|run| {
                 let current = run.canvas_generation == generation;
                 if current {
@@ -1887,8 +1894,15 @@ impl RendererSession {
         };
         let Some(generation) = self.with_run_value(|run| run.share_generation) else { return };
         self.spawn(async move {
-            let (shared, silhouette) =
+            let prepared =
                 long_job(move || (shared_replay(replay_id, title, &track, &game_data), track_silhouette(&track))).await;
+            let (shared, silhouette) = match prepared {
+                Ok(prepared) => prepared,
+                Err(err) => {
+                    tracing::warn!(%err, "replay renderer: the replay was not prepared for the session");
+                    return;
+                }
+            };
             // The link this was prepared for has been replaced.
             if self.with_run_value(|run| run.share_generation) != Some(generation) {
                 return;
@@ -2096,14 +2110,12 @@ impl RendererSession {
             drawn_on.extend(hovered_aim);
             drawn_on
         });
-        let (shown, animation) = self.layers.with_untracked(|layers| {
-            let options = fit_to_canvas(&layers.options, layout);
-            let shown = self.choices.with_untracked(|choices| {
-                raster_commands(&track, &motion, clock, &options, layers.show_dead_ships, choices, drawn_on)
-            });
+        let (options, show_dead_ships, animation) = self.layers.with_untracked(|layers| {
+            let options = fit_to_canvas(&layers.options, layout).into_owned();
             let animation = animation_clock.filter(|_| options.animations);
-            (shown, animation)
+            (options, layers.show_dead_ships, animation)
         });
+        let choices = self.choices.get_untracked();
         self.broadcast(&track, &motion, clock, placed);
         // The ship of a card opened from the map, where this frame draws it: the card follows the
         // frame on screen, not playback, which may have moved on by the time the frame lands.
@@ -2122,9 +2134,11 @@ impl RendererSession {
         let (view, scale) = self.map.with_untracked(|map| (map.shaped_view(), map.render_scale()));
         let ui = zgui::task::ui();
 
-        // Start raster work without waiting for another UI frame, and wake the UI when it lands.
+        // Start raster work without waiting for another UI frame, and wake the UI when it lands. The
+        // frame's commands are gathered there too: that copies every command the frame draws.
         drop(long_job(move || {
             let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let shown = raster_commands(&track, &motion, clock, &options, show_dead_ships, &choices, drawn_on);
                 let mut drawing = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let mut bgra = Vec::new();
                 let drawn = drawing.render_regions_bgra(view, scale, focus, animation, &shown, &mut bgra);
@@ -2138,17 +2152,29 @@ impl RendererSession {
                     drawn_at: at,
                     card_ship,
                 }
-            }));
+            }))
+            .map_err(|payload| JobPanicked { report: PanicReport::caught(payload.as_ref()) });
             ui.post(move || {
                 if !self.is_open() {
                     return;
                 }
                 match drawn {
                     Ok(drawn) => self.finish_draw(generation, draw, renderer, drawn),
-                    Err(panic) => std::panic::resume_unwind(panic),
+                    Err(err) => self.fail_draw(generation, &err),
                 }
             });
         }));
+    }
+
+    /// Ends the viewport's playback after a draw panicked. The renderer it drew with is dropped,
+    /// as the panic may have left it half way through a frame, and drawing again would panic on
+    /// every frame.
+    fn fail_draw(self, generation: Generation, err: &JobPanicked) {
+        if self.with_run_value(|run| run.renderer_generation == generation) != Some(true) {
+            return;
+        }
+        self.playback.update(|playback| playback.stop());
+        self.status.set(Status::Failed(t!("ui-replay-renderer-draw_failed", reason = err.to_string()).into_owned()));
     }
 
     /// Shows the card for `ship`, with what its `aim` reads, named as the frame `commands` names
@@ -2402,7 +2428,7 @@ impl RendererSession {
             return;
         };
         // One renderer is held for the encode. A one-renderer pool keeps its renderer and exports
-        // through a copy so the viewport can continue to draw.
+        // through a copy so the viewport can continue to draw; the copy is made by the encode job.
         let Some((renderer, generation, borrowed)) = self
             .with_run(|run| {
                 let Some(renderer) = run.renderers.pop() else {
@@ -2411,13 +2437,9 @@ impl RendererSession {
                     return None;
                 };
                 let borrowed = run.renderer_capacity > 1;
-                let renderer = if borrowed {
-                    renderer
-                } else {
-                    let copy = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-                    run.renderers.push(renderer);
-                    Arc::new(Mutex::new(copy))
-                };
+                if !borrowed {
+                    run.renderers.push(Arc::clone(&renderer));
+                }
                 Some((renderer, run.renderer_generation, borrowed))
             })
             .flatten()
@@ -2477,12 +2499,19 @@ impl RendererSession {
             let (progress_tx, mut progress_rx) = futures::channel::mpsc::unbounded::<ExportProgress>();
             let written = output.clone();
             let encode = long_job(move || {
+                let drawing = if borrowed {
+                    renderer
+                } else {
+                    let copy = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+                    Arc::new(Mutex::new(copy))
+                };
                 // Nothing stops an export once it has started.
                 let cancel = AtomicBool::new(false);
-                let outcome = encode_track(&renderer, frames, &written, settings, &cancel, |step| {
+                let outcome = encode_track(&drawing, frames, &written, settings, &cancel, |step| {
                     let _ = progress_tx.unbounded_send(step);
                 });
-                (renderer, outcome)
+                // A copy is freed here rather than on the UI thread.
+                (borrowed.then_some(drawing), outcome)
             });
             let follow = async {
                 use futures::StreamExt as _;
@@ -2494,19 +2523,24 @@ impl RendererSession {
                     self.export.try_update(|export| export.progress = Some(step));
                 }
             };
-            let ((renderer, outcome), ()) = futures::join!(encode, follow);
+            let (encoded, ()) = futures::join!(encode, follow);
             drop(job);
 
-            if borrowed {
-                self.give_back(generation, renderer);
-            }
-            let outcome = match outcome {
-                Ok(()) if target == ExportTarget::Clipboard => {
-                    copy_file_to_clipboard(output).map(|()| ExportDone::Copied)
+            let encoded = match encoded {
+                Ok((returned, outcome)) => {
+                    if let Some(renderer) = returned {
+                        self.give_back(generation, renderer);
+                    }
+                    outcome.map_err(|err| err.to_string())
                 }
-                Ok(()) => Ok(ExportDone::Saved(output)),
+                // A renderer the encode panicked in is not given back: the panic may have left it half
+                // way through a frame.
                 Err(err) => Err(err.to_string()),
             };
+            let outcome = encoded.and_then(|()| match target {
+                ExportTarget::Clipboard => copy_file_to_clipboard(output).map(|()| ExportDone::Copied),
+                ExportTarget::File => Ok(ExportDone::Saved(output)),
+            });
             let shown = self.export.try_update(|export| {
                 export.progress = None;
                 export.failure = outcome.as_ref().err().cloned();
@@ -2659,7 +2693,7 @@ fn drawn_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String,
         DrawCommand::TeamRoster { rows, .. } => rows
             .iter()
             .find(|row| row.entity_id == entity_id)
-            .map(|row| (row.ship_name.clone(), row.player_name.clone())),
+            .map(|row| (row.ship_name.to_string(), row.player_name.to_string())),
         _ => None,
     });
 
@@ -2669,7 +2703,7 @@ fn drawn_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String,
             | DrawCommand::DeadShip { entity_id: drawn, ship_name: Some(ship), player_name: Some(player), .. }
                 if *drawn == entity_id =>
             {
-                Some((ship.clone(), player.clone()))
+                Some((ship.to_string(), player.to_string()))
             }
             _ => None,
         })

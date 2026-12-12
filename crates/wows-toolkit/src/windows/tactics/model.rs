@@ -5,9 +5,11 @@ use std::time::Duration;
 use landaire_ui::Toasts;
 use wows_replay_insights::cap_layout::CapLayoutDb;
 use wows_toolkit_replay_data::load::GameDataCache;
+use wows_toolkit_replay_data::replay_render::collab::decode_peer_art;
 use wows_toolkit_replay_data::tactics::ScanProgress;
 use wows_toolkit_replay_data::tactics::board::Board;
 use wows_toolkit_replay_data::tactics::board::BoardNotice;
+use wows_toolkit_replay_data::tactics::board::PeerArt;
 use wows_toolkit_replay_data::tactics::board::Redraw;
 use wows_toolkit_replay_data::tactics::render::FrameRequest;
 use wt_translations::t;
@@ -23,11 +25,11 @@ use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 
 use crate::frames::FrameSink;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::Services;
 use crate::windows::tactics::TacticsHost;
 
@@ -113,8 +115,26 @@ impl BoardModel {
         }
         if let Some(art) = self.board.try_update_value(Board::take_announcement).flatten() {
             self.spawn(async move {
-                let art = blocking(move || art.load()).await;
+                // A read that panicked announces the board without art, as one with no build does.
+                let absent = art.absent();
+                let art = short_job(move || art.load()).await.unwrap_or_else(|err| {
+                    tracing::warn!(%err, "tactics: the board's art was not read for the session");
+                    absent
+                });
                 self.update(|board| board.finish_announce(art));
+            });
+        }
+        if let Some(PeerArt { space, png }) = self.board.try_update_value(Board::take_peer_art).flatten() {
+            self.spawn(async move {
+                // Art that will not decode leaves the board drawn from this build's own.
+                let art = match short_job(move || decode_peer_art(&png)).flattened().await {
+                    Ok(art) => Some(art),
+                    Err(err) => {
+                        tracing::warn!("tactics board: the art a peer sent was not used: {err}");
+                        None
+                    }
+                };
+                self.update(|board| board.adopt_peer_art(&space, art));
             });
         }
         for notice in self.board.try_update_value(Board::take_notices).unwrap_or_default() {
@@ -132,7 +152,15 @@ impl BoardModel {
         self.rasterising.set_value(true);
         self.spawn(async move {
             let space = request.space().to_owned();
-            let frame = blocking(move || request.rasterise()).await;
+            let frame = match short_job(move || request.rasterise()).await {
+                Ok(frame) => frame,
+                // Left marked as drawing, so no later frame is drawn: the next would panic the same
+                // way. The last frame drawn stays on screen.
+                Err(err) => {
+                    tracing::error!(%err, "tactics: the board was not drawn; drawing stopped");
+                    return;
+                }
+            };
             // A frame of a map the board has since left would be read with the new map's
             // coordinates, so it is dropped and the current map drawn instead.
             let current = self.board.try_with_value(|board| board.map().is_some_and(|map| map.space == space));
@@ -181,6 +209,9 @@ impl BoardModel {
             BoardNotice::ScanDone { added, total } => {
                 toasts.info(t!("ui-tactics-scan_done", added = added, total = total).into_owned())
             }
+            BoardNotice::ScanFailed { report } => {
+                toasts.failed(t!("ui-tactics-scan_failed", error = report.to_string()).into_owned())
+            }
             BoardNotice::SessionBoardsFull { limit } => {
                 toasts.warn(t!("ui-tactics-session_boards_full", limit = limit).into_owned())
             }
@@ -221,6 +252,13 @@ impl BoardModel {
                 outcome
             })
             .await;
+            let outcome = match outcome {
+                Ok(outcome) => outcome,
+                Err(err) => {
+                    self.change(|board| board.fail_scan(err.report));
+                    return;
+                }
+            };
             // The host holds the copy a later board starts from, which would otherwise not know
             // what this walk turned up.
             if let Some(found) = self.change(|board| board.finish_scan(outcome)).flatten() {

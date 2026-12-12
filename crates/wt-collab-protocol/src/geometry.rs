@@ -313,7 +313,7 @@ pub fn annotation_commands(annotation: &Annotation) -> Vec<DrawCommand> {
                 entity_id: EntityId::from(0_u32),
                 pos: at(*pos),
                 yaw: *yaw,
-                species: Some(species.clone()),
+                species: Some(species.as_str().into()),
                 color: Some(if *friendly { FRIENDLY_COLOR } else { ENEMY_COLOR }),
                 visibility: ShipVisibility::Visible,
                 opacity: 1.0,
@@ -321,7 +321,11 @@ pub fn annotation_commands(annotation: &Annotation) -> Vec<DrawCommand> {
                 // A placed ship belongs to nobody, which is also what keeps
                 // it out of anything keyed by player.
                 player_name: None,
-                ship_name: config.as_ref().map(|config| config.ship_name.clone()).filter(|name| !name.is_empty()),
+                ship_name: config
+                    .as_ref()
+                    .map(|config| config.ship_name.as_str())
+                    .filter(|name| !name.is_empty())
+                    .map(Into::into),
                 is_detected_teammate: false,
                 is_disconnected: false,
                 name_color: None,
@@ -523,10 +527,10 @@ pub fn ship_range_commands(
             color,
             alpha,
             dashed,
-            label: Some(format!("{:.1} km", reach / 1000.0)),
+            label: Some(format!("{:.1} km", reach / 1000.0).into()),
             kind,
             // Belongs to nobody, which keeps it out of the per-ship filters.
-            player_name: String::new(),
+            player_name: Default::default(),
             is_self: false,
         });
     };

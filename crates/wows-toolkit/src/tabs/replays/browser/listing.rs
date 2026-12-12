@@ -65,14 +65,15 @@ use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::Task;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view::FrameHandle;
 use zgui::view::TimeoutHandle;
 use zgui::view::Timers;
 use zgui::vocab::Timestamp;
 
+use crate::long_job::JobPanicked;
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::services::GameDataState;
 use crate::services::Services;
 use crate::tabs::replays::browser::tree::BrowserTree;
@@ -109,6 +110,8 @@ pub enum ScanStatus {
     Loaded,
     /// The directory holds no replay.
     Empty(PathBuf),
+    /// The listing stopped on an internal error.
+    Failed(JobPanicked),
 }
 
 /// What a listing tells its owner as it happens.
@@ -538,7 +541,14 @@ impl Listing {
             let folder = match source {
                 ListingSource::Install => {
                     let wows = PathBuf::from(wows_dir.unwrap_or_default());
-                    blocking(move || ReplayFolder::from_app_install(&wows)).await
+                    match short_job(move || ReplayFolder::from_app_install(&wows)).await {
+                        Ok(folder) => folder,
+                        Err(err) => {
+                            self.progress.set(None);
+                            self.set_status(ScanStatus::Failed(err));
+                            return;
+                        }
+                    }
                 }
                 ListingSource::Chosen(root) => ReplayFolder::from_dir(root),
                 ListingSource::Dropped(paths) => return self.read_dropped(generation, paths, wows_dir).await,
@@ -563,13 +573,20 @@ impl Listing {
                     self.show_scan_progress(generation, report);
                 }
             });
-            let (scanned, plan) = scan.await;
+            let scanned = scan.await;
             shown.cancel();
             if !self.is_current_scan(generation) {
                 return;
             }
 
             self.progress.set(None);
+            let (scanned, plan) = match scanned {
+                Ok(scanned) => scanned,
+                Err(err) => {
+                    self.set_status(ScanStatus::Failed(err));
+                    return;
+                }
+            };
             let status = if scanned.files.is_empty() { ScanStatus::Empty(dir.clone()) } else { ScanStatus::Loaded };
             self.files.set(scanned.files);
             self.set_status(status);
@@ -608,13 +625,20 @@ impl Listing {
                 self.show_scan_progress(generation, report);
             }
         });
-        let (read, scopes) = read.await;
+        let read = read.await;
         shown.cancel();
         if !self.is_current_scan(generation) {
             return;
         }
 
         self.progress.set(None);
+        let (read, scopes) = match read {
+            Ok(read) => read,
+            Err(err) => {
+                self.set_status(ScanStatus::Failed(err));
+                return;
+            }
+        };
         self.work.update_value(|work| work.dropped_scopes = scopes);
         self.files.set(read.files);
         self.unreadable.set(read.unreadable);
@@ -874,7 +898,10 @@ impl Listing {
 
         let missed = long_job(move || report_missed_in(&folder, &walked, &messages));
         let task = self.spawn(async move {
-            missed.await;
+            // The watch runs on without the replays missed while it started.
+            if let Err(err) = missed.await {
+                tracing::warn!(%err, "replay listing: replays written while the watch started were not read");
+            }
             let cause = loop {
                 let Some(message) = received.next().await else { break WatchStopCause::Exited };
                 if !self.is_current_watch(scan, watch) {
@@ -912,7 +939,14 @@ impl Listing {
                 self.sleep(APPEARED_REPLAY_RETRY).await;
             }
             let reading = path.clone();
-            read = blocking(move || read_replay(reading)).await;
+            read = match short_job(move || read_replay(reading)).await {
+                Ok(read) => read,
+                // A read that panicked would panic again.
+                Err(err) => {
+                    tracing::warn!(path = %path.display(), %err, "a replay the watch reported could not be read");
+                    return;
+                }
+            };
             if read.is_some() {
                 break;
             }

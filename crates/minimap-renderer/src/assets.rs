@@ -5,7 +5,6 @@ use image::RgbImage;
 use image::RgbaImage;
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::Arc;
 use tracing::debug;
 use tracing::warn;
 use wowsunpack::data::Version;
@@ -677,14 +676,6 @@ pub struct GameFonts {
     pub primary_scale_factor: f32,
     /// Per-fallback scale correction factors (same order as `fallbacks`).
     pub fallback_scale_factors: Vec<f32>,
-    /// Raw TTF bytes of the primary font (for external consumers like egui).
-    ///
-    /// Shared rather than owned: a build's CJK fallbacks come to 23 MiB, and
-    /// `GameFonts` is cloned out of the renderer cache to every holder, so an
-    /// owned copy is 23 MiB per holder rather than a refcount bump.
-    pub primary_bytes: Arc<Vec<u8>>,
-    /// Raw TTF bytes of the fallback fonts (same order as `fallbacks`).
-    pub fallback_bytes: Vec<Arc<Vec<u8>>>,
 }
 
 impl GameFonts {
@@ -780,7 +771,7 @@ fn compute_scale_factor(font: &FontArc) -> f32 {
 
 /// Load a Latin sans-serif font from a well-known OS location, used when the game
 /// VFS carries no usable TrueType face (older clients ship bitmap fonts only).
-fn load_system_fallback_font() -> Option<(FontArc, Arc<Vec<u8>>)> {
+fn load_system_fallback_font() -> Option<FontArc> {
     const CANDIDATES: &[&str] = &[
         // Windows
         r"C:\Windows\Fonts\segoeui.ttf",
@@ -796,10 +787,10 @@ fn load_system_fallback_font() -> Option<(FontArc, Arc<Vec<u8>>)> {
     ];
     for path in CANDIDATES {
         if let Ok(bytes) = std::fs::read(path)
-            && let Ok(font) = FontArc::try_from_vec(bytes.clone())
+            && let Ok(font) = FontArc::try_from_vec(bytes)
         {
             debug!(path, "Loaded system fallback font");
-            return Some((font, Arc::new(bytes)));
+            return Some(font);
         }
     }
     None
@@ -809,15 +800,12 @@ fn load_system_fallback_font() -> Option<(FontArc, Arc<Vec<u8>>)> {
 /// a single VFS. Returns None when the VFS carries no usable Warhelios TTF
 /// (older clients shipped bitmap fonts only).
 fn game_fonts_from_vfs(vfs: &VfsPath) -> Option<GameFonts> {
-    let load_font = |path: &str| -> Option<(FontArc, Arc<Vec<u8>>)> {
+    let load_font = |path: &str| -> Option<FontArc> {
         let buf = read_vfs_file(vfs, path)?;
-        // `FontArc` needs its own `Vec`, so the bytes are read once and parsed
-        // from a copy; what is shared from here on is the `Arc`.
-        let raw_bytes = Arc::new(buf.clone());
         match FontArc::try_from_vec(buf) {
             Ok(font) => {
                 debug!(path, "Loaded game font");
-                Some((font, raw_bytes))
+                Some(font)
             }
             Err(_) => {
                 warn!(path, "Failed to parse game font");
@@ -826,7 +814,7 @@ fn game_fonts_from_vfs(vfs: &VfsPath) -> Option<GameFonts> {
         }
     };
 
-    let (primary, primary_bytes) = load_font("gui/fonts/Warhelios.ttf")
+    let primary = load_font("gui/fonts/Warhelios.ttf")
         .or_else(|| load_font("gui/fonts/Warhelios_Regular.ttf"))
         .or_else(|| load_font("gui/fonts/Warhelios_Bold.ttf"))?;
 
@@ -835,34 +823,23 @@ fn game_fonts_from_vfs(vfs: &VfsPath) -> Option<GameFonts> {
         "gui/fonts/Source_Han_Sans_JP_Bold_WH.ttf",
         "gui/fonts/Source_Han_Sans_CN_Bold_WH.ttf",
     ];
-    let fallbacks_with_bytes: Vec<(FontArc, Arc<Vec<u8>>)> =
-        fallback_paths.iter().filter_map(|path| load_font(path)).collect();
-    let fallback_bytes: Vec<Arc<Vec<u8>>> = fallbacks_with_bytes.iter().map(|(_, b)| Arc::clone(b)).collect();
-    let fallbacks: Vec<FontArc> = fallbacks_with_bytes.into_iter().map(|(f, _)| f).collect();
+    let fallbacks: Vec<FontArc> = fallback_paths.iter().filter_map(|path| load_font(path)).collect();
 
     let primary_scale_factor = compute_scale_factor(&primary);
     let fallback_scale_factors: Vec<f32> = fallbacks.iter().map(compute_scale_factor).collect();
 
     debug!(fallback_count = fallbacks.len(), primary_scale_factor, "Loaded game fonts");
 
-    Some(GameFonts { primary, fallbacks, primary_scale_factor, fallback_scale_factors, primary_bytes, fallback_bytes })
+    Some(GameFonts { primary, fallbacks, primary_scale_factor, fallback_scale_factors })
 }
 
 /// Build a `GameFonts` from a system sans-serif face, used when no game TTF is
 /// available in any VFS.
 fn system_game_fonts() -> GameFonts {
     warn!("no Warhelios TTF in game files (older client?); falling back to a system font");
-    let (primary, primary_bytes) =
-        load_system_fallback_font().expect("no usable font found in the game files or on the system");
+    let primary = load_system_fallback_font().expect("no usable font found in the game files or on the system");
     let primary_scale_factor = compute_scale_factor(&primary);
-    GameFonts {
-        primary,
-        fallbacks: Vec::new(),
-        primary_scale_factor,
-        fallback_scale_factors: Vec::new(),
-        primary_bytes,
-        fallback_bytes: Vec::new(),
-    }
+    GameFonts { primary, fallbacks: Vec::new(), primary_scale_factor, fallback_scale_factors: Vec::new() }
 }
 
 /// Fonts from whatever the machine has installed.
@@ -872,16 +849,9 @@ fn system_game_fonts() -> GameFonts {
 /// the listed faces, where such a test skips rather than fails.
 #[cfg(test)]
 pub(crate) fn test_fonts() -> Option<GameFonts> {
-    let (primary, primary_bytes) = load_system_fallback_font()?;
+    let primary = load_system_fallback_font()?;
     let primary_scale_factor = compute_scale_factor(&primary);
-    Some(GameFonts {
-        primary,
-        fallbacks: Vec::new(),
-        primary_scale_factor,
-        fallback_scale_factors: Vec::new(),
-        primary_bytes,
-        fallback_bytes: Vec::new(),
-    })
+    Some(GameFonts { primary, fallbacks: Vec::new(), primary_scale_factor, fallback_scale_factors: Vec::new() })
 }
 
 /// Load game fonts from a single VFS, falling back to a system font when the

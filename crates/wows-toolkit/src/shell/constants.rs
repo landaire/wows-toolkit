@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use wows_toolkit_services::constants::BUILDS_PER_SWEEP;
 use wt_translations::t;
-use zgui::task::blocking;
 
+use crate::long_job::short_job;
 use crate::services::Job;
 use crate::services::JobHandle;
 use crate::services::constants::ConstantsRequest;
@@ -34,7 +34,12 @@ pub async fn update(shell: Shell, wanted: Vec<Wanted>) -> Vec<(u32, Outcome)> {
     }
 
     let checked: Vec<Wanted> = claims.iter().map(|claim| claim.wanted().clone()).collect();
-    let fits: Vec<bool> = blocking(move || checked.iter().map(cached_current).collect()).await;
+    let count = checked.len();
+    // A cache that could not be read is asked again of GitHub, as a stale one is.
+    let fits: Vec<bool> = short_job(move || checked.iter().map(cached_current).collect()).await.unwrap_or_else(|err| {
+        tracing::warn!(%err, "constants: the cached constants were not checked");
+        vec![false; count]
+    });
 
     let mut outcomes = Vec::new();
     let mut asking = Vec::new();

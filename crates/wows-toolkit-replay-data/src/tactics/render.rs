@@ -118,11 +118,16 @@ impl ArtRequest {
     /// Reads the art and the measurements. Both absent where no build is open, which is a board a
     /// peer can still draw from the map name if it has that build.
     pub fn load(&self) -> BoardArt {
+        let Some(loaded) = self.game_data.newest_loaded() else { return self.absent() };
         let space = self.space.clone();
-        let Some(loaded) = self.game_data.newest_loaded() else { return BoardArt { space, png: None, info: None } };
         let art = wows_minimap_renderer::assets::load_map_image(&self.space, loaded.vfs());
         let info = wows_minimap_renderer::assets::load_map_info(&self.space, loaded.vfs());
         BoardArt { space, png: art.as_ref().and_then(encode_png), info }
+    }
+
+    /// The announcement without art or measurements, as a board with no build open makes it.
+    pub fn absent(&self) -> BoardArt {
+        BoardArt { space: self.space.clone(), png: None, info: None }
     }
 }
 

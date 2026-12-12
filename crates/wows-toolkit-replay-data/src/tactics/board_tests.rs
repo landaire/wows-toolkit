@@ -31,6 +31,7 @@ use wt_collab_client::types::Annotation;
 use crate::drawing_style::INKS;
 use crate::load::GameDataCache;
 use crate::load::LoadedGameData;
+use crate::replay_render::collab::decode_peer_art;
 use crate::tactics::ElementPos;
 use crate::tactics::ElementSize;
 use crate::tactics::MapChoice;
@@ -38,7 +39,9 @@ use crate::tactics::board::Board;
 use crate::tactics::board::BoardKey;
 use crate::tactics::board::BoardNotice;
 use crate::tactics::board::Modifiers;
+use crate::tactics::board::PeerArt;
 use crate::tactics::board::PickedShape;
+use crate::tactics::board::Redraw;
 use crate::tactics::board::ShapeSize;
 
 /// This end's user in the session.
@@ -548,4 +551,39 @@ fn a_picked_texts_words_refuse_blank() {
     board.undo();
     assert_eq!(board.picked_words(), None, "the undo puts the pick down");
     assert!(matches!(&board.shapes()[..], [Annotation::Text { text, .. }] if text == "Push A"));
+}
+
+/// Whether the board's next drawing is over the art a peer sent.
+fn draws_peer_art(board: &mut Board) -> bool {
+    board.request_redraw();
+    match board.take_redraw() {
+        Some(Redraw::Draw(request)) => request.art.is_some(),
+        Some(Redraw::Clear) | None => false,
+    }
+}
+
+/// The art a peer sends with its board is handed out to be decoded off the UI thread, and drawn
+/// with once it lands; art that lands after the board has left that map is dropped.
+#[test]
+fn a_peers_art_is_drawn_once_decoded_unless_the_board_left_its_map() {
+    let (state, link, _sent) = session(PeerRole::CoHost);
+    share_peers_board(&state);
+    let mut png = Vec::new();
+    image::RgbImage::new(2, 2)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("the art encodes");
+    state.lock().tactics_boards.get_mut(&PEERS_BOARD).expect("the peer's board").tactics_map.map_image_png = png;
+
+    let mut board = board_on_peers(link.clone());
+    let PeerArt { space, png } = board.take_peer_art().expect("the peer's art waits to be decoded");
+    assert_eq!(space, "spaces/13_OC_new_dawn");
+    assert!(!draws_peer_art(&mut board), "nothing is drawn over art not yet decoded");
+    board.adopt_peer_art(&space, Some(decode_peer_art(&png).expect("the art decodes")));
+    assert!(draws_peer_art(&mut board), "the decoded art is drawn");
+
+    let mut left = board_on_peers(link);
+    let PeerArt { space, png } = left.take_peer_art().expect("the peer's art waits to be decoded");
+    left.set_map(MapChoice { map_id: Some(1), space: "spaces/01_solomon_islands".into(), label: "Solomon".into() });
+    left.adopt_peer_art(&space, Some(decode_peer_art(&png).expect("the art decodes")));
+    assert!(!draws_peer_art(&mut left), "art for the map the board left is not drawn");
 }

@@ -49,8 +49,10 @@
 //!
 //! - network and database work: [`services::Services::on_tokio`], on the shared tokio runtime.
 //!   Dropping the returned future aborts the work.
-//! - CPU-bound work (parsing, loading game data, walking directories): zgui's `blocking`, or
-//!   `background` for a future.
+//! - CPU-bound work: [`long_job::long_job`] for work that can hold a thread for seconds
+//!   (parsing, loading game data, walking directories), [`long_job::short_job`] for a quick
+//!   probe. Either resolves to [`long_job::JobPanicked`] when the work panics, so a fault in it
+//!   never unwinds on the UI thread.
 //! - progress: `Services::jobs.start(Job)` puts a job on the status bar until the returned
 //!   `JobHandle` is dropped; `JobHandle::report` updates its name and progress. Hold the handle
 //!   in the task doing the work.
@@ -108,6 +110,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use wows_toolkit_replay_data::heap_profile;
+use wows_toolkit_services::memory;
 use zgui::runtime::AppError;
 use zgui::view;
 
@@ -118,6 +121,26 @@ const APPLICATION_ID: &str = "io.github.landaire.WoWsToolkit";
 
 /// The smallest the main window may be dragged to.
 const MIN_WINDOW_SIZE: (f32, f32) = (640.0, 480.0);
+
+#[cfg(not(feature = "dhat-heap"))]
+#[global_allocator]
+static ALLOCATOR: memory::ReserveAlloc = memory::ReserveAlloc::new(std::alloc::System);
+
+#[cfg(feature = "dhat-heap")]
+#[global_allocator]
+static ALLOCATOR: dhat::Alloc = dhat::Alloc;
+
+/// The installed allocator's reserve, which the memory watcher frees and takes again.
+fn reserve() -> Option<&'static dyn memory::Reserve> {
+    #[cfg(not(feature = "dhat-heap"))]
+    {
+        Some(&ALLOCATOR)
+    }
+    #[cfg(feature = "dhat-heap")]
+    {
+        None
+    }
+}
 
 /// What the log and the startup dialog say when the window could not be run.
 ///
@@ -166,6 +189,12 @@ fn main() {
         cli::Invocation::Run(asked) => *asked,
     };
 
+    // Only for the app itself: the copies above exit without it. A machine that cannot spare it
+    // runs without one.
+    if let Some(reserve) = reserve() {
+        reserve.take();
+    }
+
     // Before any thread starts, the heap profiler's among them: the Vulkan loader keeps lavapipe
     // and its LLVM out only while the process has one thread. The CPU renderer may want lavapipe.
     if !asked.cpu_renderer {
@@ -190,6 +219,9 @@ fn main() {
     let _log_guard = wows_toolkit_services::logging::init(to_file);
     wows_toolkit_services::logging::install_panic_hook();
     wows_toolkit_services::logging::record_render_mode(asked.render_mode());
+    if let Err(err) = memory::start_watcher(reserve()) {
+        tracing::error!("failed to start the memory watcher: {err}");
+    }
 
     // Before any window exists, which is the only moment these are worth applying.
     let report = wows_toolkit_hardening::apply_startup_mitigations(wows_toolkit_hardening::HardeningRequest {

@@ -258,7 +258,9 @@ impl UnpackerModel {
         self.load_job.set_value(Some(job));
         self.spawn(async move {
             let loading = async move {
-                let loaded = long_job(move || load_package_vfs(&source).map_err(|err| err.to_string())).await;
+                let loaded = long_job(move || load_package_vfs(&source).map_err(|err| err.to_string()))
+                    .await
+                    .unwrap_or_else(|panicked| Err(panicked.to_string()));
                 if !current() {
                     return;
                 }
@@ -280,7 +282,9 @@ impl UnpackerModel {
                 });
                 let package = self.adopt_vfs(BrowserSource::Pkg, package_vfs.clone());
                 let assets = async move {
-                    let opened = long_job(move || load_assets_bin(&package_vfs).map_err(|err| err.to_string())).await;
+                    let opened = long_job(move || load_assets_bin(&package_vfs).map_err(|err| err.to_string()))
+                        .await
+                        .unwrap_or_else(|panicked| Err(panicked.to_string()));
                     if !current() {
                         return;
                     }
@@ -323,7 +327,10 @@ impl UnpackerModel {
                 return;
             }
 
-            pane.set_walked(walked);
+            match walked {
+                Ok(walked) => pane.set_walked(walked),
+                Err(err) => pane.set_failed(err.to_string()),
+            }
         }
     }
 
@@ -399,7 +406,11 @@ impl UnpackerModel {
                 });
                 self.extract.set(ExtractState::Running(progress));
             }
-            self.extract.set(ExtractState::finished(worker.await));
+            let finished = match worker.await {
+                Ok(result) => ExtractState::finished(result),
+                Err(err) => ExtractState::Failed(err.to_string()),
+            };
+            self.extract.set(finished);
         });
     }
 
@@ -466,7 +477,10 @@ impl UnpackerModel {
                 }
                 results.extend(hits);
             }
-            worker.await;
+            // The hits found before a panic stay listed.
+            if let Err(err) = worker.await {
+                tracing::warn!(%err, "unpacker: the search stopped");
+            }
             results.running.set(false);
         });
     }
@@ -542,7 +556,8 @@ impl UnpackerModel {
                 let json = viewer::decode_to_json(&path).map_err(|err| err.to_string())?;
                 std::fs::write(&target, json).map_err(|err| err.to_string())
             })
-            .await;
+            .await
+            .unwrap_or_else(|panicked| Err(panicked.to_string()));
             self.dump_status.set(Some(match written {
                 Ok(()) => t!("ui-unpacker-prototype_written").into_owned(),
                 Err(err) => err,
@@ -570,6 +585,7 @@ impl UnpackerModel {
                         .map_err(|err| GameParamsDumpError::Decode(err.to_string()))
                 })
             })
+            .flattened()
             .await;
             self.dump_status.set(Some(match written {
                 Ok(()) => t!("ui-unpacker-parameters_written").into_owned(),

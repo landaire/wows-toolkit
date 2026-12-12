@@ -35,11 +35,11 @@ use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::reactive::prelude::WithValue;
-use zgui::task::blocking;
 use zgui::task::spawn_local;
 use zgui::view::Timers;
 
 use crate::long_job::long_job;
+use crate::long_job::short_job;
 use crate::tabs::replays::browser::FolderId;
 use crate::tabs::replays::browser::LandingIndex;
 use crate::tabs::replays::browser::landed_indexed;
@@ -338,7 +338,8 @@ impl Arrivals {
             let wanted = Wanted { index: index.as_ref(), export: export.as_ref(), debug };
             read_landing(&reading, &game_data, personal_rating.as_deref(), wanted)
         })
-        .await?;
+        .await
+        .unwrap_or_else(|panicked| Err(ReplayLoadError::Panicked { report: panicked.report }))?;
 
         Ok(Some(read))
     }
@@ -395,7 +396,13 @@ impl Arrivals {
 
         workspace.under_tab(|| {
             spawn_local(async move {
-                let folder = blocking(move || ReplayFolder::from_app_install(Path::new(&wows_dir))).await;
+                let folder = match short_job(move || ReplayFolder::from_app_install(Path::new(&wows_dir))).await {
+                    Ok(folder) => folder,
+                    Err(err) => {
+                        tracing::warn!(%err, "sharing: the replays folder was not resolved, so nothing is swept");
+                        return;
+                    }
+                };
                 let unsent = contributor.unsent_in(folder).await;
                 tracing::info!(count = unsent.len(), "sharing: contributing the replays not yet sent");
                 let mut ineligible = Vec::new();

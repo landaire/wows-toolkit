@@ -25,6 +25,7 @@ use wows_toolkit_services::collab::CapPointId;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_services::collab::SessionBoard;
 use wows_toolkit_services::collab::UserId;
+use wows_toolkit_services::supervision::PanicReport;
 use wows_toolkit_viewmodel::tactics::naming;
 use wows_toolkit_viewmodel::tactics::preset;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
@@ -127,6 +128,12 @@ pub struct PickedShip {
     pub hulls: Vec<String>,
 }
 
+/// Map art a peer sent with a board, for the app to decode off the UI thread.
+pub struct PeerArt {
+    pub space: String,
+    pub png: Vec<u8>,
+}
+
 /// A message for the reader, which the app words and shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BoardNotice {
@@ -151,6 +158,10 @@ pub enum BoardNotice {
     ScanDone {
         added: usize,
         total: usize,
+    },
+    /// The walk stopped on an internal error; the board keeps the layouts it had.
+    ScanFailed {
+        report: PanicReport,
     },
     /// A peer's board was asked onto another map, which would make it a board of its own, while
     /// the session already holds `limit` boards.
@@ -259,6 +270,11 @@ pub struct Board {
     board_id: BoardId,
     /// The art a peer sent for this board, for a map this build has none of.
     peer_art: Option<Arc<image::RgbImage>>,
+    /// The art a peer sent, until the app takes it to decode off the UI thread.
+    pending_peer_art: Option<PeerArt>,
+    /// The map whose peer art is being decoded. Cleared when the board leaves that map, so art
+    /// that lands after is dropped.
+    awaiting_peer_art: Option<String>,
     /// What that map measures, sent with the art. Without it a world position cannot be placed on
     /// the board at all, and this build has nothing to read it from for a map it does not ship.
     peer_map_info: Option<MapInfo>,
@@ -365,6 +381,8 @@ impl Board {
             collab: CollabLink::default().on_board(board_id),
             board_id,
             peer_art: None,
+            pending_peer_art: None,
+            awaiting_peer_art: None,
             peer_map_info: None,
             owner: None,
             adopted_caps: None,
@@ -808,7 +826,7 @@ impl Board {
         self.replace_shapes(read.annotations.iter().map(preset::PresetAnnotation::to_annotation).collect());
         self.selected = None;
         self.adding = false;
-        self.peer_art = None;
+        self.forget_peer_art();
         self.peer_map_info = None;
         self.forget_history();
         self.announce_again();
@@ -892,6 +910,13 @@ impl Board {
 
     /// Takes what a walk found. The layouts, when it found any nothing had before, for the copy a
     /// board opened later starts from.
+    /// Ends a walk that stopped on an internal error.
+    pub fn fail_scan(&mut self, report: PanicReport) {
+        self.scanning = None;
+        self.notices.push(BoardNotice::ScanFailed { report });
+        self.changed();
+    }
+
     pub fn finish_scan(&mut self, outcome: ScanOutcome) -> Option<CapLayoutDb> {
         let ScanOutcome { found, fresh, total } = outcome;
         let added = fresh.len();
@@ -1191,20 +1216,17 @@ impl Board {
             self.maps.push(map.clone());
         }
         self.modes = modes(&self.layouts, map.map_id, self.game_data.as_ref());
+        let space = map.space.clone();
         self.map = Some(map);
         self.mode = None;
         // Already in the session by definition, so nothing is announced back.
         self.announced = true;
         self.peer_map_info = board.map.info.clone();
-        self.peer_art = board.map.art_png.as_ref().and_then(|png| match image::load_from_memory(png) {
-            Ok(art) => Some(Arc::new(art.to_rgb8())),
-            // Art that will not decode leaves the board drawn from this build's own, which is the
-            // state a board with no art sent is in.
-            Err(err) => {
-                tracing::warn!("tactics board: the art a peer sent could not be read: {err}");
-                None
-            }
-        });
+        self.forget_peer_art();
+        if let Some(png) = board.map.art_png {
+            self.awaiting_peer_art = Some(space.clone());
+            self.pending_peer_art = Some(PeerArt { space, png });
+        }
         self.follow_session();
         self.redraw();
     }
@@ -1229,6 +1251,30 @@ impl Board {
         let request = ArtRequest { space: map.space.clone(), game_data };
         self.pending_art = Some(request);
         self.announcing = Some(map);
+    }
+
+    /// The art a peer sent, to be decoded off the UI thread and handed to [`Self::adopt_peer_art`].
+    pub fn take_peer_art(&mut self) -> Option<PeerArt> {
+        self.pending_peer_art.take()
+    }
+
+    /// Draws with the art decoded for `space`, unless the board has left that map since. `None`
+    /// is art that could not be used, which leaves the board drawn from this build's own art, the
+    /// state a board with no art sent is in.
+    pub fn adopt_peer_art(&mut self, space: &str, art: Option<image::RgbImage>) {
+        if self.awaiting_peer_art.as_deref() != Some(space) {
+            return;
+        }
+        self.awaiting_peer_art = None;
+        let Some(art) = art else { return };
+        self.peer_art = Some(Arc::new(art));
+        self.redraw();
+    }
+
+    fn forget_peer_art(&mut self) {
+        self.peer_art = None;
+        self.pending_peer_art = None;
+        self.awaiting_peer_art = None;
     }
 
     /// The art an announcement is waiting for, to be read off the UI thread and handed to
@@ -2135,7 +2181,7 @@ impl Board {
         self.selected = None;
         self.map = Some(map);
         // A peer's art and measurements belong to the map that peer sent.
-        self.peer_art = None;
+        self.forget_peer_art();
         self.peer_map_info = None;
         self.forget_history();
         // A board is announced with the map it is on, so a different map is a different
