@@ -2852,6 +2852,7 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
         .unwrap_or_default();
 
     let camera_trajectories = read_camera_trajectories(ship_data);
+    let pingers = read_pingers(ship_data, &upgrade_data.inner());
 
     Vehicle::builder()
         .level(level)
@@ -2869,7 +2870,75 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
         .research(research)
         .maybe_origin_ship(origin_ship)
         .maybe_peculiarity(peculiarity)
+        .pingers(pingers)
         .build()
+}
+
+/// Pinger components keyed by the upgrade that mounts them. An upgrade listing
+/// more than one pinger (a hull offering both sonar modules) does not say
+/// which one is fitted, so it is left out; the `_Sonar` module that picks one
+/// is the key a fitted ship resolves through.
+fn read_pingers(ship_data: &pickled::Dict, upgrade_data: &pickled::Dict) -> HashMap<String, PingerParams> {
+    const COMP_PINGER: &str = "pinger";
+    const SECTOR_PARAMS: &str = "sectorParams";
+    const LIFETIME: &str = "lifetime";
+    const IS_RESETTABLE: &str = "isResettable";
+
+    let mut pingers = HashMap::new();
+    for (upgrade_name_val, upgrade_value) in upgrade_data.iter() {
+        let Some(upgrade_name) = upgrade_name_val.string_ref().map(|s| s.inner().clone()) else {
+            continue;
+        };
+        let Some(upgrade_dict) = upgrade_value.dict_or_object_dict() else {
+            continue;
+        };
+        let Some(components) = upgrade_dict.inner().get(&pk(keys::COMPONENTS)).and_then(|v| v.dict_or_object_dict())
+        else {
+            continue;
+        };
+        let names = components.inner().get(&pk(COMP_PINGER)).map(read_string_sequence).unwrap_or_default();
+        let [component_name] = names.as_slice() else {
+            continue;
+        };
+        let Some(component) = ship_data.get(&pk(component_name)).and_then(|v| v.dict_or_object_dict()) else {
+            continue;
+        };
+        let Some(sector_values) = component.inner().get(&pk(SECTOR_PARAMS)).map(|v| {
+            if let Some(list) = v.list_ref() {
+                list.inner().to_vec()
+            } else if let Some(tuple) = v.tuple_ref() {
+                tuple.inner().to_vec()
+            } else {
+                Vec::new()
+            }
+        }) else {
+            continue;
+        };
+
+        // A sector without a lifetime would shift every later hit onto the
+        // wrong sector, so such a component is dropped whole.
+        let sectors: Option<Vec<PingerSector>> = sector_values
+            .iter()
+            .map(|sector| {
+                let sector = sector.dict_or_object_dict()?;
+                let lifetime = read_float(&sector.inner(), LIFETIME)?;
+                Some(PingerSector::new(super::types::Seconds::new(lifetime)))
+            })
+            .collect();
+        let Some(sectors) = sectors.filter(|sectors| !sectors.is_empty()) else {
+            continue;
+        };
+
+        // A component without the flag is read as one Damage Control cannot clear.
+        let resettable = component
+            .inner()
+            .get(&pk(IS_RESETTABLE))
+            .and_then(|v| v.bool_ref().copied().or_else(|| v.i64_ref().map(|raw| *raw != 0)))
+            .unwrap_or(false);
+        pingers.insert(upgrade_name, PingerParams::new(sectors, resettable));
+    }
+
+    pingers
 }
 
 impl GameMetadataProvider {

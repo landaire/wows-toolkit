@@ -33,6 +33,9 @@ use wowsunpack::game_constants::DEFAULT_COMMON_CONSTANTS;
 use wowsunpack::game_constants::DEFAULT_SHIPS_CONSTANTS;
 use wowsunpack::game_params::convert::pickle_to_json;
 use wowsunpack::game_params::types::BigWorldDistance;
+use wowsunpack::game_params::types::Radians;
+use wowsunpack::game_params::types::Seconds;
+use wowsunpack::game_params::types::WorldDistance;
 use wowsunpack::game_types::DamageStatCategory;
 use wowsunpack::game_types::DamageStatWeapon;
 use wowsunpack::game_types::WeaponType;
@@ -1122,6 +1125,90 @@ pub struct ShotHit {
     pub terminal_ballistics: Option<TerminalBallisticsInfo>,
 }
 
+/// How far a pinger wave travels per second for each unit of its `speed`,
+/// in world units (`gPingerGlobalSpeed` in the client's `CommonPingerWave`).
+pub const PINGER_GLOBAL_SPEED: f32 = 2.75;
+
+/// A submarine sonar wave (from `receivePingerShots`).
+///
+/// The wave leaves `position` along `yaw`/`pitch` at
+/// `speed * PINGER_GLOBAL_SPEED` world units per second and stops once it has
+/// covered `distance` across the water plane, or at its matching
+/// [`PingerShotKill`].
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PingerShot {
+    /// The submarine that sent the wave.
+    pub owner_id: EntityId,
+    pub shot_id: ShotId,
+    /// Where the wave starts, in world coordinates; below zero underwater.
+    pub position: WorldPos,
+    /// Heading of travel: 0 is +Z, increasing toward +X.
+    pub yaw: Radians,
+    pub pitch: Radians,
+    pub speed: f32,
+    /// Distance the wave covers across the water plane before it ends.
+    pub distance: WorldDistance,
+    pub width: WorldDistance,
+    pub end_width: WorldDistance,
+}
+
+impl PingerShot {
+    /// World units per second the wave front moves.
+    pub fn real_speed(&self) -> f32 {
+        self.speed * PINGER_GLOBAL_SPEED
+    }
+}
+
+/// The client's `PingerHitType`: what a pinger wave ended on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub enum PingerHitType {
+    /// Terrain, an obstacle, or a ship that cannot be marked.
+    Miss,
+    /// An enemy ship, which the wave marks.
+    Enemy,
+    /// An enemy ship the wave reached without marking it.
+    EnemyImmune,
+}
+
+impl PingerHitType {
+    pub fn from_raw(raw: u8) -> Recognized<Self, u8> {
+        match raw {
+            0 => Recognized::Known(Self::Miss),
+            1 => Recognized::Known(Self::Enemy),
+            2 => Recognized::Known(Self::EnemyImmune),
+            other => Recognized::Unknown(other),
+        }
+    }
+}
+
+/// Where a pinger wave ended (from `receivePingerShotKills`). Names no
+/// victim: only the wave and where it stopped.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PingerShotKill {
+    pub owner_id: EntityId,
+    pub shot_id: ShotId,
+    pub position: WorldPos,
+    pub hit_type: Recognized<PingerHitType, u8>,
+}
+
+/// A wave-weapon hit on the recording player's own ship, as the server tells
+/// that ship (Vehicle `receiveWaveFromEnemy`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WaveHitFromEnemy {
+    /// The ship hit, which is the recording player's.
+    pub target: EntityId,
+    pub shooter: EntityId,
+    /// How long the mark lasts from now.
+    pub lifetime: Seconds,
+    /// Hits that built the mark, counting this one.
+    pub count: u8,
+    /// `None` for `NONE`.
+    pub weapon_type: Option<Recognized<WeaponType, u32>>,
+    /// Whether the ship's Damage Control clears the mark. `None` on builds
+    /// whose method carries no such argument.
+    pub resettable: Option<bool>,
+}
+
 /// Enumerates the "cruise states". See <https://github.com/lkolbly/wows-replays/issues/14#issuecomment-976784004>
 /// for more information.
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -1425,6 +1512,23 @@ pub enum DecodedPacketPayload<'replay, 'argtype, 'rawpacket> {
     ShotKills {
         avatar_id: AvatarId,
         hits: Vec<ShotHit>,
+    },
+    /// Submarine sonar waves sent.
+    PingerShots {
+        avatar_id: AvatarId,
+        shots: Vec<PingerShot>,
+    },
+    /// Submarine sonar waves that ended.
+    PingerShotKills {
+        avatar_id: AvatarId,
+        kills: Vec<PingerShotKill>,
+    },
+    /// The recording player's ship was hit by an enemy wave weapon.
+    WaveHitFromEnemy(WaveHitFromEnemy),
+    /// The recording player's ship cleared every resettable wave mark on it
+    /// (Damage Control), from Vehicle `resetResettableWaveEnemyHits`.
+    ResettableWaveHitsReset {
+        entity: EntityId,
     },
     /// Turret rotation sync for a ship
     GunSync {
@@ -2616,6 +2720,105 @@ where
                 }
                 DecodedPacketPayload::ShotKills { avatar_id: AvatarId::from(*entity_id), hits }
             }
+            "receivePingerShots" => {
+                let Some(ArgValue::Array(entries)) = args.first() else {
+                    return DecodedPacketPayload::EntityMethod(packet);
+                };
+                let mut shots = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let ArgValue::FixedDict(dict) = entry else {
+                        continue;
+                    };
+                    let (
+                        Some(owner_id),
+                        Some(shot_id),
+                        Some(ArgValue::Vector3((x, y, z))),
+                        Some(yaw),
+                        Some(pitch),
+                        Some(speed),
+                        Some(distance),
+                        Some(width),
+                        Some(end_width),
+                    ) = (
+                        dict.get("ownerID").and_then(ArgValue::as_i32),
+                        dict.get("shotID").and_then(ArgValue::as_u32),
+                        dict.get("pos"),
+                        dict.get("yaw").and_then(ArgValue::as_f32),
+                        dict.get("pitch").and_then(ArgValue::as_f32),
+                        dict.get("speed").and_then(ArgValue::as_f32),
+                        dict.get("distance").and_then(ArgValue::as_f32),
+                        dict.get("width").and_then(ArgValue::as_f32),
+                        dict.get("endWidth").and_then(ArgValue::as_f32),
+                    )
+                    else {
+                        continue;
+                    };
+                    shots.push(PingerShot {
+                        owner_id: EntityId::from(owner_id),
+                        shot_id: ShotId::from(shot_id),
+                        position: WorldPos::new(*x, *y, *z),
+                        yaw: Radians::from(yaw),
+                        pitch: Radians::from(pitch),
+                        speed,
+                        distance: WorldDistance::new(distance),
+                        width: WorldDistance::new(width),
+                        end_width: WorldDistance::new(end_width),
+                    });
+                }
+                DecodedPacketPayload::PingerShots { avatar_id: AvatarId::from(*entity_id), shots }
+            }
+            "receivePingerShotKills" => {
+                let Some(ArgValue::Array(entries)) = args.first() else {
+                    return DecodedPacketPayload::EntityMethod(packet);
+                };
+                let mut kills = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let ArgValue::FixedDict(dict) = entry else {
+                        continue;
+                    };
+                    let (Some(owner_id), Some(shot_id), Some(ArgValue::Vector3((x, y, z))), Some(hit_type)) = (
+                        dict.get("ownerID").and_then(ArgValue::as_i32),
+                        dict.get("shotID").and_then(ArgValue::as_u32),
+                        dict.get("pos"),
+                        dict.get("hitType").and_then(ArgValue::as_u32),
+                    ) else {
+                        continue;
+                    };
+                    let hit_type = match u8::try_from(hit_type) {
+                        Ok(raw) => PingerHitType::from_raw(raw),
+                        Err(_) => continue,
+                    };
+                    kills.push(PingerShotKill {
+                        owner_id: EntityId::from(owner_id),
+                        shot_id: ShotId::from(shot_id),
+                        position: WorldPos::new(*x, *y, *z),
+                        hit_type,
+                    });
+                }
+                DecodedPacketPayload::PingerShotKills { avatar_id: AvatarId::from(*entity_id), kills }
+            }
+            "receiveWaveFromEnemy" => {
+                // args: [shooterID PLAYER_ID, localPoint VECTOR3, side INT8, lifetime FLOAT,
+                //        currentWidth FLOAT, count UINT8, waveYaw FLOAT, ownerWeaponType WEAPON_TYPE,
+                //        isResettable BOOL]
+                let (Some(shooter), Some(lifetime), Some(count), Some(weapon_type)) = (
+                    args.first().and_then(ArgValue::as_i32),
+                    args.get(3).and_then(ArgValue::as_f32),
+                    args.get(5).and_then(ArgValue::as_u32).and_then(|count| u8::try_from(count).ok()),
+                    args.get(7).and_then(ArgValue::as_u32),
+                ) else {
+                    return DecodedPacketPayload::EntityMethod(packet);
+                };
+                DecodedPacketPayload::WaveHitFromEnemy(WaveHitFromEnemy {
+                    target: *entity_id,
+                    shooter: EntityId::from(shooter),
+                    lifetime: Seconds::new(lifetime),
+                    count,
+                    weapon_type: WeaponType::from_raw(weapon_type),
+                    resettable: args.get(8).and_then(ArgValue::as_u32).map(|flag| flag != 0),
+                })
+            }
+            "resetResettableWaveEnemyHits" => DecodedPacketPayload::ResettableWaveHitsReset { entity: *entity_id },
             "receiveTorpedoDirection" => {
                 // args: [ownerId PLAYER_ID, torpedoId SHOT_ID(UINT16), serverPos VECTOR3,
                 //        targetYaw FLOAT, targetDepth FLOAT, speedCoef FLOAT, curYawSpeed FLOAT,
@@ -3319,5 +3522,89 @@ mod convert_flat_dict_to_real_dict_tests {
 
         assert_eq!(result.len(), 1);
         assert_eq!(result.get(&3), Some(&Value::I64(42)));
+    }
+}
+
+#[cfg(test)]
+mod pinger_decode_tests {
+    use super::*;
+
+    fn assert_decoded(snapshot: &str, method: &'static str, entries: Vec<ArgValue<'static>>) {
+        assert_decoded_args(snapshot, method, vec![ArgValue::Array(entries)]);
+    }
+
+    fn assert_decoded_args(snapshot: &str, method: &'static str, args: Vec<ArgValue<'static>>) {
+        let decoder = PacketDecoder::builder().version(Version::base(15, 11, 0)).build();
+        let packet = EntityMethodPacket { entity_id: EntityId::from(512264u32), method, args };
+        let payload = DecodedPacketPayload::from_entity_method(&decoder, &packet);
+
+        insta::assert_yaml_snapshot!(snapshot, payload);
+    }
+
+    /// Values from a 15.11 replay: an enemy submarine's first pinger hit
+    /// (weapon type 6) on the recording player's ship, resettable, 25 s.
+    #[test]
+    fn wave_hit_on_own_ship_and_its_reset_decode() {
+        assert_decoded_args(
+            "wave_hit_from_enemy",
+            "receiveWaveFromEnemy",
+            vec![
+                ArgValue::Int32(522991),
+                ArgValue::Vector3((0.0, 0.005952835, 0.09715271)),
+                ArgValue::Int8(-1),
+                ArgValue::Float32(25.0),
+                ArgValue::Float32(40.0),
+                ArgValue::Uint8(1),
+                ArgValue::Float32(-1.5623399),
+                ArgValue::Uint8(6),
+                ArgValue::Uint8(1),
+            ],
+        );
+        assert_decoded_args("resettable_wave_hits_reset", "resetResettableWaveEnemyHits", Vec::new());
+    }
+
+    /// Values from a 15.11 replay: U-4501 pings at t=210.8 and the wave ends
+    /// on an enemy hull at t=212.3. An entry missing a field the wave needs is
+    /// dropped rather than read as zero.
+    #[test]
+    fn pinger_shots_and_kills_decode_by_field_name() {
+        let shot = ArgValue::FixedDict(HashMap::from([
+            ("distance", ArgValue::Float32(100.78362)),
+            ("endWidth", ArgValue::Float32(0.40601373)),
+            ("maxHeight", ArgValue::Float32(0.5)),
+            ("ownerID", ArgValue::Int32(512289)),
+            ("pitch", ArgValue::Float32(0.030937113)),
+            ("pos", ArgValue::Vector3((689.11084, -2.618949, -26.51292))),
+            ("shotID", ArgValue::Uint16(11)),
+            ("speed", ArgValue::Float32(22.0)),
+            ("width", ArgValue::Float32(0.8483443)),
+            ("yaw", ArgValue::Float32(0.1453797)),
+        ]));
+        let shot_without_speed = ArgValue::FixedDict(HashMap::from([
+            ("distance", ArgValue::Float32(10.0)),
+            ("endWidth", ArgValue::Float32(1.0)),
+            ("ownerID", ArgValue::Int32(512289)),
+            ("pitch", ArgValue::Float32(0.0)),
+            ("pos", ArgValue::Vector3((0.0, 0.0, 0.0))),
+            ("shotID", ArgValue::Uint16(12)),
+            ("width", ArgValue::Float32(1.0)),
+            ("yaw", ArgValue::Float32(0.0)),
+        ]));
+        let kill = |hit_type: u8, shot_id: u16| {
+            ArgValue::FixedDict(HashMap::from([
+                ("hitNormal", ArgValue::Vector3((-0.9773068, -0.193_092, -0.087_103_59))),
+                ("hitType", ArgValue::Uint8(hit_type)),
+                ("ownerID", ArgValue::Int32(512289)),
+                ("pos", ArgValue::Vector3((700.98944, -0.03181716, 56.238))),
+                ("shotID", ArgValue::Uint16(shot_id)),
+            ]))
+        };
+
+        assert_decoded("pinger_shots", "receivePingerShots", vec![shot, shot_without_speed]);
+        assert_decoded(
+            "pinger_shot_kills",
+            "receivePingerShotKills",
+            vec![kill(1, 11), kill(0, 12), kill(2, 13), kill(9, 14)],
+        );
     }
 }

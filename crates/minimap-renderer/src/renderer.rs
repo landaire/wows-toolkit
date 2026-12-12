@@ -64,6 +64,8 @@ use crate::draw_command::RibbonCount;
 use crate::draw_command::RowShade;
 use crate::draw_command::STATS_RIBBON_CELL_W;
 use crate::draw_command::STATS_RIBBON_ROW_H;
+use crate::draw_command::SUBMARINE_PALETTE;
+use crate::draw_command::Seconds;
 use crate::draw_command::ShipConfigCircleKind;
 use crate::draw_command::ShipVisibility;
 use crate::map_data;
@@ -404,6 +406,9 @@ pub struct MinimapRenderer<'a> {
     // Caches populated lazily from controller state
     squadron_info: HashMap<PlaneId, SquadronInfo>,
     player_species: HashMap<EntityId, String>,
+    /// Each submarine's place in the color handout and its color, assigned
+    /// once from the roster sorted by team and entity id.
+    submarine_colors: HashMap<EntityId, (u8, [u8; 3])>,
     player_names: HashMap<EntityId, String>,
     ship_param_ids: HashMap<EntityId, GameParamId>,
     ship_display_names: HashMap<EntityId, String>,
@@ -494,6 +499,7 @@ impl<'a> MinimapRenderer<'a> {
             options,
             squadron_info: HashMap::new(),
             player_species: HashMap::new(),
+            submarine_colors: HashMap::new(),
             player_names: HashMap::new(),
             ship_param_ids: HashMap::new(),
             ship_display_names: HashMap::new(),
@@ -720,6 +726,21 @@ impl<'a> MinimapRenderer<'a> {
                 }
             }
         }
+        // Sorted rather than taken in map order, so the colors stay put for
+        // the whole replay and every perspective of it.
+        let mut submarines: Vec<(i64, EntityId)> = players
+            .iter()
+            .filter(|(_, player)| player.vehicle().species().and_then(|s| s.known()) == Some(&Species::Submarine))
+            .map(|(entity_id, player)| (player.initial_state().team_id(), *entity_id))
+            .collect();
+        submarines.sort_unstable();
+        self.submarine_colors = submarines
+            .into_iter()
+            .enumerate()
+            .map(|(order, (_, entity_id))| {
+                (entity_id, (order as u8, SUBMARINE_PALETTE[order % SUBMARINE_PALETTE.len()]))
+            })
+            .collect();
         // Determine the recording player's raw team_id and entity_id
         if self.self_team_id.is_none() {
             for (entity_id, player) in players {
@@ -1532,6 +1553,27 @@ impl<'a> MinimapRenderer<'a> {
             }
         }
 
+        // 3b. Submarine sonar waves
+        if self.options.show_pingers {
+            for wave in controller.pinger_waves() {
+                let Some(front) = wave.front_at(clock) else {
+                    continue;
+                };
+                let owner = wave.shot.owner_id;
+                // Skip rather than guess when the owner is not a submarine of the roster.
+                let Some(&(_, color)) = self.submarine_colors.get(&owner) else {
+                    continue;
+                };
+                commands.push(DrawCommand::PingerWave {
+                    owner_id: owner,
+                    shot_id: wave.shot.shot_id,
+                    origin: map_info.world_to_minimap(wave.shot.position, MINIMAP_SIZE),
+                    front: map_info.world_to_minimap(front, MINIMAP_SIZE),
+                    color,
+                });
+            }
+        }
+
         // 4. Smoke screens
         if self.options.show_smoke {
             for smoke in controller.smoke_screens().values() {
@@ -1710,6 +1752,51 @@ impl<'a> MinimapRenderer<'a> {
             }
         }
 
+        // Sonar marks sit under the marked ship's icon, where the ship is drawn.
+        if self.options.show_pingers {
+            // One ring per submarine marking a ship, innermost first in color
+            // order, so the stack keeps its order from frame to frame.
+            let mut marks: Vec<_> = controller
+                .ping_marks()
+                .iter()
+                .filter(|(_, mark)| mark.marked_at <= clock && clock < mark.expires_at)
+                .filter_map(|(key, mark)| {
+                    let &(order, color) = self.submarine_colors.get(&key.owner)?;
+                    Some((key.target, order, key.owner, mark, color))
+                })
+                .collect();
+            marks.sort_by_key(|(target, order, ..)| (*target, *order));
+            let mut stack = 0u8;
+            let mut previous_target = None;
+            for (target, _, owner, mark, color) in marks {
+                stack = if previous_target == Some(target) { stack.saturating_add(1) } else { 0 };
+                previous_target = Some(target);
+                if dead_ships.get(&target).is_some_and(|dead| clock >= dead.clock) {
+                    continue;
+                }
+                let detected = minimap_positions.get(&target).is_some_and(|mm| mm.visible);
+                let pos = if detected {
+                    self.resolve_ship_px(target, &map_info, &ship_positions, &minimap_positions)
+                } else {
+                    minimap_positions.get(&target).map(|mm| map_info.normalized_to_minimap(&mm.pos, MINIMAP_SIZE))
+                };
+                let Some(pos) = pos else {
+                    continue;
+                };
+                commands.push(DrawCommand::PingedShip {
+                    entity_id: target,
+                    owner_id: owner,
+                    pos,
+                    stack,
+                    hits: mark.hits,
+                    remaining: Seconds::new(mark.expires_at - clock),
+                    lifetime: mark.lifetime,
+                    age: Seconds::new(clock - mark.marked_at),
+                    color,
+                });
+            }
+        }
+
         for entity_id in &all_ship_ids {
             // Render any entity that we know is a ship (from arena state, vehicle
             // entity, or previously resolved species) OR that has a minimap position
@@ -1815,6 +1902,11 @@ impl<'a> MinimapRenderer<'a> {
                             has_hp_bar,
                         });
                     }
+                    if self.options.show_pingers
+                        && let Some(&(_, color)) = self.submarine_colors.get(entity_id)
+                    {
+                        commands.push(DrawCommand::SubmarineColor { entity_id: *entity_id, pos: px, color });
+                    }
                 }
             } else {
                 // Undetected — use minimap position (last known)
@@ -1839,6 +1931,11 @@ impl<'a> MinimapRenderer<'a> {
                     is_disconnected,
                     name_color: None,
                 });
+                if self.options.show_pingers
+                    && let Some(&(_, color)) = self.submarine_colors.get(entity_id)
+                {
+                    commands.push(DrawCommand::SubmarineColor { entity_id: *entity_id, pos: px, color });
+                }
             }
         }
 
@@ -3313,6 +3410,7 @@ mod ship_layer_tests {
     use super::MinimapRenderer;
     use crate::DrawCommand;
     use crate::RenderOptions;
+    use crate::draw_command::SUBMARINE_PALETTE;
     use crate::map_data::MapInfo;
 
     fn replay_meta() -> ReplayMeta {
@@ -3478,5 +3576,60 @@ mod ship_layer_tests {
                 }
             }
         }
+    }
+
+    /// A sonar wave sent at t=2 is drawn from where it was sent to where its
+    /// front is at the render clock, and not at all before it starts or once
+    /// its front has covered its distance.
+    #[test]
+    fn pinger_wave_front_follows_the_render_clock() {
+        let meta = replay_meta();
+        let metadata = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("empty game metadata");
+        let owner = EntityId::from(9u32);
+        let mut world = BattleWorld::new(&meta, &metadata, None);
+        // Heading north (yaw 0) at 20 * 2.75 = 55 world units a second for 110 units.
+        let shot = ArgValue::FixedDict(HashMap::from([
+            ("distance", ArgValue::Float32(110.0)),
+            ("endWidth", ArgValue::Float32(1.0)),
+            ("ownerID", ArgValue::Int32(owner.raw() as i32)),
+            ("pitch", ArgValue::Float32(0.0)),
+            ("pos", ArgValue::Vector3((0.0, -2.0, 0.0))),
+            ("shotID", ArgValue::Uint16(4)),
+            ("speed", ArgValue::Float32(20.0)),
+            ("width", ArgValue::Float32(1.0)),
+            ("yaw", ArgValue::Float32(0.0)),
+        ]));
+        process(
+            &mut world,
+            PacketType::EntityMethod(EntityMethodPacket {
+                entity_id: EntityId::from(1u32),
+                method: "receivePingerShots",
+                args: vec![ArgValue::Array(vec![shot])],
+            }),
+        );
+
+        let mut renderer = MinimapRenderer::new(
+            Some(MapInfo { space_size: 5000 }),
+            &metadata,
+            Version::from_client_exe(&meta.clientVersionFromExe),
+            RenderOptions::default(),
+        );
+        renderer.submarine_colors.insert(owner, (0, SUBMARINE_PALETTE[0]));
+
+        let mut wave_at = |clock: f32| {
+            renderer.render_clock = Some(GameClock(clock));
+            renderer.draw_frame(&world.view()).into_iter().find_map(|command| match command {
+                DrawCommand::PingerWave { origin, front, .. } => Some((origin, front)),
+                _ => None,
+            })
+        };
+
+        assert!(wave_at(2.1).is_none(), "the client holds a wave back for its start delay");
+        let (origin, front) = wave_at(2.0 + 0.15 + 1.0).expect("a second in, the wave is out");
+        // 55 world units at 768 px over a 5000-unit space, toward the top of the map.
+        let pixels = 55.0 * 768.0 / 5000.0;
+        assert!((front.x - origin.x).abs() < 0.01);
+        assert!((origin.y - front.y - pixels).abs() < 0.01, "{origin:?} -> {front:?}");
+        assert!(wave_at(2.0 + 0.15 + 2.1).is_none(), "the front stops after its 110 units");
     }
 }

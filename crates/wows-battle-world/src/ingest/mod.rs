@@ -7,13 +7,16 @@ pub mod consumables;
 pub mod entities;
 pub mod hydrophone;
 pub mod match_state;
+pub mod pinger;
 pub mod positions;
 pub mod projectiles;
 pub mod vehicles;
 pub mod zones;
 
 use bevy_ecs::world::World;
+use wows_replays::analyzer::decoder::Consumable;
 use wows_replays::analyzer::decoder::DecodedPacketPayload;
+use wows_replays::analyzer::decoder::Recognized;
 use wows_replays::game_constants::GameConstants;
 use wows_replays::types::GameClock;
 use wowsunpack::data::ResourceLoader;
@@ -150,7 +153,10 @@ pub fn dispatch<G: ResourceLoader>(
             match_state::handle_battle_end(winning_team, finish_type, clock, world);
         }
         DecodedPacketPayload::Consumable { entity, consumable, duration, usage_params } => {
-            consumables::handle_consumable(entity, consumable.clone(), duration, usage_params, clock, world);
+            if consumable == Recognized::Known(Consumable::DamageControl) {
+                pinger::clear_resettable_marks(entity, world);
+            }
+            consumables::handle_consumable(entity, consumable, duration, usage_params, clock, world);
         }
         DecodedPacketPayload::DetectedByHydrophone { detected } => {
             hydrophone::handle_detection(detected, world, clock);
@@ -188,6 +194,18 @@ pub fn dispatch<G: ResourceLoader>(
         }
         DecodedPacketPayload::ShotKills { avatar_id, hits } => {
             projectiles::handle_shot_kills(avatar_id, hits, clock, world, options);
+        }
+        DecodedPacketPayload::PingerShots { avatar_id: _, shots } => {
+            pinger::handle_pinger_shots(shots, clock, world);
+        }
+        DecodedPacketPayload::PingerShotKills { avatar_id: _, kills } => {
+            pinger::handle_pinger_shot_kills(kills, clock, world, resources);
+        }
+        DecodedPacketPayload::WaveHitFromEnemy(hit) => {
+            pinger::handle_wave_hit_from_enemy(hit, clock, world, resources);
+        }
+        DecodedPacketPayload::ResettableWaveHitsReset { entity } => {
+            pinger::clear_resettable_marks(entity, world);
         }
         DecodedPacketPayload::GunSync { entity_id, weapon_type, gun_id, yaw, .. } => {
             vehicles::handle_gun_sync(entity_id, weapon_type, gun_id, yaw, world);

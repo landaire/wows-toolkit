@@ -1433,6 +1433,73 @@ pub fn draw_command_to_shapes(
             shapes.push(Shape::circle_stroke(center, r, Stroke::new(stroke_w, outline_color)));
         }
 
+        DrawCommand::PingerWave { origin, front, color, .. } => {
+            use wows_minimap_renderer::draw_command::PINGER_FRONT_ALPHA;
+            use wows_minimap_renderer::draw_command::PINGER_FRONT_WIDTH;
+            use wows_minimap_renderer::draw_command::PINGER_TRACE_ALPHA;
+            use wows_minimap_renderer::draw_command::PINGER_TRACE_WIDTH;
+            use wows_minimap_renderer::draw_command::PingerWaveFront;
+
+            shapes.push(Shape::LineSegment {
+                points: [transform.minimap_to_screen(origin), transform.minimap_to_screen(front)],
+                stroke: Stroke::new(
+                    transform.scale_stroke(PINGER_TRACE_WIDTH),
+                    color_from_rgba(*color, PINGER_TRACE_ALPHA),
+                ),
+            });
+            if let Some(wave) = PingerWaveFront::new(*origin, *front) {
+                let points: Vec<Pos2> = wave.points.iter().map(|at| transform.minimap_to_screen(at)).collect();
+                let stroke = Stroke::new(
+                    transform.scale_stroke(PINGER_FRONT_WIDTH),
+                    color_from_rgba(*color, PINGER_FRONT_ALPHA),
+                );
+                shapes.push(Shape::line(points, stroke));
+            }
+        }
+
+        DrawCommand::PingedShip { pos, stack, hits, remaining, lifetime, age, color, .. } => {
+            use wows_minimap_renderer::draw_command::PING_MARK_ARC_ALPHA;
+            use wows_minimap_renderer::draw_command::PING_MARK_HALO_ALPHA;
+            use wows_minimap_renderer::draw_command::PING_MARK_RING_ALPHA;
+            use wows_minimap_renderer::draw_command::PingMarkRing;
+
+            let ring = PingMarkRing::new(*pos, *stack, *remaining, *lifetime, *age);
+            let center = transform.minimap_to_screen(&ring.center);
+            let radius = transform.scale_distance(ring.radius);
+            let width = transform.scale_stroke(ring.width);
+            shapes.push(Shape::circle_filled(center, radius, color_from_rgba(*color, PING_MARK_HALO_ALPHA)));
+            shapes.push(Shape::circle_stroke(
+                center,
+                radius,
+                Stroke::new(width, color_from_rgba(*color, PING_MARK_RING_ALPHA)),
+            ));
+            if !ring.countdown.is_empty() {
+                let points: Vec<Pos2> = ring.countdown.iter().map(|at| transform.minimap_to_screen(at)).collect();
+                shapes.push(Shape::line(points, Stroke::new(width, color_from_rgba(*color, PING_MARK_ARC_ALPHA))));
+            }
+
+            let badge = transform.minimap_to_screen(&ring.badge);
+            shapes.push(Shape::circle_filled(
+                badge,
+                transform.scale_distance(ring.badge_radius),
+                color_from_rgb(*color),
+            ));
+            let font = egui::FontId::proportional(transform.scale_distance(9.0));
+            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(hits.to_string(), font, Color32::BLACK));
+            let corner = badge - galley.size() / 2.0;
+            shapes.push(Shape::galley(corner, galley, Color32::BLACK));
+        }
+
+        DrawCommand::SubmarineColor { pos, color, .. } => {
+            use wows_minimap_renderer::draw_command::submarine_color_bar;
+            use wows_minimap_renderer::map_data::MinimapPos;
+
+            let (left, top, width, height) = submarine_color_bar(*pos);
+            let min = transform.minimap_to_screen(&MinimapPos { x: left, y: top });
+            let max = transform.minimap_to_screen(&MinimapPos { x: left + width, y: top + height });
+            shapes.push(Shape::rect_filled(Rect::from_min_max(min, max), 0.0, color_from_rgb(*color)));
+        }
+
         DrawCommand::PatrolRadius { pos, radius_px, color, alpha, .. } => {
             let center = transform.minimap_to_screen(pos);
             let r = transform.scale_distance(*radius_px as f32);

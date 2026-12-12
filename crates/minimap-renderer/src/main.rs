@@ -110,6 +110,10 @@ struct Args {
     #[arg(long, alias = "no-turret-direction")]
     no_camera_direction: bool,
 
+    /// Hide submarine sonar waves and the ships they mark
+    #[arg(long)]
+    no_pingers: bool,
+
     /// Hide selected armament/ammo type below ship icons
     #[arg(long)]
     no_armament: bool,
@@ -375,6 +379,7 @@ fn main() -> Result<(), Report> {
         no_capture_points: args.no_capture_points,
         no_buildings: args.no_buildings,
         no_camera_direction: args.no_camera_direction,
+        no_pingers: args.no_pingers,
         no_armament: args.no_armament,
         no_kill_feed: args.no_kill_feed,
         no_chat: args.no_chat,

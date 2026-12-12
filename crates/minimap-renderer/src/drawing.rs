@@ -2696,6 +2696,9 @@ fn is_map_command(cmd: &DrawCommand) -> bool {
             | DrawCommand::Plane { .. }
             | DrawCommand::ConsumableRadius { .. }
             | DrawCommand::SubmarineSurveillanceRadius { .. }
+            | DrawCommand::PingerWave { .. }
+            | DrawCommand::PingedShip { .. }
+            | DrawCommand::SubmarineColor { .. }
             | DrawCommand::PatrolRadius { .. }
             | DrawCommand::ConsumableIcons { .. }
             | DrawCommand::PositionTrail { .. }
@@ -2998,6 +3001,84 @@ impl RenderTarget for ImageTarget {
                 draw_filled_circle(&mut self.map_layer, x, y, radius, *color, *alpha);
                 // Outline for visibility
                 draw_circle_outline(&mut self.map_layer, x, y, radius, *color, 0.5, 2.0);
+            }
+            DrawCommand::PingerWave { origin, front, color, .. } => {
+                draw_line(
+                    &mut self.map_layer,
+                    view.x(origin.x),
+                    view.y(origin.y),
+                    view.x(front.x),
+                    view.y(front.y),
+                    *color,
+                    crate::draw_command::PINGER_TRACE_ALPHA,
+                    crate::draw_command::PINGER_TRACE_WIDTH,
+                );
+                if let Some(shape) = crate::draw_command::PingerWaveFront::new(*origin, *front) {
+                    let points: Vec<(f32, f32)> = shape.points.iter().map(|p| (view.x(p.x), view.y(p.y))).collect();
+                    let alpha = (crate::draw_command::PINGER_FRONT_ALPHA * 255.0).round() as u8;
+                    draw_run(
+                        &mut self.map_layer,
+                        &points,
+                        false,
+                        false,
+                        [color[0], color[1], color[2], alpha],
+                        crate::draw_command::PINGER_FRONT_WIDTH,
+                    );
+                }
+            }
+            DrawCommand::PingedShip { pos, stack, hits, remaining, lifetime, age, color, .. } => {
+                let ring = crate::draw_command::PingMarkRing::new(*pos, *stack, *remaining, *lifetime, *age);
+                let x = view.x(ring.center.x);
+                let y = view.y(ring.center.y);
+                let radius = view.length(ring.radius);
+                draw_filled_circle(
+                    &mut self.map_layer,
+                    x,
+                    y,
+                    radius,
+                    *color,
+                    crate::draw_command::PING_MARK_HALO_ALPHA,
+                );
+                draw_circle_outline(
+                    &mut self.map_layer,
+                    x,
+                    y,
+                    radius,
+                    *color,
+                    crate::draw_command::PING_MARK_RING_ALPHA,
+                    ring.width,
+                );
+                let points: Vec<(f32, f32)> = ring.countdown.iter().map(|p| (view.x(p.x), view.y(p.y))).collect();
+                let alpha = (crate::draw_command::PING_MARK_ARC_ALPHA * 255.0).round() as u8;
+                draw_run(&mut self.map_layer, &points, false, false, [color[0], color[1], color[2], alpha], ring.width);
+
+                let badge_x = view.x(ring.badge.x);
+                let badge_y = view.y(ring.badge.y);
+                draw_filled_circle(&mut self.map_layer, badge_x, badge_y, view.length(ring.badge_radius), *color, 1.0);
+                let label = hits.to_string();
+                let (font, scale) = self.fonts.font_and_scale(&label, 9.0 * grow);
+                let (width, height) = text_size(scale, font, &label);
+                draw_text(
+                    &mut self.map_layer,
+                    [0, 0, 0],
+                    (badge_x - width as f32 / 2.0).round() as i32,
+                    (badge_y - height as f32 / 2.0).round() as i32,
+                    scale,
+                    font,
+                    &label,
+                );
+            }
+            DrawCommand::SubmarineColor { pos, color, .. } => {
+                let (left, top, width, height) = crate::draw_command::submarine_color_bar(*pos);
+                draw_filled_rect(
+                    &mut self.map_layer,
+                    view.x(left),
+                    view.y(top),
+                    view.length(width),
+                    view.length(height),
+                    *color,
+                    1.0,
+                );
             }
             DrawCommand::PatrolRadius { pos, radius_px, color, alpha, .. } => {
                 let x = view.x(pos.x);

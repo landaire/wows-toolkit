@@ -79,6 +79,10 @@ use crate::resources::DeadShips;
 use crate::resources::EntityIndex;
 use crate::resources::KillLog;
 use crate::resources::MatchState;
+use crate::resources::PingMark;
+use crate::resources::PingMarkKey;
+use crate::resources::PingerWave;
+use crate::resources::Pingers;
 use crate::resources::PlayerIndex;
 use crate::resources::ScoringRules as ScoringRulesResource;
 use crate::resources::SelfStats;
@@ -382,6 +386,19 @@ impl<'w> BattleView<'w> {
                 ProjectileState::Artillery { .. } => None,
             })
             .collect()
+    }
+
+    /// Submarine sonar waves in the order sent, including some whose front
+    /// has already stopped. Where a front is at a clock, if it is still moving,
+    /// is [`PingerWave::front_at`].
+    pub fn pinger_waves(&self) -> &'w [PingerWave] {
+        &self.world.resource::<Pingers>().waves
+    }
+
+    /// Ships marked by a submarine's sonar, keyed by submarine and ship. A
+    /// mark may have lapsed since the last packet; compare its `expires_at`.
+    pub fn ping_marks(&self) -> &'w HashMap<PingMarkKey, PingMark> {
+        &self.world.resource::<Pingers>().marks
     }
 
     /// Buff zone states (arms race powerup drops) keyed by entity id.

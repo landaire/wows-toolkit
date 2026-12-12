@@ -1801,6 +1801,7 @@ ui-renderer-settings-capture_points = Capture Points
 ui-renderer-settings-consumables = Consumables
 ui-renderer-settings-submarine_surveillance = Submarine Surveillance
 ui-renderer-settings-submarine_status = Submarine Battery and Depth
+ui-renderer-settings-pingers = Submarine Sonar Pings
 ui-renderer-settings-planes = Planes
 ui-renderer-settings-smoke = Smoke
 ui-renderer-settings-torpedoes = Torpedoes

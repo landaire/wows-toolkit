@@ -11,10 +11,12 @@ use wows_replays::types::GameParamId;
 use wows_replays::types::PlaneId;
 use wows_replays::types::TimeRemaining;
 pub use wowsunpack::game_params::types::Meters;
+pub use wowsunpack::game_params::types::Seconds;
 use wowsunpack::game_types::AdvantageLevel;
 use wowsunpack::game_types::BattleResult;
 use wowsunpack::game_types::FinishType;
 pub use wowsunpack::game_types::Ribbon;
+use wowsunpack::game_types::ShotId;
 
 use crate::map_data::MinimapPos;
 
@@ -76,6 +78,151 @@ impl CameraDirectionWedge {
     pub fn corners(&self) -> [MinimapPos; 3] {
         [self.left, self.tip, self.right]
     }
+}
+
+/// Opacity of a pinger wave's trace back to where it was sent. Shared by
+/// every render backend.
+pub const PINGER_TRACE_ALPHA: f32 = 0.35;
+
+/// Stroke width of a pinger wave's trace, in screen pixels.
+pub const PINGER_TRACE_WIDTH: f32 = 1.5;
+
+/// Opacity of a pinger wave's front. Shared by every render backend.
+pub const PINGER_FRONT_ALPHA: f32 = 1.0;
+
+/// Stroke width of a pinger wave's front, in screen pixels: thick enough to
+/// read at video resolution.
+pub const PINGER_FRONT_WIDTH: f32 = 3.0;
+
+/// Opacity of a ping mark's full ring, under the arc that counts it down.
+pub const PING_MARK_RING_ALPHA: f32 = 0.4;
+
+/// Opacity of the arc counting a ping mark down.
+pub const PING_MARK_ARC_ALPHA: f32 = 1.0;
+
+/// Opacity of the halo filling a ping mark's ring.
+pub const PING_MARK_HALO_ALPHA: f32 = 0.14;
+
+/// How long a fresh ping mark pulses, thicker than it settles to.
+pub const PING_MARK_PULSE: Seconds = Seconds::new(1.5);
+
+/// Colors handed to submarines in roster order, so the waves and marks of
+/// several submarines read apart. None is a team color or a consumable
+/// radius color.
+pub const SUBMARINE_PALETTE: [[u8; 3]; 8] = [
+    [0, 200, 255],
+    [255, 215, 0],
+    [255, 80, 220],
+    [160, 120, 255],
+    [255, 150, 40],
+    [150, 255, 80],
+    [235, 235, 235],
+    [255, 150, 170],
+];
+
+/// The front of a [`DrawCommand::PingerWave`] as drawn, in minimap pixels: an
+/// arc about where the wave was sent, through its front and across its path,
+/// the way a sonar ripple spreads.
+#[derive(Debug, Clone)]
+pub struct PingerWaveFront {
+    pub points: Vec<MinimapPos>,
+}
+
+impl PingerWaveFront {
+    /// `None` while the front still sits on its origin, where it has no
+    /// heading to draw across.
+    pub fn new(origin: MinimapPos, front: MinimapPos) -> Option<Self> {
+        // Half the arc's span across the path, and the widest it may open
+        // close to the origin, where a short radius would curl it round.
+        const HALF_SPAN: f32 = 6.0;
+        const MAX_HALF_ANGLE: f32 = std::f32::consts::FRAC_PI_3;
+        const SEGMENTS: usize = 8;
+
+        let radius = ((front.x - origin.x).powi(2) + (front.y - origin.y).powi(2)).sqrt();
+        if radius < 0.5 {
+            return None;
+        }
+
+        let heading = (front.y - origin.y).atan2(front.x - origin.x);
+        let half_angle = (HALF_SPAN / radius).min(MAX_HALF_ANGLE.sin()).asin();
+        Some(Self { points: arc_points(origin, radius, heading - half_angle, 2.0 * half_angle, SEGMENTS) })
+    }
+}
+
+/// A [`DrawCommand::PingedShip`] as drawn, in minimap pixels: a thick ring in
+/// the submarine's color around the ship with a faint halo inside, an arc
+/// along it that shrinks clockwise from the top as the mark runs out, and a
+/// badge with the hit count. Each submarine marking one ship gets its own
+/// ring outside the last and its own place for the badge.
+#[derive(Debug, Clone)]
+pub struct PingMarkRing {
+    pub center: MinimapPos,
+    pub radius: f32,
+    /// Stroke width of the ring and its countdown arc, in screen pixels.
+    pub width: f32,
+    /// The countdown arc. Empty once the mark has run out.
+    pub countdown: Vec<MinimapPos>,
+    pub badge: MinimapPos,
+    pub badge_radius: f32,
+}
+
+impl PingMarkRing {
+    pub fn new(center: MinimapPos, stack: u8, remaining: Seconds, lifetime: Seconds, age: Seconds) -> Self {
+        const FIRST_RADIUS: f32 = crate::ICON_SIZE as f32 * 0.75;
+        const RING_GAP: f32 = 5.0;
+        const WIDTH: f32 = 3.0;
+        const PULSE_EXTRA_WIDTH: f32 = 3.0;
+        const SEGMENTS: usize = 40;
+        const BADGE_RADIUS: f32 = 5.0;
+        // Badges start at the upper right and step clockwise per ring.
+        const BADGE_FIRST_ANGLE: f32 = -std::f32::consts::FRAC_PI_4;
+        const BADGE_STEP: f32 = 0.6;
+
+        let radius = FIRST_RADIUS + f32::from(stack) * RING_GAP;
+        let pulse = 1.0 - (age.value() / PING_MARK_PULSE.value()).clamp(0.0, 1.0);
+        let width = WIDTH + PULSE_EXTRA_WIDTH * pulse;
+        let fraction =
+            if lifetime.value() > 0.0 { (remaining.value() / lifetime.value()).clamp(0.0, 1.0) } else { 0.0 };
+        // Clockwise on screen from the top; minimap y grows downward.
+        let countdown = if fraction > 0.0 {
+            arc_points(center, radius, -std::f32::consts::FRAC_PI_2, std::f32::consts::TAU * fraction, SEGMENTS)
+        } else {
+            Vec::new()
+        };
+        let badge_angle = BADGE_FIRST_ANGLE + f32::from(stack) * BADGE_STEP;
+        let badge_distance = radius + BADGE_RADIUS;
+        let badge = MinimapPos {
+            x: center.x + badge_distance * badge_angle.cos(),
+            y: center.y + badge_distance * badge_angle.sin(),
+        };
+
+        Self { center, radius, width, countdown, badge, badge_radius: BADGE_RADIUS }
+    }
+}
+
+/// The bar under a submarine's labels in its color, in minimap pixels, so a
+/// reader can tell whose waves and marks are whose. `(left, top, width,
+/// height)`.
+pub fn submarine_color_bar(pos: MinimapPos) -> (f32, f32, f32, f32) {
+    const WIDTH: f32 = crate::ICON_SIZE as f32 * 1.2;
+    const HEIGHT: f32 = 3.0;
+    // Just under the labels, which end 14 px above the icon's center.
+    const ABOVE_CENTER: f32 = 14.0;
+
+    (pos.x - WIDTH / 2.0, pos.y - ABOVE_CENTER, WIDTH, HEIGHT)
+}
+
+/// Points along an arc in minimap space, `start` and `sweep` in radians with
+/// y growing downward, so a positive sweep turns clockwise on screen.
+fn arc_points(center: MinimapPos, radius: f32, start: f32, sweep: f32, segments: usize) -> Vec<MinimapPos> {
+    let steps = ((segments as f32 * sweep.abs() / std::f32::consts::TAU).ceil() as usize).max(2);
+
+    (0..=steps)
+        .map(|step| {
+            let angle = start + sweep * step as f32 / steps as f32;
+            MinimapPos { x: center.x + radius * angle.cos(), y: center.y + radius * angle.sin() }
+        })
+        .collect()
 }
 
 /// The type of building icon to display on the minimap.
@@ -750,6 +897,31 @@ pub enum DrawCommand {
         depth: Meters,
         has_hp_bar: bool,
     },
+    /// A submarine's sonar wave on its way, in the submarine's color: a faint
+    /// trace from where it was sent to its front, and its front as a
+    /// [`PingerWaveFront`].
+    PingerWave { owner_id: EntityId, shot_id: ShotId, origin: MinimapPos, front: MinimapPos, color: [u8; 3] },
+    /// A ship a submarine's sonar has marked, drawn as a [`PingMarkRing`] in
+    /// the submarine's color.
+    PingedShip {
+        entity_id: EntityId,
+        owner_id: EntityId,
+        pos: MinimapPos,
+        /// Which of the marks on this ship this is, innermost first, in the
+        /// order the submarines' colors were handed out.
+        stack: u8,
+        /// Hits that built the mark: each further hit uses the next, longer,
+        /// sector of the submarine's pinger.
+        hits: u8,
+        remaining: Seconds,
+        lifetime: Seconds,
+        /// Time since the latest hit.
+        age: Seconds,
+        color: [u8; 3],
+    },
+    /// A submarine's color, as a [`submarine_color_bar`] under its labels, so
+    /// its waves and marks can be told from other submarines'.
+    SubmarineColor { entity_id: EntityId, pos: MinimapPos, color: [u8; 3] },
 }
 
 /// What a drawn annotation is, in minimap space.

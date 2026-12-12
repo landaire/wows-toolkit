@@ -2,8 +2,9 @@
 //!
 //! A bake keeps a frame every half second of game time or coarser, and playback and an export
 //! draw many times between two of them. What changes continuously (ships and what is drawn at
-//! them, planes, shells, torpedoes, smoke and capture progress) is taken the part of the way from
-//! the earlier frame to the later one that the clock has reached, and the game timer counts on.
+//! them, planes, shells, torpedoes, sonar waves, smoke and capture progress) is taken the part of
+//! the way from the earlier frame to the later one that the clock has reached, and the game timer
+//! counts on.
 //! Everything else is drawn as the earlier frame has it, so a kill, a ribbon or a chat line shows
 //! once the frame that recorded it is reached.
 
@@ -11,12 +12,14 @@ use std::collections::HashMap;
 
 use wows_minimap_renderer::ShipVisibility;
 use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::timer_countdown;
 use wows_minimap_renderer::map_data::MinimapPos;
 use wows_replays::types::ElapsedClock;
 use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_replays::types::PlaneId;
+use wows_replays::types::ShotId;
 use wows_replays::types::TimeRemaining;
 
 use crate::replay_render::track::FrameIndex;
@@ -88,6 +91,7 @@ impl FrameMotion {
         motion.follow_ships(commands, next);
         motion.follow_planes(commands, next);
         motion.follow_tracers(commands, next);
+        motion.follow_pinger_waves(commands, next);
         motion.follow_torpedoes(commands, next, span);
         motion.follow_smoke(commands, next);
         motion.follow_captures(commands, next);
@@ -185,6 +189,8 @@ impl FrameMotion {
                 | DrawCommand::ConsumableRadius { entity_id, .. }
                 | DrawCommand::SubmarineSurveillanceRadius { entity_id, .. }
                 | DrawCommand::SubmarineStatus { entity_id, .. }
+                | DrawCommand::PingedShip { entity_id, .. }
+                | DrawCommand::SubmarineColor { entity_id, .. }
                 | DrawCommand::ConsumableIcons { entity_id, .. }
                 | DrawCommand::ShipConfigCircle { entity_id, .. } => {
                     ships.get(entity_id).map(|ship| Shift { turn: 0.0, ..*ship })
@@ -363,6 +369,40 @@ impl FrameMotion {
             }
         }
     }
+
+    /// Sonar waves, each paired with the same wave in the next frame, whose front moves on along
+    /// its path.
+    fn follow_pinger_waves(&mut self, commands: &[DrawCommand], next: &[DrawCommand]) {
+        let ahead: HashMap<(EntityId, ShotId), (usize, MinimapPos)> = next
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                DrawCommand::PingerWave { owner_id, shot_id, front, .. } => {
+                    Some(((*owner_id, *shot_id), (index, *front)))
+                }
+                _ => None,
+            })
+            .collect();
+
+        let mut paired_ahead: Vec<usize> = Vec::new();
+        for (step, command) in self.steps.iter_mut().zip(commands) {
+            let DrawCommand::PingerWave { owner_id, shot_id, front, .. } = command else { continue };
+            *step = match ahead.get(&(*owner_id, *shot_id)) {
+                Some((index, later)) => {
+                    paired_ahead.push(*index);
+                    Step::Moves(Shift::between(*front, *later))
+                }
+                None => Step::Leaves,
+            };
+        }
+
+        let before = commands.partition_point(|command| Layer::of(command) <= Layer::PingerWaves);
+        for (index, _) in ahead.values() {
+            if !paired_ahead.contains(index) {
+                self.arrivals.push(Arrival { before, index: *index });
+            }
+        }
+    }
 }
 
 /// Ends each trail where its ship is drawn, part of the way to the next baked frame, so the trail
@@ -464,12 +504,14 @@ struct Puff {
 }
 
 /// Where a command falls in the order the renderer emits a frame in, as far as placing a shell,
-/// torpedo or smoke puff that arrives between frames among the base frame's commands goes.
+/// torpedo, sonar wave or smoke puff that arrives between frames among the base frame's commands
+/// goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Layer {
     BeforeShells,
     Shells,
     Torpedoes,
+    PingerWaves,
     Smoke,
     After,
 }
@@ -488,6 +530,7 @@ impl Layer {
             | DrawCommand::SecondaryShotTracer { .. }
             | DrawCommand::SecondaryShotTracerTip { .. } => Self::Shells,
             DrawCommand::Torpedo { .. } => Self::Torpedoes,
+            DrawCommand::PingerWave { .. } => Self::PingerWaves,
             DrawCommand::Smoke { .. } => Self::Smoke,
             _ => Self::After,
         }
@@ -502,6 +545,17 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
         Step::Leaves if fraction >= HALFWAY => return None,
         Step::Moves(shift) => shift_by(&mut command, shift, fraction),
         Step::Stays | Step::Leaves => count_on(&mut command, past),
+    }
+
+    // A sonar mark runs out, and its pulse fades, on the game clock whether
+    // or not its ship moves.
+    if let DrawCommand::PingedShip { remaining, age, .. } = &mut command {
+        let left = remaining.value() - past;
+        if left <= 0.0 {
+            return None;
+        }
+        *remaining = Seconds::new(left);
+        *age = Seconds::new(age.value() + past);
     }
 
     Some(command)
@@ -528,11 +582,14 @@ fn shift_by(command: &mut DrawCommand, shift: Shift, fraction: f32) {
         | DrawCommand::ConsumableRadius { pos, .. }
         | DrawCommand::SubmarineSurveillanceRadius { pos, .. }
         | DrawCommand::SubmarineStatus { pos, .. }
+        | DrawCommand::PingedShip { pos, .. }
+        | DrawCommand::SubmarineColor { pos, .. }
         | DrawCommand::ConsumableIcons { pos, .. }
         | DrawCommand::ShipConfigCircle { pos, .. }
         | DrawCommand::Plane { pos, .. }
         | DrawCommand::PatrolRadius { pos, .. }
         | DrawCommand::Torpedo { pos, .. } => nudge(pos, shift.dx, shift.dy),
+        DrawCommand::PingerWave { front, .. } => nudge(front, shift.dx, shift.dy),
         DrawCommand::Smoke { pos, radius, alpha, .. } => {
             nudge(pos, shift.dx, shift.dy);
             *radius += (shift.grow * fraction).round() as i32;

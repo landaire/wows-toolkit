@@ -1,0 +1,39 @@
+---
+source: crates/wows-replays/src/analyzer/decoder/decode.rs
+expression: payload
+---
+PingerShotKills:
+  avatar_id: 512264
+  kills:
+    - owner_id: 512289
+      shot_id: 11
+      position:
+        x: 700.98944
+        y: -0.03181716
+        z: 56.238
+      hit_type:
+        Known: Enemy
+    - owner_id: 512289
+      shot_id: 12
+      position:
+        x: 700.98944
+        y: -0.03181716
+        z: 56.238
+      hit_type:
+        Known: Miss
+    - owner_id: 512289
+      shot_id: 13
+      position:
+        x: 700.98944
+        y: -0.03181716
+        z: 56.238
+      hit_type:
+        Known: EnemyImmune
+    - owner_id: 512289
+      shot_id: 14
+      position:
+        x: 700.98944
+        y: -0.03181716
+        z: 56.238
+      hit_type:
+        Unknown: 9

@@ -17,6 +17,8 @@ use wows_replays::analyzer::battle_controller::state::ScoringRules as ScoringRul
 use wows_replays::analyzer::battle_controller::state::TeamScore;
 use wows_replays::analyzer::decoder::DamageStatEntry;
 use wows_replays::analyzer::decoder::FinishType;
+use wows_replays::analyzer::decoder::PingerHitType;
+use wows_replays::analyzer::decoder::PingerShot;
 use wows_replays::analyzer::decoder::Recognized;
 use wows_replays::analyzer::decoder::TorpedoData;
 use wows_replays::types::ArenaId;
@@ -26,6 +28,7 @@ use wows_replays::types::GameParamId;
 use wows_replays::types::TeamId;
 use wows_replays::types::WorldPos;
 use wows_replays::types::WorldPos2D;
+use wowsunpack::game_params::types::WorldDistance;
 use wowsunpack::game_types::BattleStage;
 use wowsunpack::game_types::DamageStatCategory;
 use wowsunpack::game_types::DamageStatWeapon;
@@ -287,6 +290,118 @@ pub enum HydrophoneContactPosition {
     Zone { zone_id: Option<u8>, position: WorldPos2D, broadcast: bool },
     /// From `SUBMARINE_HYDROPHONE_TARGET_INFO`: full pose and ship identity.
     Pose { params_id: GameParamId, position: WorldPos, yaw: f32, pitch: f32 },
+}
+
+/// Submarine sonar (pinger) waves in flight and the ships they have marked.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct Pingers {
+    /// Waves in the order they were sent. A wave whose front has stopped (see
+    /// [`PingerWave::ends_at`]) is dropped at the next pinger packet.
+    pub waves: Vec<PingerWave>,
+    /// Marks keyed by the submarine that pinged and the ship it marked.
+    pub marks: HashMap<PingMarkKey, PingMark>,
+}
+
+impl Pingers {
+    /// Drop waves whose front stopped and marks that lapsed by `clock`.
+    pub fn expire(&mut self, clock: GameClock) {
+        self.waves.retain(|wave| wave.ends_at() > clock);
+        self.marks.retain(|_, mark| mark.expires_at > clock);
+    }
+}
+
+/// One pinger wave as the client was sent it, and where it stopped if the
+/// server said.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PingerWave {
+    pub shot: PingerShot,
+    pub fired_at: GameClock,
+    /// Where the wave ended, once its `receivePingerShotKills` arrived.
+    pub end: Option<PingerWaveEnd>,
+}
+
+/// The client starts drawing a wave this long after it arrives
+/// (`START_DELAY` in `ClientPingerWave`).
+pub const PINGER_START_DELAY: Seconds = Seconds::new(0.15);
+
+impl PingerWave {
+    /// Unit heading of travel across the water plane, as (x, z).
+    pub fn heading(&self) -> (f32, f32) {
+        (self.shot.yaw.sin(), self.shot.yaw.cos())
+    }
+
+    /// How far across the water plane the front goes before it stops: to the
+    /// point it ended at when that is known, else its full distance.
+    pub fn stop_distance(&self) -> WorldDistance {
+        let full = self.shot.distance;
+        let Some(end) = &self.end else {
+            return full;
+        };
+
+        // The client kills a wave once its front passes the end point along
+        // its heading, so the end counts by how far along that heading it lies.
+        let (dx, dz) = self.heading();
+        let along = (end.position.x - self.shot.position.x) * dx + (end.position.z - self.shot.position.z) * dz;
+        WorldDistance::new(along.clamp(0.0, full.value()))
+    }
+
+    /// When the front stops.
+    pub fn ends_at(&self) -> GameClock {
+        let speed = self.shot.real_speed();
+        let travel = if speed > 0.0 { self.stop_distance().value() / speed } else { 0.0 };
+
+        self.fired_at + (PINGER_START_DELAY.value() + travel)
+    }
+
+    /// Where the front is at `clock`, on the water plane at the wave's start
+    /// height. `None` before the wave starts and once it has stopped.
+    ///
+    /// The front moves at the wave's full speed across the water plane. A
+    /// wave sent from depth climbs at its pitch until it surfaces and runs
+    /// flat from there; the pitches seen are a few hundredths of a radian, so
+    /// the climb costs less than a tenth of a percent of the distance.
+    pub fn front_at(&self, clock: GameClock) -> Option<WorldPos> {
+        let moving_for = clock - self.fired_at - PINGER_START_DELAY.value();
+        if moving_for < 0.0 {
+            return None;
+        }
+
+        let travelled = moving_for * self.shot.real_speed();
+        if travelled >= self.stop_distance().value() {
+            return None;
+        }
+
+        let (dx, dz) = self.heading();
+        let origin = self.shot.position;
+        Some(WorldPos::new(origin.x + dx * travelled, origin.y, origin.z + dz * travelled))
+    }
+}
+
+/// Where a pinger wave stopped.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PingerWaveEnd {
+    pub clock: GameClock,
+    pub position: WorldPos,
+    pub hit_type: Recognized<PingerHitType, u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PingMarkKey {
+    pub owner: EntityId,
+    pub target: EntityId,
+}
+
+/// A ship marked by a submarine's sonar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PingMark {
+    /// Hits that built this mark: 1 for the first sector, 2 for the second.
+    pub hits: u8,
+    pub marked_at: GameClock,
+    /// The lifetime of the sector this hit uses.
+    pub lifetime: Seconds,
+    pub expires_at: GameClock,
+    /// Whether the marked ship's Damage Control clears this mark.
+    pub resettable: bool,
 }
 
 /// Name of the `Vehicle` property carrying the burn bitmask.

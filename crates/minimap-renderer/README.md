@@ -119,6 +119,7 @@ minimap_renderer \
 | `--no-capture-points` | Hide capture zones |
 | `--no-buildings` | Hide building markers |
 | `--no-camera-direction` | Hide camera/look direction indicators |
+| `--no-pingers` | Hide submarine sonar waves and marked ships |
 | `--no-armament` | Hide selected armament/ammo type |
 | `--show-trails` | Show position trail heatmap |
 | `--no-dead-trails` | Hide trails for dead ships |

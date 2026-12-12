@@ -37,6 +37,7 @@ use crate::resources::KillLog;
 use crate::resources::MatchState;
 use crate::resources::MetadataPlayers;
 use crate::resources::PendingDropParams;
+use crate::resources::Pingers;
 use crate::resources::PlaneIndex;
 use crate::resources::PlayerIndex;
 use crate::resources::PresenceLog;
@@ -289,6 +290,7 @@ fn insert_empty_resources(world: &mut World) {
     world.insert_resource(ActiveTorpedoOrder::default());
     world.insert_resource(SelfStats::default());
     world.insert_resource(Hydrophone::default());
+    world.insert_resource(Pingers::default());
     world.insert_resource(CapturePointOrder::default());
     world.insert_resource(WeatherZoneOrder::default());
     world.insert_resource(InteractiveZoneIndex::default());

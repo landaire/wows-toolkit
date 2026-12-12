@@ -52,6 +52,12 @@ pub const TOGGLES: &[Toggle] = &[
         write: |o, _, v| o.show_smoke = v,
     },
     Toggle {
+        id: "renderer-opt-pingers",
+        label_key: "ui-renderer-settings-pingers",
+        read: |o, _| o.show_pingers,
+        write: |o, _, v| o.show_pingers = v,
+    },
+    Toggle {
         id: "renderer-opt-consumables",
         label_key: "ui-renderer-settings-consumables",
         read: |o, _| o.show_consumables,

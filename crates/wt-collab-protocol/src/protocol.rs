@@ -21,7 +21,7 @@ pub use wowsunpack::game_types::EntityId;
 ///
 /// Bump this whenever the wire format changes. Mismatched clients fail at the
 /// QUIC handshake instead of reaching rkyv deserialization.
-pub const COLLAB_ALPN: &[u8] = b"/wows-toolkit-collab/6";
+pub const COLLAB_ALPN: &[u8] = b"/wows-toolkit-collab/7";
 
 /// Retired ALPNs kept for protocol fixtures. They are not offered because this
 /// wire layout cannot project render options or frames to those schemas.
@@ -538,6 +538,7 @@ pub enum DisplayOptionField {
     ShowSelfHydro,
     ShowSubmarineSurveillance,
     ShowSubmarineStatus,
+    ShowPingers,
 }
 
 // ─── Serializable render options ────────────────────────────────────────────
@@ -581,6 +582,7 @@ pub struct CollabRenderOptions {
     pub show_self_hydro_range: bool,
     pub show_submarine_surveillance: bool,
     pub show_submarine_status: bool,
+    pub show_pingers: bool,
 }
 
 impl CollabRenderOptions {
@@ -621,6 +623,7 @@ impl CollabRenderOptions {
             show_self_hydro_range: saved.show_self_hydro_range,
             show_submarine_surveillance: saved.show_submarine_surveillance,
             show_submarine_status: saved.show_submarine_status,
+            show_pingers: saved.show_pingers,
         }
     }
 
@@ -662,6 +665,7 @@ impl CollabRenderOptions {
             show_self_hydro_range: false,
             show_submarine_surveillance: options.show_submarine_surveillance,
             show_submarine_status: options.show_submarine_status,
+            show_pingers: options.show_pingers,
         }
     }
 
@@ -695,6 +699,7 @@ impl CollabRenderOptions {
         options.show_score_timer = self.show_score_timer;
         options.show_submarine_surveillance = self.show_submarine_surveillance;
         options.show_submarine_status = self.show_submarine_status;
+        options.show_pingers = self.show_pingers;
         *show_dead_ships = self.show_dead_ships;
     }
 
@@ -742,6 +747,7 @@ impl CollabRenderOptions {
         cmp!(show_self_hydro_range, ShowSelfHydro);
         cmp!(show_submarine_surveillance, ShowSubmarineSurveillance);
         cmp!(show_submarine_status, ShowSubmarineStatus);
+        cmp!(show_pingers, ShowPingers);
         out
     }
 
@@ -782,6 +788,7 @@ impl CollabRenderOptions {
             DisplayOptionField::ShowSelfHydro => self.show_self_hydro_range = value,
             DisplayOptionField::ShowSubmarineSurveillance => self.show_submarine_surveillance = value,
             DisplayOptionField::ShowSubmarineStatus => self.show_submarine_status = value,
+            DisplayOptionField::ShowPingers => self.show_pingers = value,
         }
     }
 }

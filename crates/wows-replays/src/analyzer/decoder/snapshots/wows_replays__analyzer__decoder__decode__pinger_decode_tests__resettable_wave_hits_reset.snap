@@ -1,0 +1,6 @@
+---
+source: crates/wows-replays/src/analyzer/decoder/decode.rs
+expression: payload
+---
+ResettableWaveHitsReset:
+  entity: 512264

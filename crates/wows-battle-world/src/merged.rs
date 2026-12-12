@@ -437,6 +437,10 @@ fn is_cross_perspective_method(method: &str) -> bool {
         method,
         "receiveArtilleryShots"
             | "receiveTorpedoes"
+            | "receivePingerShots"
+            | "receivePingerShotKills"
+            | "receiveWaveFromEnemy"
+            | "resetResettableWaveEnemyHits"
             | "receiveTorpedoDirection"
             | "receive_addMinimapSquadron"
             | "receive_removeMinimapSquadron"

@@ -1,0 +1,19 @@
+---
+source: crates/wows-replays/src/analyzer/decoder/decode.rs
+expression: payload
+---
+PingerShots:
+  avatar_id: 512264
+  shots:
+    - owner_id: 512289
+      shot_id: 11
+      position:
+        x: 689.11084
+        y: -2.618949
+        z: -26.51292
+      yaw: 0.1453797
+      pitch: 0.030937113
+      speed: 22
+      distance: 100.78362
+      width: 0.8483443
+      end_width: 0.40601373

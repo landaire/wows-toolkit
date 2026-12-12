@@ -340,6 +340,25 @@ fn normalize(cmd: &DrawCommand) -> String {
                 depth.value()
             )
         }
+        DrawCommand::PingerWave { owner_id, shot_id, origin, front, color } => {
+            format!(
+                "PingerWave owner={owner_id:?} shot={shot_id} origin={} front={} color={color:?}",
+                fmt_pos(*origin),
+                fmt_pos(*front)
+            )
+        }
+        DrawCommand::PingedShip { entity_id, owner_id, pos, stack, hits, remaining, lifetime, age, color } => {
+            format!(
+                "PingedShip eid={entity_id:?} owner={owner_id:?} pos={} stack={stack} hits={hits} remaining={:.1} lifetime={:.1} age={:.1} color={color:?}",
+                fmt_pos(*pos),
+                remaining.value(),
+                lifetime.value(),
+                age.value()
+            )
+        }
+        DrawCommand::SubmarineColor { entity_id, pos, color } => {
+            format!("SubmarineColor eid={entity_id:?} pos={} color={color:?}", fmt_pos(*pos))
+        }
         // Drawn by a reader, not by the battle, so a replay played back through
         // this driver never produces one. Described anyway, because the match is
         // exhaustive and a new command must not go unnoticed.

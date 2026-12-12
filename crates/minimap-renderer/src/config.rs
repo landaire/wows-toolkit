@@ -30,6 +30,7 @@ pub struct RenderOptions {
     pub show_consumables: bool,
     pub show_submarine_surveillance: bool,
     pub show_submarine_status: bool,
+    pub show_pingers: bool,
     pub show_armament: bool,
     pub show_trails: bool,
     pub show_dead_trails: bool,
@@ -71,6 +72,7 @@ impl Default for RenderOptions {
             show_consumables: true,
             show_submarine_surveillance: true,
             show_submarine_status: true,
+            show_pingers: true,
             show_armament: false,
             show_trails: false,
             show_dead_trails: true,
@@ -116,6 +118,7 @@ pub struct CliOverrides {
     pub no_capture_points: bool,
     pub no_buildings: bool,
     pub no_camera_direction: bool,
+    pub no_pingers: bool,
     pub no_armament: bool,
     pub no_kill_feed: bool,
     pub no_chat: bool,
@@ -160,6 +163,7 @@ pub struct RendererConfig {
     pub show_consumables: bool,
     pub show_submarine_surveillance: bool,
     pub show_submarine_status: bool,
+    pub show_pingers: bool,
     // New features (default false)
     pub show_armament: bool,
     pub show_trails: bool,
@@ -200,6 +204,7 @@ impl Default for RendererConfig {
             show_timer: true,
             show_kill_feed: true,
             show_chat: true,
+            show_pingers: true,
             show_consumables: true,
             show_submarine_surveillance: true,
             show_submarine_status: true,
@@ -263,6 +268,7 @@ impl RendererConfig {
             show_score: self.show_score,
             show_timer: self.show_timer,
             show_kill_feed: self.show_kill_feed,
+            show_pingers: self.show_pingers,
             show_chat: self.show_chat,
             show_consumables: self.show_consumables,
             show_submarine_surveillance: self.show_submarine_surveillance,
@@ -344,6 +350,9 @@ show_submarine_surveillance = true
 # Show submarine dive capacity and depth
 show_submarine_status = true
 
+# Show submarine sonar waves and the ships they mark
+show_pingers = true
+
 # Show selected armament/ammo type below ship icons (e.g. AP, HE, SAP, Torp)
 show_armament = true
 
@@ -393,6 +402,9 @@ video_length = 60
         }
         if overrides.no_player_names {
             self.show_player_names = false;
+        }
+        if overrides.no_pingers {
+            self.show_pingers = false;
         }
         if overrides.no_ship_names {
             self.show_ship_names = false;
@@ -480,6 +492,9 @@ pub fn should_draw_command(cmd: &DrawCommand, opts: &RenderOptions, show_dead_sh
         DrawCommand::ConsumableRadius { .. } => opts.show_consumables,
         DrawCommand::SubmarineSurveillanceRadius { .. } => opts.show_submarine_surveillance,
         DrawCommand::SubmarineStatus { .. } => opts.show_submarine_status,
+        DrawCommand::PingerWave { .. } | DrawCommand::PingedShip { .. } | DrawCommand::SubmarineColor { .. } => {
+            opts.show_pingers
+        }
         DrawCommand::PatrolRadius { .. } => opts.show_planes,
         DrawCommand::ConsumableIcons { .. } => opts.show_consumables,
         DrawCommand::PositionTrail { .. } => opts.show_trails || opts.show_speed_trails,

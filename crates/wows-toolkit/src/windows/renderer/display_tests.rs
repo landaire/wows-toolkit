@@ -20,6 +20,7 @@ use wows_minimap_renderer::draw_command::KillFeedEntry;
 use wows_minimap_renderer::draw_command::Meters;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
+use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
 use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_minimap_renderer::drawing::SidePanelLayout;
@@ -27,6 +28,7 @@ use wows_minimap_renderer::toggles::TOGGLES;
 use wows_minimap_renderer::trail::BakedTrails;
 use wows_replays::ReplayFile;
 use wows_replays::types::PlaneId;
+use wows_replays::types::ShotId;
 use wows_toolkit_replay_data::frame::BgraFrame;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::LoadedGameData;
@@ -75,6 +77,15 @@ const MAP_SWITCHES: &[DisplaySwitch] = &[
     DisplaySwitch {
         id: "renderer-opt-submarine-status",
         visible: |cmd| matches!(cmd, DrawCommand::SubmarineStatus { .. }),
+    },
+    DisplaySwitch {
+        id: "renderer-opt-pingers",
+        visible: |cmd| {
+            matches!(
+                cmd,
+                DrawCommand::PingerWave { .. } | DrawCommand::PingedShip { .. } | DrawCommand::SubmarineColor { .. }
+            )
+        },
     },
     DisplaySwitch { id: "renderer-opt-capture-points", visible: |cmd| matches!(cmd, DrawCommand::CapturePoint { .. }) },
     DisplaySwitch { id: "renderer-opt-buildings", visible: |cmd| matches!(cmd, DrawCommand::Building { .. }) },
@@ -535,6 +546,13 @@ fn map_commands() -> Vec<DrawCommand> {
         DrawCommand::ShotTracer { from: pos(300.0, 470.0), to: pos(350.0, 480.0), color },
         DrawCommand::ShotTracerTip { at: pos(350.0, 480.0), color: [255, 100, 60] },
         DrawCommand::Torpedo { pos: pos(450.0, 430.0), color },
+        DrawCommand::PingerWave {
+            owner_id: EntityId::from(3u32),
+            shot_id: ShotId::from(11u32),
+            origin: pos(420.0, 600.0),
+            front: pos(440.0, 560.0),
+            color,
+        },
         DrawCommand::Smoke { pos: pos(580.0, 255.0), radius: 28, color, alpha: 0.5 },
         DrawCommand::CameraDirection {
             entity_id,
@@ -569,6 +587,18 @@ fn map_commands() -> Vec<DrawCommand> {
             depth: Meters::new(30.0),
             has_hp_bar: true,
         },
+        DrawCommand::PingedShip {
+            entity_id,
+            owner_id: EntityId::from(3u32),
+            pos: SHIP_POSITION,
+            stack: 0,
+            hits: 2,
+            remaining: Seconds::new(40.0),
+            lifetime: Seconds::new(65.0),
+            age: Seconds::new(5.0),
+            color: [255, 0, 0],
+        },
+        DrawCommand::SubmarineColor { entity_id, pos: SHIP_POSITION, color: [0, 200, 255] },
         DrawCommand::SubmarineSurveillanceRadius {
             entity_id,
             pos: SHIP_POSITION,

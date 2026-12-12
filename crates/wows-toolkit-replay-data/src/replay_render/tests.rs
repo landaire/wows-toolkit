@@ -35,6 +35,7 @@ use wows_minimap_renderer::draw_command::RosterConsumable;
 use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
+use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
@@ -2171,6 +2172,35 @@ fn submarine_layers_have_independent_display_switches() {
     (toggle("renderer-opt-submarine-status").write)(&mut options, &mut dead, false);
     assert!(!should_draw_command(&status, &options, dead));
     assert!(should_draw_command(&consumable, &options, dead));
+}
+
+/// A sonar mark counts down on the game clock between baked frames, even on
+/// a ship that stays put, and is gone once it runs out.
+#[test]
+fn a_ping_mark_counts_down_between_frames() {
+    let mut track = track(vec![10.0, 12.0]);
+    let mark = DrawCommand::PingedShip {
+        entity_id: EntityId::from(1u32),
+        owner_id: EntityId::from(2u32),
+        pos: MinimapPos { x: 100.0, y: 100.0 },
+        stack: 0,
+        hits: 1,
+        remaining: Seconds::new(1.5),
+        lifetime: Seconds::new(25.0),
+        age: Seconds::new(0.0),
+        color: [255, 0, 0],
+    };
+    track.frames[0] = vec![mark];
+    let remaining_at = |clock: f32| {
+        moved_to(&track, clock).iter().find_map(|command| match command {
+            DrawCommand::PingedShip { remaining, .. } => Some(remaining.value()),
+            _ => None,
+        })
+    };
+
+    assert_eq!(remaining_at(10.0), Some(1.5));
+    assert!(remaining_at(11.0).is_some_and(|left| (left - 0.5).abs() < 1e-4));
+    assert_eq!(remaining_at(11.6), None, "the mark ran out before the next frame");
 }
 
 /// The rosters and the stats panel compete for the same gutters, so turning

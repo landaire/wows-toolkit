@@ -1,0 +1,12 @@
+---
+source: crates/wows-replays/src/analyzer/decoder/decode.rs
+expression: payload
+---
+WaveHitFromEnemy:
+  target: 512264
+  shooter: 522991
+  lifetime: 25
+  count: 1
+  weapon_type:
+    Known: Pinger
+  resettable: true
