@@ -116,4 +116,16 @@ mod version_consumable_tests {
         // The modern layout is much larger than the legacy one.
         assert!(common.consumable_types().len() > 40);
     }
+
+    #[test]
+    fn support_consumables_resolve_per_build() {
+        let mut common = CommonConstants::defaults();
+        apply_version_consumables(&mut common, v(15, 11, 0, 13699633));
+        assert_eq!(common.consumable_type(61), Some("tacticalBuffGunBoost"));
+        assert_eq!(common.consumable_type(64), Some("tacticalBuffHeal"));
+
+        let mut common = CommonConstants::defaults();
+        apply_version_consumables(&mut common, v(15, 5, 0, 12668706));
+        assert_eq!(common.consumable_type(60), Some("tacticalBuffHeal"));
+    }
 }

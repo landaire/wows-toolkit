@@ -2012,6 +2012,17 @@ pub enum Consumable {
     Any,
     All,
     Special,
+    TacticalBuffHeal,
+    TacticalBuffGunBoost,
+    TacticalBuffAuxBoost,
+    TacticalBuffHealConsumableReload,
+    TacticalFireExtinguishing,
+    AuxTorpBooster,
+    SmokeGeneratorHeal,
+    SmokePlaneHeal,
+    ShieldRegeneration,
+    AllyShieldRegeneration,
+    RadarEvent,
 }
 
 impl Consumable {
@@ -2079,6 +2090,17 @@ impl Consumable {
             "Any" => Recognized::Known(Self::Any),
             "All" => Recognized::Known(Self::All),
             "Special" => Recognized::Known(Self::Special),
+            "tacticalBuffHeal" => Recognized::Known(Self::TacticalBuffHeal),
+            "tacticalBuffGunBoost" => Recognized::Known(Self::TacticalBuffGunBoost),
+            "tacticalBuffAuxBoost" => Recognized::Known(Self::TacticalBuffAuxBoost),
+            "tacticalBuffHealConsumableReload" => Recognized::Known(Self::TacticalBuffHealConsumableReload),
+            "tacticalFireExtinguishing" => Recognized::Known(Self::TacticalFireExtinguishing),
+            "auxTorpBooster" => Recognized::Known(Self::AuxTorpBooster),
+            "smokeGeneratorHeal" => Recognized::Known(Self::SmokeGeneratorHeal),
+            "smokePlaneHeal" => Recognized::Known(Self::SmokePlaneHeal),
+            "shieldRegeneration" => Recognized::Known(Self::ShieldRegeneration),
+            "allyShieldRegeneration" => Recognized::Known(Self::AllyShieldRegeneration),
+            "rlsEvent" => Recognized::Known(Self::RadarEvent),
             other => Recognized::Unknown(other.to_string()),
         }
     }
@@ -2143,6 +2165,17 @@ impl Consumable {
             Self::Any => "Any",
             Self::All => "All",
             Self::Special => "Special",
+            Self::TacticalBuffHeal => "tacticalBuffHeal",
+            Self::TacticalBuffGunBoost => "tacticalBuffGunBoost",
+            Self::TacticalBuffAuxBoost => "tacticalBuffAuxBoost",
+            Self::TacticalBuffHealConsumableReload => "tacticalBuffHealConsumableReload",
+            Self::TacticalFireExtinguishing => "tacticalFireExtinguishing",
+            Self::AuxTorpBooster => "auxTorpBooster",
+            Self::SmokeGeneratorHeal => "smokeGeneratorHeal",
+            Self::SmokePlaneHeal => "smokePlaneHeal",
+            Self::ShieldRegeneration => "shieldRegeneration",
+            Self::AllyShieldRegeneration => "allyShieldRegeneration",
+            Self::RadarEvent => "rlsEvent",
         }
     }
 }
