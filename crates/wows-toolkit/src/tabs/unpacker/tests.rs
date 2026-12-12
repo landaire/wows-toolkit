@@ -296,7 +296,7 @@ fn the_queue_panel_holds_the_destination_beside_the_listing() {
 #[test]
 fn the_browsers_say_there_is_no_game_data_when_the_directory_is_unset() {
     let tab = UnpackerWindow::open(options());
-    assert!(tab.shown("unpacker-pkg-empty"), "the package pane says why it is empty");
+    assert!(tab.shown("no-game-dir"), "the package pane says why it is empty");
     assert!(!tab.shown("unpacker-pkg-filter"), "the filter appears only once a VFS is loaded");
 }
 
