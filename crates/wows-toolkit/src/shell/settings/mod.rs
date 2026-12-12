@@ -491,7 +491,7 @@ pub fn SettingsButton(shell: Shell) -> impl IntoView {
             TooltipTrigger {
                 Button(
                     variant = ButtonVariant::Ghost,
-                    size = ButtonSize::IconSm,
+                    size = ButtonSize::Sm,
                     class = "wt-settings-open",
                     attr:data-testid = "settings-open",
                     attr:data-open = move || control.is_open().then(String::new),
@@ -500,6 +500,10 @@ pub fn SettingsButton(shell: Shell) -> impl IntoView {
                     on:click = move |_| control.toggle()
                 ) {
                     AppIcon(glyph = Glyph::Settings)
+                    text(class = "wt-strip-label") {{move || {
+                        locale.track();
+                        t!("ui-tabs-settings").into_owned()
+                    }}}
                 }
             }
             TooltipContent {{tip}}

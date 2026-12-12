@@ -161,6 +161,7 @@ fn the_root_list_offers_every_tab_and_the_shells_commands() {
 
     for id in [
         "go-to-replay-inspector",
+        "go-to-current-match",
         "go-to-stats",
         "go-to-player-tracker",
         "go-to-armor-viewer",
@@ -197,7 +198,7 @@ fn enter_runs_the_highlighted_entry_and_the_arrows_walk() {
     press(&mut window, NamedKey::ArrowDown);
     press(&mut window, NamedKey::Enter);
     assert!(!shown(&window, PALETTE), "Enter runs the highlighted entry");
-    assert!(shown(&window, "tab-page-stats"), "the second entry, one step down from the first");
+    assert!(shown(&window, "tab-page-current-match"), "the second entry, one step down from the first");
 
     shortcut(&mut window, 'k');
     press(&mut window, NamedKey::Enter);

@@ -145,8 +145,7 @@ pub struct TrackerModel {
 }
 
 impl TrackerModel {
-    /// Called from the tab's component body: the model's work lives as long as the tab. `live` is
-    /// the shell's, which runs before the tab is built.
+    /// Made once by the shell, whose life it shares. `live` is the shell's, which runs before it.
     pub fn new(services: Services, live: LiveModel) -> Self {
         let owner = Owner::current().expect("the tracker model is made inside a component");
         let period = RwSignal::new_local(TimePeriod::default());

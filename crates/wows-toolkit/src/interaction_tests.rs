@@ -153,6 +153,12 @@ fn the_shell_renders_in_dark_and_light() {
         let path = shoot(appearance, name);
         println!("{}", path.display());
     }
+    let narrow = HeadlessOptions {
+        size: WindowSize { width: 760.0, height: REVIEW_SIZE.height },
+        ..review_options(Appearance::Dark)
+    };
+    let mut window = open_shell(narrow);
+    println!("{}", save_shot(&mut window, "shell-dark-narrow").display());
 }
 
 fn settle(window: &mut HeadlessWindow) {
@@ -183,6 +189,58 @@ fn clicking_a_tab_moves_the_selection_to_it() {
             assert_eq!(tab_selected(&mut window, other), Some(other == tab), "after clicking {tab:?}, {other:?}");
         }
     }
+}
+
+#[test]
+fn the_primary_tabs_lead_the_strip_and_search_ends_it() {
+    let window = open_bare_shell();
+    // Left edge, right edge and height.
+    let span = |id: &str| {
+        let element = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is on the strip"));
+        let rect = window.bounds(element).unwrap_or_else(|| panic!("{id} is laid out"));
+        (rect.origin.x.0, rect.origin.x.0 + rect.size.width.0, rect.size.height.0)
+    };
+    let replays = span("replay-inspector");
+    let current = span("current-match");
+    let stats = span("stats");
+    let unpacker = span("unpacker");
+    let search = span("search");
+    let strip = span("app-tabs");
+
+    assert!(replays.0 < current.0, "Replay Inspector comes first");
+    assert!(current.1 < stats.0, "Current Match leads the tools");
+    assert!(current.2 >= stats.2, "the primary tabs are no smaller");
+    assert!(search.0 > unpacker.1 + 1.0, "Search stands apart from the tools");
+    assert!((strip.1 - search.1).abs() <= 1.0, "and ends the strip");
+}
+
+/// A window too narrow for every tab scrolls the strip rather than pushing its end off screen.
+#[test]
+fn a_narrow_window_keeps_the_strip_end_on_screen() {
+    let width = 640.0;
+    let mut window = open_shell(HeadlessOptions::new(WindowSize { width, height: REVIEW_SIZE.height }));
+    let gear = window.by_test_id("settings-open").expect("the gear is on the strip");
+    let bounds = window.bounds(gear).expect("the gear is laid out");
+
+    assert!(bounds.origin.x.0 + bounds.size.width.0 <= width + 0.5, "the gear stays inside the window");
+    let stats = window.by_test_id("stats").expect("Stats is on the strip");
+    let name = window.a11y(stats).and_then(|state| state.label);
+    assert_eq!(name.as_deref(), Some(t!("ui-tabs-stats").as_ref()), "an icon alone still names its tab");
+}
+
+/// The tools name themselves beside their icons in a wide window and show their icons alone in a
+/// narrow one.
+#[test]
+fn a_narrow_window_drops_the_tool_names() {
+    let stats_width = |width: f32| {
+        let window = open_shell(HeadlessOptions::new(WindowSize { width, height: REVIEW_SIZE.height }));
+        let stats = window.by_test_id("stats").expect("Stats is on the strip");
+        window.bounds(stats).expect("Stats is laid out").size.width.0
+    };
+    let named = stats_width(REVIEW_SIZE.width);
+    let bare = stats_width(640.0);
+
+    assert!(named > bare + 20.0, "Stats is {named} wide with its name and {bare} without");
 }
 
 #[test]
