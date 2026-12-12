@@ -31,6 +31,8 @@ use wowsunpack::game_types::WeaponType;
 use wowsunpack::game_types::WorldPos2D;
 use wowsunpack::recognized::Recognized;
 
+use crate::aim::RelativeAim;
+use crate::aim::WeaponLockFlags;
 use crate::ids::Perspective;
 use crate::units::Degrees;
 use crate::units::Radians;
@@ -191,15 +193,46 @@ impl ShipBuffs {
     }
 }
 
-/// Main battery turret orientation and ammo selection.
-#[derive(Component, Debug, Clone)]
+/// Turret orientation, aim points, weapon locks and ammo selection.
+#[derive(Component, Debug, Clone, Default)]
 pub struct Aim {
     /// Per-turret yaws (group 0 only, relative to ship heading).
     pub turret_yaws: Vec<Radians>,
-    /// World-space gun aim yaw, from `targetLocalPos`.
-    pub target_yaw: Option<Radians>,
+    /// Main battery aim point, from `targetLocalPos`.
+    pub artillery: Option<RelativeAim>,
+    /// Torpedo aim point, from `torpedoLocalPos`.
+    pub torpedo: Option<RelativeAim>,
+    /// Which weapons are locked on, from `weaponLockFlags`.
+    pub lock_flags: WeaponLockFlags,
+    /// The entity each weapon is locked on to. Only the recording player's
+    /// locks are sent (`onSetWeaponLock`), so this is empty for everyone else.
+    pub lock_targets: Vec<(WeaponType, EntityId)>,
+    /// The recording player's world-space gun aim point, from the GunMarker
+    /// packet. Clients since about 13.x leave it zeroed, which reads as `None`.
+    pub gun_marker: Option<WorldPos>,
     /// Selected ammo per weapon type (artillery, torpedo, air support per SELECTABLE_AMMO_WEAPONS).
     pub selected_ammo: std::collections::HashMap<Recognized<WeaponType, u32>, GameParamId>,
+}
+
+impl Aim {
+    /// The shared aim point for `weapon`; only the main battery and torpedoes share one.
+    pub fn aim_for(&self, weapon: WeaponType) -> Option<RelativeAim> {
+        match weapon {
+            WeaponType::Artillery => self.artillery,
+            WeaponType::Torpedoes => self.torpedo,
+            WeaponType::Secondaries | WeaponType::Planes | WeaponType::Pinger => None,
+        }
+    }
+
+    /// The entity `weapon` is known to be locked on to (recording player only).
+    pub fn lock_target(&self, weapon: WeaponType) -> Option<EntityId> {
+        self.lock_targets.iter().find(|(locked, _)| *locked == weapon).map(|(_, target)| *target)
+    }
+
+    /// Whether `weapon` is locked, by its lock flag or a known lock target.
+    pub fn is_locked(&self, weapon: WeaponType) -> bool {
+        self.lock_flags.is_locked(weapon) || self.lock_target(weapon).is_some()
+    }
 }
 
 /// Consumable activation log and slot inventory for one vehicle.

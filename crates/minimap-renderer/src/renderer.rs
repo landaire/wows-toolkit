@@ -12,6 +12,7 @@ use wowsunpack::game_params::types::GameParamProvider;
 use wowsunpack::game_params::types::Meters;
 use wowsunpack::game_params::types::PlaneCategory;
 use wowsunpack::game_params::types::Species;
+use wowsunpack::game_params::types::WorldDistance;
 
 use wows_replays::analyzer::decoder::BattleStage;
 use wows_replays::analyzer::decoder::BuoyancyState;
@@ -27,6 +28,8 @@ use wows_battle_world::EntityTrack;
 use wows_battle_world::PositionTimeline;
 use wows_battle_world::SalvoFlightTimes;
 use wows_battle_world::SampledPos;
+use wows_battle_world::aim::AimCandidate;
+use wows_battle_world::aim::infer_aim_target;
 use wows_battle_world::components::BuffRecord;
 use wows_battle_world::view::BattleView;
 use wows_core::pseudonym;
@@ -46,6 +49,7 @@ use wows_replays::types::GameClock;
 use wows_replays::types::GameParamId;
 use wows_replays::types::PlaneId;
 use wows_replays::types::Relation;
+use wows_replays::types::TeamId;
 use wows_replays::types::TimeRemaining;
 use wows_replays::types::WorldPos;
 
@@ -53,6 +57,8 @@ use crate::activity_feed;
 use crate::assets::GameFonts;
 use crate::draw_command::ActivityFeedEntry;
 use crate::draw_command::ActivityFeedKind;
+use crate::draw_command::AimTarget;
+use crate::draw_command::AimWeapon;
 use crate::draw_command::BatteryFraction;
 use crate::draw_command::BuildingIconType;
 use crate::draw_command::BuildingRelation;
@@ -74,6 +80,7 @@ use crate::draw_command::ShipConfigCircleKind;
 use crate::draw_command::ShipVisibility;
 use crate::draw_command::SupportBuff;
 use crate::draw_command::SupportPhase;
+use crate::draw_command::TargetCertainty;
 use crate::map_data;
 use crate::timing::PlaybackRate;
 use crate::trail::BakedTrails;
@@ -494,6 +501,8 @@ pub struct MinimapRenderer<'a> {
     ship_param_ids: HashMap<EntityId, GameParamId>,
     ship_display_names: HashMap<EntityId, String>,
     player_relations: HashMap<EntityId, Relation>,
+    /// Each player's team, which says who opposes whom in any number of teams.
+    player_teams: HashMap<EntityId, TeamId>,
     /// Per-ship consumable icon names: (entity_id, Consumable) -> PCY name (e.g. "PCY015_SpeedBoosterPremium")
     ship_ability_icons: HashMap<(EntityId, Recognized<Consumable>), String>,
     /// Per-ship consumable variants for detection radius lookup: (entity_id, Consumable) -> (ability_name, variant_name)
@@ -585,6 +594,7 @@ impl<'a> MinimapRenderer<'a> {
             ship_param_ids: HashMap::new(),
             ship_display_names: HashMap::new(),
             player_relations: HashMap::new(),
+            player_teams: HashMap::new(),
             ship_ability_icons: HashMap::new(),
             ship_ability_variants: HashMap::new(),
             ship_ability_radii: HashMap::new(),
@@ -714,6 +724,7 @@ impl<'a> MinimapRenderer<'a> {
         self.ship_param_ids.clear();
         self.ship_display_names.clear();
         self.player_relations.clear();
+        self.player_teams.clear();
         self.ship_ability_icons.clear();
         self.ship_ability_variants.clear();
         self.ship_ability_radii.clear();
@@ -744,6 +755,7 @@ impl<'a> MinimapRenderer<'a> {
         let names = self.options.player_names;
         for (entity_id, player) in players {
             self.player_relations.insert(*entity_id, player.relation());
+            self.player_teams.insert(*entity_id, TeamId::new(player.initial_state().team_id()));
             if let Some(species) = player.vehicle().species().and_then(|s| s.known()) {
                 self.player_species.insert(*entity_id, species.name().to_string());
             }
@@ -1986,6 +1998,71 @@ impl<'a> MinimapRenderer<'a> {
                     length: crate::ICON_SIZE as i32,
                 });
             }
+        }
+
+        // Where each detected ship aims, for a viewer to show for the ship a reader points at.
+        // An undetected or sunk ship's aim data is stale.
+        let living_seen = |entity_id: &EntityId| {
+            !dead_ships.get(entity_id).is_some_and(|dead| clock >= dead.clock)
+                && minimap_positions.get(entity_id).is_some_and(|mm| mm.visible)
+        };
+        let seen_ships: Vec<(EntityId, WorldPos)> = if self.options.bake_ship_aim {
+            all_ship_ids
+                .iter()
+                .filter(|entity_id| living_seen(entity_id))
+                .filter_map(|entity_id| ship_positions.get(entity_id).map(|transform| (*entity_id, transform.pos)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for &(entity_id, origin) in &seen_ships {
+            let Some(aim) = controller.aim(entity_id) else { continue };
+            // A ship with torpedoes selected aims them, so a stale main battery aim is not shown.
+            let weapon = match controller.vehicle_props(entity_id).and_then(|props| props.selected_weapon()) {
+                Some(Recognized::Known(WeaponType::Torpedoes)) => WeaponType::Torpedoes,
+                _ => WeaponType::Artillery,
+            };
+            let gun_marker = aim.gun_marker.filter(|_| weapon == WeaponType::Artillery);
+            let relative = aim.aim_for(weapon);
+            let Some(point) = gun_marker.or_else(|| relative.map(|relative| relative.point_from(origin))) else {
+                continue;
+            };
+            let Some(from) = self.resolve_ship_px(entity_id, &map_info, &ship_positions, &minimap_positions) else {
+                continue;
+            };
+            // The aim point is relative to the ship, so it is placed off the icon rather than off
+            // the ship's last position fix, which an interpolated icon has moved on from.
+            let origin_px = map_info.world_to_minimap(origin, MINIMAP_SIZE);
+            let point_px = map_info.world_to_minimap(point, MINIMAP_SIZE);
+            let to =
+                map_data::MinimapPos { x: from.x + point_px.x - origin_px.x, y: from.y + point_px.y - origin_px.y };
+            let target = match aim.lock_target(weapon) {
+                Some(locked) => Some((locked, TargetCertainty::Locked)),
+                None => relative
+                    .and_then(|relative| {
+                        infer_aim_target(origin, relative, aim_candidates(entity_id, &seen_ships, &self.player_teams))
+                    })
+                    .map(|inferred| (inferred, TargetCertainty::Estimated)),
+            };
+            let target = target.and_then(|(target, certainty)| {
+                let pos = self.resolve_ship_px(target, &map_info, &ship_positions, &minimap_positions)?;
+                Some(AimTarget { entity_id: target, pos, certainty })
+            });
+            let relation = self.player_relations.get(&entity_id).copied().unwrap_or(Relation::new(2));
+            commands.push(DrawCommand::ShipAim {
+                entity_id,
+                from,
+                to,
+                color: ship_color_rgb(relation, self.division_mates.contains(&entity_id)),
+                weapon: match weapon {
+                    WeaponType::Torpedoes => AimWeapon::Torpedoes,
+                    _ => AimWeapon::MainBattery,
+                },
+                locked: aim.is_locked(weapon),
+                // Packet positions are 15 m units (`WorldDistance`), not the 30 m `distance_xz` assumes.
+                distance: WorldDistance::new((point.x - origin.x).hypot(point.z - origin.z)).to_meters(),
+                target,
+            });
         }
 
         // Dead markers stay above direction wedges and below live ships and their labels.
@@ -3409,6 +3486,21 @@ fn cap_point_color(team_id: i64, self_team_id: Option<i64>) -> [u8; 3] {
     }
 }
 
+/// The ships `shooter` might aim at among `ships`: each is opposing when both teams are known
+/// and differ. A ship whose team is unknown opposes nobody, so it is never named.
+fn aim_candidates<'a>(
+    shooter: EntityId,
+    ships: &'a [(EntityId, WorldPos)],
+    teams: &'a HashMap<EntityId, TeamId>,
+) -> impl Iterator<Item = AimCandidate> + 'a {
+    let shooter_team = teams.get(&shooter).copied();
+    ships.iter().map(move |&(entity_id, pos)| AimCandidate {
+        entity_id,
+        pos,
+        opposing: shooter_team.zip(teams.get(&entity_id)).is_some_and(|(shooter, other)| shooter != *other),
+    })
+}
+
 /// Get the ship color as an RGB array based on relation and division membership.
 fn ship_color_rgb(relation: Relation, is_division_mate: bool) -> [u8; 3] {
     if relation.is_self() {
@@ -3595,6 +3687,57 @@ fn consumable_to_base_icon_key(c: Consumable) -> Option<&'static str> {
 }
 
 #[cfg(test)]
+mod aim_tests {
+    use std::collections::HashMap;
+
+    use wows_battle_world::aim::RelativeAim;
+    use wows_battle_world::aim::infer_aim_target;
+    use wows_battle_world::units::Radians;
+    use wows_replays::types::EntityId;
+    use wows_replays::types::TeamId;
+    use wows_replays::types::WorldPos;
+    use wowsunpack::game_params::types::WorldDistance;
+
+    use super::aim_candidates;
+
+    /// In a three-team battle every other team opposes the shooter, its own team does not, and
+    /// a ship of unknown team is never named.
+    #[test]
+    fn every_other_team_opposes_the_shooter() {
+        let id = EntityId::from;
+        let shooter = id(1u32);
+        let ships = [
+            (shooter, WorldPos::new(0.0, 0.0, 0.0)),
+            (id(2u32), WorldPos::new(0.0, 0.0, 500.0)),
+            (id(3u32), WorldPos::new(2.0, 0.0, 501.0)),
+            (id(4u32), WorldPos::new(4.0, 0.0, 503.0)),
+            (id(5u32), WorldPos::new(6.0, 0.0, 504.0)),
+        ];
+        // Ship 2 is the shooter's teammate and ship 5's team is unknown.
+        let mut teams = HashMap::from([
+            (shooter, TeamId::new(0)),
+            (id(2u32), TeamId::new(0)),
+            (id(3u32), TeamId::new(2)),
+            (id(4u32), TeamId::new(1)),
+        ]);
+        let opposing: Vec<_> =
+            aim_candidates(shooter, &ships, &teams).filter(|c| c.opposing).map(|c| c.entity_id).collect();
+        assert_eq!(opposing, [id(3u32), id(4u32)]);
+
+        let north = RelativeAim { yaw: Radians::from(0.0), distance: WorldDistance::new(500.0) };
+        let origin = ships[0].1;
+        assert_eq!(infer_aim_target(origin, north, aim_candidates(shooter, &ships, &teams)), Some(id(3u32)));
+
+        teams.remove(&shooter);
+        assert_eq!(
+            infer_aim_target(origin, north, aim_candidates(shooter, &ships, &teams)),
+            None,
+            "a shooter of unknown team opposes nobody"
+        );
+    }
+}
+
+#[cfg(test)]
 mod test {
     use super::SampledPos;
     use super::interpolate_track;
@@ -3759,6 +3902,7 @@ mod ship_layer_tests {
     use wows_replays::packet2::Packet;
     use wows_replays::packet2::PacketType;
     use wows_replays::packet2::PacketTypeId;
+    use wows_replays::packet2::PositionPacket;
     use wows_replays::packet2::Rot3;
     use wows_replays::packet2::Vec3;
     use wows_replays::types::AccountId;
@@ -3808,9 +3952,71 @@ mod ship_layer_tests {
         let packet_type = match &payload {
             PacketType::EntityCreate(_) => PacketTypeId::EntityCreate,
             PacketType::EntityMethod(_) => PacketTypeId::EntityMethod,
-            _ => unreachable!("the fixture uses entity creation and method packets"),
+            PacketType::Position(_) => PacketTypeId::Position,
+            _ => unreachable!("the fixture uses entity creation, method and position packets"),
         };
         world.process(&Packet { packet_size: 0, packet_type, clock: GameClock(2.0), payload, raw: &[], leftover: &[] });
+    }
+
+    /// Only a render that asks for aims bakes them: a video or CLI render draws none, so it does
+    /// not compute them either.
+    #[test]
+    fn ship_aims_are_baked_only_when_asked_for() {
+        let meta = replay_meta();
+        let metadata = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("empty game metadata");
+        let id = EntityId::from(2u32);
+        let mut world = BattleWorld::new(&meta, &metadata, None);
+        process(
+            &mut world,
+            PacketType::EntityCreate(EntityCreatePacket {
+                entity_id: id,
+                spec_idx: 0,
+                entity_type: "Vehicle",
+                space_id: 0,
+                vehicle_id: None,
+                position: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+                rotation: Rot3 { yaw: 0.0, pitch: 0.0, roll: 0.0 },
+                state_length: 0,
+                props: HashMap::from([("targetLocalPos", ArgValue::Uint16(26622))]),
+            }),
+        );
+        process(
+            &mut world,
+            PacketType::Position(PositionPacket {
+                pid: id,
+                space_id: 0,
+                position: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+                direction: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+                rotation: Rot3 { yaw: 0.0, pitch: 0.0, roll: 0.0 },
+                is_on_ground: true,
+            }),
+        );
+        process(
+            &mut world,
+            PacketType::EntityMethod(EntityMethodPacket {
+                entity_id: id,
+                method: "updateMinimapVisionInfo",
+                args: vec![
+                    ArgValue::Array(vec![ArgValue::FixedDict(HashMap::from([
+                        ("vehicleID", ArgValue::Uint32(id.raw())),
+                        ("packedData", ArgValue::Uint32(1024 | (1024 << 11))),
+                    ]))]),
+                    ArgValue::Array(Vec::new()),
+                ],
+            }),
+        );
+        let mut aims = |options: RenderOptions| {
+            let version = Version::from_client_exe(&meta.clientVersionFromExe);
+            let mut renderer = MinimapRenderer::new(Some(MapInfo { space_size: 5000 }), &metadata, version, options);
+            let commands = renderer.draw_frame(&world.view());
+            commands
+                .iter()
+                .filter(|command| matches!(command, DrawCommand::ShipAim { entity_id, .. } if *entity_id == id))
+                .count()
+        };
+
+        assert_eq!(aims(RenderOptions::default()), 0, "a default render bakes no aim");
+        assert_eq!(aims(RenderOptions { bake_ship_aim: true, ..RenderOptions::default() }), 1);
     }
 
     #[test]

@@ -50,6 +50,10 @@ pub struct RenderOptions {
     /// Whether player names and clan tags are drawn as they are or as
     /// pseudonyms. Read once, when the renderer first caches the players.
     pub player_names: NameDisplay,
+    /// Emit each detected ship's `ShipAim`. Not a layer switch: no option draws
+    /// an aim, so only a viewer that shows the one a reader points at bakes them,
+    /// and a video or CLI render does not compute aims nobody sees.
+    pub bake_ship_aim: bool,
 }
 
 impl Default for RenderOptions {
@@ -88,6 +92,7 @@ impl Default for RenderOptions {
             show_team_rosters: false,
             ship_config_visibility: ShipConfigVisibility::default(),
             player_names: NameDisplay::Real,
+            bake_ship_aim: false,
         }
     }
 }
@@ -288,6 +293,7 @@ impl RendererConfig {
             show_team_rosters,
             ship_config_visibility: ShipConfigVisibility::default(),
             player_names: NameDisplay::Real,
+            bake_ship_aim: false,
         }
     }
 
@@ -517,6 +523,8 @@ pub fn should_draw_command(cmd: &DrawCommand, opts: &RenderOptions, show_dead_sh
         // Not a layer of the battle but what a reader drew over it, so no
         // display option hides it: they put it there deliberately.
         DrawCommand::Annotation { .. } => true,
+        // Only for the ship a reader points at, which a viewer adds back itself.
+        DrawCommand::ShipAim { .. } => false,
     }
 }
 

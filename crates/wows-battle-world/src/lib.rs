@@ -1,6 +1,7 @@
 //! ECS-backed reconstruction of World of Warships battle state from replay
 //! packet streams. Replaces wows-replays' BattleController.
 
+pub mod aim;
 pub mod components;
 pub mod countdown;
 pub mod ids;

@@ -42,6 +42,8 @@ use crate::components::Vehicle;
 use crate::components::VehicleState;
 use crate::components::WeatherZone;
 use crate::components::WeatherZoneData;
+use crate::ingest::vehicles::AimBundle;
+use crate::ingest::vehicles::apply_shared_aim;
 use crate::resources::BURNING_FLAGS_PROPERTY;
 use crate::resources::BurnFlagsObserved;
 use crate::resources::BurnStateChange;
@@ -137,6 +139,9 @@ fn handle_vehicle_create<G: ResourceLoader>(
             e.insert(PlayerLink(rc));
         }
     }
+    // A create carries everything the vehicle shares, so an aim from before it
+    // (the vehicle's last stay in the AOI) is replaced rather than kept.
+    apply_shared_aim(world, entity, packet.props.iter().map(|(name, value)| (*name, value)), AimBundle::Whole);
 
     // Ordered before open_presence so the baseline precedes the window it
     // makes sound.
@@ -524,6 +529,7 @@ pub fn seed_vehicles_from_arena_state<'a, G: ResourceLoader>(
                 e.insert(PlayerLink(player_rc));
             }
         }
+        apply_shared_aim(world, entity, args.iter().map(|(name, value)| (*name, value)), AimBundle::Partial);
     }
 
     derive_divisions(world);
@@ -1171,5 +1177,42 @@ mod burn_baseline_tests {
         assert_eq!(log[1].previous, 0b0001);
         assert_eq!(log[1].current, 0b0101);
         assert_eq!(log[1].clock, GameClock(300.0));
+    }
+
+    fn aim_of(world: &World, id: EntityId) -> Option<crate::components::Aim> {
+        let entity = world.resource::<EntityIndex>().get(id)?;
+        world.entity(entity).get::<crate::components::Aim>().cloned()
+    }
+
+    /// A vehicle created with an aim in its create bundle aims at once; one
+    /// created again after leaving the AOI keeps no aim from its last stay.
+    #[test]
+    fn a_create_bundle_sets_the_aim_and_a_second_create_replaces_it() {
+        let mut world = create_test_world();
+        let id = EntityId::from(512253u32);
+        let create = |world: &mut World, props: HashMap<&'static str, ArgValue<'static>>, clock: f32| {
+            let packet = vehicle_create_with_props(id, props);
+            handle_entity_create(
+                GameClock(clock),
+                &packet,
+                world,
+                &NoResources,
+                &GameConstants::defaults(),
+                Version::default(),
+            );
+        };
+
+        let aimed =
+            HashMap::from([("targetLocalPos", ArgValue::Uint16(26622)), ("weaponLockFlags", ArgValue::Uint16(1))]);
+        create(&mut world, aimed, 100.0);
+        let aim = aim_of(&world, id).expect("the create bundle aims");
+        assert!(aim.artillery.is_some_and(|point| (point.yaw.value() - 3.117).abs() < 1e-3));
+        assert!(aim.lock_flags.is_locked(wowsunpack::game_types::WeaponType::Artillery));
+
+        handle_entity_leave(id, GameClock(150.0), &mut world);
+        create(&mut world, HashMap::new(), 300.0);
+        let aim = aim_of(&world, id).expect("the component stays");
+        assert_eq!(aim.artillery, None, "the old aim does not survive the re-entry");
+        assert_eq!(aim.lock_flags, crate::aim::WeaponLockFlags::default());
     }
 }

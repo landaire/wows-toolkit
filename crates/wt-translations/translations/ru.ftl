@@ -1112,6 +1112,11 @@ ui-renderer-advantage-hp_incomplete = Данные HP/кораблей непо�
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Закрыть
 ui-renderer-player_card-empty = Для этого игрока ничего не записано.
+ui-renderer-aim-target = Целится в { $ship } ({ $player })
+ui-renderer-aim-no_target = У точки прицеливания нет кораблей
+ui-renderer-aim-locked = Захват
+ui-renderer-aim-estimated = Оценено по точке прицеливания
+ui-renderer-aim-distance = Точка прицеливания в { $km } км
 ui-renderer-player_event-consumable = Использовано: { $consumable }
 ui-renderer-player_event-support_sent = Отправлено { $consumable } кораблю { $ship } ({ $player })
 ui-renderer-player_event-support_received = Получено { $consumable } от { $ship } ({ $player })

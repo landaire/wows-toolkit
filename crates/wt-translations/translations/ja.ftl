@@ -924,6 +924,11 @@ ui-renderer-advantage-hp_incomplete = HP/艦船データが不完全。スコア
 ## ui.renderer.player_card
 ui-renderer-player_card-close = 閉じる
 ui-renderer-player_card-empty = このプレイヤーの記録はありません。
+ui-renderer-aim-target = { $ship } ({ $player }) を狙っています
+ui-renderer-aim-no_target = 照準点の近くに艦艇はいません
+ui-renderer-aim-locked = ロック中
+ui-renderer-aim-estimated = 照準点から推定
+ui-renderer-aim-distance = 照準点まで { $km } km
 ui-renderer-player_event-consumable = { $consumable } を使用
 ui-renderer-player_event-support_sent = { $ship } ({ $player }) に { $consumable } を送信
 ui-renderer-player_event-support_received = { $ship } ({ $player }) から { $consumable } を受信

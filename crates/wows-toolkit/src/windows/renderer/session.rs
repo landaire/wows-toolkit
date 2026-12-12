@@ -20,6 +20,7 @@ use wows_minimap_renderer::SavedRender;
 use wows_minimap_renderer::SavedRenderOptions;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::drawing::DrawnRegion;
+use wows_minimap_renderer::drawing::MapFocus;
 use wows_minimap_renderer::drawing::RosterFocus;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_minimap_renderer::toggles::Toggle;
@@ -62,8 +63,10 @@ use wows_toolkit_replay_data::replay_render::export::encoder_status;
 use wows_toolkit_replay_data::replay_render::export::must_use_cpu;
 use wows_toolkit_replay_data::replay_render::export::suggested_name;
 use wows_toolkit_replay_data::replay_render::export::temporary_output;
+use wows_toolkit_replay_data::replay_render::hover::AimReading;
 use wows_toolkit_replay_data::replay_render::hover::ConsumableHover;
 use wows_toolkit_replay_data::replay_render::hover::SupportReading;
+use wows_toolkit_replay_data::replay_render::hover::aim_reading;
 use wows_toolkit_replay_data::replay_render::hover::consumable_at;
 use wows_toolkit_replay_data::replay_render::hover::hover_changed;
 use wows_toolkit_replay_data::replay_render::hover::ship_supports;
@@ -221,6 +224,14 @@ pub struct HoveredConsumable {
     pub at: ElementPoint,
 }
 
+/// Where the ship under the pointer, on the map or by its roster row, is aiming, and where that
+/// reading is anchored. Read again at every draw, so it follows the aim as the battle plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HoveredAim {
+    pub reading: AimReading,
+    pub at: ElementPoint,
+}
+
 /// The ship whose support badge is under the pointer, and where the card listing its supports is
 /// anchored. The supports themselves are read off the frame as drawn at playback's clock, so the
 /// card counts down with the badges.
@@ -262,6 +273,7 @@ pub struct RendererSession {
     pub collab_frame: RwSignal<u64, LocalStorage>,
     pub hovered: RwSignal<Option<HoveredConsumable>, LocalStorage>,
     pub hovered_supports: RwSignal<Option<HoveredSupports>, LocalStorage>,
+    pub hovered_aim: RwSignal<Option<HoveredAim>, LocalStorage>,
     /// The roster row opened into a card of its player's events.
     pub card: RwSignal<Option<PlayerCard>, LocalStorage>,
     /// The canvas of the frame on screen, `None` until the first one lands.
@@ -340,6 +352,8 @@ struct Run {
     regions: Vec<DrawnRegion>,
     /// The roster row under the pointer, whose ship the map is focused on.
     hovered_row: Option<EntityId>,
+    /// The ship icon under the pointer, which the map is focused on when no roster row is.
+    hovered_ship: Option<EntityId>,
     /// Where the pointer last was over the map, `None` once it left, so a new frame can find the
     /// row under a pointer that has not moved.
     pointer: Option<WindowPoint>,
@@ -436,6 +450,7 @@ impl RendererSession {
             collab_frame: RwSignal::new_local(0),
             hovered: RwSignal::new_local(None),
             hovered_supports: RwSignal::new_local(None),
+            hovered_aim: RwSignal::new_local(None),
             card: RwSignal::new_local(None),
             frame_size: RwSignal::new_local(None),
             ctrl_held: RwSignal::new_local(false),
@@ -462,6 +477,7 @@ impl RendererSession {
                 pending_export: None,
                 regions: Vec::new(),
                 hovered_row: None,
+                hovered_ship: None,
                 pointer: None,
                 messages: None,
                 app_messages,
@@ -1404,12 +1420,21 @@ impl RendererSession {
         }
     }
 
-    /// Which roster rows are pointed at and opened, which is how the next frame draws them.
+    /// Which roster rows are pointed at and opened, and which ship the map is focused on, which
+    /// is how the next frame draws them. The ship it aims at is focused too, once a draw has
+    /// read it off the frame.
     pub fn roster_focus(self) -> RosterFocus {
         let hovered = self.with_run_value(|run| run.hovered_row).flatten();
         let expanded = self.card.try_with_untracked(|card| card.as_ref().map(|card| card.entity_id)).flatten();
+        let map = self.focused_ship().map(|ship| MapFocus::new(ship, None)).unwrap_or_default();
 
-        RosterFocus { hovered, expanded }
+        RosterFocus { hovered, expanded, map }
+    }
+
+    /// The ship the map is focused on: the one whose roster row is under the pointer, else the
+    /// one whose icon is.
+    pub fn focused_ship(self) -> Option<EntityId> {
+        self.with_run_value(|run| run.hovered_row.or(run.hovered_ship)).flatten()
     }
 
     /// The pointer left the map.
@@ -1427,16 +1452,37 @@ impl RendererSession {
             self.hovered_supports.set(None);
         }
         self.run.update_value(|run| run.pointer = None);
-        self.focus_row(None);
+        self.focus(None, None);
     }
 
-    /// Focuses the map on `entity_id`'s ship, or on none, drawing again when that changes.
-    fn focus_row(self, entity_id: Option<EntityId>) {
-        let changed =
-            self.with_run(|run| std::mem::replace(&mut run.hovered_row, entity_id) != entity_id).unwrap_or(false);
+    /// Focuses the map on the ship of the roster row `row`, else on the ship icon `ship`, or on
+    /// none, drawing again when that changes.
+    fn focus(self, row: Option<EntityId>, ship: Option<EntityId>) {
+        let ship = if row.is_some() { None } else { ship };
+        let changed = self
+            .with_run(|run| {
+                let was = (run.hovered_row, run.hovered_ship);
+                run.hovered_row = row;
+                run.hovered_ship = ship;
+                was != (row, ship)
+            })
+            .unwrap_or(false);
         if changed {
             self.draw();
         }
+    }
+
+    /// The live ship whose icon is under `position` in the frame as drawn at playback's clock.
+    fn ship_under(self, position: WindowPoint) -> Option<EntityId> {
+        let origin = self.map_origin.try_get_untracked()?;
+        let at = self.map.with_untracked(|map| map.map_point(position, origin))?;
+        let track = self.track_untracked()?;
+        let (frame, clock) = self.playback.with_untracked(|playback| (playback.at(), playback.clock(&track)));
+        let motion = self.motion(&track, frame)?;
+        let ships: Vec<DrawCommand> =
+            motion.commands_at(&track, clock, |command| matches!(command, DrawCommand::Ship { .. })).collect();
+
+        ship_at(&ships, at).map(|ship| ship.entity_id)
     }
 
     /// Focuses the map on the row, and reads the support badge, under where the pointer last was
@@ -1448,7 +1494,9 @@ impl RendererSession {
         let (row, badge) = self
             .with_run_value(|run| (roster_row_at(&run.regions, canvas), support_badge_at(&run.regions, canvas)))
             .unwrap_or_default();
-        self.focus_row(row.map(|row| row.entity_id));
+        let row = row.map(|row| row.entity_id);
+        let ship = if row.is_none() { self.ship_under(pointer) } else { None };
+        self.focus(row, ship);
         self.hover_supports(badge, pointer);
     }
 
@@ -1817,7 +1865,9 @@ impl RendererSession {
                 .unwrap_or_default(),
             _ => (None, None, None),
         };
-        self.focus_row(row.map(|row| row.entity_id));
+        let row = row.map(|row| row.entity_id);
+        let ship = if row.is_none() { self.ship_under(position) } else { None };
+        self.focus(row, ship);
         self.hover_supports(badge, position);
         let changed = self
             .hovered
@@ -1935,9 +1985,20 @@ impl RendererSession {
         };
         let link = self.collab.get_untracked();
         let placed = resolve_placed_ships(&link.annotations(), &track, &game_data);
+        let aim = self.focused_ship().and_then(|ship| {
+            let aimed = move |command: &DrawCommand| matches!(command, DrawCommand::ShipAim { entity_id, .. } if *entity_id == ship);
+            motion.commands_at(&track, clock, aimed).next()
+        });
+        let mut focus = self.roster_focus();
+        if let (Some(ship), Some(DrawCommand::ShipAim { target, .. })) = (self.focused_ship(), aim.as_ref()) {
+            focus.map = MapFocus::new(ship, target.map(|target| target.entity_id));
+        }
+        self.read_aim(aim.as_ref(), track.commands(at).unwrap_or_default());
         let drawn_on = self.annotator.with_untracked(|annotator| {
             let mut drawn_on = annotator.picked_halos(&link);
             drawn_on.extend(annotator.overlay_commands(&link, &track, &placed));
+            // Over the battle's own layers, so the line is not lost under the icons it crosses.
+            drawn_on.extend(aim);
             drawn_on
         });
         let shown = self.layers.with_untracked(|layers| {
@@ -1949,7 +2010,6 @@ impl RendererSession {
         self.broadcast(&track, &motion, clock, placed);
 
         let (view, scale) = self.map.with_untracked(|map| (map.shaped_view(), map.render_scale()));
-        let focus = self.roster_focus();
         let ui = zgui::task::ui();
 
         // Start raster work without waiting for another UI frame, and wake the UI when it lands.
@@ -1973,6 +2033,18 @@ impl RendererSession {
                 }
             });
         }));
+    }
+
+    /// Shows what the focused ship's `aim` reads, named as the frame `commands` names its
+    /// target, in a card at the pointer; or none.
+    fn read_aim(self, aim: Option<&DrawCommand>, commands: &[DrawCommand]) {
+        let pointer = self.with_run_value(|run| run.pointer).flatten();
+        let at = pointer.and_then(|pointer| self.map.with_untracked(|map| map.to_element(pointer)));
+        let now =
+            aim.and_then(|aim| aim_reading(commands, aim)).zip(at).map(|(reading, at)| HoveredAim { reading, at });
+        if self.hovered_aim.with_untracked(|shown| *shown != now) {
+            self.hovered_aim.set(now);
+        }
     }
 
     fn finish_draw(

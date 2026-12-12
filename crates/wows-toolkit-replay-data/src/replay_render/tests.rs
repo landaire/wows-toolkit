@@ -24,6 +24,8 @@ use wows_minimap_renderer::advantage::AdvantageBreakdown;
 use wows_minimap_renderer::config::should_draw_command;
 use wows_minimap_renderer::draw_command::ActivityFeedEntry;
 use wows_minimap_renderer::draw_command::ActivityFeedKind;
+use wows_minimap_renderer::draw_command::AimTarget;
+use wows_minimap_renderer::draw_command::AimWeapon;
 use wows_minimap_renderer::draw_command::AnnotationShape;
 use wows_minimap_renderer::draw_command::ChargeCount;
 use wows_minimap_renderer::draw_command::ChatEntry;
@@ -40,6 +42,7 @@ use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
 use wows_minimap_renderer::draw_command::SupportBuff;
 use wows_minimap_renderer::draw_command::SupportPhase;
+use wows_minimap_renderer::draw_command::TargetCertainty;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
 use wows_minimap_renderer::drawing::SidePanelLayout;
@@ -2408,6 +2411,104 @@ fn a_support_delivery_line_follows_both_ends() {
     });
 
     assert_eq!(ends, Some((20.0, 5.0, 100.0, 10.0)));
+}
+
+/// Ship `entity` aiming from `from` at `to`, at ship `target` drawn at `target_at`.
+fn ship_aim(entity: u32, from: (f32, f32), to: (f32, f32), target: Option<(u32, (f32, f32))>) -> DrawCommand {
+    DrawCommand::ShipAim {
+        entity_id: EntityId::from(entity),
+        from: MinimapPos { x: from.0, y: from.1 },
+        to: MinimapPos { x: to.0, y: to.1 },
+        color: [255, 255, 255],
+        weapon: AimWeapon::MainBattery,
+        locked: false,
+        distance: Meters::from(9000.0),
+        target: target.map(|(target, at)| AimTarget {
+            entity_id: EntityId::from(target),
+            pos: MinimapPos { x: at.0, y: at.1 },
+            certainty: TargetCertainty::Estimated,
+        }),
+    }
+}
+
+/// Where a moved aim line starts and ends, and where its target ring is.
+#[derive(Debug, PartialEq)]
+struct AimEnds {
+    from: (f32, f32),
+    to: (f32, f32),
+    ring: Option<(f32, f32)>,
+}
+
+fn aim_ends(commands: &[DrawCommand]) -> Option<AimEnds> {
+    commands.iter().find_map(|command| match command {
+        DrawCommand::ShipAim { from, to, target, .. } => Some(AimEnds {
+            from: (from.x, from.y),
+            to: (to.x, to.y),
+            ring: target.map(|target| (target.pos.x, target.pos.y)),
+        }),
+        _ => None,
+    })
+}
+
+/// Between two frames an aim line starts at its ship, its aim point swings toward where the
+/// next frame aims, and the ring stays on the target as that ship sails.
+#[test]
+fn an_aim_line_follows_its_ship_its_aim_and_its_target() {
+    let mut track = track(vec![10.0, 12.0]);
+    track.frames[0] = vec![
+        drawn_ship(1, "shooter", 0.0, false),
+        drawn_ship(2, "target", 200.0, false),
+        ship_aim(1, (0.0, 0.0), (190.0, 40.0), Some((2, (200.0, 0.0)))),
+    ];
+    track.frames[1] = vec![
+        drawn_ship(1, "shooter", 100.0, false),
+        drawn_ship(2, "target", 300.0, false),
+        ship_aim(1, (100.0, 0.0), (310.0, 60.0), Some((2, (300.0, 0.0)))),
+    ];
+
+    let ends = AimEnds { from: (50.0, 0.0), to: (250.0, 50.0), ring: Some((250.0, 0.0)) };
+    assert_eq!(aim_ends(&moved_to(&track, 11.0)), Some(ends));
+}
+
+/// With no aim in the next frame the aim point keeps its place off the ship, and the ring
+/// follows its ship all the same.
+#[test]
+fn an_aim_the_next_frame_drops_rides_with_its_ship() {
+    let mut track = track(vec![10.0, 12.0]);
+    track.frames[0] = vec![
+        drawn_ship(1, "shooter", 0.0, false),
+        drawn_ship(2, "target", 200.0, false),
+        ship_aim(1, (0.0, 0.0), (190.0, 40.0), Some((2, (200.0, 0.0)))),
+    ];
+    track.frames[1] = vec![drawn_ship(1, "shooter", 100.0, false), drawn_ship(2, "target", 240.0, false)];
+
+    let ends = AimEnds { from: (50.0, 0.0), to: (240.0, 40.0), ring: Some((220.0, 0.0)) };
+    assert_eq!(aim_ends(&moved_to(&track, 11.0)), Some(ends));
+}
+
+/// A viewport's bake carries every ship's aim for a hover to show; the hover preview's track, like
+/// a video or CLI render, carries none.
+#[test]
+fn a_viewport_bake_carries_ship_aims_and_a_preview_bake_does_not() {
+    assert!(playback_options().bake_ship_aim);
+    assert!(playback_options_hidden().bake_ship_aim, "the options a viewport opens with keep them");
+    assert!(!wows_minimap_renderer::frame_track::bake_options().bake_ship_aim);
+    assert!(!RenderOptions::default().bake_ship_aim);
+}
+
+/// Every ship's aim is baked, but no layer switch draws it: only a viewer pointing at a ship
+/// adds its aim back.
+#[test]
+fn a_baked_aim_is_not_drawn_by_the_layers() {
+    let mut track = track(vec![10.0, 12.0]);
+    track.frames[0] = vec![drawn_ship(1, "shooter", 0.0, false), ship_aim(1, (0.0, 0.0), (190.0, 40.0), None)];
+    let options = playback_options();
+
+    let shown = drawn_at(&track, FrameIndex::FIRST, &options, true, &ShipChoices::new(), Vec::new())
+        .expect("the first frame is drawn");
+
+    assert!(aim_ends(&shown).is_none(), "no aim line without a focused ship");
+    assert!(shown.iter().any(|command| matches!(command, DrawCommand::Ship { .. })));
 }
 
 /// The rosters and the stats panel compete for the same gutters, so turning

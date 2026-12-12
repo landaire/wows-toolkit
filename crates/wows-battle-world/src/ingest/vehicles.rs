@@ -1,32 +1,42 @@
 //! Vehicle property and weapon aim ingestion handlers.
 
+use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wows_replays::game_constants::GameConstants;
 use wows_replays::nested_property_path::PropertyNestLevel;
 use wows_replays::nested_property_path::UpdateAction;
+use wows_replays::packet2::GunMarkerPacket;
 use wows_replays::packet2::PropertyUpdatePacket;
+use wows_replays::packet2::SetWeaponLockPacket;
 use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_replays::types::GameParamId;
+use wows_replays::types::WeaponLockType;
+use wows_replays::types::WorldPos;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::types::Seconds;
 use wowsunpack::game_types::WeaponType;
 use wowsunpack::recognized::Recognized;
 use wowsunpack::rpc::typedefs::ArgValue;
 
+use crate::aim::RelativeAim;
+use crate::aim::WeaponLockFlags;
 use crate::components::Aim;
 use crate::components::Vehicle;
 use crate::components::VehicleState;
+use crate::ids::Perspective;
 use crate::resources::BURNING_FLAGS_PROPERTY;
 use crate::resources::BurnFlagsObserved;
 use crate::resources::BurnStateChange;
 use crate::resources::BurnStateLog;
 use crate::resources::EntityIndex;
+use crate::resources::OwnShips;
 use crate::units::Radians;
 
 /// Update `VehicleState` for a known vehicle entity from an EntityProperty packet.
 ///
-/// Also handles `targetLocalPos` -> `Aim.target_yaw` (packed lo-byte decode).
+/// Also decodes the shared aim properties (`targetLocalPos`, `torpedoLocalPos`,
+/// `weaponLockFlags`) into the vehicle's `Aim`.
 pub fn handle_vehicle_property(
     entity_id: EntityId,
     property: &str,
@@ -69,25 +79,115 @@ pub fn handle_vehicle_property(
         world.resource_mut::<BurnStateLog>().0.push(change);
     }
 
-    // targetLocalPos: lo byte encodes world-space yaw as (lo/256)*TAU - PI.
-    if property == "targetLocalPos"
-        && let Some(val) = value.as_i64()
-    {
-        let lo = (val & 0xFF) as f32;
-        let yaw = (lo / 256.0) * std::f32::consts::TAU - std::f32::consts::PI;
-        if let Ok(mut er) = world.get_entity_mut(ecs_entity) {
-            let mut aim = er.get_mut::<Aim>();
-            if let Some(ref mut a) = aim {
-                a.target_yaw = Some(Radians::from(yaw));
-            } else {
-                er.insert(Aim {
-                    turret_yaws: Vec::new(),
-                    target_yaw: Some(Radians::from(yaw)),
-                    selected_ammo: std::collections::HashMap::new(),
-                });
-            }
+    apply_shared_aim(world, ecs_entity, [(property, value)], AimBundle::Partial);
+}
+
+/// Whether a property bundle replaces a vehicle's shared aim or updates part of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AimBundle {
+    /// Everything the vehicle shares (an entity create): an aim property the
+    /// bundle leaves out has no aim, so nothing from before the create survives.
+    Whole,
+    /// Only the properties it names change (a single property update, or a
+    /// player create bundle folded into an existing vehicle).
+    Partial,
+}
+
+/// Decode the shared aim properties (`targetLocalPos`, `torpedoLocalPos`,
+/// `weaponLockFlags`) among `props` into `ecs_entity`'s `Aim`. Every path that
+/// folds vehicle properties into `VehicleState` calls this with the same props.
+pub(crate) fn apply_shared_aim<'a, 'v: 'a>(
+    world: &mut World,
+    ecs_entity: Entity,
+    props: impl IntoIterator<Item = (&'a str, &'a ArgValue<'v>)>,
+    bundle: AimBundle,
+) {
+    let mut updates = props.into_iter().filter_map(|(property, value)| aim_update(property, value)).peekable();
+    let Ok(mut er) = world.get_entity_mut(ecs_entity) else { return };
+    if bundle == AimBundle::Partial && updates.peek().is_none() {
+        return;
+    }
+    if bundle == AimBundle::Whole && updates.peek().is_none() && !er.contains::<Aim>() {
+        return;
+    }
+    let mut aim = er.entry::<Aim>().or_default().into_mut();
+    if bundle == AimBundle::Whole {
+        aim.artillery = None;
+        aim.torpedo = None;
+        aim.lock_flags = WeaponLockFlags::default();
+    }
+    for update in updates {
+        match update {
+            AimUpdate::Artillery(point) => aim.artillery = point,
+            AimUpdate::Torpedo(point) => aim.torpedo = point,
+            AimUpdate::LockFlags(flags) => aim.lock_flags = flags,
         }
     }
+}
+
+fn aim_update(property: &str, value: &ArgValue<'_>) -> Option<AimUpdate> {
+    match property {
+        "targetLocalPos" => value.as_i64().map(|packed| AimUpdate::Artillery(unpack_aim(packed))),
+        "torpedoLocalPos" => value.as_i64().map(|packed| AimUpdate::Torpedo(unpack_aim(packed))),
+        "weaponLockFlags" => value.as_i64().map(|flags| AimUpdate::LockFlags(WeaponLockFlags(flags as u16))),
+        _ => None,
+    }
+}
+
+/// One of the aim properties a vehicle shares with every client.
+enum AimUpdate {
+    Artillery(Option<RelativeAim>),
+    Torpedo(Option<RelativeAim>),
+    LockFlags(WeaponLockFlags),
+}
+
+/// A packed aim property; a value that does not fit 16 bits is no aim point.
+fn unpack_aim(packed: i64) -> Option<RelativeAim> {
+    u16::try_from(packed).ok().and_then(RelativeAim::unpack)
+}
+
+/// Record the recording player's ship for `perspective` (the OwnShip packet).
+pub fn handle_own_ship(entity_id: EntityId, perspective: Perspective, world: &mut World) {
+    world.resource_mut::<OwnShips>().set(perspective, entity_id);
+}
+
+/// Record or clear the recording player's lock target for one weapon.
+pub fn handle_set_weapon_lock(lock: &SetWeaponLockPacket, perspective: Perspective, world: &mut World) {
+    let Some(Recognized::Known(weapon)) = lock.weapon_type else {
+        return;
+    };
+    let Some(ecs_entity) = own_ship_entity(perspective, world) else {
+        return;
+    };
+    let target = (lock.lock_type == Recognized::Known(WeaponLockType::Target)).then_some(lock.target_id);
+    if let Ok(mut er) = world.get_entity_mut(ecs_entity) {
+        let mut aim = er.entry::<Aim>().or_default().into_mut();
+        aim.lock_targets.retain(|(locked, _)| *locked != weapon);
+        if let Some(target) = target {
+            aim.lock_targets.push((weapon, target));
+        }
+    }
+}
+
+/// Record the recording player's gun aim point. A zeroed point is the default
+/// modern clients write every tick, not an aim at the map origin.
+pub fn handle_gun_marker(marker: &GunMarkerPacket, perspective: Perspective, world: &mut World) {
+    let Some(ecs_entity) = own_ship_entity(perspective, world) else {
+        return;
+    };
+    let point = &marker.target_point;
+    let aimed = (point.x != 0.0 || point.y != 0.0 || point.z != 0.0).then(|| WorldPos::new(point.x, point.y, point.z));
+    if let Ok(mut er) = world.get_entity_mut(ecs_entity) {
+        if aimed.is_none() && !er.contains::<Aim>() {
+            return;
+        }
+        er.entry::<Aim>().or_default().into_mut().gun_marker = aimed;
+    }
+}
+
+fn own_ship_entity(perspective: Perspective, world: &World) -> Option<Entity> {
+    let own_ship = world.resource::<OwnShips>().get(perspective)?;
+    world.resource::<EntityIndex>().get(own_ship)
 }
 
 /// Apply the battery charge carried by a nested `state.battery.energy` update.
@@ -130,18 +230,11 @@ pub fn handle_gun_sync(
     };
     if let Ok(mut er) = world.get_entity_mut(ecs_entity) {
         let idx = gun_id as usize;
-        let mut aim = er.get_mut::<Aim>();
-        if let Some(ref mut a) = aim {
-            if a.turret_yaws.len() <= idx {
-                a.turret_yaws.resize(idx + 1, Radians::from(0.0));
-            }
-            a.turret_yaws[idx] = Radians::from(yaw);
-        } else {
-            let mut turret_yaws = Vec::new();
-            turret_yaws.resize(idx + 1, Radians::from(0.0));
-            turret_yaws[idx] = Radians::from(yaw);
-            er.insert(Aim { turret_yaws, target_yaw: None, selected_ammo: std::collections::HashMap::new() });
+        let mut aim = er.entry::<Aim>().or_default().into_mut();
+        if aim.turret_yaws.len() <= idx {
+            aim.turret_yaws.resize(idx + 1, Radians::from(0.0));
         }
+        aim.turret_yaws[idx] = Radians::from(yaw);
     }
 }
 
@@ -162,14 +255,7 @@ pub fn handle_set_ammo_for_weapon(
         return;
     };
     if let Ok(mut er) = world.get_entity_mut(ecs_entity) {
-        let mut aim = er.get_mut::<Aim>();
-        if let Some(ref mut a) = aim {
-            a.selected_ammo.insert(key, ammo_param_id);
-        } else {
-            let mut selected_ammo = std::collections::HashMap::new();
-            selected_ammo.insert(key, ammo_param_id);
-            er.insert(Aim { turret_yaws: Vec::new(), target_yaw: None, selected_ammo });
-        }
+        er.entry::<Aim>().or_default().into_mut().selected_ammo.insert(key, ammo_param_id);
     }
 }
 
@@ -216,6 +302,7 @@ pub fn apply_player_create_props(
     if let Some(change) = burn_change {
         world.resource_mut::<BurnStateLog>().0.push(change);
     }
+    apply_shared_aim(world, ecs_entity, props.iter().map(|(name, value)| (*name, value)), AimBundle::Partial);
 }
 
 #[cfg(test)]
@@ -405,5 +492,82 @@ mod burn_state_tests {
         assert_eq!(log.len(), 2);
         assert_eq!(log[1].previous, 0b0011);
         assert_eq!(log[1].current, 0b0000);
+    }
+
+    fn set_property(world: &mut World, id: EntityId, property: &str, value: u16) {
+        let version = Version::default();
+        let constants = GameConstants::defaults();
+        handle_vehicle_property(id, property, &ArgValue::Uint16(value), world, version, &constants, GameClock(0.0));
+    }
+
+    fn aim_of(world: &World, id: EntityId) -> Aim {
+        let ecs_entity = world.resource::<EntityIndex>().get(id).unwrap();
+        world.entity(ecs_entity).get::<Aim>().cloned().unwrap()
+    }
+
+    /// Property values from the fixture replay: New Jersey's main battery aim
+    /// before its first salvo, the recorder's torpedo aim, and a ship's
+    /// artillery lock flag.
+    #[test]
+    fn shared_aim_properties_decode_into_aim() {
+        let id = EntityId::from(512253u32);
+        let mut world = test_world_with_vehicle(id);
+        set_property(&mut world, id, "targetLocalPos", 26622);
+        set_property(&mut world, id, "torpedoLocalPos", 29222);
+        set_property(&mut world, id, "weaponLockFlags", 1);
+
+        let aim = aim_of(&world, id);
+        assert!(aim.is_locked(WeaponType::Artillery));
+        assert!(!aim.is_locked(WeaponType::Torpedoes));
+        insta::assert_debug_snapshot!((aim.artillery, aim.torpedo, aim.lock_flags));
+
+        set_property(&mut world, id, "targetLocalPos", u16::MAX);
+        assert_eq!(aim_of(&world, id).artillery, None);
+    }
+
+    #[test]
+    fn the_recorders_lock_target_follows_set_weapon_lock() {
+        let id = EntityId::from(512265u32);
+        let mut world = test_world_with_vehicle(id);
+        world.insert_resource(OwnShips::default());
+        handle_own_ship(id, Perspective::PRIMARY, &mut world);
+        let lock = |lock_type: WeaponLockType, target: u32| SetWeaponLockPacket {
+            weapon_type: Some(Recognized::Known(WeaponType::Torpedoes)),
+            lock_type: Recognized::Known(lock_type),
+            target_id: EntityId::from(target),
+        };
+
+        handle_set_weapon_lock(&lock(WeaponLockType::Target, 512271), Perspective::PRIMARY, &mut world);
+        handle_set_weapon_lock(&lock(WeaponLockType::Target, 512247), Perspective::PRIMARY, &mut world);
+        let aim = aim_of(&world, id);
+        assert_eq!(aim.lock_target(WeaponType::Torpedoes), Some(EntityId::from(512247u32)));
+        assert_eq!(aim.lock_target(WeaponType::Artillery), None);
+        assert!(aim.is_locked(WeaponType::Torpedoes));
+
+        handle_set_weapon_lock(&lock(WeaponLockType::None, 0), Perspective::PRIMARY, &mut world);
+        assert_eq!(aim_of(&world, id).lock_target(WeaponType::Torpedoes), None);
+    }
+
+    #[test]
+    fn a_zeroed_gun_marker_is_no_aim_point() {
+        use wows_replays::packet2::Vec3;
+
+        let id = EntityId::from(512265u32);
+        let mut world = test_world_with_vehicle(id);
+        world.insert_resource(OwnShips::default());
+        handle_own_ship(id, Perspective::PRIMARY, &mut world);
+        let marker = |x: f32, z: f32| GunMarkerPacket {
+            target_point: Vec3 { x, y: 0.0, z },
+            diameter: 0.0,
+            marker_position: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+            marker_direction: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+            arcade_marker_size: -1.0,
+            spg_marker_params: (-1.0, -1.0),
+        };
+
+        handle_gun_marker(&marker(120.0, -40.0), Perspective::PRIMARY, &mut world);
+        assert_eq!(aim_of(&world, id).gun_marker, Some(WorldPos::new(120.0, 0.0, -40.0)));
+        handle_gun_marker(&marker(0.0, 0.0), Perspective::PRIMARY, &mut world);
+        assert_eq!(aim_of(&world, id).gun_marker, None);
     }
 }

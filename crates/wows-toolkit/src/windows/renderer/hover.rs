@@ -1,9 +1,10 @@
 //! What a pointer resting on the frame reads: a roster's consumable icon, a support badge on a
-//! roster or on the map, or the advantage label.
+//! roster or on the map, the advantage label, or where a ship is aiming.
 
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_toolkit_replay_data::replay_render::hover::AimReading;
 use wows_toolkit_replay_data::replay_render::hover::SupportReading;
 use wows_toolkit_replay_data::replay_render::hover::advantage_hover;
 use wows_toolkit_replay_data::replay_render::playback::Playback;
@@ -13,6 +14,7 @@ use zgui::component;
 use zgui::css;
 use zgui::reactive::RenderEffect;
 use zgui::reactive::on_cleanup_local;
+use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::With;
 use zgui::view;
 use zgui::view::AnyView;
@@ -23,6 +25,7 @@ use zgui_ui::SeparatorProps;
 
 use crate::game_art::ArtKey;
 use crate::game_art::GameArt;
+use crate::windows::renderer::session::HoveredAim;
 use crate::windows::renderer::session::HoveredConsumable;
 use crate::windows::renderer::session::RendererSession;
 
@@ -88,6 +91,7 @@ pub fn HoverReadings(session: RendererSession) -> impl IntoView {
         AdvantageStrip(session = session)
         ConsumableReading(session = session)
         SupportsReading(session = session)
+        AimCard(session = session)
     }
 }
 
@@ -201,6 +205,43 @@ impl Reading {
             player: hovered.hover.player.clone(),
             at: hovered.at,
         }
+    }
+}
+
+/// Where the ship under the pointer, on the map or by its roster row, is aiming and at whom.
+/// Gives way to a consumable or support reading, which the pointer is more precisely on.
+#[component]
+fn AimCard(session: RendererSession) -> impl IntoView {
+    let size = move || {
+        session.map.with(|map| map.placement().map(|placement| (placement.bounds.width, placement.bounds.height)))
+    };
+
+    move || {
+        if session.hovered.with(Option::is_some) || session.hovered_supports.with(Option::is_some) {
+            return None;
+        }
+        let HoveredAim { reading: AimReading { title, locked, estimated, distance }, at } =
+            session.hovered_aim.get()?;
+        let (width, height) = size()?;
+        let (left, top, bottom) = reading_place(at, width, height);
+
+        Some(
+            view! {
+                column(
+                    class = "wt-renderer-hover__reading",
+                    attr:data-testid = "replay-renderer-aim-reading",
+                    style:left = format!("{left}px"),
+                    style:top = top,
+                    style:bottom = bottom
+                ) {
+                    text(class = "wt-renderer-hover__name") {{title}}
+                    {locked.map(|line| view! { text {{line}} }.into_view())}
+                    {estimated.map(|line| view! { text(class = "wt-renderer-hover__dim") {{line}} }.into_view())}
+                    text {{distance}}
+                }
+            }
+            .into_view(),
+        )
     }
 }
 

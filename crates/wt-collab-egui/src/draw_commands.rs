@@ -1498,6 +1498,28 @@ pub fn draw_command_to_shapes(
             }
         }
 
+        DrawCommand::ShipAim { from, to, color, target, .. } => {
+            use wows_minimap_renderer::draw_command::AIM_ALPHA;
+            use wows_minimap_renderer::draw_command::AIM_LINE_WIDTH;
+            use wows_minimap_renderer::draw_command::AimShape;
+
+            let shape = AimShape::new(*from, *to, target.as_ref());
+            let stroke = Stroke::new(transform.scale_stroke(AIM_LINE_WIDTH), color_from_rgba(*color, AIM_ALPHA));
+            for (start, end) in shape.dashes.iter().chain(&shape.crosshair) {
+                shapes.push(Shape::LineSegment {
+                    points: [transform.minimap_to_screen(start), transform.minimap_to_screen(end)],
+                    stroke,
+                });
+            }
+            if let Some((center, radius)) = shape.ring {
+                shapes.push(Shape::circle_stroke(
+                    transform.minimap_to_screen(&center),
+                    transform.scale_distance(radius),
+                    stroke,
+                ));
+            }
+        }
+
         DrawCommand::SupportBadge { pos, support, phase, active, .. } => {
             use wows_minimap_renderer::draw_command::SUPPORT_ARC_WIDTH;
             use wows_minimap_renderer::draw_command::SUPPORT_BADGE_DISC_ALPHA;

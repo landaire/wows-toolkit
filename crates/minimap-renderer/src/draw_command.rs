@@ -281,24 +281,7 @@ pub struct SupportBuff {
 /// The dashes of a [`DrawCommand::SupportDelivery`] line in minimap pixels,
 /// each a start and an end, laid out from `from`.
 pub fn support_dashes(from: MinimapPos, to: MinimapPos) -> Vec<(MinimapPos, MinimapPos)> {
-    const DASH: f32 = 4.0;
-    const GAP: f32 = 3.0;
-
-    let (dx, dy) = (to.x - from.x, to.y - from.y);
-    let length = (dx * dx + dy * dy).sqrt();
-    if length < 0.5 {
-        return Vec::new();
-    }
-
-    let at = |distance: f32| MinimapPos { x: from.x + dx * distance / length, y: from.y + dy * distance / length };
-    let mut dashes = Vec::new();
-    let mut start = 0.0;
-    while start < length {
-        dashes.push((at(start), at((start + DASH).min(length))));
-        start += DASH + GAP;
-    }
-
-    dashes
+    dashes(from, to, 4.0, 3.0)
 }
 
 /// Fill of the chip counting the supports on a ship.
@@ -1115,6 +1098,115 @@ pub enum DrawCommand {
         /// while the shown one is still on its way.
         active: Vec<SupportBuff>,
     },
+    /// Where a ship's selected weapon is aimed and what at, drawn as an
+    /// [`AimShape`]: a dashed line from the ship to the aim point, a crosshair
+    /// there, and a ring around the target.
+    ///
+    /// Baked for every detected ship with an aim point but drawn by no layer
+    /// switch (see `should_draw_command`): a viewer adds it back for the ship a
+    /// reader points at, since two dozen lines at once read as nothing.
+    ShipAim {
+        entity_id: EntityId,
+        /// Center of the ship's icon.
+        from: MinimapPos,
+        /// The aim point.
+        to: MinimapPos,
+        /// The ship's team color.
+        color: [u8; 3],
+        weapon: AimWeapon,
+        /// The weapon is locked on, by its lock flag or a known lock target.
+        locked: bool,
+        /// How far the aim point is from the ship.
+        distance: Meters,
+        target: Option<AimTarget>,
+    },
+}
+
+/// The weapon a [`DrawCommand::ShipAim`] is for: the one the ship has selected,
+/// main battery unless that is torpedoes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub enum AimWeapon {
+    MainBattery,
+    Torpedoes,
+}
+
+/// The ship a [`DrawCommand::ShipAim`] is aimed at.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub struct AimTarget {
+    pub entity_id: EntityId,
+    /// Center of the target's icon.
+    pub pos: MinimapPos,
+    pub certainty: TargetCertainty,
+}
+
+/// How an [`AimTarget`] is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub enum TargetCertainty {
+    /// The recording player's own lock, which the replay names.
+    Locked,
+    /// The nearest opposing ship to the aim point: other players' locks are
+    /// not recorded.
+    Estimated,
+}
+
+/// Opacity of a [`DrawCommand::ShipAim`]'s line, crosshair and ring.
+pub const AIM_ALPHA: f32 = 0.95;
+
+/// Width of a [`DrawCommand::ShipAim`]'s strokes, in minimap pixels.
+pub const AIM_LINE_WIDTH: f32 = 1.5;
+
+/// A [`DrawCommand::ShipAim`] as drawn, in minimap pixels.
+#[derive(Debug, Clone)]
+pub struct AimShape {
+    /// The dashes from the ship to the aim point, each a start and an end.
+    pub dashes: Vec<(MinimapPos, MinimapPos)>,
+    /// The crosshair's four arms at the aim point, each a start and an end.
+    pub crosshair: [(MinimapPos, MinimapPos); 4],
+    /// The ring around the target: its center and radius.
+    pub ring: Option<(MinimapPos, f32)>,
+}
+
+impl AimShape {
+    /// Half the crosshair's span, in minimap pixels.
+    const CROSSHAIR_REACH: f32 = 6.0;
+    /// The gap the crosshair leaves at the aim point itself.
+    const CROSSHAIR_GAP: f32 = 2.0;
+    /// The ring's radius: clear of a ship icon.
+    const RING_RADIUS: f32 = crate::ICON_SIZE as f32 * 0.75;
+
+    pub fn new(from: MinimapPos, to: MinimapPos, target: Option<&AimTarget>) -> Self {
+        let arm = |dx: f32, dy: f32| {
+            let point = |reach: f32| MinimapPos { x: to.x + dx * reach, y: to.y + dy * reach };
+            (point(Self::CROSSHAIR_GAP), point(Self::CROSSHAIR_REACH))
+        };
+        Self {
+            dashes: dashes(from, to, 6.0, 4.0),
+            crosshair: [arm(1.0, 0.0), arm(-1.0, 0.0), arm(0.0, 1.0), arm(0.0, -1.0)],
+            ring: target.map(|target| (target.pos, Self::RING_RADIUS)),
+        }
+    }
+}
+
+/// The dashes of a line from `from` to `to`, `dash` long with `gap` between.
+fn dashes(from: MinimapPos, to: MinimapPos, dash: f32, gap: f32) -> Vec<(MinimapPos, MinimapPos)> {
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length < 0.5 {
+        return Vec::new();
+    }
+
+    let at = |distance: f32| MinimapPos { x: from.x + dx * distance / length, y: from.y + dy * distance / length };
+    let mut dashes = Vec::new();
+    let mut start = 0.0;
+    while start < length {
+        dashes.push((at(start), at((start + dash).min(length))));
+        start += dash + gap;
+    }
+
+    dashes
 }
 
 /// What a drawn annotation is, in minimap space.

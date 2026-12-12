@@ -13,6 +13,8 @@ use wows_minimap_renderer::STATS_PANEL_WIDTH;
 use wows_minimap_renderer::TEAM_ROSTER_WIDTH;
 use wows_minimap_renderer::draw_command::ActivityFeedEntry;
 use wows_minimap_renderer::draw_command::ActivityFeedKind;
+use wows_minimap_renderer::draw_command::AimTarget;
+use wows_minimap_renderer::draw_command::AimWeapon;
 use wows_minimap_renderer::draw_command::BatteryFraction;
 use wows_minimap_renderer::draw_command::BuildingRelation;
 use wows_minimap_renderer::draw_command::ChatEntry;
@@ -29,6 +31,7 @@ use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
 use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_minimap_renderer::draw_command::SupportBuff;
 use wows_minimap_renderer::draw_command::SupportPhase;
+use wows_minimap_renderer::draw_command::TargetCertainty;
 use wows_minimap_renderer::drawing::RegionKind;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_minimap_renderer::toggles::TOGGLES;
@@ -63,6 +66,7 @@ use super::*;
 const GEAR: &str = "replay-renderer-settings-toggle";
 const ADVANTAGE_HOVER: &str = "replay-renderer-advantage-hover";
 const SUPPORT_READING: &str = "replay-renderer-support-reading";
+const AIM_READING: &str = "replay-renderer-aim-reading";
 const AGE_TRAILS: &str = "renderer-opt-trails";
 const SPEED_TRAILS: &str = "renderer-opt-speed-trails";
 const DEAD_TRAILS: &str = "renderer-opt-dead-trails";
@@ -1004,4 +1008,111 @@ fn a_resting_pointer_follows_the_row_under_it() {
     wait_for_frame(&mut window, session, "the map without rosters", || {
         session.draws_settled_for_test() && session.roster_focus().hovered.is_none()
     });
+}
+
+/// The frame's color at map point `at`.
+fn map_pixel(frame: &BgraFrame, session: RendererSession, at: (f32, f32)) -> [u8; 3] {
+    let (left, top) = session.map_origin.get_untracked();
+    let canvas = session.frame_size.get_untracked().expect("a frame landed");
+    let scale = frame.width() as f32 / canvas.width as f32;
+    let x = ((left + at.0) * scale) as usize;
+    let y = ((top + at.1) * scale) as usize;
+    let start = y * frame.bytes_per_row() as usize + x * 4;
+    let [blue, green, red, _] = frame.bytes()[start..start + 4] else { unreachable!("four bytes a pixel") };
+
+    [red, green, blue]
+}
+
+fn other_ship(entity: u32, player: &str, ship_name: &str, at: MinimapPos) -> DrawCommand {
+    let DrawCommand::Ship { species, color, visibility, name_color, .. } = ship() else { unreachable!("a ship") };
+    DrawCommand::Ship {
+        entity_id: EntityId::from(entity),
+        pos: at,
+        yaw: 0.0,
+        species,
+        color,
+        visibility,
+        opacity: 1.0,
+        is_self: false,
+        player_name: Some(player.into()),
+        ship_name: Some(ship_name.into()),
+        is_detected_teammate: false,
+        is_disconnected: false,
+        name_color,
+    }
+}
+
+/// Resting the pointer on a ship's icon, paused, draws where it aims and rings its target, reads
+/// the aim in a card, and dims the rest of the map while the ship and its target stay bright.
+#[test]
+fn hovering_a_ship_shows_where_it_aims() {
+    let shooter = EntityId::from(1u32);
+    let target = EntityId::from(2u32);
+    let target_at = pos(450.0, 200.0);
+    let bystander_at = pos(250.0, 500.0);
+    let aim_point = pos(440.0, 215.0);
+    let mut commands = map_commands();
+    commands.extend([
+        other_ship(2, "Lost", "Cruiser", target_at),
+        other_ship(3, "Bystander", "Destroyer", bystander_at),
+        DrawCommand::ShipAim {
+            entity_id: shooter,
+            from: SHIP_POSITION,
+            to: aim_point,
+            color: [255, 255, 255],
+            weapon: AimWeapon::MainBattery,
+            locked: false,
+            distance: Meters::from(9200.0),
+            target: Some(AimTarget { entity_id: target, pos: target_at, certainty: TargetCertainty::Estimated }),
+        },
+    ]);
+    let (mut window, session) = open_battle(commands);
+    let resting = settled_frame(&mut window, session);
+    assert!(!shown(&window, AIM_READING), "no card before the pointer comes");
+
+    let drawn_before = session.shown_draw_for_test();
+    window.hover_at(map_point(session, (SHIP_POSITION.x, SHIP_POSITION.y)));
+    let hovered = wait_for_frame(&mut window, session, "the focused frame", || {
+        session.draws_settled_for_test() && session.shown_draw_for_test() > drawn_before
+    });
+    assert_eq!(session.focused_ship(), Some(shooter));
+    assert!(!session.playback.with_untracked(Playback::is_playing), "read while paused");
+
+    assert!(shown(&window, AIM_READING), "the aim card opens at the pointer");
+    let title = window.texts_by_class("wt-renderer-hover__name");
+    assert_eq!(title, [t!("ui-renderer-aim-target", ship = "Cruiser", player = "Lost")]);
+    let dim = window.texts_by_class("wt-renderer-hover__dim");
+    assert_eq!(dim, [t!("ui-renderer-aim-estimated")], "an inferred target says so");
+    let card = window.texts_by_class("wt-renderer-hover__reading").join(" ");
+    assert!(card.contains(&*t!("ui-renderer-aim-distance", km = "9.2")), "{card}");
+    assert!(!card.contains(&*t!("ui-renderer-aim-locked")), "nothing was locked: {card}");
+
+    // The aim line runs from the ship toward the aim point, between the two ships.
+    let on_line = (SHIP_POSITION.x + 53.0 * 0.9969, SHIP_POSITION.y + 53.0 * 0.0787);
+    let near = |frame: &BgraFrame| {
+        [(-1.0, -1.0), (0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)]
+            .map(|(dx, dy)| map_pixel(frame, session, (on_line.0 + dx, on_line.1 + dy)))
+    };
+    assert_ne!(near(&hovered), near(&resting), "the aim line is drawn");
+
+    let empty_map = [5, 13, 19];
+    for (what, at) in [("the hovered ship", (250.0, 196.0)), ("its target", (target_at.x, target_at.y))] {
+        let before = map_pixel(&resting, session, at);
+        assert_ne!(before, empty_map, "{what} is drawn there");
+        assert_eq!(map_pixel(&hovered, session, at), before, "{what} stays at full strength");
+    }
+    let before = map_pixel(&resting, session, (bystander_at.x, bystander_at.y));
+    let after = map_pixel(&hovered, session, (bystander_at.x, bystander_at.y));
+    assert_ne!(before, empty_map, "the other ship is drawn");
+    let toward_map =
+        |color: [u8; 3]| color.iter().zip(empty_map).map(|(c, m)| (i32::from(*c) - i32::from(m)).abs()).sum::<i32>();
+    assert!(toward_map(after) < toward_map(before), "an unrelated ship is dimmed: {before:?} -> {after:?}");
+
+    // Off the ship, the card and the focus go.
+    window.hover_at(map_point(session, (600.0, 650.0)));
+    settle(&mut window);
+    wait_for_frame(&mut window, session, "the unfocused frame", || {
+        session.draws_settled_for_test() && session.focused_ship().is_none()
+    });
+    assert!(!shown(&window, AIM_READING));
 }

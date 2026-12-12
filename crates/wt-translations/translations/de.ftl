@@ -1056,6 +1056,11 @@ ui-renderer-advantage-hp_incomplete = HP/Schiffsdaten unvollständig. Nur Punkte
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Schließen
 ui-renderer-player_card-empty = Für diesen Spieler wurde nichts aufgezeichnet.
+ui-renderer-aim-target = Zielt auf { $ship } ({ $player })
+ui-renderer-aim-no_target = Kein Schiff nahe dem Zielpunkt
+ui-renderer-aim-locked = Erfasst
+ui-renderer-aim-estimated = Aus dem Zielpunkt geschätzt
+ui-renderer-aim-distance = Zielpunkt { $km } km entfernt
 ui-renderer-player_event-consumable = { $consumable } eingesetzt
 ui-renderer-player_event-support_sent = { $consumable } an { $ship } ({ $player }) gesendet
 ui-renderer-player_event-support_received = { $consumable } von { $ship } ({ $player }) erhalten

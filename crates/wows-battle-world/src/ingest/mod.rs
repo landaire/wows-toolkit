@@ -239,12 +239,18 @@ pub fn dispatch<G: ResourceLoader>(
         }
         DecodedPacketPayload::PlayerNetStats(_) => {}
         DecodedPacketPayload::ServerTimestamp(_) => {}
-        DecodedPacketPayload::OwnShip(_) => {}
-        DecodedPacketPayload::SetWeaponLock(_) => {}
+        DecodedPacketPayload::OwnShip(own_ship) => {
+            vehicles::handle_own_ship(own_ship.entity_id, options.perspective, world);
+        }
+        DecodedPacketPayload::SetWeaponLock(lock) => {
+            vehicles::handle_set_weapon_lock(lock, options.perspective, world);
+        }
         DecodedPacketPayload::ServerTick(_) => {}
         DecodedPacketPayload::SubController(_) => {}
         DecodedPacketPayload::ShotTracking(_) => {}
-        DecodedPacketPayload::GunMarker(_) => {}
+        DecodedPacketPayload::GunMarker(marker) => {
+            vehicles::handle_gun_marker(marker, options.perspective, world);
+        }
         DecodedPacketPayload::SyncShipCracks { .. } => {}
         DecodedPacketPayload::InitFlag(_) => {}
         DecodedPacketPayload::InitMarker => {}

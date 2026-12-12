@@ -48,6 +48,8 @@ pub fn playback_options() -> RenderOptions {
                 hydro: true,
             })
         })),
+        // A viewport shows the aim of the ship the reader points at.
+        bake_ship_aim: true,
         ..wows_minimap_renderer::frame_track::bake_options()
     }
 }

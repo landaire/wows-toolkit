@@ -77,8 +77,12 @@ pub fn render_many(workspace: ReplayWorkspace, paths: Vec<PathBuf>, target: Batc
                 progress: None,
             });
             let (report, mut steps) = mpsc::unbounded();
-            let bake_options =
-                RenderOptions { player_names: services.settings.name_display_untracked(), ..playback_options() };
+            // A video draws no ship's aim, so the batch does not bake them.
+            let bake_options = RenderOptions {
+                player_names: services.settings.name_display_untracked(),
+                bake_ship_aim: false,
+                ..playback_options()
+            };
             let batch = long_job(move || {
                 batch_export(paths, &game_data, &out_dir, &defaults, bake_options, |step| {
                     let _ = report.unbounded_send(step);

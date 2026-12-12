@@ -1,10 +1,12 @@
 //! What a pointer resting on a frame reads: a roster's consumable icon, a
-//! support badge on a roster or on the map, or the advantage label.
+//! support badge on a roster or on the map, the advantage label, or where a
+//! ship is aiming.
 
 use wows_minimap_renderer::draw_command::ConsumableLines;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::RosterBadge;
 use wows_minimap_renderer::draw_command::SupportBuff;
+use wows_minimap_renderer::draw_command::TargetCertainty;
 use wows_minimap_renderer::draw_command::consumable_lines;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
@@ -167,4 +169,52 @@ pub fn advantage_hover(commands: &[DrawCommand]) -> Option<Vec<String>> {
     }
 
     Some(lines)
+}
+
+/// What a hover over a ship reads about its aim.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AimReading {
+    /// "Aiming at <ship> (<player>)", or that no ship is near the aim point.
+    pub title: String,
+    /// "Locked" when the weapon is locked on or the target is the recorder's own lock.
+    pub locked: Option<String>,
+    /// "Estimated from aim point" when the target was inferred.
+    pub estimated: Option<String>,
+    pub distance: String,
+}
+
+/// What `aim`, a [`DrawCommand::ShipAim`], reads as, naming its target as
+/// `commands`, the frame it was drawn in, names that ship. `None` for any
+/// other command.
+pub fn aim_reading(commands: &[DrawCommand], aim: &DrawCommand) -> Option<AimReading> {
+    let DrawCommand::ShipAim { locked, distance, target, .. } = aim else { return None };
+    let title = match target.as_ref().and_then(|target| ship_names(commands, target.entity_id)) {
+        Some((ship, player)) => t!("ui-renderer-aim-target", ship = ship, player = player).into_owned(),
+        None => t!("ui-renderer-aim-no_target").into_owned(),
+    };
+    let certainty = target.as_ref().map(|target| target.certainty);
+    let locked =
+        (*locked || certainty == Some(TargetCertainty::Locked)).then(|| t!("ui-renderer-aim-locked").into_owned());
+    let estimated =
+        (certainty == Some(TargetCertainty::Estimated)).then(|| t!("ui-renderer-aim-estimated").into_owned());
+    let km = format!("{:.1}", distance.value() / 1000.0);
+
+    Some(AimReading { title, locked, estimated, distance: t!("ui-renderer-aim-distance", km = km).into_owned() })
+}
+
+/// The ship and player names `commands` draw `entity_id` with: its icon's
+/// labels, else its roster row.
+fn ship_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String, String)> {
+    commands.iter().find_map(|command| match command {
+        DrawCommand::Ship { entity_id: drawn, ship_name: Some(ship), player_name: Some(player), .. }
+            if *drawn == entity_id =>
+        {
+            Some((ship.clone(), player.clone()))
+        }
+        DrawCommand::TeamRoster { rows, .. } => rows
+            .iter()
+            .find(|row| row.entity_id == entity_id)
+            .map(|row| (row.ship_name.clone(), row.player_name.clone())),
+        _ => None,
+    })
 }

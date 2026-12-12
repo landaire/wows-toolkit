@@ -1725,6 +1725,11 @@ ui-renderer-advantage-hp_incomplete = HP/ship data incomplete. Only score factor
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Close
 ui-renderer-player_card-empty = Nothing recorded for this player.
+ui-renderer-aim-target = Aiming at { $ship } ({ $player })
+ui-renderer-aim-no_target = No ship near the aim point
+ui-renderer-aim-locked = Locked
+ui-renderer-aim-estimated = Estimated from aim point
+ui-renderer-aim-distance = Aim point { $km } km away
 ui-renderer-player_event-consumable = Used { $consumable }
 ui-renderer-player_event-support_sent = Sent { $consumable } to { $ship } ({ $player })
 ui-renderer-player_event-support_received = Received { $consumable } from { $ship } ({ $player })

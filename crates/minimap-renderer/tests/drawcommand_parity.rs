@@ -402,6 +402,16 @@ fn normalize(cmd: &DrawCommand) -> String {
                 active.join(", ")
             )
         }
+        DrawCommand::ShipAim { entity_id, from, to, color, weapon, locked, distance, target } => {
+            let target =
+                target.map(|target| format!("{:?}@{} {:?}", target.entity_id, fmt_pos(target.pos), target.certainty));
+            format!(
+                "ShipAim eid={entity_id:?} from={} to={} color={color:?} weapon={weapon:?} locked={locked} dist={:.0} target={target:?}",
+                fmt_pos(*from),
+                fmt_pos(*to),
+                distance.value()
+            )
+        }
         // Drawn by a reader, not by the battle, so a replay played back through
         // this driver never produces one. Described anyway, because the match is
         // exhaustive and a new command must not go unnoticed.

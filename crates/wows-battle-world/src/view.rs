@@ -229,7 +229,7 @@ impl<'w> BattleView<'w> {
         self.cache.vehicles.iter_manual(self.world).map(|(gid, vs)| (gid.0, &vs.0)).collect()
     }
 
-    /// Aim state (turret/target yaws, selected ammo) for a single entity.
+    /// Aim state (turret yaws, aim points, weapon locks, selected ammo) for a single entity.
     pub fn aim(&self, id: EntityId) -> Option<&'w Aim> {
         let entity = self.entity_of(id)?;
         self.cache.aim_by_entity.get_manual(self.world, entity).ok()
@@ -302,12 +302,12 @@ impl<'w> BattleView<'w> {
             .collect()
     }
 
-    /// World-space gun aim yaw (radians) per entity.
+    /// World-space main battery aim bearing (radians) per entity.
     pub fn target_yaws(&self) -> HashMap<EntityId, f32> {
         self.cache
             .aims
             .iter_manual(self.world)
-            .filter_map(|(gid, aim)| aim.target_yaw.map(|r| (gid.0, r.value())))
+            .filter_map(|(gid, aim)| aim.artillery.map(|point| (gid.0, point.yaw.value())))
             .collect()
     }
 

@@ -39,6 +39,7 @@ use wowsunpack::game_types::ShotId;
 use wowsunpack::models::fire_nodes::BurnNodeIndex;
 
 use crate::countdown::Countdown;
+use crate::ids::Perspective;
 use crate::units::MatchWinner;
 use crate::units::Radians;
 use crate::units::Seconds;
@@ -428,6 +429,22 @@ pub const BURNING_FLAGS_PROPERTY: &str = "burningFlags";
 /// the same for every vehicle in one replay.
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct BurnFlagsObserved(pub bool);
+
+/// The recording player's ship in each perspective, from the OwnShip packet.
+/// Weapon locks and the gun marker arrive without an entity and belong to it.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct OwnShips(Vec<(Perspective, EntityId)>);
+
+impl OwnShips {
+    pub fn set(&mut self, perspective: Perspective, entity_id: EntityId) {
+        self.0.retain(|(seen, _)| *seen != perspective);
+        self.0.push((perspective, entity_id));
+    }
+
+    pub fn get(&self, perspective: Perspective) -> Option<EntityId> {
+        self.0.iter().find(|(seen, _)| *seen == perspective).map(|(_, entity_id)| *entity_id)
+    }
+}
 
 /// One change to a vehicle's burn-node bitmask.
 #[derive(Debug, Clone, Copy, PartialEq)]

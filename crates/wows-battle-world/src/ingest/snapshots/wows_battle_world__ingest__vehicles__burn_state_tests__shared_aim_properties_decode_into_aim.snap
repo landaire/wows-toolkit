@@ -1,0 +1,29 @@
+---
+source: crates/wows-battle-world/src/ingest/vehicles.rs
+expression: "(aim.artillery, aim.torpedo, aim.lock_flags)"
+---
+(
+    Some(
+        RelativeAim {
+            yaw: Radians(
+                3.1169531,
+            ),
+            distance: WorldDistance(
+                606.47845,
+            ),
+        },
+    ),
+    Some(
+        RelativeAim {
+            yaw: Radians(
+                -2.2052748,
+            ),
+            distance: WorldDistance(
+                671.1412,
+            ),
+        },
+    ),
+    WeaponLockFlags(
+        1,
+    ),
+)

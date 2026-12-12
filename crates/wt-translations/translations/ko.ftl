@@ -918,6 +918,11 @@ ui-renderer-advantage-hp_incomplete = HP/함선 데이터 불완전. 점수 요�
 ## ui.renderer.player_card
 ui-renderer-player_card-close = 닫기
 ui-renderer-player_card-empty = 이 플레이어에 대한 기록이 없습니다.
+ui-renderer-aim-target = { $ship } ({ $player }) 조준 중
+ui-renderer-aim-no_target = 조준점 근처에 함선이 없습니다
+ui-renderer-aim-locked = 고정됨
+ui-renderer-aim-estimated = 조준점으로 추정
+ui-renderer-aim-distance = 조준점까지 { $km } km
 ui-renderer-player_event-consumable = { $consumable } 사용
 ui-renderer-player_event-support_sent = { $ship } ({ $player })에게 { $consumable } 전송
 ui-renderer-player_event-support_received = { $ship } ({ $player })에게서 { $consumable } 수신

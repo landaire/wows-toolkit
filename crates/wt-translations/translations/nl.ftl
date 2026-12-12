@@ -1053,6 +1053,11 @@ ui-renderer-advantage-hp_incomplete = HP/scheepsgegevens onvolledig. Alleen scor
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Sluiten
 ui-renderer-player_card-empty = Niets vastgelegd voor deze speler.
+ui-renderer-aim-target = Richt op { $ship } ({ $player })
+ui-renderer-aim-no_target = Geen schip bij het richtpunt
+ui-renderer-aim-locked = Vergrendeld
+ui-renderer-aim-estimated = Geschat uit het richtpunt
+ui-renderer-aim-distance = Richtpunt op { $km } km
 ui-renderer-player_event-consumable = { $consumable } gebruikt
 ui-renderer-player_event-support_sent = { $consumable } naar { $ship } ({ $player }) gestuurd
 ui-renderer-player_event-support_received = { $consumable } van { $ship } ({ $player }) ontvangen

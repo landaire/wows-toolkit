@@ -890,6 +890,11 @@ ui-renderer-advantage-hp_incomplete = HP/gemi verileri eksik. Yalnızca puan fak
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Kapat
 ui-renderer-player_card-empty = Bu oyuncu için kayıt yok.
+ui-renderer-aim-target = { $ship } ({ $player }) hedefleniyor
+ui-renderer-aim-no_target = Nişan noktasının yakınında gemi yok
+ui-renderer-aim-locked = Kilitli
+ui-renderer-aim-estimated = Nişan noktasından tahmin edildi
+ui-renderer-aim-distance = Nişan noktası { $km } km uzakta
 ui-renderer-player_event-consumable = { $consumable } kullanıldı
 ui-renderer-player_event-support_sent = { $ship } ({ $player }) gemisine { $consumable } gönderildi
 ui-renderer-player_event-support_received = { $ship } ({ $player }) gemisinden { $consumable } alındı

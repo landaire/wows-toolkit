@@ -918,6 +918,11 @@ ui-renderer-advantage-hp_incomplete = HP/舰船数据不完整。仅显示分数
 ## ui.renderer.player_card
 ui-renderer-player_card-close = 关闭
 ui-renderer-player_card-empty = 该玩家没有记录。
+ui-renderer-aim-target = 正在瞄准 { $ship } ({ $player })
+ui-renderer-aim-no_target = 瞄准点附近没有舰船
+ui-renderer-aim-locked = 已锁定
+ui-renderer-aim-estimated = 根据瞄准点估计
+ui-renderer-aim-distance = 瞄准点距离 { $km } 公里
 ui-renderer-player_event-consumable = 使用了 { $consumable }
 ui-renderer-player_event-support_sent = 向 { $ship } ({ $player }) 发送了 { $consumable }
 ui-renderer-player_event-support_received = 从 { $ship } ({ $player }) 收到了 { $consumable }

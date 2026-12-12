@@ -1050,6 +1050,11 @@ ui-renderer-advantage-hp_incomplete = Data HP/lodí neúplná. Zobrazeny pouze f
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Zavřít
 ui-renderer-player_card-empty = Pro tohoto hráče nebylo nic zaznamenáno.
+ui-renderer-aim-target = Míří na { $ship } ({ $player })
+ui-renderer-aim-no_target = U bodu míření není žádná loď
+ui-renderer-aim-locked = Zaměřeno
+ui-renderer-aim-estimated = Odhadnuto z bodu míření
+ui-renderer-aim-distance = Bod míření je { $km } km daleko
 ui-renderer-player_event-consumable = Použito: { $consumable }
 ui-renderer-player_event-support_sent = Odesláno { $consumable } pro { $ship } ({ $player })
 ui-renderer-player_event-support_received = Přijato { $consumable } od { $ship } ({ $player })

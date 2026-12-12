@@ -1016,6 +1016,11 @@ ui-renderer-advantage-hp_incomplete = Dados de HP/navios incompletos. Apenas fat
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Fechar
 ui-renderer-player_card-empty = Nada registado para este jogador.
+ui-renderer-aim-target = A apontar para { $ship } ({ $player })
+ui-renderer-aim-no_target = Nenhum navio perto do ponto de mira
+ui-renderer-aim-locked = Bloqueado
+ui-renderer-aim-estimated = Estimado a partir do ponto de mira
+ui-renderer-aim-distance = Ponto de mira a { $km } km
 ui-renderer-player_event-consumable = Usou { $consumable }
 ui-renderer-player_event-support_sent = Enviou { $consumable } para { $ship } ({ $player })
 ui-renderer-player_event-support_received = Recebeu { $consumable } de { $ship } ({ $player })

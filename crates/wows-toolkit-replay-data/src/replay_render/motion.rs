@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use wows_minimap_renderer::ShipVisibility;
+use wows_minimap_renderer::draw_command::AimTarget;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::RosterBadge;
 use wows_minimap_renderer::draw_command::Seconds;
@@ -150,10 +151,11 @@ impl FrameMotion {
         &self.arrivals[start..end]
     }
 
-    /// Ships, and what is drawn at each: its health bar, ranges, consumables and camera line.
+    /// Ships, and what is drawn at each: its health bar, ranges, consumables, camera line and aim.
     fn follow_ships(&mut self, commands: &[DrawCommand], next: &[DrawCommand]) {
         let mut ahead: HashMap<EntityId, ShipPlace> = HashMap::new();
         let mut cameras_ahead: HashMap<EntityId, f32> = HashMap::new();
+        let mut aims_ahead: HashMap<EntityId, (MinimapPos, Option<AimTarget>)> = HashMap::new();
         for command in next {
             match command {
                 DrawCommand::Ship { entity_id, pos, yaw, visibility, .. } => {
@@ -161,6 +163,9 @@ impl FrameMotion {
                 }
                 DrawCommand::CameraDirection { entity_id, yaw, .. } => {
                     cameras_ahead.insert(*entity_id, *yaw);
+                }
+                DrawCommand::ShipAim { entity_id, to, target, .. } => {
+                    aims_ahead.insert(*entity_id, (*to, *target));
                 }
                 _ => {}
             }
@@ -191,6 +196,32 @@ impl FrameMotion {
                     let turn = cameras_ahead.get(entity_id).map_or(0.0, |ahead| turn_between(*yaw, *ahead));
                     Shift { turn, ..*ship }
                 }),
+                DrawCommand::ShipAim { entity_id, to, target, .. } => {
+                    let ship = ships.get(entity_id).copied().unwrap_or_default();
+                    let ahead = aims_ahead.get(entity_id);
+                    // The aim point swings to where the next frame aims; with no aim there, it
+                    // keeps its place off the ship.
+                    let head = ahead.map_or(ship, |(later, _)| Shift::between(*to, *later));
+                    // The ring stays on its ship, whether or not the next frame aims at it too.
+                    let ring = target.as_ref().and_then(|target| {
+                        let later =
+                            ahead.and_then(|(_, later)| *later).filter(|later| later.entity_id == target.entity_id);
+                        match later {
+                            Some(later) => Some(Shift::between(target.pos, later.pos)),
+                            None => ships.get(&target.entity_id).copied(),
+                        }
+                    });
+                    let ring = ring.unwrap_or_default();
+                    Some(Shift {
+                        dx: head.dx,
+                        dy: head.dy,
+                        tail_dx: ship.dx,
+                        tail_dy: ship.dy,
+                        ring_dx: ring.dx,
+                        ring_dy: ring.dy,
+                        ..Shift::default()
+                    })
+                }
                 DrawCommand::HealthBar { entity_id, .. }
                 | DrawCommand::ConsumableRadius { entity_id, .. }
                 | DrawCommand::SubmarineSurveillanceRadius { entity_id, .. }
@@ -471,9 +502,12 @@ struct Shift {
     /// Of its position, or of a tracer's head or a support delivery's receiving end.
     dx: f32,
     dy: f32,
-    /// Of a tracer's tail, or of a support delivery's sending end.
+    /// Of a tracer's tail, or of a support delivery's or an aim line's sending end.
     tail_dx: f32,
     tail_dy: f32,
+    /// Of the ring around an aim's target.
+    ring_dx: f32,
+    ring_dy: f32,
     /// Of its heading, in radians.
     turn: f32,
     /// Of a smoke puff's radius in pixels, and its opacity.
@@ -654,6 +688,13 @@ fn shift_by(command: &mut DrawCommand, shift: Shift, fraction: f32) {
         DrawCommand::SupportDelivery { from, to, .. } => {
             nudge(from, shift.tail_dx, shift.tail_dy);
             nudge(to, shift.dx, shift.dy);
+        }
+        DrawCommand::ShipAim { from, to, target, .. } => {
+            nudge(from, shift.tail_dx, shift.tail_dy);
+            nudge(to, shift.dx, shift.dy);
+            if let Some(target) = target {
+                nudge(&mut target.pos, shift.ring_dx, shift.ring_dy);
+            }
         }
         DrawCommand::Smoke { pos, radius, alpha, .. } => {
             nudge(pos, shift.dx, shift.dy);

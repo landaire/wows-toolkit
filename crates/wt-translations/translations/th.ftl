@@ -930,6 +930,11 @@ ui-renderer-advantage-hp_incomplete = ข้อมูล HP/เรือไม�
 ## ui.renderer.player_card
 ui-renderer-player_card-close = ปิด
 ui-renderer-player_card-empty = ไม่มีบันทึกสำหรับผู้เล่นนี้
+ui-renderer-aim-target = กำลังเล็ง { $ship } ({ $player })
+ui-renderer-aim-no_target = ไม่มีเรือใกล้จุดเล็ง
+ui-renderer-aim-locked = ล็อกแล้ว
+ui-renderer-aim-estimated = ประมาณจากจุดเล็ง
+ui-renderer-aim-distance = จุดเล็งห่าง { $km } กม.
 ui-renderer-player_event-consumable = ใช้ { $consumable }
 ui-renderer-player_event-support_sent = ส่ง { $consumable } ให้ { $ship } ({ $player })
 ui-renderer-player_event-support_received = ได้รับ { $consumable } จาก { $ship } ({ $player })

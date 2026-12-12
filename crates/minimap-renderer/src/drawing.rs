@@ -2809,13 +2809,43 @@ pub enum RegionKind {
     MapSupport { entity_id: EntityId },
 }
 
-/// Which roster rows a front end wants drawn as pointed at or opened.
+/// Which roster rows a front end wants drawn as pointed at or opened, and which
+/// ships it brings forward on the map.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RosterFocus {
     /// The row under the pointer.
     pub hovered: Option<EntityId>,
     /// The row whose details are open.
     pub expanded: Option<EntityId>,
+    /// The ships drawn at full strength while the rest of the map is dimmed.
+    pub map: MapFocus,
+}
+
+/// The ships a front end brings forward on the map: every map element that is
+/// not one of theirs is drawn faintly. Empty draws the map as it is.
+///
+/// A pointed-at ship and the ship it aims at, so two at most, which keeps the
+/// focus `Copy` and free of allocation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MapFocus([Option<EntityId>; 2]);
+
+impl MapFocus {
+    pub fn new(ship: EntityId, target: Option<EntityId>) -> Self {
+        Self([Some(ship), target.filter(|target| *target != ship)])
+    }
+
+    pub fn contains(self, entity_id: EntityId) -> bool {
+        self.0.contains(&Some(entity_id))
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == [None, None]
+    }
+
+    /// The focused ships, the pointed-at one first.
+    pub fn ships(self) -> impl Iterator<Item = EntityId> {
+        self.0.into_iter().flatten()
+    }
 }
 
 /// Whether `cmd` draws on the map rather than over it.
@@ -2854,37 +2884,38 @@ fn is_map_command(cmd: &DrawCommand) -> bool {
             | DrawCommand::PositionTrail { .. }
             | DrawCommand::ShipConfigCircle { .. }
             | DrawCommand::Annotation { .. }
+            | DrawCommand::ShipAim { .. }
     )
 }
 
-/// How strongly map commands that are not the hovered ship's still show.
+/// How strongly map commands that are not a focused ship's still show.
 const UNFOCUSED_OPACITY: f32 = 0.25;
 
-/// The two layers a hovered roster row splits the map's commands between: everything else,
-/// composited faintly, and the hovered ship's own, composited over it at full strength. Both
-/// are the map layer's size and are flattened onto it before it reaches the canvas.
+/// The two layers a [`MapFocus`] splits the map's commands between: everything else, composited
+/// faintly, and the focused ships' own, composited over it at full strength. Both are the map
+/// layer's size and are flattened onto it before it reaches the canvas.
 #[derive(Clone)]
 struct FocusLayers {
-    entity_id: EntityId,
+    ships: MapFocus,
     unfocused: Surface,
     focused: Surface,
 }
 
 impl FocusLayers {
     /// Layers for a frame on `map`, reusing `kept` when it is already that size.
-    fn for_frame(kept: Option<Self>, entity_id: EntityId, map: &Surface) -> Option<Self> {
+    fn for_frame(kept: Option<Self>, ships: MapFocus, map: &Surface) -> Option<Self> {
         let fits = |layer: &Surface| {
             (layer.width(), layer.height(), layer.scale()) == (map.width(), map.height(), map.scale())
         };
         match kept {
             Some(mut layers) if fits(&layers.focused) => {
-                layers.entity_id = entity_id;
+                layers.ships = ships;
                 layers.unfocused.clear();
                 layers.focused.clear();
                 Some(layers)
             }
             _ => Some(Self {
-                entity_id,
+                ships,
                 unfocused: Surface::new(map.width(), map.height(), map.scale())?,
                 focused: Surface::new(map.width(), map.height(), map.scale())?,
             }),
@@ -2893,7 +2924,8 @@ impl FocusLayers {
 
     /// The layer `cmd` is drawn on.
     fn layer_for(&mut self, cmd: &DrawCommand) -> &mut Surface {
-        if command_entities(cmd).contains(&Some(self.entity_id)) { &mut self.focused } else { &mut self.unfocused }
+        let focused = command_entities(cmd).into_iter().flatten().any(|entity_id| self.ships.contains(entity_id));
+        if focused { &mut self.focused } else { &mut self.unfocused }
     }
 
     /// Composites both layers onto `map` and empties them.
@@ -2928,6 +2960,7 @@ fn command_entities(cmd: &DrawCommand) -> [Option<EntityId>; 2] {
         DrawCommand::PingedShip { entity_id, owner_id, .. } => [Some(*entity_id), Some(*owner_id)],
         DrawCommand::SupportDelivery { caster_id, target_id, .. } => [Some(*caster_id), Some(*target_id)],
         DrawCommand::SupportBadge { entity_id, support, .. } => [Some(*entity_id), Some(support.caster_id)],
+        DrawCommand::ShipAim { entity_id, target, .. } => [Some(*entity_id), target.map(|target| target.entity_id)],
         DrawCommand::ShotTracer { .. }
         | DrawCommand::ShotTracerTip { .. }
         | DrawCommand::SecondaryShotTracer { .. }
@@ -2973,9 +3006,11 @@ impl RenderTarget for ImageTarget {
         self.map_dirty = true;
         self.placed_labels.clear();
         self.regions.clear();
-        self.focus_layers = match self.roster_focus.hovered {
-            Some(entity_id) => FocusLayers::for_frame(self.focus_layers.take(), entity_id, &self.map_layer),
-            None => None,
+        let ships = self.roster_focus.map;
+        self.focus_layers = if ships.is_empty() {
+            None
+        } else {
+            FocusLayers::for_frame(self.focus_layers.take(), ships, &self.map_layer)
         };
     }
 
@@ -3328,6 +3363,19 @@ impl RenderTarget for ImageTarget {
                     *color,
                     1.0,
                 );
+            }
+            DrawCommand::ShipAim { from, to, color, target, .. } => {
+                let shape = crate::draw_command::AimShape::new(*from, *to, target.as_ref());
+                let alpha = crate::draw_command::AIM_ALPHA;
+                let width = crate::draw_command::AIM_LINE_WIDTH;
+                for (start, end) in shape.dashes.iter().chain(&shape.crosshair) {
+                    let (x1, y1, x2, y2) = (view.x(start.x), view.y(start.y), view.x(end.x), view.y(end.y));
+                    draw_line(&mut self.map_layer, x1, y1, x2, y2, *color, alpha, width);
+                }
+                if let Some((center, radius)) = shape.ring {
+                    let (x, y, r) = (view.x(center.x), view.y(center.y), view.length(radius));
+                    draw_circle_outline(&mut self.map_layer, x, y, r, *color, alpha, width);
+                }
             }
             DrawCommand::SupportDelivery { from, to, color, .. } => {
                 for (start, end) in crate::draw_command::support_dashes(*from, *to) {
@@ -4733,7 +4781,7 @@ mod tests {
             target.end_frame();
             target.frame()
         };
-        let hovered = RosterFocus { hovered: Some(ship), expanded: None };
+        let hovered = RosterFocus { hovered: Some(ship), expanded: None, map: MapFocus::new(ship, None) };
 
         let empty = frame(RosterFocus::default(), &[]);
         let plain = frame(RosterFocus::default(), &[&torpedo, &radius]);

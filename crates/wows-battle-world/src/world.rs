@@ -36,6 +36,7 @@ use crate::resources::InteractiveZoneIndex;
 use crate::resources::KillLog;
 use crate::resources::MatchState;
 use crate::resources::MetadataPlayers;
+use crate::resources::OwnShips;
 use crate::resources::PendingDropParams;
 use crate::resources::Pingers;
 use crate::resources::PlaneIndex;
@@ -309,6 +310,7 @@ fn insert_empty_resources(world: &mut World) {
     world.insert_resource(ReplayVehicles::default());
     world.insert_resource(BurnStateLog::default());
     world.insert_resource(BurnFlagsObserved::default());
+    world.insert_resource(OwnShips::default());
     world.insert_resource(RibbonLog::default());
     world.insert_resource(PresenceLog::default());
     world.insert_resource(HitHistoryLog::default());

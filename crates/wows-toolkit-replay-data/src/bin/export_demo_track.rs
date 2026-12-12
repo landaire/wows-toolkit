@@ -273,6 +273,8 @@ fn export(args: &Args) -> Result<(), ExportError> {
     options.ship_config_visibility = ShipConfigVisibility::default();
     options.player_names = NameDisplay::Pseudonym;
     options.show_chat = false;
+    // The web demo has no ship hover to show an aim on.
+    options.bake_ship_aim = false;
 
     // The window is cut after the bake, so the budget has to hold the whole
     // battle at this interval rather than thinning it.
