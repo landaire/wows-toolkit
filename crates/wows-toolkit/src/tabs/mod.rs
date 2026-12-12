@@ -24,6 +24,7 @@ use crate::shell::tabs::AppTab;
 use crate::shell::tabs::TabKey;
 use crate::tabs::armor_viewer::ArmorViewerTabProps;
 use crate::tabs::directory_stats::DirectoryStatsTabProps;
+use crate::tabs::player_tracker::CurrentMatchTabProps;
 use crate::tabs::player_tracker::PlayerTrackerTabProps;
 use crate::tabs::replays::ReplaysTabProps;
 use crate::tabs::search::SearchTabProps;
@@ -46,6 +47,7 @@ pub fn TabBody(tab: TabKey) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     match tab {
         TabKey::App(AppTab::ReplayInspector) => AnyView::new(view! { ReplaysTab() }),
+        TabKey::App(AppTab::CurrentMatch) => AnyView::new(view! { CurrentMatchTab() }),
         TabKey::App(AppTab::Stats) => AnyView::new(view! { StatsTab() }),
         TabKey::App(AppTab::PlayerTracker) => AnyView::new(view! { PlayerTrackerTab() }),
         TabKey::App(AppTab::Search) => AnyView::new(view! { SearchTab() }),
