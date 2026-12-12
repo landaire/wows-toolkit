@@ -4490,7 +4490,7 @@ where
 /// Linear against the distinct lists found so far, which is the right shape
 /// when there are a couple of dozen of them and the first is the answer for
 /// most crews.
-fn share_crew_skills(params: &mut [Param]) {
+pub(crate) fn share_crew_skills(params: &mut [Param]) {
     let mut seen: Vec<Rc<[CrewSkill]>> = Vec::new();
     for param in params {
         let ParamData::Crew(crew) = &mut param.data else { continue };

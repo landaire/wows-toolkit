@@ -13,6 +13,15 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use rkyv::Archive;
+use rkyv::Serialize;
+use rkyv::rancor::Fallible;
+use rkyv::ser::Allocator;
+use rkyv::ser::Writer;
+use rkyv::ser::writer::IoWriter;
+use rkyv::vec::ArchivedVec;
+use rkyv::vec::VecResolver;
+
 use crate::game_params::types::Param;
 
 const MAGIC: [u8; 4] = *b"WUGP";
@@ -25,17 +34,49 @@ pub const FORMAT_VERSION: u32 = 45;
 
 const HEADER_LEN: usize = MAGIC.len() + std::mem::size_of::<u32>();
 
+/// Borrowed params that archive exactly as a `Vec<Param>` does, so writing a
+/// cache does not first copy every param into a `Vec` of its own.
+struct ParamSlice<'a>(&'a [Param]);
+
+impl Archive for ParamSlice<'_> {
+    type Archived = ArchivedVec<<Param as Archive>::Archived>;
+    type Resolver = VecResolver;
+
+    fn resolve(&self, resolver: Self::Resolver, out: rkyv::Place<Self::Archived>) {
+        ArchivedVec::resolve_from_slice(self.0, resolver, out);
+    }
+}
+
+impl<S: Fallible + Allocator + Writer + ?Sized> Serialize<S> for ParamSlice<'_>
+where
+    Param: Serialize<S>,
+{
+    fn serialize(&self, serializer: &mut S) -> Result<Self::Resolver, S::Error> {
+        ArchivedVec::serialize_from_slice(self.0, serializer)
+    }
+}
+
+fn header() -> [u8; HEADER_LEN] {
+    let mut header = [0; HEADER_LEN];
+    header[..MAGIC.len()].copy_from_slice(&MAGIC);
+    header[MAGIC.len()..].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+    header
+}
+
+/// Writes the header and then the payload to `out`. The payload's positions
+/// count from its own start, which is where [`decode`] reads the archive from.
+fn write_to<W: io::Write>(params: &[Param], mut out: W) -> io::Result<W> {
+    out.write_all(&header())?;
+    rkyv::api::high::to_bytes_in::<_, rkyv::rancor::Error>(&ParamSlice(params), IoWriter::new(out))
+        .map(IoWriter::into_inner)
+        .map_err(|e| io::Error::other(format!("rkyv serialize: {e}")))
+}
+
 /// Encode `params` as a versioned cache byte sequence. Use when the caller
 /// stores the bytes somewhere other than a plain file (e.g. content-addressed
 /// storage). For direct file writes, prefer [`save`].
 pub fn encode(params: &[Param]) -> io::Result<Vec<u8>> {
-    let payload = rkyv::to_bytes::<rkyv::rancor::Error>(&params.to_vec())
-        .map_err(|e| io::Error::other(format!("rkyv serialize: {e}")))?;
-    let mut buf = Vec::with_capacity(HEADER_LEN + payload.len());
-    buf.extend_from_slice(&MAGIC);
-    buf.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
-    buf.extend_from_slice(&payload);
-    Ok(buf)
+    write_to(params, Vec::new())
 }
 
 /// Decode a versioned cache byte sequence into `Vec<Param>`.
@@ -73,9 +114,23 @@ pub fn load(path: &Path) -> Option<Vec<Param>> {
 }
 
 /// Write `params` to `path` with the current header.
+///
+/// Streamed to the file rather than encoded in memory first, and written beside
+/// `path` then moved over it, so a reader never sees a partial cache.
 pub fn save(path: &Path, params: &[Param]) -> io::Result<()> {
-    let buf = encode(params)?;
-    fs::write(path, &buf)
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = std::path::PathBuf::from(partial);
+
+    let file = fs::File::create(&partial)?;
+    let written = write_to(params, io::BufWriter::new(file))
+        .and_then(|out| out.into_inner().map_err(io::IntoInnerError::into_error))
+        .map(drop);
+    if let Err(error) = written.and_then(|()| fs::rename(&partial, path)) {
+        let _ = fs::remove_file(&partial);
+        return Err(error);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

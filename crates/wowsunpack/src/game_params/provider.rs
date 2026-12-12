@@ -2981,7 +2981,7 @@ impl GameMetadataProvider {
         let params_dict = base_params_dict(&pickled_params)?;
         let modifier_defaults = modifier_defaults(&params_dict.inner());
 
-        let new_params = params_dict
+        let mut new_params = params_dict
             .inner()
             .values()
             .filter_map(|param| {
@@ -2994,6 +2994,9 @@ impl GameMetadataProvider {
                 .unwrap_or_default()
             })
             .collect::<Vec<Param>>();
+
+        // Shared before a caller stores them, so a cache written from these holds each list once.
+        share_crew_skills(&mut new_params);
 
         Ok(new_params)
     }
