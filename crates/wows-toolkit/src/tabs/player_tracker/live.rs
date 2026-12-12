@@ -84,7 +84,7 @@ thread_local! {
     static STATS_LOOKUPS: std::cell::RefCell<Vec<ArenaId>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// A battle's stats lookup, held until the Current Match section is shown.
+/// A battle's stats lookup, held until the Current Match tab is shown.
 pub struct HeldLookup {
     started_at: Timestamp,
     state: Arc<ArenaState>,
@@ -865,7 +865,7 @@ impl MatchModel {
         }
     }
 
-    /// Records whether the Current Match section is on screen, sending a held lookup once it is.
+    /// Records whether the Current Match tab is on screen, sending a held lookup once it is.
     fn set_shown(self, services: Services, shown: bool) {
         let mut send = None;
         self.gate.update_value(|gate| send = gate.set_shown(shown));

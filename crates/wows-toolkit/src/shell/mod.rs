@@ -53,6 +53,9 @@ use wows_toolkit_viewmodel::settings::ZoomFactor;
 use wows_toolkit_viewmodel::settings::keys;
 use zgui::component;
 use zgui::css;
+use zgui::geom::Device;
+use zgui::geom::DevicePx;
+use zgui::geom::Rect;
 use zgui::prelude::ClipboardKind;
 use zgui::prelude::Clipboards;
 use zgui::prelude::try_use_clipboard;
@@ -94,6 +97,7 @@ use zgui_ui::ToastCorner;
 use zgui_ui::prelude::Binding;
 
 use crate::i18n::LanguageCode;
+use crate::i18n::Locale;
 use crate::icons::AppIconProps;
 #[cfg(target_os = "linux")]
 use crate::launcher::LauncherModel;
@@ -127,6 +131,7 @@ use crate::shell::update::UpdateFlow;
 use crate::tabs::TabBodyProps;
 use crate::tabs::armor_viewer::library::ArmorLibrary;
 use crate::tabs::player_tracker::live::LiveModel;
+use crate::tabs::player_tracker::model::TrackerModel;
 use crate::tabs::tab_menu_strings;
 use crate::theme::SemanticTokensProps;
 use crate::theme::palette_choice;
@@ -168,6 +173,43 @@ const CSS: &str = css!(
         flex: 1 1 auto;
         min-width: 0;
     }
+    /* The list spans the strip, so Search can stand at its end; a narrow window scrolls it. */
+    .wt-shell__tabs .lui-tab-strip,
+    .wt-shell__tabs .lui-tab-strip__menu-area,
+    .wt-shell__tabs .lui-tab-strip__scroller {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .wt-shell__tabs .lui-tab-strip__track,
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__track .lui-tab-strip__list.zui-tabs__list {
+        flex: 1 0 auto;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--primary {
+        color: var(--lui-color-text);
+        font-weight: 500;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--primary[data-state=\"active\"] {
+        color: var(--lui-color-text-bright);
+        font-weight: 600;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--tools {
+        position: relative;
+        margin-left: 12px;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--tools::before {
+        content: \"\";
+        position: absolute;
+        left: -7px;
+        top: 50%;
+        width: 1px;
+        height: 14px;
+        margin-top: -7px;
+        background-color: var(--lui-color-border-bright);
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--end {
+        margin-left: auto;
+    }
+    .wt-shell[data-compact] .wt-strip-label { display: none; }
     .wt-tab-label {
         display: flex;
         flex-direction: row;
@@ -324,6 +366,8 @@ pub struct Shell {
     pub armor: ArmorLibrary,
     /// Session matches, watched from startup whether or not the Player Tracker is open.
     pub live: LiveModel,
+    /// The players met, which Player Tracker lists and Current Match marks in the battle.
+    pub tracker: TrackerModel,
     /// The game launcher, whichever tab is open. Its surfaces show only once the user opts in.
     #[cfg(target_os = "linux")]
     pub launcher: LauncherModel,
@@ -342,6 +386,7 @@ pub struct Shell {
 impl Shell {
     fn new(services: Services, appearance: Appearance, toasts: Toasts, clipboard: Option<Clipboards>) -> Self {
         let first = TabKey::App(AppTab::ReplayInspector);
+        let live = LiveModel::new();
         #[cfg(target_os = "linux")]
         let (launcher, launcher_events) = LauncherModel::new(services);
         Self {
@@ -366,7 +411,8 @@ impl Shell {
             tactics: TacticsHost::new(),
             collab: CollabHost::new(),
             armor: ArmorLibrary::new(),
-            live: LiveModel::new(),
+            live,
+            tracker: TrackerModel::new(services, live),
             #[cfg(target_os = "linux")]
             launcher,
             #[cfg(target_os = "linux")]
@@ -705,7 +751,9 @@ pub(crate) fn ShellHarness(theme: ThemeChoice, children: zgui::view::Children) -
 fn HarnessShell(appearance: Appearance, children: zgui::view::Children) -> impl IntoView {
     let services = Services::current();
     let toasts = Toasts::current().expect("HarnessShell is placed inside ToastHost");
-    provide_local_context(Shell::new(services, appearance, toasts, None));
+    let shell = Shell::new(services, appearance, toasts, None);
+    provide_local_context(shell);
+    crate::tabs::player_tracker::begin(shell);
 
     view! { column(style = "width: 100%; height: 100%") {{children.into_view_once()}} }
 }
@@ -728,6 +776,7 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
     shell.collab.begin(shell);
     shell.armor.begin(services);
     shell.live.follow_install(services);
+    crate::tabs::player_tracker::begin(shell);
     #[cfg(target_os = "linux")]
     if let Some(events) = shell.launcher_events.try_update_value(Option::take).flatten() {
         crate::launcher::begin(shell, shell.launcher, events);
@@ -759,11 +808,14 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
         shell.select(tab);
     });
     let strip_strings = tab_menu_strings(locale);
+    let fit = StripFit::new();
+    let compact = fit.compact(shell, locale);
 
     view! {
         column(
             class = "wt-shell",
             attr:data-testid = "app-root",
+            attr:data-compact = move || compact.get().then(String::new),
             node_ref = root,
             on:key_down = move |ev| {
                 let modifiers = ev.modifiers;
@@ -776,16 +828,21 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
             on:drag_leave = move |_| shell.drag_left(),
             on:drop = move |ev| shell.dropped(ev.data.paths.clone())
         ) {
-            row(class = "wt-shell__strip") {
-                box(class = "wt-shell__tabs") {
+            row(class = "wt-shell__strip", node_ref = fit.strip) {
+                box(class = "wt-shell__tabs", node_ref = fit.tabs) {
                     TabStrip(value = chosen_tab, label = "Tabs", strings = strip_strings, attr:data-testid = "app-tabs") {
                         for tab in move || shell.tab_order(), key = |tab: &TabKey| *tab {
                             {match tab {
                                 TabKey::App(app_tab) => AnyView::new(view! {
-                                    TabStripTab(value = tab.value(), attr:data-testid = tab.value()) {
-                                        row(class = "wt-tab-label") {
+                                    TabStripTab(
+                                        value = tab.value(),
+                                        class = tab_class(app_tab),
+                                        a11y:label = locale.text(app_tab.label_key()),
+                                        attr:data-testid = tab.value()
+                                    ) {
+                                        row(class = "wt-tab-label", node_ref = fit.label_of(app_tab)) {
                                             AppIcon(glyph = app_tab.glyph())
-                                            text {{locale.text(app_tab.label_key())}}
+                                            text(class = label_class(app_tab)) {{locale.text(app_tab.label_key())}}
                                         }
                                     }
                                 }),
@@ -794,13 +851,17 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
                                         value = tab.value(),
                                         on_close = on_close_tab(id),
                                         close_label = Signal::derive_local(locale.text("ui-tabs-close_directory_stats")),
+                                        a11y:label = move || {
+                                            locale.track();
+                                            shell.directory_stats(id).map(|tab| tab.label()).unwrap_or_default()
+                                        },
                                         attr:data-testid = tab.value()
                                     ) {
                                         Tooltip {
                                             TooltipTrigger {
                                                 row(class = "wt-tab-label") {
                                                     AppIcon(glyph = AppTab::Stats.glyph())
-                                                    text {{move || {
+                                                    text(class = "wt-strip-label") {{move || {
                                                         locale.track();
                                                         shell.directory_stats(id).map(|tab| tab.label()).unwrap_or_default()
                                                     }}}
@@ -848,6 +909,107 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
             CommandPalette(shell = shell)
             RememberGeometry(kind = wows_toolkit_config::WindowKind::Main, opened_with = opened_with)
         }
+    }
+}
+
+/// The two tabs read most are drawn larger, apart from the tools; Search ends the strip.
+const fn tab_class(tab: AppTab) -> &'static str {
+    match tab {
+        AppTab::ReplayInspector | AppTab::CurrentMatch => "wt-tab--primary",
+        AppTab::Stats => "wt-tab--tools",
+        AppTab::Search => "wt-tab--end",
+        AppTab::PlayerTracker | AppTab::ArmorViewer | AppTab::Unpacker => "",
+    }
+}
+
+/// The primary tabs keep their names however narrow the window; the rest show their icons alone
+/// when the names do not fit.
+const fn label_class(tab: AppTab) -> &'static str {
+    match tab {
+        AppTab::ReplayInspector | AppTab::CurrentMatch => "",
+        AppTab::Stats | AppTab::PlayerTracker | AppTab::ArmorViewer | AppTab::Unpacker | AppTab::Search => {
+            "wt-strip-label"
+        }
+    }
+}
+
+/// Measures whether every name on the strip fits beside its icon.
+#[derive(Clone, Copy)]
+struct StripFit {
+    strip: NodeRef,
+    tabs: NodeRef,
+    first: NodeRef,
+    /// The two tools ahead of Search, whose labels are as far apart as two packed tabs.
+    before_last: NodeRef,
+    last: NodeRef,
+    search: NodeRef,
+}
+
+impl StripFit {
+    fn new() -> Self {
+        Self {
+            strip: NodeRef::new(),
+            tabs: NodeRef::new(),
+            first: NodeRef::new(),
+            before_last: NodeRef::new(),
+            last: NodeRef::new(),
+            search: NodeRef::new(),
+        }
+    }
+
+    fn label_of(self, tab: AppTab) -> NodeRef {
+        match tab {
+            AppTab::ReplayInspector => self.first,
+            AppTab::ArmorViewer => self.before_last,
+            AppTab::Unpacker => self.last,
+            AppTab::Search => self.search,
+            AppTab::CurrentMatch | AppTab::Stats | AppTab::PlayerTracker => NodeRef::new(),
+        }
+    }
+
+    /// Whether the names are hidden. The width the strip needs is read while they show, so hiding
+    /// them cannot make them seem to fit again; a change of language, zoom or tabs reads it anew.
+    fn compact(self, shell: Shell, locale: Locale) -> RwSignal<bool, LocalStorage> {
+        let compact = RwSignal::new_local(false);
+        let needed = StoredValue::new(None::<f32>);
+        let strip = self.strip.observe_border_size();
+        let tabs = self.tabs.observe_border_size();
+        let [first, before_last, last, search] =
+            [self.first, self.before_last, self.last, self.search].map(|label| label.observe_border_box());
+        let zoom = try_use_window().map(|window| window.zoom());
+
+        let resetting = RenderEffect::new(move |_| {
+            locale.track();
+            let _ = zoom.map(|zoom| zoom.get());
+            let _ = shell.tab_order();
+            needed.set_value(None);
+            compact.set(false);
+        });
+        let fitting = RenderEffect::new(move |_| {
+            let Some(width) = strip.get().map(|size| size.width.0) else { return };
+            if needed.get_value().is_none() && !compact.get_untracked() {
+                let (Some(tabs), Some(first), Some(before_last), Some(last), Some(search)) =
+                    (tabs.get(), first.get(), before_last.get(), last.get(), search.get())
+                else {
+                    return;
+                };
+                let right = |rect: &Rect<DevicePx, Device>| rect.origin.x.0 + rect.size.width.0;
+                let packed = last.origin.x.0 - right(&before_last);
+                let slack = (search.origin.x.0 - right(&last) - packed).max(0.0);
+                let content = right(&search) - first.origin.x.0 + packed - slack;
+                needed.set_value(Some(content + width - tabs.width.0));
+            }
+            let fits = needed.get_value().is_none_or(|needed| width + 0.5 >= needed);
+            if compact.get_untracked() == fits {
+                compact.set(!fits);
+            }
+        });
+        on_cleanup_local(move || {
+            drop(resetting);
+            drop(fitting);
+        });
+
+        compact
     }
 }
 

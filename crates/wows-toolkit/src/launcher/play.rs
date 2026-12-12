@@ -411,7 +411,7 @@ fn press(shell: Shell, model: LauncherModel, state: PlayState, popover: RwSignal
         PlayState::Updating { .. } | PlayState::Paused { .. } => popover.set(true),
         PlayState::Play(account) => play(shell, model, account.key, PlayOrigin::Default),
         PlayState::PlayThroughSteam { install } => play_through_steam(shell, model, install),
-        PlayState::InBattle { .. } => shell.select(TabKey::App(AppTab::PlayerTracker)),
+        PlayState::InBattle { .. } => shell.select(TabKey::App(AppTab::CurrentMatch)),
         // Nothing to do until the state moves on.
         PlayState::Loading | PlayState::Restoring(_) | PlayState::Starting { .. } | PlayState::Running { .. } => {}
     }
