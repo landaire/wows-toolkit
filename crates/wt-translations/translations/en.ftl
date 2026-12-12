@@ -2306,6 +2306,10 @@ advantage-absolute = Absolute
 advantage-strong = Strong
 advantage-moderate = Moderate
 advantage-weak = Weak
+renderer-roster-allies = Allies
+renderer-roster-enemies = Enemies
+renderer-roster-alive = { $alive } / { $total } alive
+renderer-roster-ping = PING { $hits }
 
 # -- Launcher tab --
 

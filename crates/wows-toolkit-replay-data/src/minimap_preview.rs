@@ -796,7 +796,13 @@ fn battle_frame(
     commands: &[DrawCommand],
 ) -> BgraFrame {
     let mut bgra = Vec::new();
-    let drawn = renderer.render_regions_bgra(view, wows_minimap_renderer::RenderScale::ONE, commands, &mut bgra);
+    let drawn = renderer.render_regions_bgra(
+        view,
+        wows_minimap_renderer::RenderScale::ONE,
+        wows_minimap_renderer::drawing::RosterFocus::default(),
+        commands,
+        &mut bgra,
+    );
     let (width, height) = drawn.pixels;
 
     BgraFrame::from_bgra(width, height, bgra)

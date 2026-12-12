@@ -1478,6 +1478,10 @@ advantage-absolute = Absolutna
 advantage-strong = Silna
 advantage-moderate = Umiarkowana
 advantage-weak = Słaba
+renderer-roster-allies = Sojusznicy
+renderer-roster-enemies = Wrogowie
+renderer-roster-alive = { $alive } / { $total } żywych
+renderer-roster-ping = PING { $hits }
 
 ## ui.search
 ui-search-edit_value = Edytuj wartość

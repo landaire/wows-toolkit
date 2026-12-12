@@ -1227,6 +1227,10 @@ advantage-absolute = Mutlak
 advantage-strong = Güçlü
 advantage-moderate = Orta
 advantage-weak = Zayıf
+renderer-roster-allies = Müttefikler
+renderer-roster-enemies = Düşmanlar
+renderer-roster-alive = { $alive } / { $total } hayatta
+renderer-roster-ping = PING { $hits }
 
 ## ui.search
 ui-search-edit_value = Değeri düzenle

@@ -18,6 +18,7 @@ use crate::draw_command::DrawCommand;
 use crate::draw_command::RenderTarget;
 use crate::drawing::DrawnRegion;
 use crate::drawing::ImageTarget;
+use crate::drawing::RosterFocus;
 use crate::render_scale::RenderScale;
 use crate::viewport::MapViewport;
 use wowsunpack::data::Version;
@@ -152,19 +153,23 @@ impl PreviewRenderer {
     }
 
     /// One frame of `commands` at `scale`, written over `out` as tightly packed opaque BGRA rows,
-    /// the layout a texture takes.
+    /// the layout a texture takes, with the roster rows `focus` names styled as pointed at or
+    /// opened.
     ///
     /// The regions are handed back with the frame rather than kept: one renderer is shared by
     /// every preview of a map, so regions left on it would belong to whichever frame was drawn
-    /// last. The scale is given per frame for the same reason.
+    /// last. The scale and focus are given per frame for the same reason.
     pub fn render_regions_bgra(
         &mut self,
         viewport: MapViewport,
         scale: RenderScale,
+        focus: RosterFocus,
         commands: &[DrawCommand],
         out: &mut Vec<u8>,
     ) -> DrawnFrame {
+        self.target.set_roster_focus(focus);
         self.draw(viewport, scale, commands);
+        self.target.set_roster_focus(RosterFocus::default());
         self.target.write_bgra(out);
 
         DrawnFrame {

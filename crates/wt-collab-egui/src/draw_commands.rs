@@ -26,8 +26,12 @@ use wows_minimap_renderer::draw_command::CAMERA_DIRECTION_ALPHA;
 use wows_minimap_renderer::draw_command::CameraDirectionWedge;
 use wows_minimap_renderer::draw_command::DamageBreakdownEntry;
 use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::draw_command::RosterBadge;
+use wows_minimap_renderer::draw_command::RosterRow;
+use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
 use wows_minimap_renderer::draw_command::timer_countdown;
+use wows_minimap_renderer::panel_math::roster;
 use wt_translations::TextResolver;
 use wt_translations::TranslatableText;
 
@@ -65,9 +69,9 @@ pub struct ConsumableHoverRegion {
     pub consumable: wows_minimap_renderer::draw_command::RosterConsumable,
 }
 
-/// A hoverable region over a roster row's player-name header, for a caller
-/// that attaches a build popover. The `entity_id` keys back into that
-/// caller's per-player build snapshot.
+/// A hoverable region over a whole roster row, for a caller that attaches a
+/// build popover or highlights the row under the pointer. The `entity_id`
+/// keys back into that caller's per-player build snapshot.
 pub struct PlayerBuildHoverRegion {
     pub rect: Rect,
     pub entity_id: wows_replays::types::EntityId,
@@ -521,8 +525,8 @@ fn render_glow_text_overlay(
 /// the caller can attach `Response::on_hover_ui` for tooltips. Pass `None`
 /// to skip hover collection.
 ///
-/// `player_build_regions` collects one entry per roster row's player-name
-/// header for build popovers. Pass `None` to skip.
+/// `player_build_regions` collects one entry per roster row, covering the
+/// whole row, for build popovers and row hover. Pass `None` to skip.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_command_to_shapes(
     cmd: &DrawCommand,
@@ -532,8 +536,8 @@ pub fn draw_command_to_shapes(
     label_opts: &DrawCommandLabelOptions,
     placed_labels: Option<&mut Vec<Rect>>,
     text_resolver: &dyn TextResolver,
-    mut hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
-    mut player_build_regions: Option<&mut Vec<PlayerBuildHoverRegion>>,
+    hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
+    player_build_regions: Option<&mut Vec<PlayerBuildHoverRegion>>,
 ) -> Vec<Shape> {
     let mut shapes = Vec::new();
     let ws = transform.window_scale;
@@ -2224,476 +2228,453 @@ pub fn draw_command_to_shapes(
         }
 
         DrawCommand::TeamRoster { side, x, y, width, height, rows } => {
-            use wows_minimap_renderer::draw_command::ChargeCount as RosterCharge;
-            use wows_minimap_renderer::draw_command::RosterSide;
-            use wows_minimap_renderer::panel_math::darken;
-            use wows_minimap_renderer::panel_math::team_hp_fraction;
-
-            let origin = transform.hud_pos(*x as f32, *y as f32);
-            let panel_size = Vec2::new(*width as f32 * ws, *height as f32 * ws);
-            let panel_rect = Rect::from_min_size(origin, panel_size);
-
-            shapes.push(Shape::rect_filled(
-                panel_rect,
-                CornerRadius::same(2),
-                Color32::from_rgba_unmultiplied(20, 24, 32, 200),
-            ));
-            let accent_rgb = match side {
-                RosterSide::Friendly => [80u8, 200, 120],
-                RosterSide::Enemy => [220u8, 90, 90],
-            };
-            let accent = Color32::from_rgb(accent_rgb[0], accent_rgb[1], accent_rgb[2]);
-
-            // Team HP bar replaces the old 1px accent line.
-            let bar_h = 14.0 * ws;
-            let track_rgb = darken(accent_rgb, 0.4);
-            let track_rect = Rect::from_min_size(origin, Vec2::new(panel_size.x, bar_h));
-            shapes.push(Shape::rect_filled(
-                track_rect,
-                CornerRadius::ZERO,
-                Color32::from_rgba_unmultiplied(track_rgb[0], track_rgb[1], track_rgb[2], 242),
-            ));
-            if let Some(frac) = team_hp_fraction(rows.iter().filter_map(|r| r.hp).map(|hp| (hp.current, hp.max))) {
-                let fill_rect = Rect::from_min_size(origin, Vec2::new(panel_size.x * frac, bar_h));
-                shapes.push(Shape::rect_filled(fill_rect, CornerRadius::ZERO, accent));
-            }
-            let total_cur: f32 = rows.iter().filter_map(|r| r.hp).map(|hp| hp.current.max(0.0)).sum();
-            let total_max: f32 = rows.iter().filter_map(|r| r.hp).map(|hp| hp.max).sum();
-            let hp_bar_text =
-                format!("{} / {}", format_number_egui(total_cur as i64), format_number_egui(total_max as i64));
-            let bar_font = game_font(10.0 * ws);
-            let bar_galley = ctx.fonts_mut(|f| f.layout_no_wrap(hp_bar_text, bar_font.clone(), Color32::WHITE));
-            let bar_galley_size = bar_galley.size();
-            let bt_margin = 4.0 * ws;
-            let bt_x = origin.x + panel_size.x - bar_galley_size.x - bt_margin;
-            let bt_y = origin.y + (bar_h - bar_galley_size.y) * 0.5;
-            let shadow_galley =
-                ctx.fonts_mut(|f| f.layout_no_wrap(bar_galley.text().to_owned(), bar_font.clone(), Color32::BLACK));
-            shapes.push(Shape::galley(Pos2::new(bt_x + 1.0, bt_y + 1.0), shadow_galley, Color32::TRANSPARENT));
-            shapes.push(Shape::galley(Pos2::new(bt_x, bt_y), bar_galley, Color32::TRANSPARENT));
-
-            let row_height = 64.0 * ws;
-            let row_padding = 4.0 * ws;
-            let inner_x = origin.x + row_padding;
-            let inner_w = panel_size.x - row_padding * 2.0;
-            let name_font = game_font(15.0 * ws);
-            let ship_font = game_font(13.0 * ws);
-            let hp_font = game_font(12.0 * ws);
-            let charges_font = game_font(10.0 * ws);
-
-            // Friendly icons point right (toward the map), enemy icons point
-            // left (also toward the map) — the eye reads "facing the action."
-            let icon_angle = match side {
-                RosterSide::Friendly => 0.0,
-                RosterSide::Enemy => std::f32::consts::PI,
-            };
-
-            for (idx, row) in rows.iter().enumerate() {
-                let row_top = origin.y + bar_h + idx as f32 * row_height + row_padding;
-                if row_top + row_height > origin.y + panel_size.y {
-                    break;
-                }
-                let row_rect =
-                    Rect::from_min_size(Pos2::new(inner_x, row_top), Vec2::new(inner_w, row_height - row_padding));
-
-                // Zebra-stripe: every other row gets a faint tint so player
-                // blocks read as discrete groups even at glance distance.
-                if idx % 2 == 1 {
-                    shapes.push(Shape::rect_filled(
-                        row_rect,
-                        CornerRadius::same(1),
-                        Color32::from_rgba_unmultiplied(255, 255, 255, 8),
-                    ));
-                }
-                if row.is_dead {
-                    shapes.push(Shape::rect_filled(
-                        row_rect,
-                        CornerRadius::same(1),
-                        Color32::from_rgba_unmultiplied(0, 0, 0, 80),
-                    ));
-                }
-
-                // Header line: clan + player name on the left, damage and
-                // kill count on the right.
-                let header_text = match &row.clan_tag {
-                    Some(tag) => format!("[{tag}] {}", row.player_name),
-                    None => row.player_name.clone(),
-                };
-                let header_color = if row.is_dead {
-                    Color32::from_rgba_unmultiplied(180, 180, 180, 180)
-                } else if row.is_spotted {
-                    Color32::from_rgb(255, 220, 80)
-                } else {
-                    accent
-                };
-                let header_galley = ctx.fonts_mut(|f| {
-                    let mut job = egui::text::LayoutJob::default();
-                    job.append(
-                        &header_text,
-                        0.0,
-                        egui::TextFormat { font_id: name_font.clone(), color: header_color, ..Default::default() },
-                    );
-                    f.layout_job(job)
-                });
-                let header_size = header_galley.size();
-                shapes.push(Shape::galley(Pos2::new(inner_x, row_top), header_galley.clone(), Color32::TRANSPARENT));
-
-                if let Some(sink) = player_build_regions.as_deref_mut() {
-                    sink.push(PlayerBuildHoverRegion {
-                        rect: Rect::from_min_size(Pos2::new(inner_x, row_top), header_size),
-                        entity_id: row.entity_id,
-                        team_id: row.team_id,
-                        player_name: row.player_name.clone(),
-                        ship_name: row.ship_name.clone(),
-                        clan_tag: row.clan_tag.clone(),
-                    });
-                }
-
-                let stats_color = if row.is_dead {
-                    Color32::from_rgba_unmultiplied(180, 180, 180, 160)
-                } else {
-                    Color32::from_rgba_unmultiplied(230, 230, 230, 230)
-                };
-                let damage_text = format_number_egui(row.damage_dealt.round() as i64);
-                let damage_galley = ctx.fonts_mut(|f| {
-                    let mut job = egui::text::LayoutJob::default();
-                    job.append(
-                        &damage_text,
-                        0.0,
-                        egui::TextFormat { font_id: name_font.clone(), color: stats_color, ..Default::default() },
-                    );
-                    f.layout_job(job)
-                });
-
-                let frag_icon = textures.death_cause_icons.and_then(|m| m.get("frags"));
-                let frag_icon_size = name_font.size;
-                let frag_gap = 4.0 * ws;
-                let inter_gap = 8.0 * ws;
-                let kills_galley = (row.kills > 0).then(|| {
-                    let text = row.kills.to_string();
-                    ctx.fonts_mut(|f| {
-                        let mut job = egui::text::LayoutJob::default();
-                        job.append(
-                            &text,
-                            0.0,
-                            egui::TextFormat { font_id: name_font.clone(), color: stats_color, ..Default::default() },
-                        );
-                        f.layout_job(job)
-                    })
-                });
-
-                let damage_size = damage_galley.size();
-                let kills_w = kills_galley.as_ref().map(|g| g.size().x).unwrap_or(0.0);
-                let kills_block_w = if kills_galley.is_some() {
-                    if frag_icon.is_some() { frag_icon_size + frag_gap + kills_w } else { kills_w }
-                } else {
-                    0.0
-                };
-                let total_w = damage_size.x + if kills_block_w > 0.0 { inter_gap + kills_block_w } else { 0.0 };
-                let block_x = inner_x + inner_w - total_w;
-
-                shapes.push(Shape::galley(Pos2::new(block_x, row_top), damage_galley, Color32::TRANSPARENT));
-
-                if let Some(kg) = kills_galley {
-                    let mut cx = block_x + damage_size.x + inter_gap;
-                    if let Some(tex) = frag_icon {
-                        let icon_y = row_top + (name_font.size - frag_icon_size) * 0.5;
-                        let icon_rect =
-                            Rect::from_min_size(Pos2::new(cx, icon_y), Vec2::new(frag_icon_size, frag_icon_size));
-                        let tint = if row.is_dead {
-                            Color32::from_rgba_unmultiplied(220, 220, 220, 160)
-                        } else {
-                            Color32::WHITE
-                        };
-                        let mut mesh = egui::Mesh::with_texture(tex.id());
-                        mesh.add_rect_with_uv(
-                            icon_rect,
-                            Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)),
-                            tint,
-                        );
-                        shapes.push(Shape::mesh(std::sync::Arc::new(mesh)));
-                        cx += frag_icon_size + frag_gap;
-                    }
-                    shapes.push(Shape::galley(Pos2::new(cx, row_top), kg, Color32::TRANSPARENT));
-                }
-
-                // Ship row: rotated class icon (DD/CA/BB/CV/SS) + ship name.
-                let class_icon_size = 18.0 * ws;
-                let class_icon_padding = 4.0 * ws;
-                let ship_row_y = row_top + name_font.size + 4.0 * ws;
-                let ship_text_x = if let Some(ref class_key) = row.class_icon_key
-                    && let Some(class_tex) = textures.ship_icons.get(class_key)
-                {
-                    let center = Pos2::new(inner_x + class_icon_size * 0.5, ship_row_y + ship_font.size * 0.5);
-                    let tint = if row.is_dead { Color32::from_rgba_unmultiplied(180, 180, 180, 140) } else { accent };
-                    shapes.push(crate::rendering::make_rotated_icon_mesh(
-                        class_tex.id(),
-                        center,
-                        class_icon_size,
-                        icon_angle,
-                        tint,
-                    ));
-                    inner_x + class_icon_size + class_icon_padding
-                } else {
-                    inner_x
-                };
-
-                let ship_galley = ctx.fonts_mut(|f| {
-                    let mut job = egui::text::LayoutJob::default();
-                    job.append(
-                        &row.ship_name,
-                        0.0,
-                        egui::TextFormat {
-                            font_id: ship_font.clone(),
-                            color: Color32::from_rgba_unmultiplied(210, 210, 210, 230),
-                            ..Default::default()
-                        },
-                    );
-                    f.layout_job(job)
-                });
-                shapes.push(Shape::galley(Pos2::new(ship_text_x, ship_row_y), ship_galley, Color32::TRANSPARENT));
-
-                // HP bar shares its row with the consumable strip: bar on the
-                // left, up to 6 consumable icons on the right. Fixed widths
-                // keep both halves aligned regardless of how many consumables
-                // a given ship carries.
-                const MAX_CONSUMABLE_SLOTS: usize = 6;
-                let icon_size = 20.0 * ws;
-                let icon_gap = 2.0 * ws;
-                let consumables_strip_w =
-                    MAX_CONSUMABLE_SLOTS as f32 * icon_size + (MAX_CONSUMABLE_SLOTS as f32 - 1.0) * icon_gap;
-                let strip_gap = 6.0 * ws;
-                let hp_bar_w = (inner_w - consumables_strip_w - strip_gap).max(40.0 * ws);
-                let hp_bar_y = row_top + name_font.size + ship_font.size + 6.0 * ws;
-                let hp_bar_h = 18.0 * ws;
-                let hp_bar_rect = Rect::from_min_size(Pos2::new(inner_x, hp_bar_y), Vec2::new(hp_bar_w, hp_bar_h));
-                shapes.push(Shape::rect_filled(
-                    hp_bar_rect,
-                    CornerRadius::same(1),
-                    Color32::from_rgba_unmultiplied(40, 40, 40, 220),
-                ));
-                if let Some(hp) = row.hp
-                    && !row.is_dead
-                {
-                    let fill_ratio = hp.fraction();
-                    let fill_w = hp_bar_w * fill_ratio;
-                    let fill_color = hp_bar_color_egui(fill_ratio);
-                    shapes.push(Shape::rect_filled(
-                        Rect::from_min_size(Pos2::new(inner_x, hp_bar_y), Vec2::new(fill_w, hp_bar_h)),
-                        CornerRadius::same(1),
-                        fill_color,
-                    ));
-                    if let Some([r, g, b]) = row.heal_availability.healable_rgb()
-                        && hp.healable > 0.0
-                    {
-                        // Bright = HP the next heal charge restores; dim = the
-                        // regenerable pool beyond that charge.
-                        let bright = Color32::from_rgba_unmultiplied(r, g, b, 217);
-                        let [dr, dg, db] = wows_minimap_renderer::panel_math::darken([r, g, b], 0.5);
-                        let dim = Color32::from_rgba_unmultiplied(dr, dg, db, 217);
-                        let bright_w = (hp_bar_w * (hp.healable_per_charge.min(hp.healable) / hp.max))
-                            .clamp(0.0, hp_bar_w - fill_w);
-                        if bright_w > 0.0 {
-                            shapes.push(Shape::rect_filled(
-                                Rect::from_min_size(
-                                    Pos2::new(inner_x + fill_w, hp_bar_y),
-                                    Vec2::new(bright_w, hp_bar_h),
-                                ),
-                                CornerRadius::same(1),
-                                bright,
-                            ));
-                        }
-                        let dim_total = (hp_bar_w * (hp.healable / hp.max)).min(hp_bar_w - fill_w);
-                        let dim_w = (dim_total - bright_w).max(0.0);
-                        if dim_w > 0.0 {
-                            shapes.push(Shape::rect_filled(
-                                Rect::from_min_size(
-                                    Pos2::new(inner_x + fill_w + bright_w, hp_bar_y),
-                                    Vec2::new(dim_w, hp_bar_h),
-                                ),
-                                CornerRadius::same(1),
-                                dim,
-                            ));
-                        }
-                    }
-                }
-
-                if let Some(hp) = row.hp {
-                    let hp_text = format!(
-                        "{} / {}",
-                        format_number_egui(hp.current.max(0.0) as i64),
-                        format_number_egui(hp.max as i64),
-                    );
-                    let hp_color =
-                        if row.is_dead { Color32::from_rgba_unmultiplied(200, 200, 200, 200) } else { Color32::WHITE };
-                    let hp_galley = ctx.fonts_mut(|f| {
-                        let mut job = egui::text::LayoutJob::default();
-                        job.append(
-                            &hp_text,
-                            0.0,
-                            egui::TextFormat { font_id: hp_font.clone(), color: hp_color, ..Default::default() },
-                        );
-                        f.layout_job(job)
-                    });
-                    let hp_galley_size = hp_galley.size();
-                    let hp_text_y = hp_bar_y + (hp_bar_h - hp_galley_size.y) * 0.5;
-                    let hp_text_x = inner_x + hp_bar_w - hp_galley_size.x - 6.0 * ws;
-                    // 4-direction outline against the green/yellow/red fill so the
-                    // numeric overlay stays readable at any HP fraction.
-                    let outline_color = Color32::from_rgba_unmultiplied(0, 0, 0, 220);
-                    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                        let outline_galley = ctx.fonts_mut(|f| {
-                            let mut job = egui::text::LayoutJob::default();
-                            job.append(
-                                &hp_text,
-                                0.0,
-                                egui::TextFormat {
-                                    font_id: hp_font.clone(),
-                                    color: outline_color,
-                                    ..Default::default()
-                                },
-                            );
-                            f.layout_job(job)
-                        });
-                        shapes.push(Shape::galley(
-                            Pos2::new(hp_text_x + dx * ws, hp_text_y + dy * ws),
-                            outline_galley,
-                            Color32::TRANSPARENT,
-                        ));
-                    }
-                    shapes.push(Shape::galley(Pos2::new(hp_text_x, hp_text_y), hp_galley, Color32::TRANSPARENT));
-                }
-
-                // Consumable strip shares the HP-bar row, sitting flush to the
-                // panel's right edge. `icon_size` and `icon_gap` are the same
-                // values the HP-bar layout above used when computing
-                // `consumables_strip_w`, so the strip stays aligned with that
-                // reserved slot regardless of how many consumables are filled.
-                let strip_y = hp_bar_y + (hp_bar_h - icon_size) * 0.5;
-                let strip_x = inner_x + inner_w - consumables_strip_w;
-                let gap = icon_gap;
-
-                if row.consumables.is_empty() {
-                    // A faint asterisk signals "consumable data wasn't
-                    // captured for this ship from any perspective" without
-                    // shouting. Common for enemies in single-replay sessions
-                    // and for ships the merge never spotted fully.
-                    let marker = ctx.fonts_mut(|f| {
-                        let mut job = egui::text::LayoutJob::default();
-                        job.append(
-                            "*",
-                            0.0,
-                            egui::TextFormat {
-                                font_id: charges_font.clone(),
-                                color: Color32::from_rgba_unmultiplied(180, 180, 180, 140),
-                                ..Default::default()
-                            },
-                        );
-                        f.layout_job(job)
-                    });
-                    shapes.push(Shape::galley(
-                        Pos2::new(strip_x, strip_y + (icon_size - 9.0 * ws) * 0.5),
-                        marker,
-                        Color32::TRANSPARENT,
-                    ));
-                } else if let Some(icons) = textures.consumable_icons {
-                    let mut hover_sink = hover_regions.as_deref_mut();
-                    for (i, cons) in row.consumables.iter().enumerate() {
-                        let icon_x = strip_x + i as f32 * (icon_size + gap);
-                        let icon_rect =
-                            Rect::from_min_size(Pos2::new(icon_x, strip_y), Vec2::new(icon_size, icon_size));
-                        let charges_remaining = cons.total_charges.remaining(cons.charges_used);
-                        let is_exhausted = matches!(charges_remaining, RosterCharge::Finite(0));
-                        let is_active = cons.active_remaining_secs.is_some();
-                        if let Some(sink) = hover_sink.as_deref_mut() {
-                            sink.push(ConsumableHoverRegion { rect: icon_rect, consumable: cons.clone() });
-                        }
-
-                        if let Some(tex) = icons.get(&cons.icon_key) {
-                            let tint = if row.is_dead || is_exhausted {
-                                Color32::from_rgba_unmultiplied(255, 255, 255, 90)
-                            } else if is_active {
-                                Color32::WHITE
-                            } else {
-                                Color32::from_rgba_unmultiplied(255, 255, 255, 220)
-                            };
-                            let mut mesh = egui::Mesh::with_texture(tex.id());
-                            mesh.add_rect_with_uv(
-                                icon_rect,
-                                Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)),
-                                tint,
-                            );
-                            shapes.push(Shape::mesh(std::sync::Arc::new(mesh)));
-                        } else {
-                            shapes.push(Shape::rect_filled(
-                                icon_rect,
-                                CornerRadius::same(1),
-                                Color32::from_rgba_unmultiplied(60, 60, 60, 180),
-                            ));
-                        }
-
-                        // Unlimited-charge consumables (e.g. base Damage
-                        // Control) don't get a count overlay; the absence of
-                        // a number implicitly conveys infinite charges.
-                        let label_text = match (cons.active_remaining_secs, &charges_remaining, &cons.total_charges) {
-                            (Some(sec), _, _) => format!("{:.0}s", sec.max(0.0)),
-                            (None, RosterCharge::Unlimited, _) | (None, _, RosterCharge::Unlimited) => String::new(),
-                            (None, RosterCharge::Finite(n), RosterCharge::Finite(t)) => format!("{n}/{t}"),
-                        };
-                        if label_text.is_empty() {
-                            continue;
-                        }
-                        let label_color = {
-                            let [r, g, b] = cons.availability.charge_count_rgb();
-                            Color32::from_rgb(r, g, b)
-                        };
-                        // Render the charges/timer text overlaid on the
-                        // bottom-right of the icon, with a dark drop shadow so
-                        // it stays readable against any icon. Keeps the row
-                        // height tight.
-                        let label_galley = ctx.fonts_mut(|f| {
-                            let mut job = egui::text::LayoutJob::default();
-                            job.append(
-                                &label_text,
-                                0.0,
-                                egui::TextFormat {
-                                    font_id: charges_font.clone(),
-                                    color: label_color,
-                                    ..Default::default()
-                                },
-                            );
-                            f.layout_job(job)
-                        });
-                        let label_size = label_galley.size();
-                        let label_x = icon_x + icon_size - label_size.x - 1.0 * ws;
-                        let label_y = strip_y + icon_size - label_size.y;
-                        // Shadow
-                        let shadow_galley = ctx.fonts_mut(|f| {
-                            let mut job = egui::text::LayoutJob::default();
-                            job.append(
-                                &label_text,
-                                0.0,
-                                egui::TextFormat {
-                                    font_id: charges_font.clone(),
-                                    color: Color32::from_rgba_unmultiplied(0, 0, 0, 200),
-                                    ..Default::default()
-                                },
-                            );
-                            f.layout_job(job)
-                        });
-                        shapes.push(Shape::galley(
-                            Pos2::new(label_x + 1.0, label_y + 1.0),
-                            shadow_galley,
-                            Color32::TRANSPARENT,
-                        ));
-                        shapes.push(Shape::galley(Pos2::new(label_x, label_y), label_galley, Color32::TRANSPARENT));
-                    }
-                }
-            }
+            let panel = [*x, *y, *width, *height];
+            let sinks = RosterSinks { consumables: hover_regions, players: player_build_regions };
+            team_roster_shapes(&mut shapes, transform, *side, panel, rows, textures, ctx, text_resolver, sinks);
         }
     }
 
     shapes
+}
+
+/// Where a roster's hover regions go, for a caller that collects them.
+struct RosterSinks<'a> {
+    consumables: Option<&'a mut Vec<ConsumableHoverRegion>>,
+    players: Option<&'a mut Vec<PlayerBuildHoverRegion>>,
+}
+
+fn area_rect(area: roster::Area) -> Rect {
+    Rect::from_min_size(Pos2::new(area.x, area.y), Vec2::new(area.w, area.h))
+}
+
+/// `text` in `font`, cut with an ellipsis to `max_width` screen pixels. The
+/// ellipsis is the single character where the font has a glyph for it and
+/// three full stops where it does not.
+fn fitted_galley(
+    ctx: &egui::Context,
+    text: &str,
+    font: &egui::FontId,
+    color: Color32,
+    max_width: f32,
+) -> Arc<egui::Galley> {
+    ctx.fonts_mut(|fonts| {
+        let ellipsis = if fonts.has_glyph(font, '\u{2026}') { "\u{2026}" } else { "..." };
+        let fitted = wows_minimap_renderer::panel_math::ellipsize(text, max_width.max(0.0), ellipsis, |part| {
+            fonts.layout_no_wrap(part.to_owned(), font.clone(), color).size().x
+        });
+        fonts.layout_no_wrap(fitted.into_owned(), font.clone(), color)
+    })
+}
+
+/// Puts `galley` at `x`, in the middle of `line` vertically.
+fn push_line_text(shapes: &mut Vec<Shape>, galley: Arc<egui::Galley>, x: f32, line: roster::Area) {
+    let y = line.text_top(galley.size().y);
+    shapes.push(Shape::galley(Pos2::new(x, y), galley, Color32::TRANSPARENT));
+}
+
+/// Puts `galley` at `x` in the middle of `line` over a black copy of it.
+fn push_shadowed_text(
+    shapes: &mut Vec<Shape>,
+    ctx: &egui::Context,
+    galley: Arc<egui::Galley>,
+    font: &egui::FontId,
+    x: f32,
+    line: roster::Area,
+) {
+    let shadow = ctx.fonts_mut(|fonts| fonts.layout_no_wrap(galley.text().to_owned(), font.clone(), Color32::BLACK));
+    let y = line.text_top(galley.size().y);
+    shapes.push(Shape::galley(Pos2::new(x + 1.0, y + 1.0), shadow, Color32::TRANSPARENT));
+    shapes.push(Shape::galley(Pos2::new(x, y), galley, Color32::TRANSPARENT));
+}
+
+fn push_texture(shapes: &mut Vec<Shape>, texture: &TextureHandle, rect: Rect, tint: Color32) {
+    let mut mesh = egui::Mesh::with_texture(texture.id());
+    mesh.add_rect_with_uv(rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
+    shapes.push(Shape::mesh(Arc::new(mesh)));
+}
+
+/// A team's roster panel, laid out by [`roster::rows`] as the pixmap
+/// renderer lays it out. Each row's full rectangle goes to the player sink
+/// and each consumable icon to the consumable sink.
+#[allow(clippy::too_many_arguments)]
+fn team_roster_shapes(
+    shapes: &mut Vec<Shape>,
+    transform: &MapTransform,
+    side: RosterSide,
+    panel: [i32; 4],
+    rows: &[RosterRow],
+    textures: &DrawCommandTextures,
+    ctx: &egui::Context,
+    text_resolver: &dyn TextResolver,
+    mut sinks: RosterSinks<'_>,
+) {
+    let ws = transform.window_scale;
+    let [x, y, width, height] = panel;
+    let origin = transform.hud_pos(x as f32, y as f32);
+    let (w, h) = (width as f32, height as f32);
+    let accent_rgb = side.accent_rgb();
+    let accent = color_from_rgb(accent_rgb);
+    let font = |size: f32| game_font(size * ws);
+
+    shapes.push(Shape::rect_filled(
+        Rect::from_min_size(origin, Vec2::new(w * ws, h * ws)),
+        CornerRadius::ZERO,
+        color_from_rgba(roster::BACKGROUND_RGB, roster::BACKGROUND_ALPHA),
+    ));
+
+    // Header: team label and alive count, team HP figures, team HP bar.
+    let header = roster::header(w);
+    let line = header.text.placed(origin.x, origin.y, ws);
+    let total_current: f32 = rows.iter().filter_map(|row| row.hp).map(|hp| hp.current.max(0.0)).sum();
+    let total_max: f32 = rows.iter().filter_map(|row| row.hp).map(|hp| hp.max).sum();
+    let hp_text = format!("{} / {}", format_number_egui(total_current as i64), format_number_egui(total_max as i64));
+    let stats = color_from_rgb(roster::STATS_RGB);
+    let hp = fitted_galley(ctx, &hp_text, &font(roster::PLAYER_NAME_SIZE), stats, f32::INFINITY);
+    let hp_x = line.right() - hp.size().x;
+    push_line_text(shapes, hp, hp_x, line);
+    let label = text_resolver.resolve(&match side {
+        RosterSide::Friendly => TranslatableText::RosterAllies,
+        RosterSide::Enemy => TranslatableText::RosterEnemies,
+    });
+    let label = fitted_galley(ctx, &label, &font(roster::HEADER_TEXT_SIZE), accent, line.w * 0.5);
+    let alive_x = line.x + label.size().x + 2.0 * roster::GAP * ws;
+    push_line_text(shapes, label, line.x, line);
+    let alive = rows.iter().filter(|row| !row.is_dead).count() as u32;
+    let alive_text = text_resolver.resolve(&TranslatableText::RosterAlive { alive, total: rows.len() as u32 });
+    let muted = color_from_rgb(roster::PLAYER_NAME_RGB);
+    let alive_room = hp_x - roster::GAP * ws - alive_x;
+    let alive_label = fitted_galley(ctx, &alive_text, &font(roster::PLAYER_NAME_SIZE), muted, alive_room);
+    push_line_text(shapes, alive_label, alive_x, line);
+    let bar = header.bar.placed(origin.x, origin.y, ws);
+    shapes.push(Shape::rect_filled(
+        area_rect(bar),
+        CornerRadius::ZERO,
+        color_from_rgba(wows_minimap_renderer::panel_math::darken(accent_rgb, 0.4), 0.95),
+    ));
+    if let Some(fraction) = wows_minimap_renderer::panel_math::team_hp_fraction(
+        rows.iter().filter_map(|row| row.hp).map(|hp| (hp.current, hp.max)),
+    ) {
+        let fill = roster::Area { w: bar.w * fraction, ..bar };
+        shapes.push(Shape::rect_filled(area_rect(fill), CornerRadius::ZERO, accent));
+    }
+
+    let is_dead: Vec<bool> = rows.iter().map(|row| row.is_dead).collect();
+    let (_, layouts) = roster::rows(w, h, &is_dead);
+    for (row, layout) in rows.iter().zip(layouts) {
+        let layout = roster::row_placed(layout, origin.x, origin.y, ws);
+        if let Some(sink) = sinks.players.as_deref_mut() {
+            sink.push(PlayerBuildHoverRegion {
+                rect: area_rect(layout.area),
+                entity_id: row.entity_id,
+                team_id: row.team_id,
+                player_name: row.player_name.clone(),
+                ship_name: row.ship_name.clone(),
+                clan_tag: row.clan_tag.clone(),
+            });
+        }
+        roster_row_shapes(
+            shapes,
+            side,
+            row,
+            &layout,
+            textures,
+            ctx,
+            text_resolver,
+            ws,
+            sinks.consumables.as_deref_mut(),
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn roster_row_shapes(
+    shapes: &mut Vec<Shape>,
+    side: RosterSide,
+    row: &RosterRow,
+    layout: &roster::RowLayout,
+    textures: &DrawCommandTextures,
+    ctx: &egui::Context,
+    text_resolver: &dyn TextResolver,
+    ws: f32,
+    hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
+) {
+    let font = |size: f32| game_font(size * ws);
+    let accent_rgb = side.accent_rgb();
+    let area = layout.area;
+    let dead = row.is_dead;
+
+    if row.is_self {
+        shapes.push(Shape::rect_filled(
+            area_rect(area),
+            CornerRadius::ZERO,
+            color_from_rgba(accent_rgb, roster::SELF_TINT_ALPHA),
+        ));
+        shapes.push(Shape::rect_filled(area_rect(layout.stripe), CornerRadius::ZERO, color_from_rgb(accent_rgb)));
+    }
+    let separator = roster::Area {
+        x: area.x + roster::PAD_X * ws,
+        y: area.bottom() - ws,
+        w: area.w - 2.0 * roster::PAD_X * ws,
+        h: ws,
+    };
+    shapes.push(Shape::rect_filled(
+        area_rect(separator),
+        CornerRadius::ZERO,
+        color_from_rgba([255, 255, 255], roster::SEPARATOR_ALPHA),
+    ));
+
+    if let Some(texture) = row.class_icon_key.as_ref().and_then(|key| textures.ship_icons.get(key)) {
+        let slot = layout.class_icon;
+        let tint = if dead { color_from_rgba(roster::DEAD_ICON_RGB, 0.5) } else { color_from_rgb(accent_rgb) };
+        let center = Pos2::new(slot.x + slot.w * 0.5, slot.y + slot.h * 0.5);
+        shapes.push(make_rotated_icon_mesh(texture.id(), center, slot.w, side.icon_yaw(), tint));
+    }
+
+    // First line, right to left: kills, damage; the names get what is left.
+    let title = layout.title;
+    let gap = roster::GAP * ws;
+    let mut right = title.right();
+    let stats_color = color_from_rgb(if dead { roster::DEAD_TEXT_RGB } else { roster::STATS_RGB });
+    let stat_font = font(roster::STAT_SIZE);
+    if row.kills > 0 {
+        let kills = fitted_galley(ctx, &row.kills.to_string(), &stat_font, stats_color, f32::INFINITY);
+        right -= kills.size().x;
+        push_line_text(shapes, kills, right, title);
+        if let Some(texture) = textures.death_cause_icons.and_then(|icons| icons.get("frags")) {
+            let size = roster::STAT_SIZE * ws;
+            right -= size + 2.0 * ws;
+            let icon = Rect::from_min_size(Pos2::new(right, title.y + (title.h - size) * 0.5), Vec2::splat(size));
+            let tint = if dead { Color32::from_white_alpha(153) } else { Color32::WHITE };
+            push_texture(shapes, texture, icon, tint);
+        }
+        right -= gap;
+    }
+    let damage_text = format_number_egui(row.damage_dealt.round() as i64);
+    let damage = fitted_galley(ctx, &damage_text, &stat_font, stats_color, f32::INFINITY);
+    right -= damage.size().x;
+    push_line_text(shapes, damage, right, title);
+    let names_room = right - gap - title.x;
+
+    let player_text = match &row.clan_tag {
+        Some(tag) => format!("[{tag}] {}", row.player_name),
+        None => row.player_name.clone(),
+    };
+    let spotted = row.is_spotted && !dead;
+    let dot_radius = roster::SPOTTED_DOT_RADIUS * ws;
+    let dot_room = if spotted { gap + 2.0 * dot_radius } else { 0.0 };
+    let ship_color = color_from_rgb(if dead { roster::DEAD_TEXT_RGB } else { roster::SHIP_NAME_RGB });
+    let player_color = color_from_rgb(if dead { roster::DEAD_MUTED_RGB } else { roster::PLAYER_NAME_RGB });
+    let ship_font = font(roster::SHIP_NAME_SIZE);
+    let player_font = font(roster::PLAYER_NAME_SIZE);
+
+    let (ship_room, player_room) = match layout.detail {
+        Some(_) => (names_room - dot_room, 0.0),
+        None => {
+            let natural = |text: &str, font: &egui::FontId| {
+                ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE).size().x)
+            };
+            roster::split_title(
+                names_room - dot_room,
+                natural(&row.ship_name, &ship_font),
+                natural(&player_text, &player_font),
+            )
+        }
+    };
+    let ship = fitted_galley(ctx, &row.ship_name, &ship_font, ship_color, ship_room);
+    let ship_end = title.x + ship.size().x;
+    push_line_text(shapes, ship, title.x, title);
+    if spotted {
+        let center = Pos2::new(ship_end + gap + dot_radius, title.y + title.h * 0.5);
+        shapes.push(Shape::circle_filled(center, dot_radius, color_from_rgb(roster::SPOTTED_RGB)));
+    }
+
+    match layout.detail {
+        Some(detail) => roster_detail_shapes(shapes, row, &player_text, detail, textures, ctx, text_resolver, ws),
+        None => {
+            let player = fitted_galley(ctx, &player_text, &player_font, player_color, player_room);
+            push_line_text(shapes, player, ship_end + dot_room + gap, title);
+        }
+    }
+
+    if let Some(strip) = layout.consumables {
+        roster_consumable_shapes(shapes, row, layout, strip, textures, ctx, ws, hover_regions);
+    }
+
+    if let (Some(bar), Some(hp)) = (layout.hp_bar, row.hp) {
+        roster_hp_bar_shapes(shapes, row, hp, bar);
+        if let Some(line) = layout.hp_text {
+            let text = format_number_egui(hp.current.max(0.0) as i64);
+            let hp_font = font(roster::HP_TEXT_SIZE);
+            let figure = fitted_galley(ctx, &text, &hp_font, Color32::WHITE, f32::INFINITY);
+            let x = line.right() - figure.size().x;
+            push_shadowed_text(shapes, ctx, figure, &hp_font, x, line);
+        }
+    }
+}
+
+/// The second line of a full row: player name, then the badges that fit.
+#[allow(clippy::too_many_arguments)]
+fn roster_detail_shapes(
+    shapes: &mut Vec<Shape>,
+    row: &RosterRow,
+    player_text: &str,
+    detail: roster::Area,
+    textures: &DrawCommandTextures,
+    ctx: &egui::Context,
+    text_resolver: &dyn TextResolver,
+    ws: f32,
+) {
+    let small = game_font(roster::SMALL_TEXT_SIZE * ws);
+    let gap = roster::GAP * ws;
+    let labels: Vec<Arc<egui::Galley>> = row
+        .badges
+        .iter()
+        .map(|badge| {
+            let (text, color) = match badge {
+                RosterBadge::Support { remaining, .. } => (
+                    remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default(),
+                    roster::BADGE_LABEL_RGB,
+                ),
+                RosterBadge::PingMark { hits, color, .. } => {
+                    (text_resolver.resolve(&TranslatableText::RosterPing { hits: *hits }), *color)
+                }
+            };
+            fitted_galley(ctx, &text, &small, color_from_rgb(color), f32::INFINITY)
+        })
+        .collect();
+    // Badge widths are worked out at the panel's own scale, as the layout is.
+    let widths: Vec<f32> = row
+        .badges
+        .iter()
+        .zip(&labels)
+        .map(|(badge, label)| {
+            let label_w = if label.text().is_empty() { 0.0 } else { label.size().x / ws };
+            match badge {
+                RosterBadge::Support { .. } => roster::support_badge_width(label_w),
+                RosterBadge::PingMark { .. } => roster::ping_badge_width(label_w),
+            }
+        })
+        .collect();
+    let (shown, name_room) = roster::fit_badges(detail.w / ws, &widths);
+
+    let name_font = game_font(roster::PLAYER_NAME_SIZE * ws);
+    let muted = color_from_rgb(roster::PLAYER_NAME_RGB);
+    let name = fitted_galley(ctx, player_text, &name_font, muted, name_room * ws);
+    let mut x = detail.x + name.size().x + gap;
+    push_line_text(shapes, name, detail.x, detail);
+
+    let cy = detail.y + detail.h * 0.5;
+    let size = roster::BADGE_SIZE * ws;
+    for ((badge, label), width) in row.badges.iter().zip(labels).zip(&widths).take(shown) {
+        let width = width * ws;
+        match badge {
+            RosterBadge::Support { icon_key, .. } => {
+                let icon = Rect::from_min_size(Pos2::new(x, cy - size * 0.5), Vec2::splat(size));
+                match textures.consumable_icons.and_then(|icons| icons.get(icon_key)) {
+                    Some(texture) => push_texture(shapes, texture, icon, Color32::WHITE),
+                    None => shapes.push(Shape::circle_filled(icon.center(), size * 0.5, Color32::from_gray(90))),
+                }
+                if !label.text().is_empty() {
+                    push_line_text(shapes, label, x + size + roster::BADGE_LABEL_GAP * ws, detail);
+                }
+            }
+            RosterBadge::PingMark { color, .. } => {
+                let pill = Rect::from_min_size(Pos2::new(x, cy - size * 0.5), Vec2::new(width, size));
+                let fill = color_from_rgba(wows_minimap_renderer::panel_math::darken(*color, 0.3), 0.9);
+                shapes.push(Shape::rect_filled(pill, CornerRadius::same(3), fill));
+                push_line_text(shapes, label, x + roster::BADGE_PAD_X * ws, detail);
+            }
+        }
+        x += width + gap;
+    }
+}
+
+/// The consumable strip, one slot per consumable, each given to `hover_regions`.
+#[allow(clippy::too_many_arguments)]
+fn roster_consumable_shapes(
+    shapes: &mut Vec<Shape>,
+    row: &RosterRow,
+    layout: &roster::RowLayout,
+    strip: roster::Area,
+    textures: &DrawCommandTextures,
+    ctx: &egui::Context,
+    ws: f32,
+    mut hover_regions: Option<&mut Vec<ConsumableHoverRegion>>,
+) {
+    use wows_minimap_renderer::draw_command::ChargeCount;
+
+    let small = game_font(roster::SMALL_TEXT_SIZE * ws);
+    if row.consumables.is_empty() {
+        // A faint asterisk says no inventory was captured for this ship
+        // without shouting.
+        let marker = fitted_galley(ctx, "*", &small, Color32::from_gray(180), f32::INFINITY);
+        push_line_text(shapes, marker, strip.x, strip);
+        return;
+    }
+    let Some(icons) = textures.consumable_icons else { return };
+    for (index, consumable) in row.consumables.iter().enumerate() {
+        let Some(slot) = layout.consumable_slot(index) else { break };
+        let slot_rect = area_rect(slot);
+        if let Some(sink) = hover_regions.as_deref_mut() {
+            sink.push(ConsumableHoverRegion { rect: slot_rect, consumable: consumable.clone() });
+        }
+        let charges_remaining = consumable.total_charges.remaining(consumable.charges_used);
+        let exhausted = matches!(charges_remaining, ChargeCount::Finite(0));
+        match icons.get(&consumable.icon_key) {
+            Some(texture) => {
+                let opacity = if row.is_dead || exhausted { 0.4 } else { 0.86 };
+                push_texture(shapes, texture, slot_rect, Color32::from_white_alpha((opacity * 255.0) as u8));
+            }
+            None => shapes.push(Shape::rect_filled(slot_rect, CornerRadius::ZERO, color_from_rgba([60, 60, 60], 0.7))),
+        }
+
+        // Unlimited consumables stay blank; no number says "no cap". The
+        // label and its 1 px shadow stay inside the slot.
+        let forms = roster::slot_label_forms(consumable, row.is_dead);
+        let measure = |text: &str, size: f32| {
+            let font = game_font(size * ws);
+            ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), font, Color32::WHITE).size().x)
+        };
+        let Some((form, size)) = roster::fit_slot_label(&forms, slot.w - 1.0, measure) else { continue };
+        let font = game_font(size * ws);
+        let color = color_from_rgb(consumable.availability.charge_count_rgb());
+        let text = fitted_galley(ctx, &forms[form], &font, color, f32::INFINITY);
+        let text_size = text.size();
+        let line = roster::Area { y: slot.bottom() - 1.0 - text_size.y, h: text_size.y, ..slot };
+        push_shadowed_text(shapes, ctx, text, &font, slot.right() - 1.0 - text_size.x, line);
+    }
+}
+
+/// An alive row's HP bar with the heal it can still restore: bright for the
+/// next charge, dim for the rest of the pool.
+fn roster_hp_bar_shapes(
+    shapes: &mut Vec<Shape>,
+    row: &RosterRow,
+    hp: wows_minimap_renderer::draw_command::HitPoints,
+    bar: roster::Area,
+) {
+    shapes.push(Shape::rect_filled(area_rect(bar), CornerRadius::ZERO, color_from_rgba(roster::HP_TRACK_RGB, 0.86)));
+    let fill_w = bar.w * hp.fraction();
+    shapes.push(Shape::rect_filled(
+        area_rect(roster::Area { w: fill_w, ..bar }),
+        CornerRadius::ZERO,
+        hp_bar_color_egui(hp.fraction()),
+    ));
+    let Some(color) = row.heal_availability.healable_rgb() else { return };
+    if hp.healable <= 0.0 {
+        return;
+    }
+    let bright_w = (bar.w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, bar.w - fill_w);
+    if bright_w > 0.0 {
+        let bright = roster::Area { x: bar.x + fill_w, w: bright_w, ..bar };
+        shapes.push(Shape::rect_filled(area_rect(bright), CornerRadius::ZERO, color_from_rgba(color, 0.85)));
+    }
+    let dim_w = ((bar.w * (hp.healable / hp.max)).min(bar.w - fill_w) - bright_w).max(0.0);
+    if dim_w > 0.0 {
+        let dim = roster::Area { x: bar.x + fill_w + bright_w, w: dim_w, ..bar };
+        let dim_color = color_from_rgba(wows_minimap_renderer::panel_math::darken(color, 0.5), 0.85);
+        shapes.push(Shape::rect_filled(area_rect(dim), CornerRadius::ZERO, dim_color));
+    }
 }
 
 // ─── Stats panel helpers ──────────────────────────────────────────────────

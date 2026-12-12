@@ -29,8 +29,11 @@ impl ConsumableHover {
 /// off the roster command the frame already holds, so a reading cannot drift
 /// from what was drawn.
 pub fn consumable_at(regions: &[DrawnRegion], commands: &[DrawCommand], at: (f32, f32)) -> Option<ConsumableHover> {
-    let region = regions.iter().find(|region| region.contains(at))?;
-    let RegionKind::RosterConsumable { entity_id, index } = region.kind;
+    let (entity_id, index) =
+        regions.iter().filter(|region| region.contains(at)).find_map(|region| match region.kind {
+            RegionKind::RosterConsumable { entity_id, index } => Some((entity_id, index)),
+            RegionKind::RosterRow { .. } => None,
+        })?;
     for command in commands {
         let DrawCommand::TeamRoster { rows, .. } = command else { continue };
         let Some(row) = rows.iter().find(|row| row.entity_id == entity_id) else { continue };

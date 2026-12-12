@@ -2129,11 +2129,14 @@ fn a_roster_icon_reads_what_the_frame_drew() {
             damage_dealt: 0.0,
             seconds_since_damage: None,
             consumables: vec![consumable("Damage Control"), consumable("Repair Party")],
+            badges: Vec::new(),
         }],
     }];
     // The frame is laid out at its own size, so a canvas pixel is a window
-    // pixel.
+    // pixel. The row's own region comes first, as the renderer records it,
+    // and covers both icons.
     let regions = vec![
+        DrawnRegion { rect: [0.0, 0.0, 200.0, 40.0], kind: RegionKind::RosterRow { entity_id } },
         DrawnRegion { rect: [10.0, 10.0, 20.0, 20.0], kind: RegionKind::RosterConsumable { entity_id, index: 0 } },
         DrawnRegion { rect: [40.0, 10.0, 20.0, 20.0], kind: RegionKind::RosterConsumable { entity_id, index: 1 } },
     ];

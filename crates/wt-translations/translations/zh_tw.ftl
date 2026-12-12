@@ -1273,6 +1273,10 @@ advantage-absolute = 絕對
 advantage-strong = 強大
 advantage-moderate = 中等
 advantage-weak = 微弱
+renderer-roster-allies = 友軍
+renderer-roster-enemies = 敵軍
+renderer-roster-alive = 存活 { $alive } / { $total }
+renderer-roster-ping = 聲納 { $hits }
 
 ## ui.search
 ui-search-edit_value = 編輯值

@@ -1421,6 +1421,10 @@ advantage-absolute = Absoluut
 advantage-strong = Sterk
 advantage-moderate = Matig
 advantage-weak = Zwak
+renderer-roster-allies = Bondgenoten
+renderer-roster-enemies = Vijanden
+renderer-roster-alive = { $alive } / { $total } in leven
+renderer-roster-ping = PING { $hits }
 
 ## ui.search
 ui-search-edit_value = Waarde bewerken

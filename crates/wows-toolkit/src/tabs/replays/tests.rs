@@ -399,6 +399,7 @@ fn seed_armor_playback(session: RendererSession, entity: EntityId) {
             damage_dealt: 0.0,
             seconds_since_damage: None,
             consumables: Vec::new(),
+            badges: Vec::new(),
         }],
     };
     session.status.set(Status::Ready(Arc::new(Track {

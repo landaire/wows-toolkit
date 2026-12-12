@@ -1087,6 +1087,25 @@ pub enum RosterSide {
     Enemy,
 }
 
+impl RosterSide {
+    /// The team's color in its roster: labels, HP bar, class icons, and the
+    /// stripe on the recorder's and division mates' rows.
+    pub const fn accent_rgb(self) -> [u8; 3] {
+        match self {
+            RosterSide::Friendly => [80, 200, 120],
+            RosterSide::Enemy => [220, 90, 90],
+        }
+    }
+
+    /// Which way a class icon points in this roster: toward the map.
+    pub const fn icon_yaw(self) -> f32 {
+        match self {
+            RosterSide::Friendly => 0.0,
+            RosterSide::Enemy => std::f32::consts::PI,
+        }
+    }
+}
+
 /// Availability of a consumable: unavailable (reloading or out of charges),
 /// ready (a charge remains and not running), or active (currently running).
 /// Drives visibility and color of the healable-HP region and the charge-count
@@ -1162,7 +1181,7 @@ pub struct RosterRow {
     /// Highlight this row (player's own ship, or own division-mate).
     pub is_self: bool,
     /// True while the ship is currently visible to the opposing team. Drives
-    /// the yellow name highlight.
+    /// the spotted dot after the ship name.
     pub is_spotted: bool,
     /// True if the most recent connection event for this player at the current
     /// clock is `Disconnected`. Drives the red outline on the icon.
@@ -1176,6 +1195,31 @@ pub struct RosterRow {
     /// indicator over this duration.
     pub seconds_since_damage: Option<f32>,
     pub consumables: Vec<RosterConsumable>,
+    /// What is acting on the ship right now that the map shows beside it:
+    /// support buffs first, in the order they were sent, then sonar marks in
+    /// the submarines' color order.
+    pub badges: Vec<RosterBadge>,
+}
+
+/// Something acting on a roster row's ship, read off the same model that
+/// draws it on the map, so the two agree.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+pub enum RosterBadge {
+    /// A support consumable's buff working on the ship.
+    Support {
+        /// Consumable icon key (e.g. "PCY082_SupportMG").
+        icon_key: String,
+        /// `None` for a buff with no time limit.
+        remaining: Option<Seconds>,
+    },
+    /// A submarine's sonar mark on the ship.
+    PingMark {
+        hits: u8,
+        /// The submarine's color.
+        color: [u8; 3],
+        remaining: Seconds,
+    },
 }
 
 /// A ship's hit points.

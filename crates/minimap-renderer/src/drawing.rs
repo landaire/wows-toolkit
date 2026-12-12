@@ -41,15 +41,21 @@ use crate::draw_command::ActivityFeedKind;
 use crate::draw_command::AnnotationShape;
 use crate::draw_command::CAMERA_DIRECTION_ALPHA;
 use crate::draw_command::CameraDirectionWedge;
+use crate::draw_command::ChargeCount;
 use crate::draw_command::ChatEntry;
 use crate::draw_command::DrawCommand;
 use crate::draw_command::FontHint;
+use crate::draw_command::HitPoints;
 use crate::draw_command::KillFeedEntry;
 use crate::draw_command::LabelAnchor;
 use crate::draw_command::RenderTarget;
+use crate::draw_command::RosterBadge;
+use crate::draw_command::RosterRow;
+use crate::draw_command::RosterSide;
 use crate::draw_command::RowShade;
 use crate::draw_command::ShipVisibility;
 use crate::draw_command::timer_countdown;
+use crate::panel_math::roster;
 use wows_replays::types::ElapsedClock;
 use wows_replays::types::TimeRemaining;
 use wt_translations::DefaultTextResolver;
@@ -1799,318 +1805,397 @@ fn damage_label_color_rgb(label: &str) -> [u8; 3] {
 
 // ── Team roster rendering ──────────────────────────────────────────────────
 
+/// What a team roster draws with besides the surface.
+struct RosterAssets<'a> {
+    fonts: &'a GameFonts,
+    ship_icons: &'a HashMap<String, ShipIcon>,
+    consumable_icons: &'a HashMap<String, RgbaImage>,
+    death_cause_icons: &'a HashMap<String, RgbaImage>,
+    text_resolver: &'a dyn TextResolver,
+}
+
+/// Text set in the font that renders it, cut to a width with an ellipsis.
+struct FittedText<'f, 't> {
+    font: &'f FontArc,
+    scale: PxScale,
+    text: Cow<'t, str>,
+    width: f32,
+    height: f32,
+}
+
+impl<'f, 't> FittedText<'f, 't> {
+    /// `text` at `size` in whichever of `fonts` renders it, cut with an
+    /// ellipsis to `max_width`. The ellipsis is the single character where
+    /// that font has a glyph for it and three full stops where it does not.
+    fn new(fonts: &'f GameFonts, text: &'t str, size: f32, max_width: f32) -> Self {
+        let (font, scale) = fonts.font_and_scale(text, size);
+        let ellipsis = if font.glyph_id('\u{2026}').0 != 0 { "\u{2026}" } else { "..." };
+        let text = crate::panel_math::ellipsize(text, max_width.max(0.0), ellipsis, |part| {
+            text_size(scale, font, part).0 as f32
+        });
+        let (width, height) = text_size(scale, font, &text);
+        Self { font, scale, text, width: width as f32, height: height as f32 }
+    }
+
+    /// `text` whole at `size`.
+    fn whole(fonts: &'f GameFonts, text: &'t str, size: f32) -> Self {
+        Self::new(fonts, text, size, f32::INFINITY)
+    }
+
+    /// Draws the text from `x`, in the middle of `line` vertically.
+    fn draw(&self, pm: &mut Surface, color: [u8; 3], x: f32, line: roster::Area) {
+        let y = line.text_top(self.height).round() as i32;
+        draw_text(pm, color, x.round() as i32, y, self.scale, self.font, &self.text);
+    }
+
+    /// Draws the text over a black shadow, for text over a bar or an icon.
+    fn draw_shadowed(&self, pm: &mut Surface, color: [u8; 3], x: f32, line: roster::Area) {
+        let y = line.text_top(self.height).round() as i32;
+        draw_text(pm, [0, 0, 0], x.round() as i32 + 1, y + 1, self.scale, self.font, &self.text);
+        draw_text(pm, color, x.round() as i32, y, self.scale, self.font, &self.text);
+    }
+}
+
+/// Draws a team's roster panel at `(x, y)`, `width` by `height`, and records
+/// each row and each consumable icon in `regions`.
+///
+/// The rows are where [`roster::rows`] puts them, as in the egui backend.
 #[allow(clippy::too_many_arguments)]
 fn draw_team_roster(
     pm: &mut Surface,
-    side: crate::draw_command::RosterSide,
+    side: RosterSide,
     x: i32,
     y: i32,
     width: i32,
     height: i32,
-    rows: &[crate::draw_command::RosterRow],
-    fonts: &GameFonts,
-    ship_icons: &HashMap<String, ShipIcon>,
-    consumable_icons: &HashMap<String, RgbaImage>,
-    death_cause_icons: &HashMap<String, RgbaImage>,
+    rows: &[RosterRow],
+    assets: &RosterAssets<'_>,
+    focus: RosterFocus,
     regions: &mut Vec<DrawnRegion>,
 ) {
-    use crate::draw_command::ChargeCount as RosterCharge;
-    use crate::draw_command::RosterSide;
+    let (ox, oy, w, h) = (x as f32, y as f32, width as f32, height as f32);
+    let accent = side.accent_rgb();
+    draw_filled_rect(pm, ox, oy, w, h, roster::BACKGROUND_RGB, roster::BACKGROUND_ALPHA);
 
-    let panel_x = x as f32;
-    let panel_y = y as f32;
-    let panel_w = width as f32;
-    let panel_h = height as f32;
+    draw_roster_header(pm, side, ox, oy, w, rows, assets);
 
-    use crate::panel_math::darken;
-    use crate::panel_math::team_hp_fraction;
-
-    // Panel background.
-    draw_filled_rect(pm, panel_x, panel_y, panel_w, panel_h, [20, 24, 32], 0.78);
-    let accent: [u8; 3] = match side {
-        RosterSide::Friendly => [80, 200, 120],
-        RosterSide::Enemy => [220, 90, 90],
-    };
-
-    // Team HP bar replaces the old 1px accent line.
-    let bar_h: f32 = 14.0;
-    draw_filled_rect(pm, panel_x, panel_y, panel_w, bar_h, darken(accent, 0.4), 0.95);
-    if let Some(frac) = team_hp_fraction(rows.iter().filter_map(|r| r.hp).map(|hp| (hp.current, hp.max))) {
-        draw_filled_rect(pm, panel_x, panel_y, panel_w * frac, bar_h, accent, 1.0);
+    let is_dead: Vec<bool> = rows.iter().map(|row| row.is_dead).collect();
+    let (_, layouts) = roster::rows(w, h, &is_dead);
+    for (row, layout) in rows.iter().zip(layouts) {
+        let layout = roster::row_placed(layout, ox, oy, 1.0);
+        let area = layout.area;
+        regions.push(DrawnRegion {
+            rect: [area.x, area.y, area.w, area.h],
+            kind: RegionKind::RosterRow { entity_id: row.entity_id },
+        });
+        draw_roster_row(pm, side, accent, row, &layout, assets, focus, regions);
     }
-    let total_cur: f32 = rows.iter().filter_map(|r| r.hp).map(|hp| hp.current.max(0.0)).sum();
-    let total_max: f32 = rows.iter().filter_map(|r| r.hp).map(|hp| hp.max).sum();
-    let hp_bar_text = format!("{} / {}", format_number(total_cur as i64), format_number(total_max as i64));
-    let bar_text_scale = fonts.scale(10.0);
-    let (btw_u, bth_u) = text_size(bar_text_scale, &fonts.primary, &hp_bar_text);
-    let btw = btw_u as f32;
-    let bth = bth_u as f32;
-    let bt_margin: f32 = 4.0;
-    let bt_x = panel_x + panel_w - btw - bt_margin;
-    let bt_y = panel_y + (bar_h - bth) * 0.5;
-    draw_text(pm, [0, 0, 0], (bt_x + 1.0) as i32, (bt_y + 1.0) as i32, bar_text_scale, &fonts.primary, &hp_bar_text);
-    draw_text(pm, [255, 255, 255], bt_x as i32, bt_y as i32, bar_text_scale, &fonts.primary, &hp_bar_text);
+}
 
-    let row_height: f32 = 64.0;
-    let row_padding: f32 = 4.0;
-    let inner_x = panel_x + row_padding;
-    let inner_w = panel_w - row_padding * 2.0;
-    let name_scale = fonts.scale(15.0);
-    let ship_scale = fonts.scale(13.0);
-    let hp_scale = fonts.scale(11.0);
+/// The header: team label and alive count, team HP figures, team HP bar.
+fn draw_roster_header(
+    pm: &mut Surface,
+    side: RosterSide,
+    ox: f32,
+    oy: f32,
+    w: f32,
+    rows: &[RosterRow],
+    assets: &RosterAssets<'_>,
+) {
+    let fonts = assets.fonts;
+    let accent = side.accent_rgb();
+    let header = roster::header(w);
+    let line = header.text.placed(ox, oy, 1.0);
 
-    // Friendly icons point right (toward the map), enemy icons point left —
-    // mirrors the egui layout's "facing the action" convention.
-    let icon_yaw: f32 = match side {
-        RosterSide::Friendly => 0.0,
-        RosterSide::Enemy => std::f32::consts::PI,
+    let total_current: f32 = rows.iter().filter_map(|row| row.hp).map(|hp| hp.current.max(0.0)).sum();
+    let total_max: f32 = rows.iter().filter_map(|row| row.hp).map(|hp| hp.max).sum();
+    let hp_text = format!("{} / {}", format_number(total_current as i64), format_number(total_max as i64));
+    let hp = FittedText::whole(fonts, &hp_text, roster::PLAYER_NAME_SIZE);
+    let hp_x = line.right() - hp.width;
+    hp.draw(pm, roster::STATS_RGB, hp_x, line);
+
+    let label = assets.text_resolver.resolve(&match side {
+        RosterSide::Friendly => TranslatableText::RosterAllies,
+        RosterSide::Enemy => TranslatableText::RosterEnemies,
+    });
+    let label = FittedText::new(fonts, &label, roster::HEADER_TEXT_SIZE, line.w * 0.5);
+    label.draw(pm, accent, line.x, line);
+
+    let alive = rows.iter().filter(|row| !row.is_dead).count() as u32;
+    let alive_text = assets.text_resolver.resolve(&TranslatableText::RosterAlive { alive, total: rows.len() as u32 });
+    let alive_x = line.x + label.width + 2.0 * roster::GAP;
+    let alive_label = FittedText::new(fonts, &alive_text, roster::PLAYER_NAME_SIZE, hp_x - roster::GAP - alive_x);
+    alive_label.draw(pm, roster::PLAYER_NAME_RGB, alive_x, line);
+
+    let bar = header.bar.placed(ox, oy, 1.0);
+    draw_filled_rect(pm, bar.x, bar.y, bar.w, bar.h, crate::panel_math::darken(accent, 0.4), 0.95);
+    if let Some(fraction) =
+        crate::panel_math::team_hp_fraction(rows.iter().filter_map(|row| row.hp).map(|hp| (hp.current, hp.max)))
+    {
+        draw_filled_rect(pm, bar.x, bar.y, bar.w * fraction, bar.h, accent, 1.0);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_roster_row(
+    pm: &mut Surface,
+    side: RosterSide,
+    accent: [u8; 3],
+    row: &RosterRow,
+    layout: &roster::RowLayout,
+    assets: &RosterAssets<'_>,
+    focus: RosterFocus,
+    regions: &mut Vec<DrawnRegion>,
+) {
+    let fonts = assets.fonts;
+    let area = layout.area;
+    let dead = row.is_dead;
+    let expanded = focus.expanded == Some(row.entity_id);
+    let hovered = focus.hovered == Some(row.entity_id);
+
+    if row.is_self {
+        draw_filled_rect(pm, area.x, area.y, area.w, area.h, accent, roster::SELF_TINT_ALPHA);
+        let stripe = layout.stripe;
+        draw_filled_rect(pm, stripe.x, stripe.y, stripe.w, stripe.h, accent, 1.0);
+    }
+    if expanded {
+        draw_filled_rect(pm, area.x, area.y, area.w, area.h, [255, 255, 255], roster::EXPANDED_ALPHA);
+        let (left, top, right, bottom) = (area.x + 0.5, area.y + 0.5, area.right() - 0.5, area.bottom() - 0.5);
+        let outline = [(left, top), (right, top), (right, bottom), (left, bottom)];
+        draw_run(pm, &outline, true, false, [accent[0], accent[1], accent[2], 255], 1.0);
+    } else if hovered {
+        draw_filled_rect(pm, area.x, area.y, area.w, area.h, [255, 255, 255], roster::HOVER_ALPHA);
+    }
+    draw_filled_rect(
+        pm,
+        area.x + roster::PAD_X,
+        area.bottom() - 1.0,
+        area.w - 2.0 * roster::PAD_X,
+        1.0,
+        [255, 255, 255],
+        roster::SEPARATOR_ALPHA,
+    );
+
+    if let Some(icon) = row.class_icon_key.as_ref().and_then(|key| assets.ship_icons.get(key)) {
+        let raster = icon.raster();
+        let slot = layout.class_icon;
+        let scale = slot.w / raster.width().max(raster.height()).max(1) as f32;
+        let (tint, opacity) = if dead { (roster::DEAD_ICON_RGB, 0.5) } else { (accent, 1.0) };
+        let (cx, cy) = (slot.x + slot.w * 0.5, slot.y + slot.h * 0.5);
+        draw_raster_ship_icon(pm, raster, cx, cy, side.icon_yaw(), Some(tint), opacity, scale);
+    }
+
+    // First line, right to left: chevron, kills, damage; the names get what is left.
+    let title = layout.title;
+    let mut right = title.right();
+    if expanded || hovered {
+        let (cx, cy) = (right - roster::CHEVRON_WIDTH * 0.5, title.y + title.h * 0.5);
+        let (points, color) = if expanded {
+            ([(cx - 4.0, cy - 2.0), (cx + 4.0, cy - 2.0), (cx, cy + 3.0)], accent)
+        } else {
+            ([(cx - 2.0, cy - 4.0), (cx + 3.0, cy), (cx - 2.0, cy + 4.0)], roster::PLAYER_NAME_RGB)
+        };
+        draw_run(pm, &points, true, true, [color[0], color[1], color[2], 255], 1.0);
+        right -= roster::CHEVRON_WIDTH + roster::GAP;
+    }
+    let stats_color = if dead { roster::DEAD_TEXT_RGB } else { roster::STATS_RGB };
+    if row.kills > 0 {
+        let kills_text = row.kills.to_string();
+        let kills = FittedText::whole(fonts, &kills_text, roster::STAT_SIZE);
+        right -= kills.width;
+        kills.draw(pm, stats_color, right, title);
+        if let Some(icon) = assets.death_cause_icons.get("frags") {
+            let size = roster::STAT_SIZE;
+            right -= size + 2.0;
+            let opacity = if dead { 0.6 } else { 1.0 };
+            draw_icon_sized(pm, icon, right + size * 0.5, title.y + title.h * 0.5, size, opacity);
+        }
+        right -= roster::GAP;
+    }
+    let damage_text = format_number(row.damage_dealt.round() as i64);
+    let damage = FittedText::whole(fonts, &damage_text, roster::STAT_SIZE);
+    right -= damage.width;
+    damage.draw(pm, stats_color, right, title);
+    let names_room = right - roster::GAP - title.x;
+
+    let player_text = match &row.clan_tag {
+        Some(tag) => format!("[{tag}] {}", row.player_name),
+        None => row.player_name.clone(),
     };
+    let spotted = row.is_spotted && !dead;
+    let dot_room = if spotted { roster::GAP + 2.0 * roster::SPOTTED_DOT_RADIUS } else { 0.0 };
+    let ship_color = if dead { roster::DEAD_TEXT_RGB } else { roster::SHIP_NAME_RGB };
+    let player_color = if dead { roster::DEAD_MUTED_RGB } else { roster::PLAYER_NAME_RGB };
 
-    const MAX_CONSUMABLE_SLOTS: usize = 6;
-    let icon_size: f32 = 20.0;
-    let icon_gap: f32 = 2.0;
-    let consumables_strip_w = MAX_CONSUMABLE_SLOTS as f32 * icon_size + (MAX_CONSUMABLE_SLOTS as f32 - 1.0) * icon_gap;
-    let strip_gap: f32 = 6.0;
-    let hp_bar_w = (inner_w - consumables_strip_w - strip_gap).max(40.0);
+    let (ship_room, player_room) = match layout.detail {
+        Some(_) => (names_room - dot_room, 0.0),
+        None => roster::split_title(
+            names_room - dot_room,
+            FittedText::whole(fonts, &row.ship_name, roster::SHIP_NAME_SIZE).width,
+            FittedText::whole(fonts, &player_text, roster::PLAYER_NAME_SIZE).width,
+        ),
+    };
+    let ship = FittedText::new(fonts, &row.ship_name, roster::SHIP_NAME_SIZE, ship_room);
+    ship.draw(pm, ship_color, title.x, title);
+    let ship_end = title.x + ship.width;
+    if spotted {
+        let cx = ship_end + roster::GAP + roster::SPOTTED_DOT_RADIUS;
+        draw_filled_circle(pm, cx, title.y + title.h * 0.5, roster::SPOTTED_DOT_RADIUS, roster::SPOTTED_RGB, 1.0);
+    }
 
-    for (idx, row) in rows.iter().enumerate() {
-        let row_top = panel_y + bar_h + idx as f32 * row_height + row_padding;
-        if row_top + row_height > panel_y + panel_h {
-            break;
+    match layout.detail {
+        Some(detail) => draw_roster_detail(pm, row, &player_text, detail, assets),
+        None => {
+            let player = FittedText::new(fonts, &player_text, roster::PLAYER_NAME_SIZE, player_room);
+            player.draw(pm, player_color, ship_end + dot_room + roster::GAP, title);
         }
-        let row_rect_w = inner_w;
-        let row_rect_h = row_height - row_padding;
+    }
 
-        // Zebra stripe + dead overlay.
-        if idx % 2 == 1 {
-            draw_filled_rect(pm, inner_x, row_top, row_rect_w, row_rect_h, [255, 255, 255], 0.03);
+    if let Some(strip) = layout.consumables {
+        draw_roster_consumables(pm, row, layout, strip, assets, regions);
+    }
+
+    if let (Some(bar), Some(hp)) = (layout.hp_bar, row.hp) {
+        draw_roster_hp_bar(pm, row, hp, bar);
+        if let Some(line) = layout.hp_text {
+            let text = format_number(hp.current.max(0.0) as i64);
+            let figure = FittedText::whole(fonts, &text, roster::HP_TEXT_SIZE);
+            figure.draw_shadowed(pm, roster::STATS_RGB, line.right() - figure.width, line);
         }
-        if row.is_dead {
-            draw_filled_rect(pm, inner_x, row_top, row_rect_w, row_rect_h, [0, 0, 0], 0.32);
-        }
+    }
+}
 
-        // ── Header line: clan/player name on the left, damage + frag count
-        // ── on the right ────────────────────────────────────────────────
-        let header_text = match &row.clan_tag {
-            Some(tag) => format!("[{tag}] {}", row.player_name),
-            None => row.player_name.clone(),
-        };
-        let header_color = if row.is_dead {
-            [180, 180, 180]
-        } else if row.is_spotted {
-            [255, 220, 80]
-        } else {
-            accent
-        };
-        let (name_font, name_text_scale) = fonts.font_and_scale(&header_text, 15.0);
-        draw_text(pm, header_color, inner_x as i32, row_top as i32, name_text_scale, name_font, &header_text);
-
-        let stats_color = if row.is_dead { [180, 180, 180] } else { [230, 230, 230] };
-        let damage_text = format_number(row.damage_dealt.round() as i64);
-        let (damage_w_u, _) = text_size(name_scale, &fonts.primary, &damage_text);
-        let damage_w = damage_w_u as f32;
-
-        let frag_icon = death_cause_icons.get("frags");
-        let frag_icon_size = name_scale.y;
-        let frag_gap: f32 = 4.0;
-        let inter_gap: f32 = 8.0;
-        let kills_text = (row.kills > 0).then(|| row.kills.to_string());
-        let kills_w = kills_text.as_ref().map(|t| text_size(name_scale, &fonts.primary, t).0 as f32).unwrap_or(0.0);
-        let kills_block_w = if kills_text.is_some() {
-            if frag_icon.is_some() { frag_icon_size + frag_gap + kills_w } else { kills_w }
-        } else {
-            0.0
-        };
-        let total_w = damage_w + if kills_block_w > 0.0 { inter_gap + kills_block_w } else { 0.0 };
-        let block_x = inner_x + inner_w - total_w;
-        draw_text(pm, stats_color, block_x as i32, row_top as i32, name_scale, &fonts.primary, &damage_text);
-
-        if let Some(kt) = kills_text {
-            let mut cx = block_x + damage_w + inter_gap;
-            if let Some(icon) = frag_icon {
-                let icon_y_top = row_top + (name_scale.y - frag_icon_size) * 0.5;
-                let resized = image::imageops::resize(
-                    icon,
-                    frag_icon_size.round() as u32,
-                    frag_icon_size.round() as u32,
-                    image::imageops::FilterType::Lanczos3,
-                );
-                let tinted = if row.is_dead {
-                    let mut img = resized.clone();
-                    for px in img.pixels_mut() {
-                        px.0[3] = (px.0[3] as f32 * 0.7) as u8;
-                    }
-                    img
-                } else {
-                    resized
-                };
-                let cx_center = cx + frag_icon_size * 0.5;
-                let cy_center = icon_y_top + frag_icon_size * 0.5;
-                draw_icon(pm, &tinted, cx_center, cy_center, 1.0);
-                cx += frag_icon_size + frag_gap;
+/// The second line of a full row: player name, then the badges that fit.
+fn draw_roster_detail(
+    pm: &mut Surface,
+    row: &RosterRow,
+    player_text: &str,
+    detail: roster::Area,
+    assets: &RosterAssets<'_>,
+) {
+    let fonts = assets.fonts;
+    let labels: Vec<String> = row
+        .badges
+        .iter()
+        .map(|badge| match badge {
+            RosterBadge::Support { remaining, .. } => {
+                remaining.map(|left| format!("{:.0}s", left.value().max(0.0))).unwrap_or_default()
             }
-            draw_text(pm, stats_color, cx as i32, row_top as i32, name_scale, &fonts.primary, &kt);
-        }
-
-        // ── Ship row: rotated class icon + ship name ───────────────────
-        let class_icon_size: f32 = 18.0;
-        let class_icon_padding: f32 = 4.0;
-        let ship_row_y = row_top + name_scale.y + 4.0;
-        let ship_text_x = if let Some(ref class_key) = row.class_icon_key {
-            if let Some(class_icon) = ship_icons.get(class_key) {
-                // HUD rows keep their fixed-size raster layout.
-                let resized = image::imageops::resize(
-                    class_icon.raster(),
-                    class_icon_size.round() as u32,
-                    class_icon_size.round() as u32,
-                    image::imageops::FilterType::Lanczos3,
-                );
-                let tint = if row.is_dead { Some([180u8, 180, 180]) } else { Some(accent) };
-                let opacity = if row.is_dead { 0.55 } else { 1.0 };
-                let cx = inner_x + class_icon_size * 0.5;
-                let cy = ship_row_y + ship_scale.y * 0.5;
-                draw_raster_ship_icon(pm, &resized, cx, cy, icon_yaw, tint, opacity, 1.0);
-                inner_x + class_icon_size + class_icon_padding
-            } else {
-                inner_x
+            RosterBadge::PingMark { hits, .. } => {
+                assets.text_resolver.resolve(&TranslatableText::RosterPing { hits: *hits })
             }
-        } else {
-            inner_x
-        };
-        let (ship_name_font, ship_text_scale) = fonts.font_and_scale(&row.ship_name, 13.0);
-        draw_text(
-            pm,
-            [210, 210, 210],
-            ship_text_x as i32,
-            ship_row_y as i32,
-            ship_text_scale,
-            ship_name_font,
-            &row.ship_name,
-        );
+        })
+        .collect();
+    let fitted: Vec<FittedText<'_, '_>> =
+        labels.iter().map(|label| FittedText::whole(fonts, label, roster::SMALL_TEXT_SIZE)).collect();
+    let widths: Vec<f32> = row
+        .badges
+        .iter()
+        .zip(&fitted)
+        .map(|(badge, label)| match badge {
+            RosterBadge::Support { .. } => {
+                roster::support_badge_width(if label.text.is_empty() { 0.0 } else { label.width })
+            }
+            RosterBadge::PingMark { .. } => roster::ping_badge_width(label.width),
+        })
+        .collect();
+    let (shown, name_room) = roster::fit_badges(detail.w, &widths);
 
-        // ── HP bar + consumables row ───────────────────────────────────
-        let hp_bar_y = row_top + name_scale.y + ship_scale.y + 6.0;
-        let hp_bar_h: f32 = 18.0;
-        draw_filled_rect(pm, inner_x, hp_bar_y, hp_bar_w, hp_bar_h, [40, 40, 40], 0.86);
-        if let Some(hp) = row.hp
-            && !row.is_dead
-        {
-            let fill_ratio = hp.fraction();
-            let fill_w = hp_bar_w * fill_ratio;
-            let fill_color = hp_bar_color_lerp(fill_ratio);
-            draw_filled_rect(pm, inner_x, hp_bar_y, fill_w, hp_bar_h, fill_color, 1.0);
-            if let Some(color) = row.heal_availability.healable_rgb()
-                && hp.healable > 0.0
-            {
-                // Bright = HP the next heal charge restores; dim = the regenerable
-                // pool beyond that charge.
-                let bright_w =
-                    (hp_bar_w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, hp_bar_w - fill_w);
-                if bright_w > 0.0 {
-                    draw_filled_rect(pm, inner_x + fill_w, hp_bar_y, bright_w, hp_bar_h, color, 0.85);
+    let name = FittedText::new(fonts, player_text, roster::PLAYER_NAME_SIZE, name_room);
+    name.draw(pm, roster::PLAYER_NAME_RGB, detail.x, detail);
+
+    let mut x = detail.x + name.width + roster::GAP;
+    let cy = detail.y + detail.h * 0.5;
+    for ((badge, label), width) in row.badges.iter().zip(&fitted).zip(&widths).take(shown) {
+        match badge {
+            RosterBadge::Support { icon_key, .. } => {
+                let size = roster::BADGE_SIZE;
+                match assets.consumable_icons.get(icon_key) {
+                    Some(icon) => draw_icon_sized(pm, icon, x + size * 0.5, cy, size, 1.0),
+                    None => draw_filled_circle(pm, x + size * 0.5, cy, size * 0.5, [90, 90, 90], 0.9),
                 }
-                let dim_total = (hp_bar_w * (hp.healable / hp.max)).min(hp_bar_w - fill_w);
-                let dim_w = (dim_total - bright_w).max(0.0);
-                if dim_w > 0.0 {
-                    draw_filled_rect(
-                        pm,
-                        inner_x + fill_w + bright_w,
-                        hp_bar_y,
-                        dim_w,
-                        hp_bar_h,
-                        darken(color, 0.5),
-                        0.85,
-                    );
+                if !label.text.is_empty() {
+                    label.draw(pm, roster::BADGE_LABEL_RGB, x + size + roster::BADGE_LABEL_GAP, detail);
                 }
             }
-        }
-
-        if let Some(hp) = row.hp {
-            let hp_text = format!("{} / {}", format_number(hp.current.max(0.0) as i64), format_number(hp.max as i64));
-            let hp_text_color = if row.is_dead { [220, 220, 220] } else { [255, 255, 255] };
-            let (hp_text_w_u, hp_text_h_u) = text_size(hp_scale, &fonts.primary, &hp_text);
-            let hp_text_w = hp_text_w_u as f32;
-            let hp_text_h = hp_text_h_u as f32;
-            let hp_text_y = hp_bar_y + (hp_bar_h - hp_text_h) * 0.5;
-            let hp_text_x = inner_x + hp_bar_w - hp_text_w - 4.0;
-            // Strong drop shadow rather than a backing pill. A pill at this size
-            // covered most of the HP fill (the bar is only ~18px tall and the
-            // text is ~12 of those), so the colored portion got drowned out.
-            // Doubling up the shadow keeps the white legible against any fill.
-            draw_text(
-                pm,
-                [0, 0, 0],
-                (hp_text_x + 1.0) as i32,
-                (hp_text_y + 1.0) as i32,
-                hp_scale,
-                &fonts.primary,
-                &hp_text,
-            );
-            draw_text(pm, [0, 0, 0], (hp_text_x + 1.0) as i32, hp_text_y as i32, hp_scale, &fonts.primary, &hp_text);
-            draw_text(pm, hp_text_color, hp_text_x as i32, hp_text_y as i32, hp_scale, &fonts.primary, &hp_text);
-        }
-
-        // Consumable strip: 6 fixed slots aligned to the right of the row.
-        let strip_y = hp_bar_y + (hp_bar_h - icon_size) * 0.5;
-        let strip_x = inner_x + inner_w - consumables_strip_w;
-        if row.consumables.is_empty() {
-            // Faint asterisk marker so missing inventory data is visible
-            // without shouting.
-            draw_text(
-                pm,
-                [180, 180, 180],
-                strip_x as i32,
-                (strip_y + 4.0) as i32,
-                fonts.scale(11.0),
-                &fonts.primary,
-                "*",
-            );
-        } else {
-            for (i, cons) in row.consumables.iter().enumerate() {
-                let icon_x = strip_x + i as f32 * (icon_size + icon_gap);
-                regions.push(DrawnRegion {
-                    rect: [icon_x, strip_y, icon_size, icon_size],
-                    kind: RegionKind::RosterConsumable { entity_id: row.entity_id, index: i },
-                });
-                let charges_remaining = cons.total_charges.remaining(cons.charges_used);
-                let is_exhausted = matches!(charges_remaining, RosterCharge::Finite(0));
-
-                if let Some(icon) = consumable_icons.get(&cons.icon_key) {
-                    let resized = image::imageops::resize(
-                        icon,
-                        icon_size as u32,
-                        icon_size as u32,
-                        image::imageops::FilterType::Lanczos3,
-                    );
-                    let mut img = resized;
-                    let dim = if row.is_dead || is_exhausted { 0.4 } else { 0.86 };
-                    for px in img.pixels_mut() {
-                        px.0[3] = (px.0[3] as f32 * dim) as u8;
-                    }
-                    draw_icon(pm, &img, icon_x + icon_size * 0.5, strip_y + icon_size * 0.5, 1.0);
-                } else {
-                    draw_filled_rect(pm, icon_x, strip_y, icon_size, icon_size, [60, 60, 60], 0.7);
-                }
-
-                // Charge/timer overlay. Unlimited consumables stay blank; the
-                // absence of a number signals "no cap."
-                let label = match (cons.active_remaining_secs, &charges_remaining, &cons.total_charges) {
-                    (Some(sec), _, _) if !row.is_dead => format!("{:.0}s", sec.max(0.0)),
-                    (_, RosterCharge::Unlimited, _) | (_, _, RosterCharge::Unlimited) => String::new(),
-                    (_, RosterCharge::Finite(n), RosterCharge::Finite(t)) => format!("{n}/{t}"),
-                };
-                if label.is_empty() {
-                    continue;
-                }
-                let label_color = cons.availability.charge_count_rgb();
-                let charges_scale = fonts.scale(9.0);
-                let (lw_u, lh_u) = text_size(charges_scale, &fonts.primary, &label);
-                let lx = icon_x + icon_size - lw_u as f32 - 1.0;
-                let ly = strip_y + icon_size - lh_u as f32;
-                draw_text(pm, [0, 0, 0], (lx + 1.0) as i32, (ly + 1.0) as i32, charges_scale, &fonts.primary, &label);
-                draw_text(pm, label_color, lx as i32, ly as i32, charges_scale, &fonts.primary, &label);
+            RosterBadge::PingMark { color, .. } => {
+                let pill_y = cy - roster::BADGE_SIZE * 0.5;
+                let fill = crate::panel_math::darken(*color, 0.3);
+                draw_rounded_rect(pm, x, pill_y, *width, roster::BADGE_SIZE, 3.0, fill, 0.9);
+                label.draw(pm, *color, x + roster::BADGE_PAD_X, detail);
             }
         }
+        x += width + roster::GAP;
+    }
+}
+
+/// The consumable strip, one slot per consumable, each recorded in `regions`.
+fn draw_roster_consumables(
+    pm: &mut Surface,
+    row: &RosterRow,
+    layout: &roster::RowLayout,
+    strip: roster::Area,
+    assets: &RosterAssets<'_>,
+    regions: &mut Vec<DrawnRegion>,
+) {
+    let fonts = assets.fonts;
+    if row.consumables.is_empty() {
+        // A faint asterisk says no inventory was captured for this ship
+        // without shouting.
+        let marker = FittedText::whole(fonts, "*", roster::SMALL_TEXT_SIZE);
+        marker.draw(pm, [180, 180, 180], strip.x, strip);
+        return;
+    }
+    for (index, consumable) in row.consumables.iter().enumerate() {
+        let Some(slot) = layout.consumable_slot(index) else { break };
+        regions.push(DrawnRegion {
+            rect: [slot.x, slot.y, slot.w, slot.h],
+            kind: RegionKind::RosterConsumable { entity_id: row.entity_id, index },
+        });
+        let charges_remaining = consumable.total_charges.remaining(consumable.charges_used);
+        let exhausted = matches!(charges_remaining, ChargeCount::Finite(0));
+
+        match assets.consumable_icons.get(&consumable.icon_key) {
+            Some(icon) => {
+                let opacity = if row.is_dead || exhausted { 0.4 } else { 0.86 };
+                draw_icon_sized(pm, icon, slot.x + slot.w * 0.5, slot.y + slot.h * 0.5, slot.w, opacity);
+            }
+            None => draw_filled_rect(pm, slot.x, slot.y, slot.w, slot.h, [60, 60, 60], 0.7),
+        }
+
+        // Unlimited consumables stay blank; no number says "no cap". The
+        // label and its 1 px shadow stay inside the slot.
+        let forms = roster::slot_label_forms(consumable, row.is_dead);
+        let measure = |text: &str, size: f32| {
+            let (font, scale) = fonts.font_and_scale(text, size);
+            text_size(scale, font, text).0 as f32
+        };
+        let Some((form, size)) = roster::fit_slot_label(&forms, slot.w - 1.0, measure) else { continue };
+        let text = FittedText::whole(fonts, &forms[form], size);
+        let line = roster::Area { y: slot.bottom() - 1.0 - text.height, h: text.height, ..slot };
+        let x = slot.right() - 1.0 - text.width;
+        text.draw_shadowed(pm, consumable.availability.charge_count_rgb(), x, line);
+    }
+}
+
+/// An alive row's HP bar with the heal it can still restore: bright for the
+/// next charge, dim for the rest of the pool.
+fn draw_roster_hp_bar(pm: &mut Surface, row: &RosterRow, hp: HitPoints, bar: roster::Area) {
+    draw_filled_rect(pm, bar.x, bar.y, bar.w, bar.h, roster::HP_TRACK_RGB, 0.86);
+    let fill_w = bar.w * hp.fraction();
+    draw_filled_rect(pm, bar.x, bar.y, fill_w, bar.h, hp_bar_color_lerp(hp.fraction()), 1.0);
+    let Some(color) = row.heal_availability.healable_rgb() else { return };
+    if hp.healable <= 0.0 {
+        return;
+    }
+    let bright_w = (bar.w * (hp.healable_per_charge.min(hp.healable) / hp.max)).clamp(0.0, bar.w - fill_w);
+    if bright_w > 0.0 {
+        draw_filled_rect(pm, bar.x + fill_w, bar.y, bright_w, bar.h, color, 0.85);
+    }
+    let dim_w = ((bar.w * (hp.healable / hp.max)).min(bar.w - fill_w) - bright_w).max(0.0);
+    if dim_w > 0.0 {
+        let dim = crate::panel_math::darken(color, 0.5);
+        draw_filled_rect(pm, bar.x + fill_w + bright_w, bar.y, dim_w, bar.h, dim, 0.85);
     }
 }
 
@@ -2434,6 +2519,11 @@ pub struct ImageTarget {
     placed_labels: Vec<[i32; 4]>,
     /// What this frame drew that a pointer can rest on. Cleared each frame.
     regions: Vec<DrawnRegion>,
+    /// Which roster rows the reader is pointing at or has opened.
+    roster_focus: RosterFocus,
+    /// The layers map commands are split between while a roster row is hovered, `None` when
+    /// none is.
+    focus_layers: Option<FocusLayers>,
     /// Resolves translatable game text (battle results, advantage labels, etc.)
     text_resolver: Arc<dyn TextResolver>,
 }
@@ -2545,6 +2635,8 @@ impl ImageTarget {
             powerup_icons,
             placed_labels: Vec::new(),
             regions: Vec::new(),
+            roster_focus: RosterFocus::default(),
+            focus_layers: None,
             text_resolver: Arc::new(DefaultTextResolver),
         }
     }
@@ -2557,6 +2649,11 @@ impl ImageTarget {
     /// What the last frame drew that a pointer can rest on.
     pub fn drawn_regions(&self) -> &[DrawnRegion] {
         &self.regions
+    }
+
+    /// Styles the roster rows `focus` names from the next frame on.
+    pub fn set_roster_focus(&mut self, focus: RosterFocus) {
+        self.roster_focus = focus;
     }
 
     /// Where the map's top-left corner sits in a frame.
@@ -2621,6 +2718,9 @@ impl ImageTarget {
         if !self.map_dirty {
             return;
         }
+        if let Some(layers) = &mut self.focus_layers {
+            layers.flatten_onto(&mut self.map_layer);
+        }
         self.canvas.composite(self.map_x_offset as i32, HUD_HEIGHT as i32, &self.map_layer);
         self.map_layer.clear();
         self.map_dirty = false;
@@ -2680,6 +2780,17 @@ pub enum RegionKind {
     /// own `consumables`, so the caller reads the rest off the command it
     /// already has.
     RosterConsumable { entity_id: EntityId, index: usize },
+    /// A whole roster row, alive or dead, consumables included.
+    RosterRow { entity_id: EntityId },
+}
+
+/// Which roster rows a front end wants drawn as pointed at or opened.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RosterFocus {
+    /// The row under the pointer.
+    pub hovered: Option<EntityId>,
+    /// The row whose details are open.
+    pub expanded: Option<EntityId>,
 }
 
 /// Whether `cmd` draws on the map rather than over it.
@@ -2721,6 +2832,105 @@ fn is_map_command(cmd: &DrawCommand) -> bool {
     )
 }
 
+/// How strongly map commands that are not the hovered ship's still show.
+const UNFOCUSED_OPACITY: f32 = 0.25;
+
+/// The two layers a hovered roster row splits the map's commands between: everything else,
+/// composited faintly, and the hovered ship's own, composited over it at full strength. Both
+/// are the map layer's size and are flattened onto it before it reaches the canvas.
+#[derive(Clone)]
+struct FocusLayers {
+    entity_id: EntityId,
+    unfocused: Surface,
+    focused: Surface,
+}
+
+impl FocusLayers {
+    /// Layers for a frame on `map`, reusing `kept` when it is already that size.
+    fn for_frame(kept: Option<Self>, entity_id: EntityId, map: &Surface) -> Option<Self> {
+        let fits = |layer: &Surface| {
+            (layer.width(), layer.height(), layer.scale()) == (map.width(), map.height(), map.scale())
+        };
+        match kept {
+            Some(mut layers) if fits(&layers.focused) => {
+                layers.entity_id = entity_id;
+                layers.unfocused.clear();
+                layers.focused.clear();
+                Some(layers)
+            }
+            _ => Some(Self {
+                entity_id,
+                unfocused: Surface::new(map.width(), map.height(), map.scale())?,
+                focused: Surface::new(map.width(), map.height(), map.scale())?,
+            }),
+        }
+    }
+
+    /// The layer `cmd` is drawn on.
+    fn layer_for(&mut self, cmd: &DrawCommand) -> &mut Surface {
+        if command_entities(cmd).contains(&Some(self.entity_id)) { &mut self.focused } else { &mut self.unfocused }
+    }
+
+    /// Composites both layers onto `map` and empties them.
+    fn flatten_onto(&mut self, map: &mut Surface) {
+        let faint = PixmapPaint { opacity: UNFOCUSED_OPACITY, ..PixmapPaint::default() };
+        map.draw_surface(0, 0, &self.unfocused, &faint);
+        map.composite(0, 0, &self.focused);
+        self.unfocused.clear();
+        self.focused.clear();
+    }
+}
+
+/// The ships `cmd` is drawn for: a ship's own icon, labels, bars, trail and ranges, its planes,
+/// and the pings and supports that pass between two ships, which belong to both. Commands that
+/// name no ship, such as shells, torpedoes, smoke, zones and the HUD, belong to none.
+fn command_entities(cmd: &DrawCommand) -> [Option<EntityId>; 2] {
+    match cmd {
+        DrawCommand::Ship { entity_id, .. }
+        | DrawCommand::HealthBar { entity_id, .. }
+        | DrawCommand::DeadShip { entity_id, .. }
+        | DrawCommand::CameraDirection { entity_id, .. }
+        | DrawCommand::ConsumableRadius { entity_id, .. }
+        | DrawCommand::ConsumableIcons { entity_id, .. }
+        | DrawCommand::ShipConfigCircle { entity_id, .. }
+        | DrawCommand::PositionTrail { entity_id, .. }
+        | DrawCommand::SubmarineSurveillanceRadius { entity_id, .. }
+        | DrawCommand::SubmarineStatus { entity_id, .. }
+        | DrawCommand::SubmarineColor { entity_id, .. } => [Some(*entity_id), None],
+        DrawCommand::Plane { owner_entity_id, .. } => [Some(*owner_entity_id), None],
+        DrawCommand::PatrolRadius { plane_id, .. } => [Some(plane_id.owner_id()), None],
+        DrawCommand::PingerWave { owner_id, .. } => [Some(*owner_id), None],
+        DrawCommand::PingedShip { entity_id, owner_id, .. } => [Some(*entity_id), Some(*owner_id)],
+        DrawCommand::SupportDelivery { caster_id, target_id, .. } => [Some(*caster_id), Some(*target_id)],
+        DrawCommand::SupportBadge { entity_id, caster_id, .. } => [Some(*entity_id), Some(*caster_id)],
+        DrawCommand::ShotTracer { .. }
+        | DrawCommand::ShotTracerTip { .. }
+        | DrawCommand::SecondaryShotTracer { .. }
+        | DrawCommand::SecondaryShotTracerTip { .. }
+        | DrawCommand::Torpedo { .. }
+        | DrawCommand::Smoke { .. }
+        | DrawCommand::BuffZone { .. }
+        | DrawCommand::CapturePoint { .. }
+        | DrawCommand::Building { .. }
+        | DrawCommand::WeatherZone { .. }
+        | DrawCommand::Annotation { .. }
+        | DrawCommand::TeamBuffs { .. }
+        | DrawCommand::ScoreBar { .. }
+        | DrawCommand::TeamAdvantage { .. }
+        | DrawCommand::Timer { .. }
+        | DrawCommand::PreBattleCountdown { .. }
+        | DrawCommand::KillFeed { .. }
+        | DrawCommand::ChatOverlay { .. }
+        | DrawCommand::BattleResultOverlay { .. }
+        | DrawCommand::StatsPanel { .. }
+        | DrawCommand::StatsSilhouette { .. }
+        | DrawCommand::StatsDamage { .. }
+        | DrawCommand::StatsRibbons { .. }
+        | DrawCommand::StatsActivityFeed { .. }
+        | DrawCommand::TeamRoster { .. } => [None, None],
+    }
+}
+
 impl RenderTarget for ImageTarget {
     fn begin_frame(&mut self) {
         // Everything outside the map is this one colour; the map is a layer
@@ -2738,9 +2948,25 @@ impl RenderTarget for ImageTarget {
         self.map_dirty = true;
         self.placed_labels.clear();
         self.regions.clear();
+        self.focus_layers = match self.roster_focus.hovered {
+            Some(entity_id) => FocusLayers::for_frame(self.focus_layers.take(), entity_id, &self.map_layer),
+            None => None,
+        };
     }
 
     fn draw(&mut self, cmd: &DrawCommand) {
+        // With a roster row hovered, a map element is drawn on whichever focus layer it belongs
+        // to, swapped in as the map layer so that every arm below draws on it unchanged.
+        if is_map_command(cmd)
+            && let Some(mut layers) = self.focus_layers.take()
+        {
+            let layer = layers.layer_for(cmd);
+            std::mem::swap(&mut self.map_layer, layer);
+            self.draw(cmd);
+            std::mem::swap(&mut self.map_layer, layer);
+            self.focus_layers = Some(layers);
+            return;
+        }
         // Map elements go on the layer, which is the map's own rectangle;
         // everything else goes on the canvas, over whatever the layer holds.
         if is_map_command(cmd) {
@@ -3823,10 +4049,14 @@ impl RenderTarget for ImageTarget {
                     *width,
                     *height,
                     rows,
-                    &self.fonts,
-                    &self.ship_icons,
-                    &self.consumable_icons,
-                    &self.death_cause_icons,
+                    &RosterAssets {
+                        fonts: &self.fonts,
+                        ship_icons: &self.ship_icons,
+                        consumable_icons: &self.consumable_icons,
+                        death_cause_icons: &self.death_cause_icons,
+                        text_resolver: self.text_resolver.as_ref(),
+                    },
+                    self.roster_focus,
                     &mut self.regions,
                 );
             }
@@ -4258,16 +4488,84 @@ mod tests {
         let depth_drawn = (113..145).any(|x| (105 + top..120 + top).any(|y| pixel(&frame, x, y) != [30, 40, 60]));
         assert!(depth_drawn, "the meter depth is drawn beside the submarine");
     }
+
+    #[test]
+    fn a_command_belongs_to_the_ships_it_is_drawn_for() {
+        let ship = EntityId::from(7u32);
+        let other = EntityId::from(8u32);
+        let at = MinimapPos { x: 10.0, y: 10.0 };
+        // The low 32 bits of a squadron's id are its carrier's entity id.
+        let plane = wows_replays::types::PlaneId::from(7u64 | (3 << 32));
+
+        let icons = DrawCommand::ConsumableIcons {
+            entity_id: ship,
+            pos: at,
+            icon_keys: Vec::new(),
+            is_friendly: true,
+            has_hp_bar: true,
+        };
+        let patrol = DrawCommand::PatrolRadius { plane_id: plane, pos: at, radius_px: 5, color: [0; 3], alpha: 0.1 };
+        let delivery =
+            DrawCommand::SupportDelivery { caster_id: other, target_id: ship, from: at, to: at, color: [0; 3] };
+        let torpedo = DrawCommand::Torpedo { pos: at, color: [0; 3] };
+
+        assert_eq!(command_entities(&icons), [Some(ship), None]);
+        assert_eq!(
+            command_entities(&patrol),
+            [Some(ship), None],
+            "a patrol belongs to the carrier its plane flew from"
+        );
+        assert_eq!(command_entities(&delivery), [Some(other), Some(ship)], "a support belongs to sender and receiver");
+        assert_eq!(command_entities(&torpedo), [None, None]);
+    }
+
+    /// With a roster row hovered, the hovered ship's own map commands are drawn as they always
+    /// are and everything else on the map is drawn faintly.
+    #[test]
+    fn a_hovered_row_dims_everything_on_the_map_but_its_ship() {
+        let Some(mut target) = target() else { return };
+        let ship = EntityId::from(7u32);
+        let torpedo = DrawCommand::Torpedo { pos: MinimapPos { x: 50.0, y: 50.0 }, color: [255, 0, 0] };
+        let radius = DrawCommand::ConsumableRadius {
+            entity_id: ship,
+            pos: MinimapPos { x: 300.0, y: 300.0 },
+            radius_px: 20,
+            color: [0, 255, 0],
+            alpha: 1.0,
+        };
+        let mut frame = |focus: RosterFocus, commands: &[&DrawCommand]| {
+            target.set_roster_focus(focus);
+            target.begin_frame();
+            for command in commands {
+                target.draw(command);
+            }
+            target.end_frame();
+            target.frame()
+        };
+        let hovered = RosterFocus { hovered: Some(ship), expanded: None };
+
+        let empty = frame(RosterFocus::default(), &[]);
+        let plain = frame(RosterFocus::default(), &[&torpedo, &radius]);
+        let focused = frame(hovered, &[&torpedo, &radius]);
+
+        let (ship_x, ship_y) = (300, 300 + HUD_HEIGHT);
+        assert_eq!(pixel(&focused, ship_x, ship_y), pixel(&plain, ship_x, ship_y), "the hovered ship is untouched");
+        let (x, y) = (50, 50 + HUD_HEIGHT);
+        let under = pixel(&empty, x, y);
+        let drawn = pixel(&plain, x, y);
+        assert_ne!(under, drawn, "the torpedo is drawn at all");
+        for ((dimmed, under), drawn) in pixel(&focused, x, y).into_iter().zip(under).zip(drawn) {
+            let expected = f32::from(under) + (f32::from(drawn) - f32::from(under)) * UNFOCUSED_OPACITY;
+            assert!((f32::from(dimmed) - expected).abs() <= 2.0, "{dimmed} is not a quarter of the way to {drawn}");
+        }
+    }
 }
 
 #[cfg(test)]
 mod region_tests {
     use super::*;
-    use crate::draw_command::ChargeCount;
     use crate::draw_command::ConsumableAvailability;
     use crate::draw_command::RosterConsumable;
-    use crate::draw_command::RosterRow;
-    use crate::draw_command::RosterSide;
 
     fn consumable(key: &str) -> RosterConsumable {
         RosterConsumable {
@@ -4309,7 +4607,44 @@ mod region_tests {
             damage_dealt: 0.0,
             seconds_since_damage: None,
             consumables,
+            badges: Vec::new(),
         }
+    }
+
+    fn draw(fonts: &GameFonts, rows: &[RosterRow], height: i32) -> Vec<DrawnRegion> {
+        let mut canvas = Surface::new(280, height as u32, RenderScale::ONE).expect("a canvas");
+        let mut regions = Vec::new();
+        let assets = RosterAssets {
+            fonts,
+            ship_icons: &HashMap::new(),
+            consumable_icons: &HashMap::new(),
+            death_cause_icons: &HashMap::new(),
+            text_resolver: &DefaultTextResolver,
+        };
+        draw_team_roster(
+            &mut canvas,
+            RosterSide::Friendly,
+            0,
+            0,
+            280,
+            height,
+            rows,
+            &assets,
+            RosterFocus::default(),
+            &mut regions,
+        );
+
+        regions
+    }
+
+    fn row_regions(regions: &[DrawnRegion]) -> Vec<(EntityId, [f32; 4])> {
+        regions
+            .iter()
+            .filter_map(|region| match region.kind {
+                RegionKind::RosterRow { entity_id } => Some((entity_id, region.rect)),
+                RegionKind::RosterConsumable { .. } => None,
+            })
+            .collect()
     }
 
     /// Drawing a roster records where each consumable icon landed, in the
@@ -4318,26 +4653,13 @@ mod region_tests {
     #[test]
     fn a_roster_records_where_its_consumable_icons_landed() {
         let Some(fonts) = crate::assets::test_fonts() else { return };
-        let mut canvas = Surface::new(400, 400, RenderScale::ONE).expect("a canvas");
-        let mut regions = Vec::new();
 
-        draw_team_roster(
-            &mut canvas,
-            RosterSide::Friendly,
-            0,
-            0,
-            280,
-            400,
-            &[row(7, vec![consumable("heal"), consumable("smoke")])],
-            &fonts,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &mut regions,
-        );
+        let regions = draw(&fonts, &[row(7, vec![consumable("heal"), consumable("smoke")])], 400);
 
-        assert_eq!(regions.len(), 2, "one per consumable the row carries");
-        for (index, region) in regions.iter().enumerate() {
+        let icons: Vec<&DrawnRegion> =
+            regions.iter().filter(|region| matches!(region.kind, RegionKind::RosterConsumable { .. })).collect();
+        assert_eq!(icons.len(), 2, "one per consumable the row carries");
+        for (index, region) in icons.iter().enumerate() {
             assert_eq!(
                 region.kind,
                 RegionKind::RosterConsumable { entity_id: EntityId::from(7u32), index },
@@ -4346,33 +4668,71 @@ mod region_tests {
             let [_, _, width, height] = region.rect;
             assert!(width > 0.0 && height > 0.0, "a region a pointer can land in");
         }
-        assert!(regions[1].rect[0] > regions[0].rect[0], "the second sits to the right of the first");
-        assert!(!regions[0].contains((regions[1].rect[0], regions[1].rect[1])), "and they do not overlap");
+        assert!(icons[1].rect[0] > icons[0].rect[0], "the second sits to the right of the first");
+        assert!(!icons[0].contains((icons[1].rect[0], icons[1].rect[1])), "and they do not overlap");
+        let [(_, row)] = row_regions(&regions)[..] else { panic!("one row region") };
+        let whole = DrawnRegion { rect: row, kind: RegionKind::RosterRow { entity_id: EntityId::from(7u32) } };
+        assert!(icons.iter().all(|icon| whole.contains((icon.rect[0], icon.rect[1]))), "inside their row");
     }
 
-    /// A row with no consumables records nothing, so an empty strip is not a
-    /// hover that says nothing.
+    /// A row with no consumables records only itself, so an empty strip is
+    /// not a hover that says nothing.
     #[test]
-    fn a_row_with_no_consumables_records_nothing() {
+    fn a_row_with_no_consumables_records_only_itself() {
         let Some(fonts) = crate::assets::test_fonts() else { return };
-        let mut canvas = Surface::new(400, 400, RenderScale::ONE).expect("a canvas");
-        let mut regions = Vec::new();
 
-        draw_team_roster(
-            &mut canvas,
-            RosterSide::Friendly,
-            0,
-            0,
-            280,
-            400,
-            &[row(7, Vec::new())],
-            &fonts,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &mut regions,
-        );
+        let regions = draw(&fonts, &[row(7, Vec::new())], 400);
 
-        assert!(regions.is_empty());
+        assert_eq!(regions.len(), 1);
+        assert_eq!(regions[0].kind, RegionKind::RosterRow { entity_id: EntityId::from(7u32) });
+    }
+
+    /// A full random-battle team, twelve alive ships under the header, gets a
+    /// row a pointer can find for every ship, all inside the panel.
+    #[test]
+    fn twelve_alive_ships_all_get_a_row_inside_the_panel() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let rows: Vec<RosterRow> = (1..=12).map(|entity| row(entity, vec![consumable("heal")])).collect();
+
+        let regions = row_regions(&draw(&fonts, &rows, 768));
+
+        let ids: Vec<EntityId> = regions.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, rows.iter().map(|row| row.entity_id).collect::<Vec<_>>(), "every ship, in order");
+        for (_, [_, top, _, height]) in &regions {
+            assert!(*top >= roster::HEADER_HEIGHT, "below the header");
+            assert!(top + height <= 768.0, "inside the panel");
+        }
+    }
+
+    /// More ships than full rows fit still all get a row: the rows get
+    /// denser instead.
+    #[test]
+    fn a_team_too_big_for_full_rows_still_gets_a_row_each() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let mut rows: Vec<RosterRow> = (1..=24).map(|entity| row(entity, Vec::new())).collect();
+        for dead in &mut rows[20..] {
+            dead.is_dead = true;
+        }
+
+        let regions = row_regions(&draw(&fonts, &rows, 768));
+
+        assert_eq!(regions.len(), 24);
+        assert!(regions.iter().all(|(_, [_, top, _, height])| top + height <= 768.0 + 1e-3));
+    }
+
+    /// A name too wide for its room is cut with an ellipsis to fit it, in the
+    /// font it is drawn in.
+    #[test]
+    fn a_long_name_is_cut_with_an_ellipsis_to_its_room() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let name = "An_Extraordinarily_Long_Player_Name_2026";
+
+        let cut = FittedText::new(&fonts, name, roster::PLAYER_NAME_SIZE, 90.0);
+
+        assert!(cut.width <= 90.0, "{} is {} wide", cut.text, cut.width);
+        assert!(cut.text.ends_with('\u{2026}') || cut.text.ends_with("..."), "{}", cut.text);
+        assert!(cut.text.len() > "An_".len(), "cut no shorter than it has to be: {}", cut.text);
+        let whole = FittedText::new(&fonts, "Short", roster::PLAYER_NAME_SIZE, 90.0);
+        assert_eq!(whole.text, "Short");
     }
 }

@@ -260,6 +260,15 @@ impl MinimapView<'_> {
             }
         }
 
+        // The roster row under the pointer gets the same wash the pixmap
+        // renderer gives a hovered row.
+        if let Some(pointer) = response.hover_pos()
+            && let Some(row) = player_build_regions.iter().find(|row| row.rect.contains(pointer))
+        {
+            let alpha = (wows_minimap_renderer::panel_math::roster::HOVER_ALPHA * 255.0) as u8;
+            painter.rect_filled(row.rect, CornerRadius::ZERO, Color32::from_white_alpha(alpha));
+        }
+
         MinimapViewOutput { transform, consumable_hover_regions, player_build_regions }
     }
 }

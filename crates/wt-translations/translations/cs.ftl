@@ -1421,6 +1421,10 @@ advantage-absolute = Absolutní
 advantage-strong = Silná
 advantage-moderate = Střední
 advantage-weak = Slabá
+renderer-roster-allies = Spojenci
+renderer-roster-enemies = Nepřátelé
+renderer-roster-alive = { $alive } / { $total } naživu
+renderer-roster-ping = PING { $hits }
 
 ## ui.search
 ui-search-edit_value = Upravit hodnotu

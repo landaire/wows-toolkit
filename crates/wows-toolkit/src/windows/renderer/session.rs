@@ -20,6 +20,7 @@ use wows_minimap_renderer::SavedRender;
 use wows_minimap_renderer::SavedRenderOptions;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::drawing::DrawnRegion;
+use wows_minimap_renderer::drawing::RosterFocus;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_minimap_renderer::toggles::Toggle;
 use wows_minimap_renderer::viewport::MapViewport;
@@ -1795,7 +1796,7 @@ impl RendererSession {
             let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut drawing = renderer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let mut bgra = Vec::new();
-                let drawn = drawing.render_regions_bgra(view, scale, &shown, &mut bgra);
+                let drawn = drawing.render_regions_bgra(view, scale, RosterFocus::default(), &shown, &mut bgra);
                 let (width, height) = drawn.pixels;
                 let size = FrameSize { width: drawn.canvas.0, height: drawn.canvas.1 };
 

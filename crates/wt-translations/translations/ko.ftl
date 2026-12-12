@@ -1261,6 +1261,10 @@ advantage-absolute = 절대적
 advantage-strong = 강력
 advantage-moderate = 보통
 advantage-weak = 약함
+renderer-roster-allies = 아군
+renderer-roster-enemies = 적군
+renderer-roster-alive = 생존 { $alive } / { $total }
+renderer-roster-ping = 핑 { $hits }
 
 ## ui.search
 ui-search-edit_value = 값 편집

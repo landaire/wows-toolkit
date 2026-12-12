@@ -1378,6 +1378,10 @@ advantage-absolute = Absoluta
 advantage-strong = Forte
 advantage-moderate = Moderada
 advantage-weak = Fraca
+renderer-roster-allies = Aliados
+renderer-roster-enemies = Inimigos
+renderer-roster-alive = { $alive } / { $total } vivos
+renderer-roster-ping = PING { $hits }
 
 ## ui.search
 ui-search-edit_value = Editar valor

@@ -426,6 +426,17 @@ struct Support {
     phase: SupportPhase,
 }
 
+/// A submarine's sonar mark on a ship, as it stands at the frame's clock.
+struct LivePingMark {
+    target: EntityId,
+    owner: EntityId,
+    hits: u8,
+    marked_at: GameClock,
+    lifetime: Seconds,
+    expires_at: GameClock,
+    color: [u8; 3],
+}
+
 /// Streaming minimap renderer.
 ///
 /// Reads live state from `BattleControllerState` at each frame boundary
@@ -880,6 +891,35 @@ impl<'a> MinimapRenderer<'a> {
         }
 
         Some(SupportAbility { icon_key: param.name().to_owned(), buff, buff_on_self })
+    }
+
+    /// The sonar marks standing at `clock`, by marked ship and then, one ring
+    /// per submarine, innermost first in color order, so a stack keeps its
+    /// order from frame to frame.
+    fn live_ping_marks(&self, controller: &BattleView<'_>, clock: GameClock) -> Vec<LivePingMark> {
+        let mut marks: Vec<(u8, LivePingMark)> = controller
+            .ping_marks()
+            .iter()
+            .filter(|(_, mark)| mark.marked_at <= clock && clock < mark.expires_at)
+            .filter_map(|(key, mark)| {
+                let &(order, color) = self.submarine_colors.get(&key.owner)?;
+                Some((
+                    order,
+                    LivePingMark {
+                        target: key.target,
+                        owner: key.owner,
+                        hits: mark.hits,
+                        marked_at: mark.marked_at,
+                        lifetime: mark.lifetime,
+                        expires_at: mark.expires_at,
+                        color,
+                    },
+                ))
+            })
+            .collect();
+        marks.sort_by_key(|(order, mark)| (mark.target, *order));
+
+        marks.into_iter().map(|(_, mark)| mark).collect()
     }
 
     /// Support consumables sent from one ship to another that are on their way
@@ -1889,45 +1929,33 @@ impl<'a> MinimapRenderer<'a> {
 
         // Sonar marks sit under the marked ship's icon, where the ship is drawn.
         if self.options.show_pingers {
-            // One ring per submarine marking a ship, innermost first in color
-            // order, so the stack keeps its order from frame to frame.
-            let mut marks: Vec<_> = controller
-                .ping_marks()
-                .iter()
-                .filter(|(_, mark)| mark.marked_at <= clock && clock < mark.expires_at)
-                .filter_map(|(key, mark)| {
-                    let &(order, color) = self.submarine_colors.get(&key.owner)?;
-                    Some((key.target, order, key.owner, mark, color))
-                })
-                .collect();
-            marks.sort_by_key(|(target, order, ..)| (*target, *order));
             let mut stack = 0u8;
             let mut previous_target = None;
-            for (target, _, owner, mark, color) in marks {
-                stack = if previous_target == Some(target) { stack.saturating_add(1) } else { 0 };
-                previous_target = Some(target);
-                if dead_ships.get(&target).is_some_and(|dead| clock >= dead.clock) {
+            for mark in self.live_ping_marks(controller, clock) {
+                stack = if previous_target == Some(mark.target) { stack.saturating_add(1) } else { 0 };
+                previous_target = Some(mark.target);
+                if dead_ships.get(&mark.target).is_some_and(|dead| clock >= dead.clock) {
                     continue;
                 }
-                let detected = minimap_positions.get(&target).is_some_and(|mm| mm.visible);
+                let detected = minimap_positions.get(&mark.target).is_some_and(|mm| mm.visible);
                 let pos = if detected {
-                    self.resolve_ship_px(target, &map_info, &ship_positions, &minimap_positions)
+                    self.resolve_ship_px(mark.target, &map_info, &ship_positions, &minimap_positions)
                 } else {
-                    minimap_positions.get(&target).map(|mm| map_info.normalized_to_minimap(&mm.pos, MINIMAP_SIZE))
+                    minimap_positions.get(&mark.target).map(|mm| map_info.normalized_to_minimap(&mm.pos, MINIMAP_SIZE))
                 };
                 let Some(pos) = pos else {
                     continue;
                 };
                 commands.push(DrawCommand::PingedShip {
-                    entity_id: target,
-                    owner_id: owner,
+                    entity_id: mark.target,
+                    owner_id: mark.owner,
                     pos,
                     stack,
                     hits: mark.hits,
                     remaining: Seconds::new(mark.expires_at - clock),
                     lifetime: mark.lifetime,
                     age: Seconds::new(clock - mark.marked_at),
-                    color,
+                    color: mark.color,
                 });
             }
         }
@@ -2874,6 +2902,7 @@ impl<'a> MinimapRenderer<'a> {
 
     fn emit_team_rosters(&self, controller: &BattleView<'_>, commands: &mut Vec<DrawCommand>) {
         use crate::draw_command::ChargeCount as CmdChargeCount;
+        use crate::draw_command::RosterBadge;
         use crate::draw_command::RosterConsumable;
         use crate::draw_command::RosterRow;
         use crate::draw_command::RosterSide;
@@ -2882,6 +2911,27 @@ impl<'a> MinimapRenderer<'a> {
         let active = controller.active_consumables();
         let inventories = controller.consumable_inventories();
         let clock = controller.clock();
+
+        // The same supports and sonar marks the map draws beside the ships.
+        let mut badges: HashMap<EntityId, Vec<RosterBadge>> = HashMap::new();
+        for support in self.supports(controller, clock) {
+            let remaining = match support.phase {
+                SupportPhase::Delivery => continue,
+                SupportPhase::Timed { remaining, .. } => Some(remaining),
+                SupportPhase::Unlimited => None,
+            };
+            badges
+                .entry(support.target)
+                .or_default()
+                .push(RosterBadge::Support { icon_key: support.icon_key, remaining });
+        }
+        for mark in self.live_ping_marks(controller, clock) {
+            badges.entry(mark.target).or_default().push(RosterBadge::PingMark {
+                hits: mark.hits,
+                color: mark.color,
+                remaining: Seconds::new(mark.expires_at - clock),
+            });
+        }
 
         // The recording player's damage comes from receiveDamageStat, as in the
         // battle report: receiveDamagesOnShip only covers targets inside the
@@ -2909,7 +2959,7 @@ impl<'a> MinimapRenderer<'a> {
         for player in controller.player_entities().values() {
             let entity_id = player.initial_state().entity_id();
             let relation = player.relation();
-            let is_self = relation.is_self();
+            let is_recorder = relation.is_self();
 
             let vehicle_props = controller.vehicle_props(entity_id);
             let cached_max_health = self.vehicle_facts.get(&entity_id).and_then(|facts| facts.max_health);
@@ -2967,7 +3017,7 @@ impl<'a> MinimapRenderer<'a> {
                 })
                 .unwrap_or((0.0, None));
             let damage_dealt = match self_damage {
-                Some(total) if is_self => total,
+                Some(total) if is_recorder => total,
                 _ => observed_damage,
             };
             let seconds_since_damage = last_damage_clock.map(|c| (clock.0 - c).max(0.0));
@@ -3067,13 +3117,14 @@ impl<'a> MinimapRenderer<'a> {
                 hp,
                 heal_availability,
                 is_dead,
-                is_self,
+                is_self: is_recorder || self.division_mates.contains(&entity_id),
                 is_spotted,
                 is_disconnected,
                 kills,
                 damage_dealt,
                 seconds_since_damage,
                 consumables,
+                badges: if is_dead { Vec::new() } else { badges.remove(&entity_id).unwrap_or_default() },
             };
 
             if relation.is_enemy() {

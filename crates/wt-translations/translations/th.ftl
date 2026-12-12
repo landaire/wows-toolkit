@@ -1273,6 +1273,10 @@ advantage-absolute = สมบูรณ์
 advantage-strong = แข็งแกร่ง
 advantage-moderate = ปานกลาง
 advantage-weak = อ่อน
+renderer-roster-allies = พันธมิตร
+renderer-roster-enemies = ศัตรู
+renderer-roster-alive = รอด { $alive } / { $total }
+renderer-roster-ping = PING { $hits }
 
 ## ui.search
 ui-search-edit_value = แก้ไขค่า
