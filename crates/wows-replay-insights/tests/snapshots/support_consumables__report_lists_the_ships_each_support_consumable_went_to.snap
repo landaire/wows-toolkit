@@ -1,0 +1,9 @@
+---
+source: crates/wows-replay-insights/tests/support_consumables.rs
+expression: text
+---
+3518969840 (G4ngB4r3ng) tacticalBuffGunBoost -> 4273911792 (_TojiFushiguro) x1
+3518969840 (G4ngB4r3ng) tacticalBuffAuxBoost -> 3539940816 (stasmik_JUL) x1
+3518969840 (G4ngB4r3ng) tacticalBuffHealConsumableReload -> 4273911792 (_TojiFushiguro) x1
+3518969840 (G4ngB4r3ng) tacticalBuffHealConsumableReload -> 3539940816 (stasmik_JUL) x1
+3298768880 (patscarp) tacticalBuffHealConsumableReload -> 3550394128 (Freya_Wein) x1

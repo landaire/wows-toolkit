@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use wows_core::pseudonym::NameDisplay;
 use wows_replay_insights::timeline::TimelineExtractionResult;
 use wows_toolkit_replay_data::replay_render::timeline::BattleEvents;
 use wt_translations::t;
@@ -83,6 +84,11 @@ pub struct TimelineState {
     reading: RwSignal<Reading, LocalStorage>,
     /// `None` until the timeline is first shown.
     read_from: StoredValue<Option<TimelineSource>>,
+    /// The events as read, with the real names, so showing them under the other name display
+    /// needs no second read. `None` until a read lands.
+    read_events: StoredValue<Option<Arc<TimelineExtractionResult>>>,
+    /// How `events` shows player names.
+    names: StoredValue<NameDisplay>,
 }
 
 impl TimelineState {
@@ -91,12 +97,20 @@ impl TimelineState {
             events: RwSignal::new_local(BattleEvents::new()),
             reading: RwSignal::new_local(Reading::Underway),
             read_from: StoredValue::new(None),
+            read_events: StoredValue::new(None),
+            names: StoredValue::new(NameDisplay::Real),
         }
     }
 
-    /// Reads the events of `source`, unless they are read or being read already.
-    fn show(self, source: &TimelineSource, read: &ReadEvents) {
+    /// Reads the events of `source`, unless they are read or being read already, and shows
+    /// them with `names`.
+    fn show(self, source: &TimelineSource, read: &ReadEvents, names: NameDisplay) {
+        let names_changed = self.names.get_value() != names;
+        self.names.set_value(names);
         if self.read_from.with_value(|from| from.as_ref() == Some(source)) {
+            if names_changed {
+                self.present();
+            }
             return;
         }
 
@@ -106,8 +120,9 @@ impl TimelineState {
     /// Reads the events of `source` again, dropping what was read before but keeping the
     /// filter, which the reader can change while the read is underway.
     fn start(self, source: TimelineSource, read: ReadEvents) {
-        let Self { events, reading, read_from } = self;
+        let Self { events, reading, read_from, read_events, .. } = self;
         read_from.set_value(Some(source.clone()));
+        read_events.set_value(None);
         reading.set(Reading::Underway);
         events.update(BattleEvents::forget_events);
 
@@ -120,12 +135,10 @@ impl TimelineState {
             }
             match answer {
                 Ok(answer) => {
-                    // The inspector's timeline lists events only; the hits a ship took are the
-                    // renderer's.
-                    let Some(filter) = events.try_with_untracked(|events| events.filter().clone()) else { return };
-                    let mut answer = BattleEvents::from_extraction(answer, HashMap::new());
-                    answer.set_filter(|kept| *kept = filter);
-                    events.try_set(answer);
+                    if read_events.try_set_value(Some(Arc::new(answer))).is_some() {
+                        return;
+                    }
+                    self.present();
                     reading.try_set(Reading::Done);
                 }
                 Err(reason) => {
@@ -135,9 +148,29 @@ impl TimelineState {
         });
     }
 
+    /// Lists the events read under the current name display, keeping the filter.
+    fn present(self) {
+        let Some(Some(read)) = self.read_events.try_get_value() else {
+            return;
+        };
+        let Some(filter) = self.events.try_with_untracked(|events| events.filter().clone()) else { return };
+
+        let mut shown = TimelineExtractionResult::clone(&read);
+        if self.names.get_value().is_pseudonym() {
+            for event in &mut shown.events {
+                event.kind.anonymize();
+            }
+        }
+        // The inspector's timeline lists events only; the hits a ship took are the renderer's.
+        let mut shown = BattleEvents::from_extraction(shown, HashMap::new());
+        shown.set_filter(|kept| *kept = filter);
+        self.events.try_set(shown);
+    }
+
     /// Lets go of the events read, as the tab closes.
     pub fn release(self) {
         self.read_from.try_set_value(None);
+        self.read_events.try_set_value(None);
         self.events.try_update_untracked(BattleEvents::forget_events);
     }
 
@@ -145,6 +178,12 @@ impl TimelineState {
     #[cfg(test)]
     pub(super) fn read_for_test(self, source: TimelineSource, read: ReadEvents) {
         self.start(source, read);
+    }
+
+    /// Every listed event as the timeline copies it.
+    #[cfg(test)]
+    pub(super) fn listed_text(self) -> String {
+        self.events.with_untracked(BattleEvents::copy_text)
     }
 }
 
@@ -154,13 +193,19 @@ impl Default for TimelineState {
     }
 }
 
-/// The timeline of `source`'s battle, read with `read` unless `state` holds it already.
+/// The timeline of `source`'s battle, read with `read` unless `state` holds it already, with
+/// player names shown as `names` says.
 #[component]
-pub fn TimelinePanel(state: TimelineState, source: TimelineSource, read: ReadEvents) -> impl IntoView {
+pub fn TimelinePanel(
+    state: TimelineState,
+    source: TimelineSource,
+    read: ReadEvents,
+    names: NameDisplay,
+) -> impl IntoView {
     install_stylesheet(timeline::SHEET, timeline::CSS);
     install_stylesheet(SHEET, CSS);
     let shell = Shell::current();
-    state.show(&source, &read);
+    state.show(&source, &read, names);
 
     let TimelineState { events, reading, .. } = state;
     let map = source.map.clone();

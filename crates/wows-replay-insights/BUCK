@@ -45,5 +45,8 @@ workspace_integration_tests(
     library = ":wows_replay_insights",
     features = INSIGHTS_FEATURES,
     deps = INSIGHTS_DEPS,
-    test_deps = ["//crates/wows-data-mgr:wows_data_mgr"],
+    test_deps = [
+        "//crates/wows-data-mgr:wows_data_mgr",
+        "//third-party/rust:insta",
+    ],
 )

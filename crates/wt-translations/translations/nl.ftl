@@ -392,6 +392,10 @@ ui-replay-consumable_charges_unlimited = { $used } gebruikt (onbeperkte ladingen
 ui-replay-consumable_header_remaining = Resterend
 ui-replay-consumable_header_total = Totaal
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Verzonden naar { $ship } ({ $player })
+   *[other] Verzonden naar { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = Nieuwste replay automatisch laden
 ui-replay-autoload_latest_tooltip = Een wedstrijd openen zodra het spel klaar is met wegschrijven
 ui-replay-anonymize_names = Spelersnamen anonimiseren
@@ -468,6 +472,7 @@ ui-replay-timeline_kind_cap_contested = Innamepunt betwist
 ui-replay-timeline_kind_cap_flipped = Innamepunt veroverd
 ui-replay-timeline_kind_cap_being_captured = Innamepunt wordt veroverd
 ui-replay-timeline_kind_radar = Radar gebruikt
+ui-replay-timeline_kind_support_consumable = Ondersteuningsverbruiksartikel
 ui-replay-timeline_kind_advantage = Voordeelwijziging
 ui-replay-timeline_kind_disconnected = Verbinding verbroken
 

@@ -12993,6 +12993,7 @@ version = "0.16.0"
 dependencies = [
  "data-encoding",
  "flate2",
+ "insta",
  "jiff",
  "nalgebra",
  "rkyv",

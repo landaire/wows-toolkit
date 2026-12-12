@@ -1776,6 +1776,28 @@ fn the_timeline_filter_decides_what_the_list_shows() {
     assert_eq!(kept, [10.0, 30.0, 60.0], "a timeline keeps the order things happened in");
 }
 
+/// A support consumable's row is found by the ability it sent and by who received it.
+#[test]
+fn a_support_drop_is_found_by_its_ability_and_its_recipient() {
+    let support = TimelineEvent {
+        clock: ElapsedClock(220.0),
+        kind: TimelineEventKind::SupportConsumableUsed {
+            ship_name: "New Jersey".to_owned(),
+            player_name: "caster".to_owned(),
+            team: wowsunpack::game_types::TeamId::new(0),
+            consumable_name: "Main Battery Support".to_owned(),
+            target_ship_name: "Des Moines".to_owned(),
+            target_player_name: "receiver".to_owned(),
+        },
+    };
+    let mut events = BattleEvents::from_read(vec![support], None, HashMap::new());
+
+    for search in ["Main Battery Support", "receiver", "Des Moines"] {
+        events.set_filter(|filter| filter.search = search.into());
+        assert_eq!(events.visible().len(), 1, "{search:?} finds the drop");
+    }
+}
+
 /// Clicking a row moves playback to when it happened.
 #[test]
 fn clicking_a_timeline_row_seeks_to_it() {

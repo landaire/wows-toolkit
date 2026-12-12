@@ -353,6 +353,10 @@ ui-replay-consumable_charges_unlimited = { $used } 回使用（使用回数無�
 ui-replay-consumable_header_remaining = 残り
 ui-replay-consumable_header_total = 合計
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] 送信先: { $ship } ({ $player })
+   *[other] 送信先: { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = 最新リプレイを自動読み込み
 ui-replay-autoload_latest_tooltip = ゲームが書き込みを終えたらすぐに試合を開く
 ui-replay-anonymize_names = プレイヤー名を匿名化
@@ -426,6 +430,7 @@ ui-replay-timeline_kind_cap_contested = 占領ポイント争奪
 ui-replay-timeline_kind_cap_flipped = 占領ポイント確保
 ui-replay-timeline_kind_cap_being_captured = 占領ポイント占領中
 ui-replay-timeline_kind_radar = レーダー使用
+ui-replay-timeline_kind_support_consumable = 支援消耗品
 ui-replay-timeline_kind_advantage = アドバンテージ変化
 ui-replay-timeline_kind_disconnected = 切断
 

@@ -1,0 +1,9 @@
+---
+source: crates/wows-replay-insights/tests/support_consumables.rs
+expression: "lines.join(\"\\n\")"
+---
+[03:09] PASB950_Forged_New_Jersey (patscarp) sent tacticalBuffHealConsumableReload to PHSC710_Prins_Van_Oranje (Freya_Wein)
+[03:43] PASB740_New_Jersey (G4ngB4r3ng) sent tacticalBuffGunBoost to PASC020_Des_Moines_1948 (_TojiFushiguro)
+[04:01] PASB740_New_Jersey (G4ngB4r3ng) sent tacticalBuffHealConsumableReload to PASC020_Des_Moines_1948 (_TojiFushiguro)
+[06:59] PASB740_New_Jersey (G4ngB4r3ng) sent tacticalBuffAuxBoost to PRSB720_Rodina (stasmik_JUL)
+[07:36] PASB740_New_Jersey (G4ngB4r3ng) sent tacticalBuffHealConsumableReload to PRSB720_Rodina (stasmik_JUL)

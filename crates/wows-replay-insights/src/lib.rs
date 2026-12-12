@@ -7,6 +7,7 @@
 #[cfg(feature = "battle-report")]
 pub mod battle_report;
 pub mod cap_layout;
+pub mod consumable_label;
 #[cfg(feature = "battle-report")]
 pub mod match_contribution;
 

@@ -327,6 +327,10 @@ ui-replay-consumable_charges_unlimited = { $used } kez kullanıldı (sınırsız
 ui-replay-consumable_header_remaining = Kalan
 ui-replay-consumable_header_total = Toplam
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Gönderildi: { $ship } ({ $player })
+   *[other] Gönderildi: { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = En Son Tekrarı Otomatik Yükle
 ui-replay-autoload_latest_tooltip = Oyun bir maçı yazmayı bitirir bitirmez aç
 ui-replay-anonymize_names = Oyuncu adlarını anonimleştir
@@ -400,6 +404,7 @@ ui-replay-timeline_kind_cap_contested = Nokta Çekişmesi
 ui-replay-timeline_kind_cap_flipped = Nokta Ele Geçirildi
 ui-replay-timeline_kind_cap_being_captured = Nokta Ele Geçiriliyor
 ui-replay-timeline_kind_radar = Radar Kullanıldı
+ui-replay-timeline_kind_support_consumable = Destek Sarf Malzemesi
 ui-replay-timeline_kind_advantage = Avantaj Değişimi
 ui-replay-timeline_kind_disconnected = Bağlantı Kesildi
 

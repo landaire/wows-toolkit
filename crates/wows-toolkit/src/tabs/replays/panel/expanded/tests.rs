@@ -370,6 +370,7 @@ fn a_long_consumable_name_stays_clear_of_the_counts() {
         icon_key: "PCY045_CallFightersPremium".to_string(),
         charges_used: 1,
         total_charges: ChargeCount::Finite(3),
+        recipients: Vec::new(),
     }];
 
     let (window, _) = open_detail(row, vec![ReplayColumn::Skills], false);

@@ -251,6 +251,7 @@ fn sample_consumables() -> Vec<ConsumableResult> {
             icon_key: "damage_control".to_string(),
             charges_used: 1,
             total_charges: ChargeCount::Unlimited,
+            recipients: Vec::new(),
         },
         ConsumableResult {
             display_name: "Repair Party".to_string(),
@@ -258,6 +259,7 @@ fn sample_consumables() -> Vec<ConsumableResult> {
             icon_key: "repair_party".to_string(),
             charges_used: 1,
             total_charges: ChargeCount::Finite(3),
+            recipients: Vec::new(),
         },
     ]
 }

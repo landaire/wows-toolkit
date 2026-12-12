@@ -382,6 +382,10 @@ ui-replay-consumable_charges_unlimited = użyto { $used } (nieograniczona liczba
 ui-replay-consumable_header_remaining = Pozostało
 ui-replay-consumable_header_total = Łącznie
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Wysłano do { $ship } ({ $player })
+   *[other] Wysłano do { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = Automatycznie wczytuj najnowszą powtórkę
 ui-replay-autoload_latest_tooltip = Otwórz mecz, gdy tylko gra skończy go zapisywać
 ui-replay-anonymize_names = Anonimizuj nazwy graczy
@@ -460,6 +464,7 @@ ui-replay-timeline_kind_cap_contested = Punkt sporny
 ui-replay-timeline_kind_cap_flipped = Punkt zdobyty
 ui-replay-timeline_kind_cap_being_captured = Punkt zdobywany
 ui-replay-timeline_kind_radar = Użycie radaru
+ui-replay-timeline_kind_support_consumable = Wyposażenie wsparcia
 ui-replay-timeline_kind_advantage = Zmiana przewagi
 ui-replay-timeline_kind_disconnected = Rozłączenie
 

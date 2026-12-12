@@ -1768,7 +1768,10 @@ fn SideContent(
                     minimap_preview::extract_merged_timeline(&source.path, &source.alts, &cache)
                         .map_err(|err| err.to_string())
                 });
-                Some(AnyView::new(view! { TimelinePanel(state = timeline.state, source = source, read = read) }))
+                let names = names.get();
+                Some(AnyView::new(
+                    view! { TimelinePanel(state = timeline.state, source = source, read = read, names = names) },
+                ))
             }
         }
     };

@@ -39,11 +39,13 @@ use wowsunpack::game_params::types::GameParamProvider;
 use wowsunpack::game_params::types::ParamData;
 use wowsunpack::game_params::types::Species;
 use wowsunpack::game_types::BattleType;
+use wowsunpack::game_types::ConsumableUsageParams;
 use wowsunpack::game_types::DamageStatCategory;
 use wowsunpack::game_types::FinishType;
 use wowsunpack::rating_scope::RatingScope;
 use wowsunpack::recognized::Recognized;
 
+use crate::consumable_label::consumable_display_name;
 use crate::match_contribution::CriticalBursts;
 use crate::match_contribution::MatchContributionResult;
 use crate::match_contribution::MatchContributionVersion;
@@ -285,22 +287,16 @@ impl NormalizedPlayer {
     ///
     /// `player` is the same entity this was built from; the provider names
     /// the ship, the bot, the build, the earned awards and the ships a
-    /// match contribution burst landed on, and all of those change with the
-    /// active language. What is left alone is what the provider never named:
-    /// the raw username, the results figures, and the rating's figures.
+    /// match contribution burst landed on, the ships its support consumables
+    /// went to, and all of those change with the active language. What is
+    /// left alone is what the provider never named: the raw username, the
+    /// results figures, and the rating's figures.
     pub fn refresh_translations(&mut self, player: &Player, provider: &GameMetadataProvider, version: &Version) {
-        let state = player.initial_state();
         let vehicle_param = player.vehicle();
 
         self.ship_name = provider.localized_name_from_param(vehicle_param);
 
-        self.display_name = if state.is_bot() && state.username().starts_with("IDS_") {
-            provider
-                .localized_name_from_id(&TranslationKey::new(state.username()))
-                .unwrap_or_else(|| state.username().to_string())
-        } else {
-            state.username().to_string()
-        };
+        self.display_name = player_display_name(player, provider);
 
         self.build = TranslatedBuild::new(player, provider, version);
 
@@ -330,6 +326,12 @@ impl NormalizedPlayer {
         let bursts = self.match_contribution.iter_mut().flat_map(|rating| rating.critical_bursts.iter_mut().flatten());
         for burst in bursts {
             burst.victim_ship_name = GameParamProvider::game_param_by_id(provider, burst.victim_ship)
+                .and_then(|param| provider.localized_name_from_param(&param));
+        }
+
+        let recipients = self.consumables.iter_mut().flat_map(|consumable| consumable.recipients.iter_mut());
+        for recipient in recipients {
+            recipient.ship_name = GameParamProvider::game_param_by_id(provider, recipient.ship_id)
                 .and_then(|param| provider.localized_name_from_param(&param));
         }
     }
@@ -489,6 +491,9 @@ impl NormalizedBattleReport {
             .and_then(|s| serde_json::from_str(s).ok())
             .map(|raw| resolve_battle_results(raw, constants));
 
+        let roster: HashMap<EntityId, &Player> =
+            report.players().iter().map(|player| (player.initial_state().entity_id(), &**player)).collect();
+
         let mut players: Vec<NormalizedPlayer> = report
             .players()
             .iter()
@@ -496,7 +501,7 @@ impl NormalizedBattleReport {
                 let player_results = resolved_results
                     .as_ref()
                     .and_then(|r| r.pointer(&format!("/playersPublicInfo/{}", player.initial_state().db_id())));
-                build_player(player, report, provider, player_results)
+                build_player(player, report, provider, player_results, &roster)
             })
             .collect();
 
@@ -892,17 +897,20 @@ fn extract_server_results(pr: &Value, is_air_carrier: bool) -> ServerResults {
 
 /// Resolve a player's equipped consumables and tally activations against each
 /// slot. Ported from the toolkit's `resolve_player_consumables` (result-only).
+/// `roster` names the ships a support consumable was sent to, keyed by vehicle entity.
 fn resolve_player_consumables(
     player: &Player,
     provider: &GameMetadataProvider,
     version: Version,
     activations: &[ActiveConsumable],
+    roster: &HashMap<EntityId, &Player>,
 ) -> (Vec<ConsumableResult>, Option<u32>) {
     let Some(build) = crate::build::ResolvedBuild::from_player(player, provider, version) else {
         return (Vec::new(), None);
     };
 
     let mut charges_used: Vec<u32> = vec![0; build.slots.len()];
+    let mut targets: Vec<Vec<(EntityId, u32)>> = vec![Vec::new(); build.slots.len()];
     for activation in activations {
         let pick = build.slots.iter().enumerate().find(|(idx, slot)| {
             if slot.consumable_type.known() != activation.consumable.known() {
@@ -913,8 +921,20 @@ fn resolve_player_consumables(
                 wowsunpack::game_types::ChargeCount::Finite(total) => charges_used[*idx] < total,
             }
         });
-        if let Some((idx, _)) = pick {
-            charges_used[idx] = charges_used[idx].saturating_add(1);
+        let Some((idx, _)) = pick else {
+            continue;
+        };
+        charges_used[idx] = charges_used[idx].saturating_add(1);
+
+        let Some(ConsumableUsageParams::Entity { target_id, .. }) = activation.usage_params else {
+            continue;
+        };
+        let Ok(target) = u32::try_from(target_id).map(EntityId::from) else {
+            continue;
+        };
+        match targets[idx].iter_mut().find(|(id, _)| *id == target) {
+            Some((_, count)) => *count = count.saturating_add(1),
+            None => targets[idx].push((target, 1)),
         }
     }
 
@@ -929,23 +949,50 @@ fn resolve_player_consumables(
         .slots
         .iter()
         .zip(charges_used)
-        .map(|(slot, used)| {
-            let display_name = wowsunpack::game_params::translations::translate_consumable(&slot.icon_key, provider)
-                .unwrap_or_else(|| slot.consumable_type_raw.clone());
+        .zip(targets)
+        .map(|((slot, used), targets)| {
+            let display_name = consumable_display_name(&slot.icon_key, &slot.consumable_type_raw, provider);
             let description =
                 wowsunpack::game_params::translations::translate_consumable_description(&slot.icon_key, provider)
                     .unwrap_or_default();
+            // A target that is not a player's ship has no name to show.
+            let recipients = targets
+                .into_iter()
+                .filter_map(|(target, count)| {
+                    let recipient = roster.get(&target)?;
+                    Some(ConsumableRecipient {
+                        ship_id: recipient.vehicle().id(),
+                        ship_name: provider.localized_name_from_param(recipient.vehicle()),
+                        player_name: player_display_name(recipient, provider),
+                        count,
+                    })
+                })
+                .collect();
             ConsumableResult {
                 display_name,
                 description,
                 icon_key: slot.icon_key.clone(),
                 charges_used: used,
                 total_charges: slot.total_charges,
+                recipients,
             }
         })
         .collect();
 
     (consumables, heal_count)
+}
+
+/// The name a player is shown under: bots whose username is an `IDS_` key
+/// translate to a readable name; humans keep their raw username.
+fn player_display_name(player: &Player, provider: &GameMetadataProvider) -> String {
+    let state = player.initial_state();
+    if state.is_bot() && state.username().starts_with("IDS_") {
+        provider
+            .localized_name_from_id(&TranslationKey::new(state.username()))
+            .unwrap_or_else(|| state.username().to_string())
+    } else {
+        state.username().to_string()
+    }
 }
 
 /// Extract one normalized player. Numeric derivations mirror the toolkit's
@@ -955,6 +1002,7 @@ fn build_player(
     report: &BattleReport,
     provider: &GameMetadataProvider,
     player_results: Option<&Value>,
+    roster: &HashMap<EntityId, &Player>,
 ) -> NormalizedPlayer {
     let vehicle = player.vehicle_entity();
     let state = player.initial_state();
@@ -1079,6 +1127,7 @@ fn build_player(
         provider,
         report.version(),
         report.active_consumables().get(&state.entity_id()).map(Vec::as_slice).unwrap_or(&[]),
+        roster,
     );
 
     let time_lived_secs = vehicle.and_then(|v| v.death_info()).map(|death_info| death_info.time_lived().as_secs());
@@ -1089,15 +1138,7 @@ fn build_player(
     let division_label = report.divisions().get(&state.entity_id()).copied().map(|div| format!("({div})"));
     let division_id = if state.division_id() > 0 { Some(state.division_id() as u32) } else { None };
 
-    // Bots whose username is an IDS_ key translate to a readable name; humans
-    // keep their raw username. Mirrors mod.rs display_name.
-    let display_name = if state.is_bot() && state.username().starts_with("IDS_") {
-        provider
-            .localized_name_from_id(&TranslationKey::new(state.username()))
-            .unwrap_or_else(|| state.username().to_string())
-    } else {
-        state.username().to_string()
-    };
+    let display_name = player_display_name(player, provider);
 
     NormalizedPlayer {
         entity_id: state.entity_id(),

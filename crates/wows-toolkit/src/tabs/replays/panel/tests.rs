@@ -13,6 +13,7 @@ use landaire_ui::test_support::Drawing;
 use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
+use wows_core::pseudonym::NameDisplay;
 use wows_replay_insights::battle_report::CreditEarnings;
 use wows_replay_insights::battle_report::Economics;
 use wows_replay_insights::battle_report::ExperienceEarnings;
@@ -924,19 +925,24 @@ fn two_events() -> wows_replay_insights::timeline::TimelineExtractionResult {
     }
 }
 
-/// The timeline of the battle read through `alts`, held in `state`, while `shown`.
+/// The timeline of the battle read through `alts`, held in `state`, while `shown`, with names
+/// shown as `names` says.
 #[component]
 fn TimelineHost(
     state: TimelineState,
     read: ReadEvents,
     shown: RwSignal<bool, LocalStorage>,
     alts: RwSignal<Vec<PathBuf>, LocalStorage>,
+    names: RwSignal<NameDisplay, LocalStorage>,
 ) -> impl IntoView {
     move || {
         shown.get().then(|| {
             let source =
                 TimelineSource { path: PathBuf::from("battle.wowsreplay"), alts: alts.get(), map: "Ocean".to_owned() };
-            AnyView::new(view! { TimelinePanel(state = state, source = source, read = Arc::clone(&read)) })
+            let names = names.get();
+            AnyView::new(
+                view! { TimelinePanel(state = state, source = source, read = Arc::clone(&read), names = names) },
+            )
         })
     }
 }
@@ -944,25 +950,33 @@ fn TimelineHost(
 /// A timeline host and what drives it.
 struct HostedTimeline {
     window: HeadlessWindow,
+    state: TimelineState,
     shown: RwSignal<bool, LocalStorage>,
     alts: RwSignal<Vec<PathBuf>, LocalStorage>,
+    names: RwSignal<NameDisplay, LocalStorage>,
 }
 
 fn host_timeline(read: ReadEvents) -> HostedTimeline {
     let shown = RwSignal::new_local(true);
     let alts = RwSignal::new_local(Vec::new());
+    let names = RwSignal::new_local(NameDisplay::Real);
+    let made = Rc::new(Cell::new(None));
+    let kept = Rc::clone(&made);
     let options = HeadlessOptions::new(WindowSize { width: 600.0, height: 700.0 });
     let window = HeadlessWindow::open(options, move || {
         let read = Arc::clone(&read);
+        let state = TimelineState::new();
+        kept.set(Some(state));
         view! {
             ShellHarness(theme = ThemeChoice::Dark) {
-                TimelineHost(state = TimelineState::new(), read = read, shown = shown, alts = alts)
+                TimelineHost(state = state, read = read, shown = shown, alts = alts, names = names)
             }
         }
     })
     .expect("the harness opens");
+    let state = made.take().expect("the harness made the timeline");
 
-    HostedTimeline { window, shown, alts }
+    HostedTimeline { window, state, shown, alts, names }
 }
 
 /// Counts the reads of a battle, each answering with [`two_events`].
@@ -1034,7 +1048,7 @@ fn a_filter_set_during_the_read_holds_once_the_events_land() {
 #[test]
 fn a_reopened_timeline_keeps_its_events_and_filter() {
     let (reads, read) = counted_reads();
-    let HostedTimeline { mut window, shown, alts } = host_timeline(read);
+    let HostedTimeline { mut window, shown, alts, .. } = host_timeline(read);
     crate::interaction_tests::settle_in_real_time(&mut window);
     let none = window.by_test_id("replay-timeline-none").expect("the filter is offered");
     window.click(none).expect("clickable");
@@ -1057,6 +1071,47 @@ fn a_reopened_timeline_keeps_its_events_and_filter() {
     window.click(all).expect("clickable");
     window.advance(Duration::from_millis(300));
     assert!(window.by_test_id("replay-timeline-row-0").is_some(), "the events were read");
+}
+
+/// Anonymized names hide every player a row names, the support drop's recipient too, and showing
+/// real names again needs no second read.
+#[test]
+fn the_timeline_follows_the_name_display() {
+    use wows_replay_insights::timeline::TimelineEvent;
+    use wows_replay_insights::timeline::TimelineEventKind;
+
+    let reads = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&reads);
+    let read: ReadEvents = Arc::new(move |_: &TimelineSource| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        let mut read = two_events();
+        read.events.push(TimelineEvent {
+            clock: wows_replays::types::ElapsedClock(40.0),
+            kind: TimelineEventKind::SupportConsumableUsed {
+                ship_name: "New Jersey".to_owned(),
+                player_name: "caster_tv".to_owned(),
+                team: TeamId::new(0),
+                consumable_name: "Main Battery Support".to_owned(),
+                target_ship_name: "Des Moines".to_owned(),
+                target_player_name: "receiver_tv".to_owned(),
+            },
+        });
+        Ok(read)
+    });
+    let HostedTimeline { mut window, state, names, .. } = host_timeline(read);
+    crate::interaction_tests::settle_in_real_time(&mut window);
+    assert!(state.listed_text().contains("caster_tv"), "real names show by default");
+
+    names.set(NameDisplay::Pseudonym);
+    crate::interaction_tests::settle_in_real_time(&mut window);
+    let listed = state.listed_text();
+    assert!(!listed.contains("caster_tv") && !listed.contains("receiver_tv"), "{listed}");
+    assert!(listed.contains(&wows_core::pseudonym::player_name("receiver_tv")), "{listed}");
+
+    names.set(NameDisplay::Real);
+    crate::interaction_tests::settle_in_real_time(&mut window);
+    assert!(state.listed_text().contains("receiver_tv"), "the real names come back");
+    assert_eq!(reads.load(Ordering::SeqCst), 1, "the battle is read once");
 }
 
 /// Points the game data cache at `dir`, with no install, so the panel offers what reads through it.

@@ -379,6 +379,10 @@ ui-replay-consumable_charges_unlimited = Použito { $used } (neomezený počet n
 ui-replay-consumable_header_remaining = Zbývá
 ui-replay-consumable_header_total = Celkem
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Odesláno pro { $ship } ({ $player })
+   *[other] Odesláno pro { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = Automaticky načíst nejnovější záznam
 ui-replay-autoload_latest_tooltip = Otevřít bitvu, jakmile ji hra dokončí zapisovat
 ui-replay-anonymize_names = Anonymizovat jména hráčů
@@ -452,6 +456,7 @@ ui-replay-timeline_kind_cap_contested = Sporný bod
 ui-replay-timeline_kind_cap_flipped = Bod obsazen
 ui-replay-timeline_kind_cap_being_captured = Bod se obsazuje
 ui-replay-timeline_kind_radar = Použit radar
+ui-replay-timeline_kind_support_consumable = Podpůrný spotřební materiál
 ui-replay-timeline_kind_advantage = Změna výhody
 ui-replay-timeline_kind_disconnected = Odpojení
 

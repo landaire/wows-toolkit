@@ -40,7 +40,7 @@ pub struct BattleEvents {
     read: bool,
     events: Vec<TimelineEvent>,
     /// The texts the search reads of each of `events`, folded once when the events are read.
-    event_keys: Vec<[FilterKey; 2]>,
+    event_keys: Vec<[FilterKey; 5]>,
     /// Which side the reader was on, which is what makes a row friendly.
     viewer_team: Option<TeamId>,
     /// What each ship took, keyed by the entity the frame's own ship commands
@@ -73,13 +73,7 @@ impl BattleEvents {
         viewer_team: Option<TeamId>,
         shots: HashMap<EntityId, ShipShotTimeline>,
     ) -> Self {
-        let event_keys = events
-            .iter()
-            .map(|event| {
-                let (first, second) = searchable_text(&event.kind);
-                [FilterKey::new(first), FilterKey::new(second)]
-            })
-            .collect();
+        let event_keys = events.iter().map(|event| searchable_text(&event.kind).map(FilterKey::new)).collect();
 
         Self {
             read: true,

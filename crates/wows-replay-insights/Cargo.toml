@@ -34,6 +34,7 @@ tempfile = "3.27.0"
 
 [dev-dependencies]
 wows-data-mgr = { workspace = true }
+insta = { workspace = true }
 wows_replays = { workspace = true, features = ["vfs", "arc"] }
 # `models` carries assets.bin parsing and `fire_nodes::resolve_fire_sections`,
 # which the fire-chance corpus test needs to place a hull's fire sections.

@@ -392,6 +392,10 @@ ui-replay-consumable_charges_unlimited = { $used } verwendet (unbegrenzte Ladung
 ui-replay-consumable_header_remaining = Übrig
 ui-replay-consumable_header_total = Gesamt
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Gesendet an { $ship } ({ $player })
+   *[other] Gesendet an { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = Neuestes Replay automatisch laden
 ui-replay-autoload_latest_tooltip = Ein Gefecht öffnen, sobald das Spiel es fertig geschrieben hat
 ui-replay-anonymize_names = Spielernamen anonymisieren
@@ -468,6 +472,7 @@ ui-replay-timeline_kind_cap_contested = Punkt umkämpft
 ui-replay-timeline_kind_cap_flipped = Punkt erobert
 ui-replay-timeline_kind_cap_being_captured = Punkt wird erobert
 ui-replay-timeline_kind_radar = Radar eingesetzt
+ui-replay-timeline_kind_support_consumable = Unterstützungsverbrauchsgut
 ui-replay-timeline_kind_advantage = Vorteilsänderung
 ui-replay-timeline_kind_disconnected = Verbindung getrennt
 

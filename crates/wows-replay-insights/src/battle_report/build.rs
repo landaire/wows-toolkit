@@ -2,6 +2,7 @@
 //! achievements, ribbons, and consumables.
 
 use wows_replays::analyzer::battle_controller::Player;
+use wows_replays::types::GameParamId;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::game_params::types::GameParamProvider;
@@ -213,4 +214,29 @@ pub struct ConsumableResult {
     pub icon_key: String,
     pub charges_used: u32,
     pub total_charges: wowsunpack::game_types::ChargeCount,
+    /// The ships this consumable was sent to, in the order each first received it. Empty for
+    /// consumables that do not target another ship.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recipients: Vec<ConsumableRecipient>,
+}
+
+/// A ship that received a support consumable, and how many times.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct ConsumableRecipient {
+    pub ship_id: GameParamId,
+    /// Localized ship name. `None` when the build's translations do not name the ship.
+    pub ship_name: Option<String>,
+    /// The receiving player's display name, as `NormalizedPlayer::display_name` reads.
+    pub player_name: String,
+    pub count: u32,
+}
+
+impl ConsumableRecipient {
+    /// The ship's name for display: the localized name, else the ship's `GameParams` id.
+    pub fn ship_display_name(&self) -> String {
+        match &self.ship_name {
+            Some(name) => name.clone(),
+            None => self.ship_id.to_string(),
+        }
+    }
 }

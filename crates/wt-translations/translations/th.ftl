@@ -353,6 +353,10 @@ ui-replay-consumable_charges_unlimited = ใช้ไป { $used } ครั้�
 ui-replay-consumable_header_remaining = คงเหลือ
 ui-replay-consumable_header_total = ทั้งหมด
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] ส่งให้ { $ship } ({ $player })
+   *[other] ส่งให้ { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = โหลดรีเพลย์ล่าสุดอัตโนมัติ
 ui-replay-autoload_latest_tooltip = เปิดแมตช์ทันทีที่เกมเขียนไฟล์เสร็จ
 ui-replay-anonymize_names = ซ่อนชื่อผู้เล่น
@@ -426,6 +430,7 @@ ui-replay-timeline_kind_cap_contested = จุดยึดถูกช่วง�
 ui-replay-timeline_kind_cap_flipped = ยึดจุดได้
 ui-replay-timeline_kind_cap_being_captured = จุดยึดกำลังถูกยึด
 ui-replay-timeline_kind_radar = ใช้เรดาร์
+ui-replay-timeline_kind_support_consumable = อุปกรณ์สนับสนุน
 ui-replay-timeline_kind_advantage = ข้อได้เปรียบเปลี่ยน
 ui-replay-timeline_kind_disconnected = หลุดการเชื่อมต่อ
 

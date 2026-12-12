@@ -191,6 +191,7 @@ const CSS: &str = css!(
     .wt-xr-table__label { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
     .wt-xr-table__count { flex: none; width: 64px; }
     .wt-xr-table__head { font-weight: 600; }
+    .wt-xr-table__recipient { padding-left: 28px; }
     .wt-xr-fire__headline { display: flex; flex-direction: row; align-items: center; gap: 8px; }
     .wt-xr-fire__counts {
         display: flex;
@@ -933,7 +934,31 @@ fn consumable_row(consumable: &ConsumableResult, art: GameArt) -> AnyView {
             text(class = "wt-xr-table__count") {{total}}
         }
     });
-    with_tip(line, icon_tip(consumable.display_name.clone(), Some(&said), Some((art, icon))))
+    let line = with_tip(line, icon_tip(consumable.display_name.clone(), Some(&said), Some((art, icon))));
+    if consumable.recipients.is_empty() {
+        return line;
+    }
+
+    let recipients: Vec<AnyView> = consumable
+        .recipients
+        .iter()
+        .map(|recipient| {
+            let sent = t!(
+                "ui-replay-consumable_sent_to",
+                ship = recipient.ship_display_name(),
+                player = recipient.player_name.clone(),
+                count = recipient.count
+            )
+            .into_owned();
+            classed_text("wt-xr-dim wt-xr-table__recipient", sent)
+        })
+        .collect();
+    AnyView::new(view! {
+        column(attr:data-testid = "replay-consumable-recipients") {
+            {line}
+            {recipients}
+        }
+    })
 }
 
 /// The effective-fire-chance block. Only the recording player's row carries one.

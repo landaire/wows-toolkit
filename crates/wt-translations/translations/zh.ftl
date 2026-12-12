@@ -353,6 +353,10 @@ ui-replay-consumable_charges_unlimited = 已使用 { $used } 次（次数无限�
 ui-replay-consumable_header_remaining = 剩余
 ui-replay-consumable_header_total = 总计
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] 发送给 { $ship } ({ $player })
+   *[other] 发送给 { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = 自动加载最新回放
 ui-replay-autoload_latest_tooltip = 游戏写入完成后立即打开比赛
 ui-replay-anonymize_names = 匿名化玩家名称
@@ -426,6 +430,7 @@ ui-replay-timeline_kind_cap_contested = 占领点争夺
 ui-replay-timeline_kind_cap_flipped = 占领点被占领
 ui-replay-timeline_kind_cap_being_captured = 占领点正被占领
 ui-replay-timeline_kind_radar = 使用雷达
+ui-replay-timeline_kind_support_consumable = 支援消耗品
 ui-replay-timeline_kind_advantage = 优势变化
 ui-replay-timeline_kind_disconnected = 掉线
 

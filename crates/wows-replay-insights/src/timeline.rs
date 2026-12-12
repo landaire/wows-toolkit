@@ -13,6 +13,7 @@ use wows_battle_world::scan::scan_replay_world;
 use wows_battle_world::view::BattleView;
 use wows_core::pseudonym;
 use wows_replays::ReplayFile;
+use wows_replays::analyzer::battle_controller::state::ActiveConsumable;
 use wows_replays::analyzer::decoder::Consumable;
 use wows_replays::game_constants::GameConstants;
 use wows_replays::packet2::Packet;
@@ -23,13 +24,17 @@ use wows_replays::types::GameParamId;
 use wowsunpack::data::ResourceLoader;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
+use wowsunpack::game_params::types::GameParamProvider;
+use wowsunpack::game_types::ConsumableUsageParams;
 use wowsunpack::game_types::TeamId;
 use wowsunpack::recognized::Recognized;
+
+use crate::consumable_label::consumable_display_name;
 
 use wows_replays::analyzer::battle_controller::state::ControlPointType;
 use wows_replays::analyzer::battle_controller::state::ResolvedShotHit;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum TimelineEventKind {
     HealthLost {
         ship_name: String,
@@ -67,6 +72,15 @@ pub enum TimelineEventKind {
         player_name: String,
         team: TeamId,
     },
+    /// A ship sent a support consumable to another ship.
+    SupportConsumableUsed {
+        ship_name: String,
+        player_name: String,
+        team: TeamId,
+        consumable_name: String,
+        target_ship_name: String,
+        target_player_name: String,
+    },
     AdvantageChanged {
         label: String,
         is_friendly: bool,
@@ -85,6 +99,10 @@ impl TimelineEventKind {
             Self::HealthLost { player_name, .. }
             | Self::RadarUsed { player_name, .. }
             | Self::Disconnected { player_name, .. } => anonymize_name(player_name),
+            Self::SupportConsumableUsed { player_name, target_player_name, .. } => {
+                anonymize_name(player_name);
+                anonymize_name(target_player_name);
+            }
             Self::Death { player_name, killer, .. } => {
                 anonymize_name(player_name);
                 if let Some(killer) = killer {
@@ -101,13 +119,13 @@ impl TimelineEventKind {
 }
 
 /// The player whose ship destroyed another.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct DeathKiller {
     pub ship_name: String,
     pub player_name: String,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TimelineEvent {
     pub clock: ElapsedClock,
     pub kind: TimelineEventKind,
@@ -179,6 +197,16 @@ pub fn format_timeline_event(event: &TimelineEvent) -> String {
         TimelineEventKind::RadarUsed { ship_name, player_name, .. } => {
             format!("{} ({}) used radar", ship_name, player_name)
         }
+        TimelineEventKind::SupportConsumableUsed {
+            ship_name,
+            player_name,
+            consumable_name,
+            target_ship_name,
+            target_player_name,
+            ..
+        } => {
+            format!("{ship_name} ({player_name}) sent {consumable_name} to {target_ship_name} ({target_player_name})")
+        }
         TimelineEventKind::AdvantageChanged { label, .. } => label.clone(),
         TimelineEventKind::Disconnected { ship_name, player_name, .. } => {
             format!("{} ({}) disconnected", ship_name, player_name)
@@ -190,7 +218,7 @@ pub fn format_timeline_event(event: &TimelineEvent) -> String {
 /// Parse the entire replay and extract significant game events for the timeline.
 /// Returns `(events, battle_start)` where `battle_start` is the absolute game clock
 /// Result from the combined timeline + shot extraction pass.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TimelineExtractionResult {
     pub events: Vec<TimelineEvent>,
     pub battle_start: GameClock,
@@ -242,6 +270,8 @@ struct TimelineEventsCollector<'a> {
     cap_prev_team: HashMap<usize, Option<TeamId>>,
     cap_prev_invader_team: HashMap<usize, Option<TeamId>>,
     radar_counts: HashMap<EntityId, usize>,
+    /// How many activations of each ship have been looked at for support uses.
+    consumables_seen: HashMap<EntityId, usize>,
     prev_advantage: wows_core::advantage::TeamAdvantage,
     advantage_check_clock: GameClock,
     battle_start: GameClock,
@@ -266,11 +296,67 @@ impl<'a> TimelineEventsCollector<'a> {
             cap_prev_team: HashMap::new(),
             cap_prev_invader_team: HashMap::new(),
             radar_counts: HashMap::new(),
+            consumables_seen: HashMap::new(),
             prev_advantage: wows_core::advantage::TeamAdvantage::Even,
             advantage_check_clock: GameClock(0.0),
             battle_start: GameClock(0.0),
             battle_end: None,
         }
+    }
+
+    /// Records `activation` by `caster` when it was aimed at another player's ship.
+    fn push_support_use(&mut self, caster: EntityId, activation: &ActiveConsumable, view: &BattleView<'_>) {
+        let Some(ConsumableUsageParams::Entity { target_id, .. }) = activation.usage_params else {
+            return;
+        };
+        let Ok(target) = u32::try_from(target_id).map(EntityId::from) else {
+            return;
+        };
+        let (Some(team), Some(ship_name), Some(player_name), Some(target_ship_name), Some(target_player_name)) = (
+            self.teams.get(&caster).copied(),
+            self.ship_names.get(&caster),
+            self.player_names.get(&caster),
+            self.ship_names.get(&target),
+            self.player_names.get(&target),
+        ) else {
+            return;
+        };
+
+        let kind = TimelineEventKind::SupportConsumableUsed {
+            ship_name: ship_name.clone(),
+            player_name: player_name.clone(),
+            team,
+            consumable_name: self.consumable_name(caster, &activation.consumable, view),
+            target_ship_name: target_ship_name.clone(),
+            target_player_name: target_player_name.clone(),
+        };
+        self.events.push(TimelineEvent { clock: ElapsedClock(activation.activated_at.seconds()), kind });
+    }
+
+    /// The name `caster`'s fitted ability of this consumable type is shown under, else the
+    /// raw consumable type.
+    fn consumable_name(&self, caster: EntityId, consumable: &Recognized<Consumable>, view: &BattleView<'_>) -> String {
+        let raw = match consumable {
+            Recognized::Known(consumable) => consumable.name(),
+            Recognized::Unknown(raw) => raw.as_str(),
+        };
+        let Some(props) = view.vehicle_props(caster) else {
+            return raw.to_owned();
+        };
+
+        for ability_id in props.ship_config().abilities().iter().flatten() {
+            let Some(param) = GameParamProvider::game_param_by_id(self.game_metadata, *ability_id) else {
+                continue;
+            };
+            let Some(ability) = param.ability() else {
+                continue;
+            };
+            if ability.categories().values().any(|category| category.consumable_type_raw() == raw) {
+                return consumable_display_name(param.name(), raw, self.game_metadata);
+            }
+        }
+
+        raw.to_owned()
     }
 }
 
@@ -438,6 +524,12 @@ impl WorldScanCollector for TimelineEventsCollector<'_> {
                     });
                 }
                 self.radar_counts.insert(entity_id, radar_count);
+
+                // Activations are only ever appended, so the ones past the last count are new.
+                let seen = self.consumables_seen.insert(entity_id, consumables.len()).unwrap_or(0);
+                for activation in consumables.iter().skip(seen) {
+                    self.push_support_use(entity_id, activation, view);
+                }
             }
 
             if clock - self.advantage_check_clock >= 3.0 && self.players_populated {
@@ -792,6 +884,9 @@ fn dedup_key(event: &TimelineEvent) -> (u8, String, i64) {
         TimelineEventKind::Disconnected { ship_name, player_name, .. } => {
             (7, format!("{ship_name}/{player_name}"), bucket)
         }
+        TimelineEventKind::SupportConsumableUsed { ship_name, player_name, target_ship_name, .. } => {
+            (8, format!("{ship_name}/{player_name}->{target_ship_name}"), bucket)
+        }
     }
 }
 
@@ -826,7 +921,7 @@ pub fn merge_timelines(
     TimelineExtractionResult { events, battle_start, battle_end, viewer_team }
 }
 /// How many kinds of event there are, which is what a filter has a switch per.
-pub const KIND_COUNT: usize = 8;
+pub const KIND_COUNT: usize = 9;
 
 /// A stable index per kind, which is what keys a filter's switches.
 pub fn kind_index(kind: &TimelineEventKind) -> usize {
@@ -839,6 +934,7 @@ pub fn kind_index(kind: &TimelineEventKind) -> usize {
         TimelineEventKind::RadarUsed { .. } => 5,
         TimelineEventKind::AdvantageChanged { .. } => 6,
         TimelineEventKind::Disconnected { .. } => 7,
+        TimelineEventKind::SupportConsumableUsed { .. } => 8,
     }
 }
 
@@ -852,21 +948,30 @@ pub fn kind_label_key(index: usize) -> &'static str {
         4 => "ui-replay-timeline_kind_cap_being_captured",
         5 => "ui-replay-timeline_kind_radar",
         6 => "ui-replay-timeline_kind_advantage",
-        _ => "ui-replay-timeline_kind_disconnected",
+        7 => "ui-replay-timeline_kind_disconnected",
+        _ => "ui-replay-timeline_kind_support_consumable",
     }
 }
 
-/// The two pieces of text a search looks through.
-pub fn searchable_text(kind: &TimelineEventKind) -> (&str, &str) {
+/// The pieces of text a search looks through. Kinds with fewer leave the rest empty.
+pub fn searchable_text(kind: &TimelineEventKind) -> [&str; 5] {
     match kind {
         TimelineEventKind::HealthLost { ship_name, player_name, .. }
         | TimelineEventKind::Death { ship_name, player_name, .. }
         | TimelineEventKind::RadarUsed { ship_name, player_name, .. }
-        | TimelineEventKind::Disconnected { ship_name, player_name, .. } => (ship_name, player_name),
+        | TimelineEventKind::Disconnected { ship_name, player_name, .. } => [ship_name, player_name, "", "", ""],
+        TimelineEventKind::SupportConsumableUsed {
+            ship_name,
+            player_name,
+            consumable_name,
+            target_ship_name,
+            target_player_name,
+            ..
+        } => [ship_name, player_name, consumable_name, target_ship_name, target_player_name],
         TimelineEventKind::CapContested { cap_label, .. }
         | TimelineEventKind::CapFlipped { cap_label, .. }
-        | TimelineEventKind::CapBeingCaptured { cap_label, .. } => (cap_label, ""),
-        TimelineEventKind::AdvantageChanged { label, .. } => (label, ""),
+        | TimelineEventKind::CapBeingCaptured { cap_label, .. } => [cap_label, "", "", "", ""],
+        TimelineEventKind::AdvantageChanged { label, .. } => [label, "", "", "", ""],
     }
 }
 
@@ -892,8 +997,7 @@ impl TimelineFilter {
             return true;
         }
         let needle = self.search.to_lowercase();
-        let (a, b) = searchable_text(&event.kind);
-        a.to_lowercase().contains(&needle) || b.to_lowercase().contains(&needle)
+        searchable_text(&event.kind).iter().any(|text| text.to_lowercase().contains(&needle))
     }
 }
 
@@ -919,6 +1023,7 @@ pub fn row_tone(kind: &TimelineEventKind, viewer_team: Option<TeamId>) -> EventT
         TimelineEventKind::HealthLost { team, .. }
         | TimelineEventKind::Death { team, .. }
         | TimelineEventKind::RadarUsed { team, .. }
+        | TimelineEventKind::SupportConsumableUsed { team, .. }
         | TimelineEventKind::Disconnected { team, .. } => side(*team),
         TimelineEventKind::CapFlipped { capturer_team, .. }
         | TimelineEventKind::CapBeingCaptured { capturer_team, .. } => side(*capturer_team),
@@ -963,6 +1068,17 @@ pub fn row_text(kind: &TimelineEventKind) -> (String, String) {
         TimelineEventKind::Disconnected { ship_name, player_name, .. } => {
             (format!("{} disconnected", ship_name), format!("{} ({})", ship_name, player_name))
         }
+        TimelineEventKind::SupportConsumableUsed {
+            ship_name,
+            player_name,
+            consumable_name,
+            target_ship_name,
+            target_player_name,
+            ..
+        } => (
+            format!("{ship_name} sent {consumable_name} to {target_ship_name}"),
+            format!("{ship_name} ({player_name})\n{target_ship_name} ({target_player_name})"),
+        ),
     }
 }
 

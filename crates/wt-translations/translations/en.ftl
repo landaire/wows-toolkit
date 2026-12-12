@@ -604,6 +604,10 @@ ui-replay-consumable_charges_unlimited = { $used } used (unlimited charges)
 ui-replay-consumable_header_remaining = Remaining
 ui-replay-consumable_header_total = Total
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Sent to { $ship } ({ $player })
+   *[other] Sent to { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = Autoload Latest Replay
 ui-replay-autoload_latest_tooltip = Open a match as soon as the game finishes writing it
 ui-replay-anonymize_names = Anonymize player names
@@ -682,6 +686,7 @@ ui-replay-timeline_kind_cap_contested = Cap Contested
 ui-replay-timeline_kind_cap_flipped = Cap Captured
 ui-replay-timeline_kind_cap_being_captured = Cap Being Captured
 ui-replay-timeline_kind_radar = Radar Used
+ui-replay-timeline_kind_support_consumable = Support Consumable
 ui-replay-timeline_kind_advantage = Advantage Change
 ui-replay-timeline_kind_disconnected = Disconnected
 

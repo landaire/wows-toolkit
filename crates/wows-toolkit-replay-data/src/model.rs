@@ -279,13 +279,17 @@ impl PlayerRow {
         self.manual_stat_hide_toggle || (!self.relation.is_self() && self.is_test_ship)
     }
 
-    /// Replaces the name, the clan tag and the earlier Twitch logins with
-    /// their pseudonyms.
+    /// Replaces the name, the clan tag, the earlier Twitch logins and the
+    /// players its support consumables went to with their pseudonyms.
     pub fn anonymize(&mut self) {
         self.display_name = pseudonym::player_name(&self.display_name);
         self.clan_tag = self.clan_tag.as_deref().map(bracketed_pseudonym_tag);
         self.twitch_history =
             self.twitch_history.as_ref().map(|history| twitch::shown_history(history, NameDisplay::Pseudonym));
+        let recipients = self.consumables.iter_mut().flat_map(|consumable| consumable.recipients.iter_mut());
+        for recipient in recipients {
+            recipient.player_name = pseudonym::player_name(&recipient.player_name);
+        }
     }
 }
 

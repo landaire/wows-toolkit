@@ -353,6 +353,10 @@ ui-replay-consumable_charges_unlimited = { $used }회 사용 (무제한)
 ui-replay-consumable_header_remaining = 남음
 ui-replay-consumable_header_total = 합계
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] 전달 대상: { $ship } ({ $player })
+   *[other] 전달 대상: { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = 최신 리플레이 자동 로드
 ui-replay-autoload_latest_tooltip = 게임이 기록을 마치는 즉시 전투 열기
 ui-replay-anonymize_names = 플레이어 이름 익명화
@@ -426,6 +430,7 @@ ui-replay-timeline_kind_cap_contested = 점령 지역 교전
 ui-replay-timeline_kind_cap_flipped = 점령 지역 점령
 ui-replay-timeline_kind_cap_being_captured = 점령 지역 점령 중
 ui-replay-timeline_kind_radar = 레이더 사용
+ui-replay-timeline_kind_support_consumable = 지원 소모품
 ui-replay-timeline_kind_advantage = 우위 변화
 ui-replay-timeline_kind_disconnected = 접속 끊김
 

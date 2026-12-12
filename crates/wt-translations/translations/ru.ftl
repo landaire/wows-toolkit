@@ -392,6 +392,10 @@ ui-replay-consumable_charges_unlimited = Использовано { $used } (з�
 ui-replay-consumable_header_remaining = Осталось
 ui-replay-consumable_header_total = Всего
 ui-replay-consumable_charges_infinite = ∞
+ui-replay-consumable_sent_to = { $count ->
+    [1] Отправлено: { $ship } ({ $player })
+   *[other] Отправлено: { $ship } ({ $player }) x{ $count }
+}
 ui-replay-autoload_latest = Автозагрузка последнего реплея
 ui-replay-autoload_latest_tooltip = Открывать бой сразу после того, как игра закончит его запись
 ui-replay-anonymize_names = Анонимизировать имена игроков
@@ -470,6 +474,7 @@ ui-replay-timeline_kind_cap_contested = Точка оспаривается
 ui-replay-timeline_kind_cap_flipped = Точка захвачена
 ui-replay-timeline_kind_cap_being_captured = Точка захватывается
 ui-replay-timeline_kind_radar = Использован радар
+ui-replay-timeline_kind_support_consumable = Снаряжение поддержки
 ui-replay-timeline_kind_advantage = Смена преимущества
 ui-replay-timeline_kind_disconnected = Отключение
 
