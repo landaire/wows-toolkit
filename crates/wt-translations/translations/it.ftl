@@ -1080,6 +1080,7 @@ ui-renderer-context-disable_all = Disabilita tutto
 ui-renderer-context-disable_other_ranges = Disabilita tutte le altre portate
 ui-renderer-context-enable_all_ranges = Abilita portate di tutte le navi
 ui-renderer-context-realtime_armor = Mostra corazza in tempo reale
+ui-renderer-context-show_events = Mostra eventi
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Vai all'inizio

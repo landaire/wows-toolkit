@@ -97,21 +97,27 @@ fn open(track: Track) -> (HeadlessWindow, RendererSession) {
     open_with_setup(track, |_| {})
 }
 
-fn open_with_setup(
+fn open_with_setup(track: Track, setup: impl FnMut(RendererSession) + 'static) -> (HeadlessWindow, RendererSession) {
+    open_sized_with_setup(track, WindowSize { width: 1200.0, height: 800.0 }, setup)
+}
+
+/// A renderer over `track` in a headless window of `size`, built after `setup` runs on its session.
+fn open_sized_with_setup(
     track: Track,
+    size: WindowSize,
     mut setup: impl FnMut(RendererSession) + 'static,
 ) -> (HeadlessWindow, RendererSession) {
     let handle = Rc::new(Cell::new(None));
     let built = Rc::clone(&handle);
     let mut track = Some(track);
-    let window = HeadlessWindow::open(HeadlessOptions::new(WindowSize { width: 1200.0, height: 800.0 }), move || {
+    let window = HeadlessWindow::open(HeadlessOptions::new(size), move || {
         Services::provide(None);
         let session = RendererSession::ready_for_test(track.take().expect("the window is built once"));
         setup(session);
         built.set(Some(session));
         // A host the size of the window, as a tab or a window of its own gives the renderer.
         view! {
-            column(style:width = "1200px", style:height = "800px") {
+            column(style:width = format!("{}px", size.width), style:height = format!("{}px", size.height)) {
                 ReplayRenderer(session = session)
             }
         }

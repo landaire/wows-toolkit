@@ -1089,6 +1089,7 @@ ui-renderer-context-disable_all = Alles uitschakelen
 ui-renderer-context-disable_other_ranges = Alle andere bereiken uitschakelen
 ui-renderer-context-enable_all_ranges = Bereiken van alle schepen inschakelen
 ui-renderer-context-realtime_armor = Realtime pantser tonen
+ui-renderer-context-show_events = Gebeurtenissen tonen
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Naar begin springen

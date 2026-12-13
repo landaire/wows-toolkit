@@ -954,6 +954,7 @@ ui-renderer-context-disable_all = 모두 비활성화
 ui-renderer-context-disable_other_ranges = 다른 모든 사거리 비활성화
 ui-renderer-context-enable_all_ranges = 모든 함선 사거리 활성화
 ui-renderer-context-realtime_armor = 실시간 장갑 표시
+ui-renderer-context-show_events = 이벤트 표시
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = 처음으로 이동

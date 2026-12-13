@@ -1148,6 +1148,7 @@ ui-renderer-context-disable_all = Вимкнути все
 ui-renderer-context-disable_other_ranges = Вимкнути всі інші дальності
 ui-renderer-context-enable_all_ranges = Увімкнути дальності всіх кораблів
 ui-renderer-context-realtime_armor = Показати броню в реальному часі
+ui-renderer-context-show_events = Показати події
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Перейти до початку

@@ -9,6 +9,7 @@ use std::time::Instant;
 use image::ImageFormat;
 use image::Rgb;
 use image::RgbImage;
+use wows_minimap_renderer::ICON_SIZE;
 use wows_minimap_renderer::STATS_PANEL_WIDTH;
 use wows_minimap_renderer::TEAM_ROSTER_WIDTH;
 use wows_minimap_renderer::draw_command::ActivityFeedEntry;
@@ -55,6 +56,7 @@ use wows_toolkit_replay_data::replay_render::raster::build_canvas;
 use wows_toolkit_replay_data::replay_render::raster::raster_commands;
 use wows_toolkit_replay_data::replay_render::roster_focus::roster_row_of;
 use wows_toolkit_replay_data::replay_render::track::FrameIndex;
+use wows_toolkit_replay_data::replay_render::view::ElementRect;
 use wowsunpack::game_types::BattleResult;
 use wowsunpack::vfs::MemoryFS;
 use wowsunpack::vfs::VfsPath;
@@ -436,6 +438,11 @@ fn open_battle(commands: Vec<DrawCommand>) -> (HeadlessWindow, RendererSession) 
 
 /// A battle whose first frames are `frames`, drawn through the fixture's canvas.
 fn open_battle_frames(frames: Vec<Vec<DrawCommand>>) -> (HeadlessWindow, RendererSession) {
+    open_battle_frames_in(frames, WindowSize { width: 1200.0, height: 800.0 })
+}
+
+/// [`open_battle_frames`] in a window of `size`.
+fn open_battle_frames_in(frames: Vec<Vec<DrawCommand>>, size: WindowSize) -> (HeadlessWindow, RendererSession) {
     // Only the replay header identifies the canvas assets. Commands come from the fixture track.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/replays/20260213_143518_PASB110-Vermont_22_tierra_del_fuego.wowsreplay");
@@ -488,7 +495,7 @@ fn open_battle_frames(frames: Vec<Vec<DrawCommand>>) -> (HeadlessWindow, Rendere
         |id| (id == dead).then_some(GameClock(4.0)),
     );
     let mut setup = Some((path, data, canvas));
-    let (mut window, session) = open_with_setup(fixture, move |session| {
+    let (mut window, session) = open_sized_with_setup(fixture, size, move |session| {
         let (path, data, canvas) = setup.take().expect("one fixture session");
         session.hold_canvas_for_test(path, data, canvas);
     });
@@ -1379,4 +1386,195 @@ fn a_row_pin_keeps_the_focus_until_it_is_let_go() {
     window.press_key(NamedKey::Escape, Modifiers::NONE);
     settle(&mut window);
     assert_eq!(session.pinned.get_untracked(), None, "a second Escape lets the pin go");
+}
+
+/// Where the shooter sails to in the second frame of [`ship_menu_frames`], in the lower half of
+/// the map.
+const SAILED_TO: MinimapPos = MinimapPos { x: 300.0, y: 560.0 };
+
+/// The aiming battle, its shooter moved to [`SAILED_TO`] in the second frame.
+fn ship_menu_frames() -> Vec<Vec<DrawCommand>> {
+    let first = aiming_commands(Vec::new());
+    let mut second = first.clone();
+    for command in &mut second {
+        if let DrawCommand::Ship { entity_id, pos, .. } = command
+            && *entity_id == EntityId::from(1u32)
+        {
+            *pos = SAILED_TO;
+        }
+    }
+
+    vec![first, second]
+}
+
+/// Right-clicks the map at map point `at`, which opens the menu of the ship there.
+fn ship_menu_at(window: &mut HeadlessWindow, session: RendererSession, at: MinimapPos) {
+    window.right_click_at(map_point(session, (at.x, at.y)));
+    settle(window);
+    assert!(shown(window, "replay-renderer-ship-menu"), "the menu opens on the ship");
+}
+
+/// Asserts the events card is beside the ship at map point `at`: to its right, toward the middle of
+/// the map, and level with it.
+#[track_caller]
+fn assert_card_beside(window: &HeadlessWindow, session: RendererSession, at: MinimapPos) {
+    let card = window.by_test_id("replay-renderer-player-card").expect("the card is open");
+    let bounds = window.bounds(card).expect("the card has a box");
+    let ship = map_point(session, (at.x, at.y));
+    let density = session.map.with_untracked(|map| map.placement().expect("the map was placed").bounds.density.0);
+    let (left, top) = (bounds.origin.x.0 / density, bounds.origin.y.0 / density);
+    let bottom = top + bounds.size.height.0 / density;
+    let (x, y) = (ship.x.0 / density, ship.y.0 / density);
+    assert!(left > x && left - x < 40.0, "the card starts just right of the ship: {left} for a ship at {x}");
+    assert!(top - 40.0 < y && y < bottom + 40.0, "the card is level with the ship: {top}..{bottom} for a ship at {y}");
+}
+
+/// The ship menu pins its ship, with the rosters hidden or shown: the pinned ship and its target
+/// stay bright with its aim drawn while the rest dims, and the item then offers to let it go. It
+/// opens the ship's events beside the ship, following it as playback moves it, and its entries
+/// seek. A click on the map closes the card, as does the item again.
+#[test]
+fn the_ship_menu_pins_its_ship_and_opens_its_events_beside_it() {
+    let shooter = EntityId::from(1u32);
+    for rosters_shown in [false, true] {
+        let (mut window, session) = open_battle_frames(ship_menu_frames());
+        if rosters_shown {
+            let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+            session.toggle_layer(rosters, true);
+            let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+            wait_for_frame(&mut window, session, "the rosters", || {
+                session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+            });
+        }
+        let resting = settled_frame(&mut window, session);
+        let kill = PlayerEvent {
+            clock: ElapsedClock(0.5),
+            kind: PlayerEventKind::Kill {
+                victim: OtherShip {
+                    entity_id: EntityId::from(2u32),
+                    ship_name: "Cruiser".into(),
+                    player_name: "Lost".into(),
+                },
+            },
+        };
+        let consumable = PlayerEvent {
+            clock: ElapsedClock(0.1),
+            kind: PlayerEventKind::ConsumableUsed {
+                consumable: UsedConsumable { name: "Damage Control Party".into(), icon_key: Some("PCY001".into()) },
+            },
+        };
+        session.events.set(
+            BattleEvents::from_read(Vec::new(), None, HashMap::new())
+                .with_players(PlayerEvents::from_players([(shooter, vec![kill, consumable])])),
+        );
+
+        ship_menu_at(&mut window, session, SHIP_POSITION);
+        assert_eq!(window.texts_by_class("wt-renderer-ship-menu__pin"), [t!("ui-renderer-pin-pin")]);
+        click(&mut window, "replay-renderer-ship-pin");
+        assert_eq!(session.pinned.get_untracked(), Some(shooter), "rosters shown: {rosters_shown}");
+        assert_eq!(window.texts_by_class("wt-renderer-ship-menu__pin"), [t!("ui-renderer-pin-unpin")]);
+        click(&mut window, "replay-renderer-ship-menu-close");
+
+        window.hover_at(map_point(session, (600.0, 650.0)));
+        let pinned = wait_for_frame(&mut window, session, "the pinned frame", || {
+            session.draws_settled_for_test() && session.hovered_ship().is_none()
+        });
+        let on_line = (SHIP_POSITION.x + 53.0 * 0.9969, SHIP_POSITION.y + 53.0 * 0.0787);
+        assert_ne!(map_pixel(&pinned, session, on_line), map_pixel(&resting, session, on_line), "the aim is drawn");
+        let at = (BYSTANDER_AT.x, BYSTANDER_AT.y);
+        let (before, after) = (map_pixel(&resting, session, at), map_pixel(&pinned, session, at));
+        assert!(distance_from_map(after) < distance_from_map(before), "the rest of the map is dimmed");
+
+        ship_menu_at(&mut window, session, SHIP_POSITION);
+        assert_eq!(window.texts_by_class("wt-renderer-ship-menu__pin"), [t!("ui-renderer-pin-unpin")]);
+        click(&mut window, "replay-renderer-ship-events");
+        assert!(!shown(&window, "replay-renderer-ship-menu"), "the menu gives way to the card");
+        assert_card_beside(&window, session, SHIP_POSITION);
+        let labels = window.texts_by_class("wt-renderer-timeline__label");
+        assert!(labels.len() == 2 && labels[1].contains("Cruiser"), "{labels:?}");
+
+        // The kill is in the next frame, where the ship has sailed on; the card goes with it.
+        click(&mut window, "replay-renderer-player-card-row-1");
+        let track = session.track_untracked().expect("the fixture is loaded");
+        assert_eq!(session.playback.with_untracked(|playback| playback.elapsed(&track)), 0.5);
+        wait_for_frame(&mut window, session, "the frame after the seek", || session.draws_settled_for_test());
+        settle(&mut window);
+        assert_card_beside(&window, session, SAILED_TO);
+
+        window.click_at(map_point(session, (600.0, 650.0)));
+        settle(&mut window);
+        assert!(!shown(&window, "replay-renderer-player-card"), "a click on the map closes the card");
+
+        ship_menu_at(&mut window, session, SAILED_TO);
+        click(&mut window, "replay-renderer-ship-events");
+        assert!(shown(&window, "replay-renderer-player-card"));
+        ship_menu_at(&mut window, session, SAILED_TO);
+        click(&mut window, "replay-renderer-ship-events");
+        assert!(!shown(&window, "replay-renderer-player-card"), "the item closes the card it opened");
+
+        ship_menu_at(&mut window, session, SAILED_TO);
+        click(&mut window, "replay-renderer-ship-pin");
+        assert_eq!(session.pinned.get_untracked(), None, "the item lets the pin go");
+    }
+}
+
+/// The open card, its ship's middle, half its ship's drawn icon, and the drawn map, in the
+/// viewport element's logical pixels.
+fn card_and_ship(
+    window: &HeadlessWindow,
+    session: RendererSession,
+    at: MinimapPos,
+) -> (ElementRect, ElementPoint, f32, ElementRect) {
+    let card = window.by_test_id("replay-renderer-player-card").expect("the card is open");
+    let bounds = window.bounds(card).expect("the card has a box");
+    let origin = session.map_origin.get_untracked();
+    session.map.with_untracked(|map| {
+        let placement = map.placement().expect("the map was placed");
+        let density = placement.bounds.density.0;
+        let card = ElementRect {
+            left: bounds.origin.x.0 / density - placement.bounds.origin.x,
+            top: bounds.origin.y.0 / density - placement.bounds.origin.y,
+            width: bounds.size.width.0 / density,
+            height: bounds.size.height.0 / density,
+        };
+        let ship = map.element_point_unclipped((at.x, at.y), origin).expect("the map was placed");
+        let icon_half = map.element_length(ICON_SIZE as f32 / 2.0).expect("the map was placed");
+        (card, ship, icon_half, map.map_area(origin).expect("the map was placed"))
+    })
+}
+
+/// Opens the events card of the ship at map point `at` from its menu.
+fn open_ship_events(window: &mut HeadlessWindow, session: RendererSession, at: MinimapPos) {
+    ship_menu_at(window, session, at);
+    click(window, "replay-renderer-ship-events");
+    assert!(shown(window, "replay-renderer-player-card"));
+}
+
+/// A card opened from the map stays clear of its ship's icon however far the map is zoomed in.
+#[test]
+fn a_ship_card_clears_its_icon_when_zoomed_in() {
+    let (mut window, session) = open_battle(aiming_commands(Vec::new()));
+    session.set_view(MapViewport::default().zoomed_about(3.0, (SHIP_POSITION.x, SHIP_POSITION.y)));
+    settled_frame(&mut window, session);
+    open_ship_events(&mut window, session, SHIP_POSITION);
+
+    let (card, ship, icon_half, _) = card_and_ship(&window, session, SHIP_POSITION);
+    assert!(icon_half > 16.0, "the icon is drawn large at 3x: {icon_half}");
+    assert!(card.left >= ship.x + icon_half, "the card clears the icon: {card:?} for a ship at {ship:?}");
+    assert!(card.top <= ship.y - icon_half, "level with the icon's top: {card:?} for a ship at {ship:?}");
+}
+
+/// A card opened from the map narrows to fit a map too narrow for its full width.
+#[test]
+fn a_ship_card_fits_a_narrow_map() {
+    let (mut window, session) =
+        open_battle_frames_in(vec![aiming_commands(Vec::new())], WindowSize { width: 300.0, height: 800.0 });
+    open_ship_events(&mut window, session, SHIP_POSITION);
+
+    let (card, _, _, area) = card_and_ship(&window, session, SHIP_POSITION);
+    assert!(area.width < 320.0, "the map is narrower than a full card: {area:?}");
+    assert!(
+        card.left >= area.left && card.left + card.width <= area.left + area.width,
+        "the card fits the map: {card:?} in {area:?}"
+    );
 }

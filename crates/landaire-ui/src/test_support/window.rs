@@ -479,6 +479,15 @@ impl HeadlessWindow {
         self.press_on(element, PointerButton::Secondary, Modifiers::NONE)
     }
 
+    /// Presses and releases the secondary button at `at`, in device pixels from the window's
+    /// top-left corner, for a point other than an element's middle.
+    pub fn right_click_at(&mut self, at: Point<DevicePx, Device>) {
+        let at = self.to_css(at);
+        self.move_pointer(at);
+        self.pointer_event_with(PointerAction::Pressed, at, Some(PointerButton::Secondary), Modifiers::NONE);
+        self.pointer_event_with(PointerAction::Released, at, Some(PointerButton::Secondary), Modifiers::NONE);
+    }
+
     /// Presses and releases the middle button over the middle of `element`.
     pub fn middle_click(&mut self, element: Element) -> Result<(), HeadlessError> {
         self.press_on(element, PointerButton::Middle, Modifiers::NONE)

@@ -247,14 +247,22 @@ pub struct HoveredSupports {
     pub at: ElementPoint,
 }
 
-/// A roster row the reader opened, and the card listing that player's events beside it.
+/// A player the reader opened a card of events for, from their roster row or their ship's menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerCard {
     pub entity_id: EntityId,
     pub ship_name: String,
     pub player_name: String,
-    /// Where the newest frame drew the row, in canvas pixels, which the card is anchored to.
-    pub row: [f32; 4],
+    pub anchor: CardAnchor,
+}
+
+/// What an open card is placed beside.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CardAnchor {
+    /// The roster row it was opened from, where the newest frame drew it, in canvas pixels.
+    Row([f32; 4]),
+    /// The ship it was opened on from the map, where the newest frame drew it, in map pixels.
+    Ship((f32, f32)),
 }
 
 /// A viewport's state, as one `Copy` handle.
@@ -1438,8 +1446,23 @@ impl RendererSession {
         let card = toggled(open, row.entity_id).and_then(|entity_id| {
             let track = self.track_untracked()?;
             let at = self.playback.with_untracked(Playback::at);
-            let (ship_name, player_name) = roster_names(track.commands(at)?, entity_id)?;
-            Some(PlayerCard { entity_id, ship_name, player_name, row: row.rect })
+            let (ship_name, player_name) = drawn_names(track.commands(at)?, entity_id)?;
+            Some(PlayerCard { entity_id, ship_name, player_name, anchor: CardAnchor::Row(row.rect) })
+        });
+        self.card.set(card);
+        self.draw();
+    }
+
+    /// Opens the card of `entity_id`'s events beside its ship on the map, or closes it when it is
+    /// the one open, closing the ship's menu.
+    pub fn toggle_events(self, entity_id: EntityId) {
+        self.menu.set(None);
+        let open = self.card.with_untracked(|card| card.as_ref().map(|card| card.entity_id));
+        let card = toggled(open, entity_id).and_then(|entity_id| {
+            let commands = self.frame_commands()?;
+            let (ship_name, player_name) = drawn_names(&commands, entity_id)?;
+            let at = ship_point(&commands, entity_id)?;
+            Some(PlayerCard { entity_id, ship_name, player_name, anchor: CardAnchor::Ship(at) })
         });
         self.card.set(card);
         self.draw();
@@ -2082,6 +2105,19 @@ impl RendererSession {
             (shown, animation)
         });
         self.broadcast(&track, &motion, clock, placed);
+        // The ship of a card opened from the map, where this frame draws it: the card follows the
+        // frame on screen, not playback, which may have moved on by the time the frame lands.
+        let card_ship = self
+            .card
+            .with_untracked(|card| {
+                card.as_ref().filter(|card| matches!(card.anchor, CardAnchor::Ship(_))).map(|card| card.entity_id)
+            })
+            .and_then(|entity_id| {
+                let ship =
+                    |command: &DrawCommand| matches!(command, DrawCommand::Ship { .. } | DrawCommand::DeadShip { .. });
+                let ships: Vec<DrawCommand> = motion.commands_at(&track, clock, ship).collect();
+                Some(CardShip { entity_id, at: ship_point(&ships, entity_id)? })
+            });
 
         let (view, scale) = self.map.with_untracked(|map| (map.shaped_view(), map.render_scale()));
         let ui = zgui::task::ui();
@@ -2095,7 +2131,13 @@ impl RendererSession {
                 let (width, height) = drawn.pixels;
                 let size = FrameSize { width: drawn.canvas.0, height: drawn.canvas.1 };
 
-                RasterOutput { frame: BgraFrame::from_bgra(width, height, bgra), size, regions: drawn.regions }
+                RasterOutput {
+                    frame: BgraFrame::from_bgra(width, height, bgra),
+                    size,
+                    regions: drawn.regions,
+                    drawn_at: at,
+                    card_ship,
+                }
             }));
             ui.post(move || {
                 if !self.is_open() {
@@ -2128,7 +2170,7 @@ impl RendererSession {
         renderer: SharedPreviewRenderer,
         drawn: RasterOutput,
     ) {
-        let RasterOutput { frame, size, regions } = drawn;
+        let RasterOutput { frame, size, regions, drawn_at, card_ship } = drawn;
         let newest = self.with_run(|run| {
             // Drawn on a canvas a layout change replaced: neither the frame nor the renderer is wanted.
             if run.renderer_generation != generation {
@@ -2153,7 +2195,7 @@ impl RendererSession {
                     self.place(bounds);
                 }
             }
-            self.follow_card_row();
+            self.follow_card(drawn_at, card_ship);
             self.follow_roster_pins();
             self.refocus_row();
         }
@@ -2168,24 +2210,34 @@ impl RendererSession {
         }
     }
 
-    /// Moves the open card with its row, which moves as ships sink to the bottom of the roster,
-    /// and names the player as the newest frame does, which changes when names are anonymized. A
-    /// frame with no roster closes it: there is no row left to anchor it to.
-    fn follow_card_row(self) {
-        let Some(entity_id) = self.card.with_untracked(|card| card.as_ref().map(|card| card.entity_id)) else {
+    /// Moves the open card with its row, which moves as ships sink to the bottom of the roster, or
+    /// with its ship as `card_ship` finds it in the frame drawn at `drawn_at`, and names the player
+    /// as that frame does, which changes when names are anonymized. A frame with no roster closes a
+    /// row's card: there is no row left to anchor it to.
+    fn follow_card(self, drawn_at: FrameIndex, card_ship: Option<CardShip>) {
+        let Some((entity_id, anchor)) =
+            self.card.with_untracked(|card| card.as_ref().map(|card| (card.entity_id, card.anchor)))
+        else {
             return;
         };
-        let Some(row) = self.with_run_value(|run| roster_row_of(&run.regions, entity_id)).flatten() else {
-            self.card.set(None);
-            return;
+        let anchor = match anchor {
+            CardAnchor::Row(_) => {
+                let Some(row) = self.with_run_value(|run| roster_row_of(&run.regions, entity_id)).flatten() else {
+                    self.card.set(None);
+                    return;
+                };
+                CardAnchor::Row(row.rect)
+            }
+            // A frame that does not draw the ship, or was asked for before the card opened, leaves
+            // the card where the ship was last drawn.
+            CardAnchor::Ship(at) => {
+                CardAnchor::Ship(card_ship.filter(|ship| ship.entity_id == entity_id).map_or(at, |ship| ship.at))
+            }
         };
-        let names = self.track_untracked().and_then(|track| {
-            let at = self.playback.with_untracked(Playback::at);
-            roster_names(track.commands(at)?, entity_id)
-        });
+        let names = self.track_untracked().and_then(|track| drawn_names(track.commands(drawn_at)?, entity_id));
         let stale = self.card.with_untracked(|card| {
             card.as_ref().is_some_and(|card| {
-                card.row != row.rect
+                card.anchor != anchor
                     || names
                         .as_ref()
                         .is_some_and(|(ship, player)| (ship, player) != (&card.ship_name, &card.player_name))
@@ -2194,7 +2246,7 @@ impl RendererSession {
         if stale {
             self.card.update(|card| {
                 if let Some(card) = card {
-                    card.row = row.rect;
+                    card.anchor = anchor;
                     if let Some((ship_name, player_name)) = names {
                         card.ship_name = ship_name;
                         card.player_name = player_name;
@@ -2588,15 +2640,50 @@ struct RasterOutput {
     frame: BgraFrame,
     size: FrameSize,
     regions: Vec<DrawnRegion>,
+    /// The baked frame it was drawn from.
+    drawn_at: FrameIndex,
+    card_ship: Option<CardShip>,
 }
 
-/// The ship and player names `entity_id`'s roster row shows in `commands`.
-fn roster_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String, String)> {
-    commands.iter().find_map(|command| match command {
+/// Where a frame draws the ship of a card opened from the map, in map pixels.
+#[derive(Clone, Copy)]
+struct CardShip {
+    entity_id: EntityId,
+    at: (f32, f32),
+}
+
+/// The ship and player names `commands` show for `entity_id`: its roster row's, else its icon's
+/// labels.
+fn drawn_names(commands: &[DrawCommand], entity_id: EntityId) -> Option<(String, String)> {
+    let row = commands.iter().find_map(|command| match command {
         DrawCommand::TeamRoster { rows, .. } => rows
             .iter()
             .find(|row| row.entity_id == entity_id)
             .map(|row| (row.ship_name.clone(), row.player_name.clone())),
+        _ => None,
+    });
+
+    row.or_else(|| {
+        commands.iter().find_map(|command| match command {
+            DrawCommand::Ship { entity_id: drawn, ship_name: Some(ship), player_name: Some(player), .. }
+            | DrawCommand::DeadShip { entity_id: drawn, ship_name: Some(ship), player_name: Some(player), .. }
+                if *drawn == entity_id =>
+            {
+                Some((ship.clone(), player.clone()))
+            }
+            _ => None,
+        })
+    })
+}
+
+/// Where `commands` draw `entity_id`'s ship, or its wreck, in map pixels.
+fn ship_point(commands: &[DrawCommand], entity_id: EntityId) -> Option<(f32, f32)> {
+    commands.iter().find_map(|command| match command {
+        DrawCommand::Ship { entity_id: drawn, pos, .. } | DrawCommand::DeadShip { entity_id: drawn, pos, .. }
+            if *drawn == entity_id =>
+        {
+            Some((pos.x, pos.y))
+        }
         _ => None,
     })
 }

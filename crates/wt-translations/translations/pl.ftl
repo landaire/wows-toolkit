@@ -1134,6 +1134,7 @@ ui-renderer-context-disable_all = Wyłącz wszystkie
 ui-renderer-context-disable_other_ranges = Wyłącz wszystkie inne zasięgi
 ui-renderer-context-enable_all_ranges = Włącz zasięgi wszystkich okrętów
 ui-renderer-context-realtime_armor = Pokaż pancerz w czasie rzeczywistym
+ui-renderer-context-show_events = Pokaż zdarzenia
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Skocz na początek

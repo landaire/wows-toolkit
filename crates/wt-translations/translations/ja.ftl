@@ -960,6 +960,7 @@ ui-renderer-context-disable_all = 全て無効
 ui-renderer-context-disable_other_ranges = 他の全ての射程を無効化
 ui-renderer-context-enable_all_ranges = 全艦船の射程を有効化
 ui-renderer-context-realtime_armor = リアルタイム装甲を表示
+ui-renderer-context-show_events = イベントを表示
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = 開始位置へ

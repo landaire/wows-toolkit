@@ -219,7 +219,7 @@ impl Reading {
 
 /// The ship under the pointer, on the map or by its roster row: where it is aiming and at whom,
 /// and its consumables. Gives way to a consumable or support reading, which the pointer is more
-/// precisely on.
+/// precisely on, and to the ship menu, which it would otherwise show behind.
 #[component]
 fn ShipCardView(session: RendererSession) -> impl IntoView {
     let art = GameArt::new();
@@ -242,7 +242,10 @@ fn ShipCardView(session: RendererSession) -> impl IntoView {
     on_cleanup_local(move || drop(wanting));
 
     move || {
-        if session.hovered.with(Option::is_some) || session.hovered_supports.with(Option::is_some) {
+        if session.hovered.with(Option::is_some)
+            || session.hovered_supports.with(Option::is_some)
+            || session.menu.with(Option::is_some)
+        {
             return None;
         }
         let ShipCard { aim, at, .. } = session.ship_card.get()?;

@@ -1092,6 +1092,7 @@ ui-renderer-context-disable_all = Alle deaktivieren
 ui-renderer-context-disable_other_ranges = Alle anderen Reichweiten deaktivieren
 ui-renderer-context-enable_all_ranges = Reichweiten aller Schiffe aktivieren
 ui-renderer-context-realtime_armor = Echtzeit-Panzerung anzeigen
+ui-renderer-context-show_events = Ereignisse anzeigen
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Zum Anfang springen

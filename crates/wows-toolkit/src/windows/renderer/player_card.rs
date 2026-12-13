@@ -1,16 +1,18 @@
-//! The card an opened roster row shows beside it: that player's events, oldest first, each a
-//! click away from playback moving to it.
+//! The card of a player's events, opened from their roster row or their ship's menu: oldest
+//! first, each a click away from playback moving to it.
 
 use landaire_ui::LoadingLineProps;
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_minimap_renderer::ICON_SIZE;
 use wows_replays::types::EntityId;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::replay_render::playback::mmss;
 use wows_toolkit_replay_data::replay_render::roster_focus::CardSide;
 use wows_toolkit_replay_data::replay_render::timeline::PlayerEventMark;
 use wows_toolkit_replay_data::replay_render::timeline::PlayerEventRow;
+use wows_toolkit_replay_data::replay_render::view::ElementPoint;
 use wows_toolkit_replay_data::replay_render::view::ElementRect;
 use wt_translations::t;
 use zgui::component;
@@ -34,6 +36,7 @@ use zgui_ui::ButtonVariant;
 use crate::game_art::ArtKey;
 use crate::game_art::GameArt;
 use crate::icons::AppIconProps;
+use crate::windows::renderer::session::CardAnchor;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::timeline::CSS as TIMELINE_CSS;
 use crate::windows::renderer::timeline::SHEET as TIMELINE_SHEET;
@@ -61,10 +64,10 @@ const CSS: &str = css!(
     .wt-renderer-card__mark[data-mark=death], .wt-renderer-card__mark[data-mark=damage] { color: var(--wt-color-loss); }"
 );
 
-/// How wide a card is, which is what places it beside its row.
+/// How wide a card is when there is room for it.
 const CARD_WIDTH: f32 = 320.0;
 
-/// How far a card sits from its row, and from the viewport's edges.
+/// How far a card sits from its row or its ship's icon, and from the edges it is kept inside.
 const CARD_GAP: f32 = 8.0;
 
 /// How much of the viewport's height a card's list may take before it scrolls.
@@ -73,11 +76,12 @@ const CARD_HEIGHT_SHARE: f32 = 0.6;
 /// How big a mark is, in logical pixels.
 const MARK_SIZE: f32 = 16.0;
 
-/// Where a card goes inside the viewport element.
+/// Where a card goes inside the viewport element, and how wide it is.
 struct CardPlace {
     left: f32,
     top: Option<f32>,
     bottom: Option<f32>,
+    width: f32,
     max_height: f32,
 }
 
@@ -85,23 +89,52 @@ impl CardPlace {
     /// Beside `row`, toward the map, kept inside a viewport `width` by `height`: level with the
     /// row's top in the upper half, level with its bottom in the lower half.
     fn beside(row: ElementRect, side: CardSide, width: f32, height: f32) -> Self {
+        let card = card_width(width);
         let left = match side {
             CardSide::Right => row.left + row.width + CARD_GAP,
-            CardSide::Left => row.left - CARD_GAP - CARD_WIDTH,
+            CardSide::Left => row.left - CARD_GAP - card,
         };
-        let left = left.min(width - CARD_WIDTH - CARD_GAP).max(CARD_GAP);
+        let left = left.min(width - card - CARD_GAP).max(CARD_GAP);
         let (top, bottom) = if row.top + row.height / 2.0 > height / 2.0 {
             (None, Some((height - row.top - row.height).max(CARD_GAP)))
         } else {
             (Some(row.top.max(CARD_GAP)), None)
         };
 
-        Self { left, top, bottom, max_height: height * CARD_HEIGHT_SHARE }
+        Self { left, top, bottom, width: card, max_height: height * CARD_HEIGHT_SHARE }
+    }
+
+    /// Beside `ship`, clear of its icon `icon_half` either side of it, toward the middle of the
+    /// drawn map `area` and kept inside it, in a viewport `height` tall: from level with the icon's
+    /// top down in the upper half, from level with its bottom up in the lower half.
+    fn by_ship(ship: ElementPoint, icon_half: f32, area: ElementRect, height: f32) -> Self {
+        let card = card_width(area.width);
+        let (right, bottom_edge) = (area.left + area.width, area.top + area.height);
+        let clearance = icon_half + CARD_GAP;
+        let left = if ship.x < area.left + area.width / 2.0 { ship.x + clearance } else { ship.x - clearance - card };
+        let left = left.min(right - card - CARD_GAP).max(area.left + CARD_GAP);
+        let ship_y = ship.y.clamp(area.top, bottom_edge);
+        let most = height * CARD_HEIGHT_SHARE;
+        if ship_y > area.top + area.height / 2.0 {
+            let below = (ship_y + icon_half).min(bottom_edge - CARD_GAP);
+            let max_height = (below - area.top - CARD_GAP).min(most);
+            Self { left, top: None, bottom: Some(height - below), width: card, max_height }
+        } else {
+            let top = (ship_y - icon_half).max(area.top + CARD_GAP);
+            let max_height = (bottom_edge - CARD_GAP - top).min(most);
+            Self { left, top: Some(top), bottom: None, width: card, max_height }
+        }
     }
 }
 
-/// The open roster row's card, over the map beside its row. Built again only when another row
-/// opens: the row moving as ships sink only moves the card.
+/// How wide a card is inside a space `room` wide: its full width, narrowed to leave a gap either
+/// side.
+fn card_width(room: f32) -> f32 {
+    CARD_WIDTH.min(room - 2.0 * CARD_GAP).max(0.0)
+}
+
+/// The open card, over the map beside its row or its ship. Built again only when another player's
+/// opens: the row moving as ships sink, or the ship sailing, only moves the card.
 #[component]
 pub fn PlayerCardView(session: RendererSession) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
@@ -124,7 +157,7 @@ pub fn PlayerCardView(session: RendererSession) -> impl IntoView {
     }
 }
 
-/// One player's card, placed beside the open row.
+/// One player's card, placed beside the open row or ship.
 #[component]
 fn CardBody(
     session: RendererSession,
@@ -134,17 +167,22 @@ fn CardBody(
     art: GameArt,
 ) -> impl IntoView {
     let place = move || {
-        let row = session.card.with(|card| card.as_ref().map(|card| card.row))?;
+        let anchor = session.card.with(|card| card.as_ref().map(|card| card.anchor))?;
+        let origin = session.map_origin.get();
         let canvas_width = session.frame_size.with(|size| size.map(|size| size.width as f32))?;
         session.map.with(|map| {
             let placement = map.placement()?;
-            let rect = map.element_rect(row)?;
-            Some(CardPlace::beside(
-                rect,
-                CardSide::of(row, canvas_width),
-                placement.bounds.width,
-                placement.bounds.height,
-            ))
+            let (width, height) = (placement.bounds.width, placement.bounds.height);
+            match anchor {
+                CardAnchor::Row(row) => {
+                    Some(CardPlace::beside(map.element_rect(row)?, CardSide::of(row, canvas_width), width, height))
+                }
+                CardAnchor::Ship(at) => {
+                    let ship = map.element_point_unclipped(at, origin)?;
+                    let icon_half = map.element_length(ICON_SIZE as f32 / 2.0)?;
+                    Some(CardPlace::by_ship(ship, icon_half, map.map_area(origin)?, height))
+                }
+            }
         })
     };
     let px = |value: f32| format!("{value}px");
@@ -154,7 +192,7 @@ fn CardBody(
         column(
             class = "wt-renderer-card",
             attr:data-testid = "replay-renderer-player-card",
-            style:width = px(CARD_WIDTH),
+            style:width = move || place().map(|place| px(place.width)),
             style:left = move || place().map(|place| px(place.left)),
             style:top = move || place().and_then(|place| place.top).map(px),
             style:bottom = move || place().and_then(|place| place.bottom).map(px),

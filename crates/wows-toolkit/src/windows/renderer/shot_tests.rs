@@ -17,10 +17,18 @@ use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
 use tokio::runtime::Runtime;
+use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::toggles::TOGGLES;
+use wows_replays::types::EntityId;
+use wows_toolkit_replay_data::frame::BgraFrame;
+use wows_toolkit_replay_data::replay_render::timeline::BattleEvents;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
 use zgui::component;
+use zgui::geom::DevicePx;
+use zgui::geom::Point;
 use zgui::reactive::Signal;
+use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::view;
 use zgui::view::IntoView;
@@ -202,4 +210,130 @@ fn the_renderer_is_sharp_in_a_large_window() {
     session.zoom_to(3.0);
     settle(&mut window);
     println!("{}", save_shot(&mut window, "renderer-large-zoomed").display());
+}
+
+/// Five minutes into the battle, when the ship reviewed through its menu is under way.
+const SHIP_MENU_AT: f32 = 300.0;
+
+/// The New Jersey of the `PRSS110-K-type_35_NE_north_winter` fixture, whose menu is reviewed.
+const REVIEWED_SHIP: u32 = 512253;
+
+/// Runs frames in real time until `done`, for at most a minute.
+fn run_until(window: &mut HeadlessWindow, what: &str, done: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(started.elapsed() < Duration::from_secs(60), "{what}");
+        run_in_real_time(window);
+    }
+}
+
+#[test]
+#[ignore = "draws a real replay on the graphics device; run by hand to review the ship menu"]
+fn the_ship_menu_on_a_real_replay() {
+    let Some((mut window, session)) = open(ThemeChoice::Dark, TAB_SIZE, false) else { return };
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == "renderer-opt-team-rosters").expect("the roster switch");
+    session.toggle_layer(rosters, false);
+    session.go_to_elapsed(SHIP_MENU_AT);
+    run_until(&mut window, "the events are read", || session.events.with_untracked(BattleEvents::is_read));
+    run_until(&mut window, "the frame is drawn", || session.draws_settled_for_test());
+    for _ in 0..5 {
+        run_in_real_time(&mut window);
+    }
+
+    let ship = EntityId::from(REVIEWED_SHIP);
+    let at = session
+        .frame_commands()
+        .expect("a frame is drawn")
+        .into_iter()
+        .find_map(|command| match command {
+            DrawCommand::Ship { entity_id, pos, .. } if entity_id == ship => Some((pos.x, pos.y)),
+            _ => None,
+        })
+        .expect("the ship is on the map");
+    let on_screen = |session: RendererSession, at: (f32, f32)| {
+        let origin = session.map_origin.get_untracked();
+        session.map.with_untracked(|map| {
+            let window = map.to_window(map.element_point(at, origin).expect("the point is on the map"))?;
+            let density = map.placement()?.bounds.density.0;
+            Some(Point::new(DevicePx(window.x * density), DevicePx(window.y * density)))
+        })
+    };
+    let point = on_screen(session, at).expect("the map was placed");
+    let away = on_screen(session, (8.0, 8.0)).expect("the map was placed");
+    let far = session
+        .frame_commands()
+        .expect("a frame is drawn")
+        .into_iter()
+        .filter_map(|command| match command {
+            DrawCommand::Ship { entity_id, pos, .. } if entity_id != ship => Some((pos.x, pos.y)),
+            _ => None,
+        })
+        .max_by(|a, b| distance(*a, at).total_cmp(&distance(*b, at)))
+        .expect("another ship is on the map");
+    let settled = |window: &mut HeadlessWindow, what: &str, hovered: Option<EntityId>| {
+        run_until(window, what, || session.draws_settled_for_test() && session.hovered_ship() == hovered);
+        for _ in 0..5 {
+            run_in_real_time(window);
+        }
+        session.sink().latest_frame().expect("a frame is shown")
+    };
+    let brightness =
+        |frame: &BgraFrame| (mean_luma(frame, session, far, 8), mean_luma(frame, session, (384.0, 384.0), 384));
+
+    window.hover_at(away);
+    let plain = brightness(&settled(&mut window, "the plain frame", None));
+    println!("{}", save_shot(&mut window, "renderer-ship-plain").display());
+
+    window.right_click_at(point);
+    let hovered = brightness(&settled(&mut window, "the hovered frame", Some(ship)));
+    println!("{}", save_shot(&mut window, "renderer-ship-menu").display());
+    assert!(window.by_test_id("replay-renderer-aim-reading").is_none(), "no ship card behind the menu");
+
+    let pin = window.by_test_id("replay-renderer-ship-pin").expect("the menu offers the pin");
+    window.click(pin).expect("the pin has a box");
+    let close = window.by_test_id("replay-renderer-ship-menu-close").expect("the menu closes");
+    window.click(close).expect("the close control has a box");
+    window.hover_at(away);
+    let pinned = brightness(&settled(&mut window, "the pinned frame", None));
+    println!("far ship at {far:?}, map mean: plain {plain:?}, hovered {hovered:?}, pinned {pinned:?}");
+    assert!(pinned.0 < plain.0 && pinned.1 < plain.1, "the pinned ship dims the rest of the map");
+    println!("{}", save_shot(&mut window, "renderer-ship-pinned").display());
+
+    window.right_click_at(point);
+    run_in_real_time(&mut window);
+    let events = window.by_test_id("replay-renderer-ship-events").expect("the menu offers the events");
+    window.click(events).expect("the events item has a box");
+    window.hover_at(away);
+    for _ in 0..5 {
+        run_in_real_time(&mut window);
+    }
+    assert!(window.by_test_id("replay-renderer-player-card").is_some(), "the card opens");
+    println!("{}", save_shot(&mut window, "renderer-ship-events").display());
+}
+
+fn distance(a: (f32, f32), b: (f32, f32)) -> f32 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// The mean luma of `frame` over the square `half` map pixels either side of map point `at`.
+fn mean_luma(frame: &BgraFrame, session: RendererSession, at: (f32, f32), half: u32) -> f32 {
+    let (left, top) = session.map_origin.get_untracked();
+    let canvas = session.frame_size.get_untracked().expect("a frame landed");
+    let scale = frame.width() as f32 / canvas.width as f32;
+    let row = frame.bytes_per_row() as usize;
+    let span = |middle: f32, origin: f32, limit: u32| {
+        let from = ((origin + middle - half as f32) * scale).max(0.0) as usize;
+        let to = (((origin + middle + half as f32) * scale) as usize).min(limit as usize);
+        from..to
+    };
+    let (mut sum, mut count) = (0.0, 0.0);
+    for y in span(at.1, top, frame.height()) {
+        for x in span(at.0, left, frame.width()) {
+            let pixel = &frame.bytes()[y * row + x * 4..y * row + x * 4 + 3];
+            sum += 0.0722 * f32::from(pixel[0]) + 0.7152 * f32::from(pixel[1]) + 0.2126 * f32::from(pixel[2]);
+            count += 1.0;
+        }
+    }
+
+    sum / count
 }

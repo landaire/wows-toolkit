@@ -926,6 +926,7 @@ ui-renderer-context-disable_all = Tümünü Devre Dışı Bırak
 ui-renderer-context-disable_other_ranges = Tüm Diğer Menzilleri Devre Dışı Bırak
 ui-renderer-context-enable_all_ranges = Tüm Gemilerin Menzillerini Etkinleştir
 ui-renderer-context-realtime_armor = Gerçek Zamanlı Zırhı Göster
+ui-renderer-context-show_events = Olayları göster
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Başa atla

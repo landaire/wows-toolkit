@@ -966,6 +966,7 @@ ui-renderer-context-disable_all = ปิดทั้งหมด
 ui-renderer-context-disable_other_ranges = ปิดระยะอื่นทั้งหมด
 ui-renderer-context-enable_all_ranges = เปิดระยะของเรือทุกลำ
 ui-renderer-context-realtime_armor = แสดงเกราะแบบเรียลไทม์
+ui-renderer-context-show_events = แสดงเหตุการณ์
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = ข้ามไปจุดเริ่มต้น

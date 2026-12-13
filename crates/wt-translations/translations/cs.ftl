@@ -1086,6 +1086,7 @@ ui-renderer-context-disable_all = Zakázat vše
 ui-renderer-context-disable_other_ranges = Zakázat všechny ostatní dostoely
 ui-renderer-context-enable_all_ranges = Povolit dostoely všech lodí
 ui-renderer-context-realtime_armor = Zobrazit pancíř v reálném čase
+ui-renderer-context-show_events = Zobrazit události
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Přeskočit na začátek

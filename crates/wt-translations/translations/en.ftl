@@ -1761,6 +1761,7 @@ ui-renderer-context-disable_all = Disable All
 ui-renderer-context-disable_other_ranges = Disable All Other Ranges
 ui-renderer-context-enable_all_ranges = Enable All Ships' Ranges
 ui-renderer-context-realtime_armor = Show Realtime Armor
+ui-renderer-context-show_events = Show events
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Jump to start

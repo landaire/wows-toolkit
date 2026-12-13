@@ -1052,6 +1052,7 @@ ui-renderer-context-disable_all = Desactivar todos
 ui-renderer-context-disable_other_ranges = Desactivar todos los demás alcances
 ui-renderer-context-enable_all_ranges = Activar alcances de todos los buques
 ui-renderer-context-realtime_armor = Mostrar blindaje en tiempo real
+ui-renderer-context-show_events = Mostrar eventos
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Ir al inicio

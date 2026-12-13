@@ -966,6 +966,7 @@ ui-renderer-context-disable_all = 全部禁用
 ui-renderer-context-disable_other_ranges = 禁用所有其他范围
 ui-renderer-context-enable_all_ranges = 启用所有舰船范围
 ui-renderer-context-realtime_armor = 显示实时装甲
+ui-renderer-context-show_events = 显示事件
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = 跳至开始

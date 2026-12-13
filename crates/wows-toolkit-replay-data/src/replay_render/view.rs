@@ -253,8 +253,6 @@ impl MapView {
     /// where they are pointing. `None` before the frame has been painted once,
     /// and for a point the viewport is not currently showing.
     pub fn element_point(&self, at: (f32, f32), map_origin: (f32, f32)) -> Option<ElementPoint> {
-        let scale = self.drawn_scale()?;
-        let strip = self.hud_strip()?;
         let view = self.shaped_view();
         let drawn = (view.x(at.0), view.y(at.1));
         let (width, height) = (view.drawn_width(), MINIMAP_SIZE as f32);
@@ -262,9 +260,40 @@ impl MapView {
             return None;
         }
 
+        self.element_point_unclipped(at, map_origin)
+    }
+
+    /// Where a map point lands inside the viewport element, whether or not the viewport is
+    /// showing it. `None` before the frame has been painted once.
+    pub fn element_point_unclipped(&self, at: (f32, f32), map_origin: (f32, f32)) -> Option<ElementPoint> {
+        let scale = self.drawn_scale()?;
+        let strip = self.hud_strip()?;
+        let view = self.shaped_view();
+        let drawn = (view.x(at.0), view.y(at.1));
+
         Some(ElementPoint {
             x: strip.left + (drawn.0 + map_origin.0) * scale,
             y: strip.top + (drawn.1 + map_origin.1) * scale,
+        })
+    }
+
+    /// How long a map-space `length` that grows with the zoom, such as a ship icon's, is drawn
+    /// inside the viewport element. `None` before the frame has been painted once.
+    pub fn element_length(&self, length: f32) -> Option<f32> {
+        Some(length * self.shaped_view().zoom() * self.drawn_scale()?)
+    }
+
+    /// Where the drawn map lands inside the viewport element, without the HUD strip and the
+    /// gutters beside it. `None` before the frame has been painted once.
+    pub fn map_area(&self, map_origin: (f32, f32)) -> Option<ElementRect> {
+        let scale = self.drawn_scale()?;
+        let strip = self.hud_strip()?;
+
+        Some(ElementRect {
+            left: strip.left + map_origin.0 * scale,
+            top: strip.top + map_origin.1 * scale,
+            width: self.shaped_view().drawn_width() * scale,
+            height: MINIMAP_SIZE as f32 * scale,
         })
     }
 

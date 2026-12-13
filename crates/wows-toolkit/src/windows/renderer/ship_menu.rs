@@ -1,4 +1,5 @@
-//! The menu a right-click on a ship opens: its trail, its ranges, and its armor.
+//! The menu a right-click on a ship opens: its focus pin, its events, its trail, its ranges, and
+//! its armor.
 
 use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_replays::types::EntityId;
@@ -115,7 +116,7 @@ fn ShipMenuBody(session: RendererSession) -> impl IntoView {
     }
 }
 
-/// One ship's trail, armor and ranges.
+/// One ship's focus pin, events, trail, armor and ranges.
 #[component]
 fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) -> impl IntoView {
     let trail_player = player.clone();
@@ -160,6 +161,8 @@ fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) 
             )
         }
     };
+    let pinned = move || session.pinned.get() == Some(entity_id);
+    let pin_label = move || if pinned() { t!("ui-renderer-pin-unpin") } else { t!("ui-renderer-pin-pin") }.into_owned();
 
     view! {
         row(class = "wt-renderer-ship-menu__header") {
@@ -172,6 +175,24 @@ fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) 
             ) {
                 AppIcon(glyph = Glyph::X)
             }
+        }
+        Button(
+            variant = ButtonVariant::Outline,
+            size = ButtonSize::Sm,
+            attr:data-testid = "replay-renderer-ship-pin",
+            on:click = move |_| session.toggle_pin(entity_id)
+        ) {
+            AppIcon(glyph = Glyph::Pin)
+            text(class = "wt-renderer-ship-menu__pin") {{pin_label}}
+        }
+        Button(
+            variant = ButtonVariant::Outline,
+            size = ButtonSize::Sm,
+            attr:data-testid = "replay-renderer-ship-events",
+            on:click = move |_| session.toggle_events(entity_id)
+        ) {
+            AppIcon(glyph = Glyph::List)
+            text {{t!("ui-renderer-context-show_events").into_owned()}}
         }
         CheckRow(
             label = t!("ui-renderer-context-show_trail").into_owned(),
