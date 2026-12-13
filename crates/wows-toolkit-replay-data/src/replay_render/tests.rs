@@ -126,6 +126,7 @@ use crate::replay_render::export::must_use_cpu;
 use crate::replay_render::export::video_length_label;
 use crate::replay_render::hover::advantage_hover;
 use crate::replay_render::hover::consumable_at;
+use crate::replay_render::hover::ship_consumables;
 use crate::replay_render::hover::ship_supports;
 use crate::replay_render::hover::support_badge_at;
 use crate::replay_render::motion::FrameMotion;
@@ -2407,6 +2408,68 @@ fn support_times_count_down_between_frames() {
     assert_eq!(on_roster, Some(vec![Some(18.5), None]));
     let names: Vec<String> = ship_supports(&moved, entity_id).into_iter().map(|reading| reading.remaining).collect();
     assert!(names[0].contains("18"), "the hover reads the moved time: {names:?}");
+}
+
+/// A running consumable's time left counts down between baked frames, and one that runs out goes
+/// on to its reload, or is ready again when none follows, as the next baked frame would read it.
+#[test]
+fn running_consumables_count_down_between_frames() {
+    let entity_id = EntityId::from(7u32);
+    let mut track = track(vec![10.0, 12.0]);
+    let consumable = |active: Option<f32>, reload: f32| RosterConsumable {
+        icon_key: "PCY_heal".to_string(),
+        display_name: "Repair Party".to_string(),
+        description: String::new(),
+        total_charges: ChargeCount::Finite(3),
+        charges_used: 1,
+        work_time_secs: 20.0,
+        reload_time_secs: reload,
+        active_remaining_secs: active,
+        availability: if active.is_some() { ConsumableAvailability::Active } else { ConsumableAvailability::Ready },
+        activated_at: None,
+    };
+    let mut row = roster_row(entity_id);
+    row.consumables = vec![
+        consumable(Some(5.0), 60.0),
+        consumable(Some(0.5), 60.0),
+        consumable(Some(0.5), 0.0),
+        consumable(None, 60.0),
+    ];
+    track.frames[0] = vec![DrawCommand::TeamRoster {
+        side: RosterSide::Friendly,
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 400,
+        rows: vec![row],
+    }];
+
+    let moved = moved_to(&track, 11.0);
+
+    let slots: Vec<(Option<f32>, ConsumableAvailability)> = moved
+        .iter()
+        .find_map(|command| match command {
+            DrawCommand::TeamRoster { rows, .. } => {
+                Some(rows[0].consumables.iter().map(|slot| (slot.active_remaining_secs, slot.availability)).collect())
+            }
+            _ => None,
+        })
+        .expect("the roster is drawn");
+    assert_eq!(
+        slots,
+        [
+            (Some(4.0), ConsumableAvailability::Active),
+            (None, ConsumableAvailability::Unavailable),
+            (None, ConsumableAvailability::Ready),
+            (None, ConsumableAvailability::Ready),
+        ]
+    );
+    let labels: Vec<Option<String>> = ship_consumables(&moved, entity_id)
+        .expect("the ship has a roster row")
+        .into_iter()
+        .map(|slot| slot.label)
+        .collect();
+    assert_eq!(labels[0].as_deref(), Some("4s"), "the card reads the moved time");
 }
 
 /// A support delivery's line keeps one end on the caster and the other on the

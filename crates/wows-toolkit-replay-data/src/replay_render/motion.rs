@@ -14,8 +14,11 @@ use std::collections::HashMap;
 
 use wows_minimap_renderer::ShipVisibility;
 use wows_minimap_renderer::draw_command::AimTarget;
+use wows_minimap_renderer::draw_command::ChargeCount;
+use wows_minimap_renderer::draw_command::ConsumableAvailability;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::RosterBadge;
+use wows_minimap_renderer::draw_command::RosterConsumable;
 use wows_minimap_renderer::draw_command::Seconds;
 use wows_minimap_renderer::draw_command::SupportPhase;
 use wows_minimap_renderer::draw_command::timer_countdown;
@@ -642,11 +645,16 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
             }
         }
         DrawCommand::TeamRoster { rows, .. } => {
-            for badge in rows.iter_mut().flat_map(|row| &mut row.badges) {
-                if let RosterBadge::Support(support) = badge
-                    && let Some(left) = &mut support.remaining
-                {
-                    count_down(left);
+            for row in rows.iter_mut() {
+                for badge in &mut row.badges {
+                    if let RosterBadge::Support(support) = badge
+                        && let Some(left) = &mut support.remaining
+                    {
+                        count_down(left);
+                    }
+                }
+                for consumable in &mut row.consumables {
+                    count_down_consumable(consumable, past);
                 }
             }
         }
@@ -654,6 +662,27 @@ fn placed(command: &DrawCommand, step: Step, fraction: f32, past: f32) -> Option
     }
 
     Some(command)
+}
+
+/// Counts a running consumable's time left down by `past` seconds. One that runs out goes on to
+/// its reload, as the bake reads it: unavailable while a reload follows, else ready while a charge
+/// remains.
+fn count_down_consumable(consumable: &mut RosterConsumable, past: f32) {
+    let Some(secs) = consumable.active_remaining_secs else { return };
+
+    let left = secs - past;
+    if left > 0.0 {
+        consumable.active_remaining_secs = Some(left);
+        return;
+    }
+
+    consumable.active_remaining_secs = None;
+    let charge_remaining = consumable.total_charges.remaining(consumable.charges_used) != ChargeCount::Finite(0);
+    consumable.availability = if charge_remaining && consumable.reload_time_secs <= 0.0 {
+        ConsumableAvailability::Ready
+    } else {
+        ConsumableAvailability::Unavailable
+    };
 }
 
 fn shift_by(command: &mut DrawCommand, shift: Shift, fraction: f32) {

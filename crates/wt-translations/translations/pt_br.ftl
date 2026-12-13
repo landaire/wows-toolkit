@@ -1015,6 +1015,8 @@ ui-renderer-advantage-hp_incomplete = Dados de HP/navios incompletos. Apenas fat
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Fechar
+ui-renderer-pin-pin = Fixar foco
+ui-renderer-pin-unpin = Soltar foco
 ui-renderer-player_card-empty = Nada registrado para este jogador.
 ui-renderer-aim-target = Mirando em { $ship } ({ $player })
 ui-renderer-aim-no_target = Nenhum navio perto do ponto de mira

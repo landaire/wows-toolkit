@@ -1,5 +1,5 @@
-//! Which roster row a pointer is on, which one the reader has opened, and which side of it the
-//! opened row's card goes.
+//! Which roster row a pointer is on, which one the reader has opened or pinned, and which side of
+//! it the opened row's card goes.
 
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
@@ -8,6 +8,15 @@ use wows_replays::types::EntityId;
 /// A roster row a frame drew, by its ship and where it landed in canvas pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RosterRowAt {
+    pub entity_id: EntityId,
+    /// Left, top, width and height in canvas pixels.
+    pub rect: [f32; 4],
+}
+
+/// The room a frame kept for a roster row's pin control, by its ship and where it landed in
+/// canvas pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RosterPinAt {
     pub entity_id: EntityId,
     /// Left, top, width and height in canvas pixels.
     pub rect: [f32; 4],
@@ -23,19 +32,34 @@ pub fn roster_row_of(regions: &[DrawnRegion], entity_id: EntityId) -> Option<Ros
     regions.iter().filter_map(row_of).find(|row| row.entity_id == entity_id)
 }
 
+/// Every pin control's room the frame kept, one per hovered or pinned row.
+pub fn roster_pins(regions: &[DrawnRegion]) -> Vec<RosterPinAt> {
+    regions
+        .iter()
+        .filter_map(|region| match region.kind {
+            RegionKind::RosterPin { entity_id } => Some(RosterPinAt { entity_id, rect: region.rect }),
+            RegionKind::RosterRow { .. }
+            | RegionKind::RosterConsumable { .. }
+            | RegionKind::RosterSupport { .. }
+            | RegionKind::MapSupport { .. } => None,
+        })
+        .collect()
+}
+
 fn row_of(region: &DrawnRegion) -> Option<RosterRowAt> {
     match region.kind {
         RegionKind::RosterRow { entity_id } => Some(RosterRowAt { entity_id, rect: region.rect }),
-        // A consumable icon or a badge lies inside its row, whose own region holds the point too.
-        RegionKind::RosterConsumable { .. } | RegionKind::RosterSupport { .. } => None,
+        // A consumable icon, a badge or the pin lies inside its row, whose own region holds the
+        // point too.
+        RegionKind::RosterConsumable { .. } | RegionKind::RosterSupport { .. } | RegionKind::RosterPin { .. } => None,
         RegionKind::MapSupport { .. } => None,
     }
 }
 
-/// Which row is open once the reader clicks `clicked`'s: a click on the open row closes it,
-/// a click on another opens that one instead.
-pub fn toggled(expanded: Option<EntityId>, clicked: EntityId) -> Option<EntityId> {
-    (expanded != Some(clicked)).then_some(clicked)
+/// Which ship is chosen once the reader picks `clicked`, for the opened row or the pinned ship:
+/// picking the chosen one lets it go, picking another chooses that one instead.
+pub fn toggled(chosen: Option<EntityId>, clicked: EntityId) -> Option<EntityId> {
+    (chosen != Some(clicked)).then_some(clicked)
 }
 
 /// Which side of its row a card opens on: toward the map, which is the middle of the canvas.

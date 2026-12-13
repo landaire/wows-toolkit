@@ -1049,6 +1049,8 @@ ui-renderer-advantage-hp_incomplete = Data HP/lodí neúplná. Zobrazeny pouze f
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Zavřít
+ui-renderer-pin-pin = Připnout zaměření
+ui-renderer-pin-unpin = Odepnout zaměření
 ui-renderer-player_card-empty = Pro tohoto hráče nebylo nic zaznamenáno.
 ui-renderer-aim-target = Míří na { $ship } ({ $player })
 ui-renderer-aim-no_target = U bodu míření není žádná loď

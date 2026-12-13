@@ -1052,6 +1052,8 @@ ui-renderer-advantage-hp_incomplete = HP/scheepsgegevens onvolledig. Alleen scor
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Sluiten
+ui-renderer-pin-pin = Focus vastzetten
+ui-renderer-pin-unpin = Focus losmaken
 ui-renderer-player_card-empty = Niets vastgelegd voor deze speler.
 ui-renderer-aim-target = Richt op { $ship } ({ $player })
 ui-renderer-aim-no_target = Geen schip bij het richtpunt

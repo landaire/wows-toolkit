@@ -30,6 +30,7 @@ mod overlays;
 mod player_card;
 #[cfg(test)]
 mod renderer_tests;
+mod roster_pin;
 pub mod session;
 mod shape_edit;
 mod ship_menu;

@@ -1055,6 +1055,8 @@ ui-renderer-advantage-hp_incomplete = HP/Schiffsdaten unvollständig. Nur Punkte
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Schließen
+ui-renderer-pin-pin = Fokus anheften
+ui-renderer-pin-unpin = Fokus lösen
 ui-renderer-player_card-empty = Für diesen Spieler wurde nichts aufgezeichnet.
 ui-renderer-aim-target = Zielt auf { $ship } ({ $player })
 ui-renderer-aim-no_target = Kein Schiff nahe dem Zielpunkt

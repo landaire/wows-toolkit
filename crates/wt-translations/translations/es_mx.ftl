@@ -1018,6 +1018,8 @@ ui-renderer-advantage-hp_incomplete = Datos de HP/barcos incompletos. Solo se mu
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Cerrar
+ui-renderer-pin-pin = Fijar enfoque
+ui-renderer-pin-unpin = Soltar enfoque
 ui-renderer-player_card-empty = No hay nada registrado para este jugador.
 ui-renderer-aim-target = Apuntando a { $ship } ({ $player })
 ui-renderer-aim-no_target = Ningún barco cerca del punto de mira

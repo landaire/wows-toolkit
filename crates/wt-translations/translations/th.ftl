@@ -929,6 +929,8 @@ ui-renderer-advantage-hp_incomplete = ข้อมูล HP/เรือไม�
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = ปิด
+ui-renderer-pin-pin = ปักหมุดโฟกัส
+ui-renderer-pin-unpin = เลิกปักหมุดโฟกัส
 ui-renderer-player_card-empty = ไม่มีบันทึกสำหรับผู้เล่นนี้
 ui-renderer-aim-target = กำลังเล็ง { $ship } ({ $player })
 ui-renderer-aim-no_target = ไม่มีเรือใกล้จุดเล็ง

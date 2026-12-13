@@ -1111,6 +1111,8 @@ ui-renderer-advantage-hp_incomplete = Данные HP/кораблей непо�
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Закрыть
+ui-renderer-pin-pin = Закрепить фокус
+ui-renderer-pin-unpin = Открепить фокус
 ui-renderer-player_card-empty = Для этого игрока ничего не записано.
 ui-renderer-aim-target = Целится в { $ship } ({ $player })
 ui-renderer-aim-no_target = У точки прицеливания нет кораблей

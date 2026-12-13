@@ -2096,6 +2096,7 @@ fn draw_roster_row(
     let dead = row.is_dead;
     let expanded = focus.expanded == Some(row.entity_id);
     let hovered = focus.hovered == Some(row.entity_id);
+    let pinned = focus.pinned == Some(row.entity_id);
 
     if row.is_self {
         draw_filled_rect(pm, area.x, area.y, area.w, area.h, accent, roster::SELF_TINT_ALPHA);
@@ -2129,9 +2130,18 @@ fn draw_roster_row(
         draw_raster_ship_icon(pm, raster, cx, cy, side.icon_yaw(), Some(tint), opacity, scale);
     }
 
-    // First line, right to left: chevron, kills, damage; the names get what is left.
+    // First line, right to left: pin, chevron, kills, damage; the names get what is left.
     let title = layout.title;
     let mut right = title.right();
+    if hovered || pinned {
+        // The front end draws the pin control; the frame keeps its room clear and records it.
+        right -= title.h;
+        regions.push(DrawnRegion {
+            rect: [right, title.y, title.h, title.h],
+            kind: RegionKind::RosterPin { entity_id: row.entity_id },
+        });
+        right -= roster::GAP;
+    }
     if expanded || hovered {
         let (cx, cy) = (right - roster::CHEVRON_WIDTH * 0.5, title.y + title.h * 0.5);
         let (points, color) = if expanded {
@@ -2977,9 +2987,12 @@ pub enum RegionKind {
     RosterSupport { entity_id: EntityId },
     /// The support badge beside a ship on the map, as far as the map shows it.
     MapSupport { entity_id: EntityId },
+    /// The room at the right of a hovered or pinned roster row's first line kept for its pin
+    /// control.
+    RosterPin { entity_id: EntityId },
 }
 
-/// Which roster rows a front end wants drawn as pointed at or opened, and which
+/// Which roster rows a front end wants drawn as pointed at, opened or pinned, and which
 /// ships it brings forward on the map.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RosterFocus {
@@ -2987,6 +3000,8 @@ pub struct RosterFocus {
     pub hovered: Option<EntityId>,
     /// The row whose details are open.
     pub expanded: Option<EntityId>,
+    /// The row whose ship stays in focus until the reader lets it go.
+    pub pinned: Option<EntityId>,
     /// The ships drawn at full strength while the rest of the map is dimmed.
     pub map: MapFocus,
 }
@@ -2994,14 +3009,28 @@ pub struct RosterFocus {
 /// The ships a front end brings forward on the map: every map element that is
 /// not one of theirs is drawn faintly. Empty draws the map as it is.
 ///
-/// A pointed-at ship and the ship it aims at, so two at most, which keeps the
-/// focus `Copy` and free of allocation.
+/// A pinned ship and a pointed-at one, each with the ship it aims at, so four
+/// at most, which keeps the focus `Copy` and free of allocation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MapFocus([Option<EntityId>; 2]);
+pub struct MapFocus([Option<EntityId>; 4]);
 
 impl MapFocus {
     pub fn new(ship: EntityId, target: Option<EntityId>) -> Self {
-        Self([Some(ship), target.filter(|target| *target != ship)])
+        Self::default().with(ship, target)
+    }
+
+    /// This focus with `ship` and its `target` added.
+    pub fn with(mut self, ship: EntityId, target: Option<EntityId>) -> Self {
+        for entity_id in [Some(ship), target].into_iter().flatten() {
+            if self.contains(entity_id) {
+                continue;
+            }
+            if let Some(slot) = self.0.iter_mut().find(|slot| slot.is_none()) {
+                *slot = Some(entity_id);
+            }
+        }
+
+        self
     }
 
     pub fn contains(self, entity_id: EntityId) -> bool {
@@ -3009,10 +3038,10 @@ impl MapFocus {
     }
 
     pub fn is_empty(self) -> bool {
-        self.0 == [None, None]
+        self.0.iter().all(Option::is_none)
     }
 
-    /// The focused ships, the pointed-at one first.
+    /// The focused ships, in the order they were added.
     pub fn ships(self) -> impl Iterator<Item = EntityId> {
         self.0.into_iter().flatten()
     }
@@ -3185,7 +3214,7 @@ impl RenderTarget for ImageTarget {
     }
 
     fn draw(&mut self, cmd: &DrawCommand) {
-        // With a roster row hovered, a map element is drawn on whichever focus layer it belongs
+        // With a ship in focus, a map element is drawn on whichever focus layer it belongs
         // to, swapped in as the map layer so that every arm below draws on it unchanged.
         if is_map_command(cmd)
             && let Some(mut layers) = self.focus_layers.take()
@@ -5025,7 +5054,7 @@ mod tests {
             target.end_frame();
             target.frame()
         };
-        let hovered = RosterFocus { hovered: Some(ship), expanded: None, map: MapFocus::new(ship, None) };
+        let hovered = RosterFocus { hovered: Some(ship), expanded: None, pinned: None, map: MapFocus::new(ship, None) };
 
         let empty = frame(RosterFocus::default(), &[]);
         let plain = frame(RosterFocus::default(), &[&torpedo, &radius]);
@@ -5101,6 +5130,10 @@ mod region_tests {
     }
 
     fn draw(fonts: &GameFonts, rows: &[RosterRow], height: i32) -> Vec<DrawnRegion> {
+        draw_focused(fonts, rows, height, RosterFocus::default())
+    }
+
+    fn draw_focused(fonts: &GameFonts, rows: &[RosterRow], height: i32, focus: RosterFocus) -> Vec<DrawnRegion> {
         let mut canvas = Surface::new(280, height as u32, RenderScale::ONE).expect("a canvas");
         let mut regions = Vec::new();
         let assets = RosterAssets {
@@ -5111,18 +5144,7 @@ mod region_tests {
             text_resolver: &DefaultTextResolver,
             clock: None,
         };
-        draw_team_roster(
-            &mut canvas,
-            RosterSide::Friendly,
-            0,
-            0,
-            280,
-            height,
-            rows,
-            &assets,
-            RosterFocus::default(),
-            &mut regions,
-        );
+        draw_team_roster(&mut canvas, RosterSide::Friendly, 0, 0, 280, height, rows, &assets, focus, &mut regions);
 
         regions
     }
@@ -5134,7 +5156,8 @@ mod region_tests {
                 RegionKind::RosterRow { entity_id } => Some((entity_id, region.rect)),
                 RegionKind::RosterConsumable { .. }
                 | RegionKind::RosterSupport { .. }
-                | RegionKind::MapSupport { .. } => None,
+                | RegionKind::MapSupport { .. }
+                | RegionKind::RosterPin { .. } => None,
             })
             .collect()
     }
@@ -5165,6 +5188,35 @@ mod region_tests {
         let [(_, row)] = row_regions(&regions)[..] else { panic!("one row region") };
         let whole = DrawnRegion { rect: row, kind: RegionKind::RosterRow { entity_id: EntityId::from(7u32) } };
         assert!(icons.iter().all(|icon| whole.contains((icon.rect[0], icon.rect[1]))), "inside their row");
+    }
+
+    /// The hovered and the pinned row keep room for a pin control at the right of their first
+    /// line, and say where; other rows keep none.
+    #[test]
+    fn hovered_and_pinned_rows_record_their_pin_room() {
+        let Some(fonts) = crate::assets::test_fonts() else { return };
+        let (hovered, pinned) = (EntityId::from(7u32), EntityId::from(8u32));
+        let rows = [row(7, Vec::new()), row(8, Vec::new()), row(9, Vec::new())];
+        let focus =
+            RosterFocus { hovered: Some(hovered), expanded: None, pinned: Some(pinned), map: MapFocus::default() };
+
+        let regions = draw_focused(&fonts, &rows, 400, focus);
+
+        let pins: Vec<&DrawnRegion> =
+            regions.iter().filter(|region| matches!(region.kind, RegionKind::RosterPin { .. })).collect();
+        let pinned_rows: Vec<RegionKind> = pins.iter().map(|pin| pin.kind).collect();
+        assert_eq!(
+            pinned_rows,
+            [RegionKind::RosterPin { entity_id: hovered }, RegionKind::RosterPin { entity_id: pinned }]
+        );
+        let rows = row_regions(&regions);
+        for (pin, (_, row)) in pins.iter().zip(&rows) {
+            let [x, y, width, height] = pin.rect;
+            let [row_x, row_y, row_width, _] = *row;
+            assert!(width > 0.0 && height > 0.0);
+            assert!(y >= row_y && x + width <= row_x + row_width, "inside its row");
+            assert!(x > row_x + row_width / 2.0, "at the right of the first line");
+        }
     }
 
     /// Each support badge on a row's second line is recorded, inside its

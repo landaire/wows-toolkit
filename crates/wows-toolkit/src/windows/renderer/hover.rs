@@ -1,10 +1,12 @@
 //! What a pointer resting on the frame reads: a roster's consumable icon, a support badge on a
-//! roster or on the map, the advantage label, or where a ship is aiming.
+//! roster or on the map, the advantage label, or the card of the ship under it or pinned.
 
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_minimap_renderer::draw_command::ConsumableAvailability;
 use wows_toolkit_replay_data::replay_render::hover::AimReading;
+use wows_toolkit_replay_data::replay_render::hover::ConsumableSlotReading;
 use wows_toolkit_replay_data::replay_render::hover::SupportReading;
 use wows_toolkit_replay_data::replay_render::hover::advantage_hover;
 use wows_toolkit_replay_data::replay_render::playback::Playback;
@@ -25,9 +27,9 @@ use zgui_ui::SeparatorProps;
 
 use crate::game_art::ArtKey;
 use crate::game_art::GameArt;
-use crate::windows::renderer::session::HoveredAim;
 use crate::windows::renderer::session::HoveredConsumable;
 use crate::windows::renderer::session::RendererSession;
+use crate::windows::renderer::session::ShipCard;
 
 const SHEET: &str = "wt-renderer-hover";
 
@@ -55,7 +57,11 @@ const CSS: &str = css!(
     .wt-renderer-hover__support-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; }
     .wt-renderer-hover__support-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
     .wt-renderer-hover__support-head { display: flex; flex-direction: row; justify-content: space-between; gap: 8px; }
-    .wt-renderer-hover__dim { color: var(--wt-color-text-dim); }"
+    .wt-renderer-hover__dim { color: var(--wt-color-text-dim); }
+    .wt-renderer-hover__slots { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
+    .wt-renderer-hover__slot { position: relative; width: 28px; height: 28px; }
+    .wt-renderer-hover__slot[data-spent] { opacity: 0.4; }
+    .wt-renderer-hover__slot-label { position: absolute; right: 0; bottom: 0; font-size: 9px; font-weight: 700; }"
 );
 
 /// How wide a consumable reading is, which keeps it inside the viewport.
@@ -67,6 +73,9 @@ const EDGE_MARGIN: f32 = 8.0;
 
 /// How big a support's icon is in a reading, in logical pixels.
 const SUPPORT_ICON_SIZE: f32 = 20.0;
+
+/// How big a consumable's icon is in a ship card, in logical pixels.
+const SLOT_ICON_SIZE: f32 = 28.0;
 
 /// Where a reading anchored at the pointer `at` goes in a viewport `width` by `height`: beside
 /// the pointer where there is room, against the far edge where there is not, and above the
@@ -91,7 +100,7 @@ pub fn HoverReadings(session: RendererSession) -> impl IntoView {
         AdvantageStrip(session = session)
         ConsumableReading(session = session)
         SupportsReading(session = session)
-        AimCard(session = session)
+        ShipCardView(session = session)
     }
 }
 
@@ -208,22 +217,45 @@ impl Reading {
     }
 }
 
-/// Where the ship under the pointer, on the map or by its roster row, is aiming and at whom.
-/// Gives way to a consumable or support reading, which the pointer is more precisely on.
+/// The ship under the pointer, on the map or by its roster row: where it is aiming and at whom,
+/// and its consumables. Gives way to a consumable or support reading, which the pointer is more
+/// precisely on.
 #[component]
-fn AimCard(session: RendererSession) -> impl IntoView {
+fn ShipCardView(session: RendererSession) -> impl IntoView {
+    let art = GameArt::new();
     let size = move || {
         session.map.with(|map| map.placement().map(|placement| (placement.bounds.width, placement.bounds.height)))
     };
+    // Read off the frame as drawn at playback's clock, so charges and timers follow playback.
+    let slots = move || {
+        let entity_id = session.ship_card.with(|card| card.as_ref().map(|card| card.entity_id))?;
+        session.ship_consumables_at(entity_id).filter(|slots| !slots.is_empty())
+    };
+    // The icons the slots name, read from the build the battle was played on.
+    let wanting = RenderEffect::new(move |_| {
+        let keys: Vec<ArtKey> =
+            slots().unwrap_or_default().into_iter().map(|slot| ArtKey::Consumable(slot.icon_key)).collect();
+        if let Some(build) = session.loaded_build() {
+            art.want([&*build], keys);
+        }
+    });
+    on_cleanup_local(move || drop(wanting));
 
     move || {
         if session.hovered.with(Option::is_some) || session.hovered_supports.with(Option::is_some) {
             return None;
         }
-        let HoveredAim { reading: AimReading { title, locked, estimated, distance }, at } =
-            session.hovered_aim.get()?;
+        let ShipCard { aim, at, .. } = session.ship_card.get()?;
+        let slots = slots();
+        if aim.is_none() && slots.is_none() {
+            return None;
+        }
         let (width, height) = size()?;
         let (left, top, bottom) = reading_place(at, width, height);
+        let (title, locked, estimated, distance) = match aim {
+            Some(AimReading { title, locked, estimated, distance }) => (Some(title), locked, estimated, Some(distance)),
+            None => (None, None, None, None),
+        };
 
         Some(
             view! {
@@ -234,14 +266,48 @@ fn AimCard(session: RendererSession) -> impl IntoView {
                     style:top = top,
                     style:bottom = bottom
                 ) {
-                    text(class = "wt-renderer-hover__name") {{title}}
+                    {title.map(|line| view! { text(class = "wt-renderer-hover__name") {{line}} }.into_view())}
                     {locked.map(|line| view! { text {{line}} }.into_view())}
                     {estimated.map(|line| view! { text(class = "wt-renderer-hover__dim") {{line}} }.into_view())}
-                    text {{distance}}
+                    {distance.map(|line| view! { text {{line}} }.into_view())}
+                    {slots.map(|slots| view! {
+                        row(class = "wt-renderer-hover__slots", attr:data-testid = "replay-renderer-aim-consumables") {
+                            for slot in move || slots.clone().into_iter().enumerate().collect::<Vec<_>>(),
+                                key = |slot: &(usize, ConsumableSlotReading)| (slot.0, slot.1.icon_key.clone(), slot.1.label.clone(), slot.1.running, slot.1.spent) {
+                                ConsumableSlot(index = slot.0, reading = slot.1, art = art)
+                            }
+                        }
+                    }.into_view())}
                 }
             }
             .into_view(),
         )
+    }
+}
+
+/// One consumable in a ship card: its icon, dimmed when no charge can be used, with its charges
+/// left or, while it runs, its time left in the roster's colors.
+#[component]
+fn ConsumableSlot(index: usize, reading: ConsumableSlotReading, art: GameArt) -> impl IntoView {
+    let ConsumableSlotReading { icon_key, label, running, spent } = reading;
+    let icon = ArtKey::Consumable(icon_key);
+    let edge = format!("{SLOT_ICON_SIZE}px");
+    let availability = if running { ConsumableAvailability::Active } else { ConsumableAvailability::Ready };
+    let [red, green, blue] = availability.charge_count_rgb();
+
+    view! {
+        box(
+            class = "wt-renderer-hover__slot",
+            attr:data-testid = format!("replay-renderer-aim-consumable-{index}"),
+            attr:data-spent = move || spent.then(|| "true".to_owned())
+        ) {
+            {move || art.get(&icon).and_then(|art| art.url()).map(|src| AnyView::new(view! {
+                image(src = src, style:width = edge.clone(), style:height = edge.clone(), a11y:hidden = true)
+            }))}
+            {label.map(|label| view! {
+                text(class = "wt-renderer-hover__slot-label", style:color = format!("rgb({red}, {green}, {blue})")) {{label}}
+            }.into_view())}
+        }
     }
 }
 

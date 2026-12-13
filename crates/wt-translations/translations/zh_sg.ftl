@@ -929,6 +929,8 @@ ui-renderer-advantage-hp_incomplete = HP/舰船数据不完整。仅显示分数
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = 关闭
+ui-renderer-pin-pin = 固定焦点
+ui-renderer-pin-unpin = 取消固定焦点
 ui-renderer-player_card-empty = 该玩家没有记录。
 ui-renderer-aim-target = 正在瞄准 { $ship } ({ $player })
 ui-renderer-aim-no_target = 瞄准点附近没有舰船

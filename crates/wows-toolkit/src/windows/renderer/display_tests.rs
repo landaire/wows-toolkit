@@ -17,12 +17,14 @@ use wows_minimap_renderer::draw_command::AimTarget;
 use wows_minimap_renderer::draw_command::AimWeapon;
 use wows_minimap_renderer::draw_command::BatteryFraction;
 use wows_minimap_renderer::draw_command::BuildingRelation;
+use wows_minimap_renderer::draw_command::ChargeCount;
 use wows_minimap_renderer::draw_command::ChatEntry;
 use wows_minimap_renderer::draw_command::ConsumableAvailability;
 use wows_minimap_renderer::draw_command::HitPoints;
 use wows_minimap_renderer::draw_command::KillFeedEntry;
 use wows_minimap_renderer::draw_command::Meters;
 use wows_minimap_renderer::draw_command::RosterBadge;
+use wows_minimap_renderer::draw_command::RosterConsumable;
 use wows_minimap_renderer::draw_command::RosterRow;
 use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::RowShade;
@@ -36,6 +38,7 @@ use wows_minimap_renderer::drawing::RegionKind;
 use wows_minimap_renderer::drawing::SidePanelLayout;
 use wows_minimap_renderer::toggles::TOGGLES;
 use wows_minimap_renderer::trail::BakedTrails;
+use wows_minimap_renderer::viewport::MapViewport;
 use wows_replay_insights::player_events::OtherShip;
 use wows_replay_insights::player_events::PlayerEvent;
 use wows_replay_insights::player_events::PlayerEventKind;
@@ -1055,31 +1058,106 @@ fn other_ship(entity: u32, player: &str, ship_name: &str, at: MinimapPos) -> Dra
     }
 }
 
-/// Resting the pointer on a ship's icon, paused, draws where it aims and rings its target, reads
-/// the aim in a card, and dims the rest of the map while the ship and its target stay bright.
-#[test]
-fn hovering_a_ship_shows_where_it_aims() {
+const TARGET_AT: MinimapPos = MinimapPos { x: 450.0, y: 200.0 };
+const BYSTANDER_AT: MinimapPos = MinimapPos { x: 250.0, y: 500.0 };
+const EMPTY_MAP: [u8; 3] = [5, 13, 19];
+
+/// Ship 1 aiming at ship 2, ship 3 standing by, and ship 1's roster row with `consumables`, the
+/// rosters left hidden.
+fn aiming_commands(consumables: Vec<RosterConsumable>) -> Vec<DrawCommand> {
     let shooter = EntityId::from(1u32);
-    let target = EntityId::from(2u32);
-    let target_at = pos(450.0, 200.0);
-    let bystander_at = pos(250.0, 500.0);
-    let aim_point = pos(440.0, 215.0);
+    let mut row = roster_row(shooter, "Captain", "Submarine");
+    row.consumables = consumables;
     let mut commands = map_commands();
     commands.extend([
-        other_ship(2, "Lost", "Cruiser", target_at),
-        other_ship(3, "Bystander", "Destroyer", bystander_at),
+        other_ship(2, "Lost", "Cruiser", TARGET_AT),
+        other_ship(3, "Bystander", "Destroyer", BYSTANDER_AT),
         DrawCommand::ShipAim {
             entity_id: shooter,
             from: SHIP_POSITION,
-            to: aim_point,
+            to: pos(440.0, 215.0),
             color: [255, 255, 255],
             weapon: AimWeapon::MainBattery,
             locked: false,
             distance: Meters::from(9200.0),
-            target: Some(AimTarget { entity_id: target, pos: target_at, certainty: TargetCertainty::Estimated }),
+            target: Some(AimTarget {
+                entity_id: EntityId::from(2u32),
+                pos: TARGET_AT,
+                certainty: TargetCertainty::Estimated,
+            }),
+        },
+        DrawCommand::TeamRoster {
+            side: RosterSide::Friendly,
+            x: 0,
+            y: 0,
+            width: TEAM_ROSTER_WIDTH as i32,
+            height: CANVAS_HEIGHT as i32,
+            rows: vec![row],
         },
     ]);
-    let (mut window, session) = open_battle(commands);
+
+    commands
+}
+
+fn roster_consumable(
+    icon_key: &str,
+    total: u32,
+    used: u32,
+    active: Option<f32>,
+    availability: ConsumableAvailability,
+) -> RosterConsumable {
+    RosterConsumable {
+        icon_key: icon_key.into(),
+        display_name: icon_key.into(),
+        description: String::new(),
+        total_charges: ChargeCount::Finite(total),
+        charges_used: used,
+        work_time_secs: 20.0,
+        reload_time_secs: 60.0,
+        active_remaining_secs: active,
+        availability,
+        activated_at: None,
+    }
+}
+
+/// How far `color` is from the empty map's, which a dimmed element comes closer to.
+fn distance_from_map(color: [u8; 3]) -> i32 {
+    color.iter().zip(EMPTY_MAP).map(|(c, m)| (i32::from(*c) - i32::from(m)).abs()).sum()
+}
+
+/// The labels and spent marks of the consumable strip in the ship card.
+fn card_slots(window: &HeadlessWindow) -> Vec<(String, bool)> {
+    let labels = window.texts_by_class("wt-renderer-hover__slot-label");
+    labels
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let slot = window
+                .by_test_id(&format!("replay-renderer-aim-consumable-{index}"))
+                .unwrap_or_else(|| panic!("slot {index} is shown"));
+            (label, window.attribute(slot, "data-spent").is_some())
+        })
+        .collect()
+}
+
+/// Resting the pointer on a ship's icon, paused, draws where it aims and rings its target, reads
+/// the aim and the ship's consumables in a card, and dims the rest of the map while the ship and
+/// its target stay bright. The consumables follow playback. Pinned and no longer under the
+/// pointer, the ship keeps its aim line but has no card.
+#[test]
+fn hovering_a_ship_shows_where_it_aims() {
+    let shooter = EntityId::from(1u32);
+    let first = vec![
+        roster_consumable("PCY001", 3, 1, None, ConsumableAvailability::Ready),
+        roster_consumable("PCY002", 2, 1, Some(12.0), ConsumableAvailability::Active),
+        roster_consumable("PCY003", 2, 2, None, ConsumableAvailability::Unavailable),
+    ];
+    let second = vec![
+        roster_consumable("PCY001", 3, 2, None, ConsumableAvailability::Ready),
+        roster_consumable("PCY002", 2, 1, None, ConsumableAvailability::Unavailable),
+        roster_consumable("PCY003", 2, 2, None, ConsumableAvailability::Unavailable),
+    ];
+    let (mut window, session) = open_battle_frames(vec![aiming_commands(first), aiming_commands(second)]);
     let resting = settled_frame(&mut window, session);
     assert!(!shown(&window, AIM_READING), "no card before the pointer comes");
 
@@ -1088,7 +1166,7 @@ fn hovering_a_ship_shows_where_it_aims() {
     let hovered = wait_for_frame(&mut window, session, "the focused frame", || {
         session.draws_settled_for_test() && session.shown_draw_for_test() > drawn_before
     });
-    assert_eq!(session.focused_ship(), Some(shooter));
+    assert_eq!(session.hovered_ship(), Some(shooter));
     assert!(!session.playback.with_untracked(Playback::is_playing), "read while paused");
 
     assert!(shown(&window, AIM_READING), "the aim card opens at the pointer");
@@ -1100,6 +1178,11 @@ fn hovering_a_ship_shows_where_it_aims() {
     assert!(card.contains(&*t!("ui-renderer-aim-distance", km = "9.2")), "{card}");
     assert!(!card.contains(&*t!("ui-renderer-aim-locked")), "nothing was locked: {card}");
 
+    // Charges left, the time left of the one running, and the spent one dimmed.
+    assert!(shown(&window, "replay-renderer-aim-consumables"), "the card lists the consumables");
+    let slots = card_slots(&window);
+    assert_eq!(slots, [("2/3".to_owned(), false), ("12s".to_owned(), false), ("0/2".to_owned(), true)]);
+
     // The aim line runs from the ship toward the aim point, between the two ships.
     let on_line = (SHIP_POSITION.x + 53.0 * 0.9969, SHIP_POSITION.y + 53.0 * 0.0787);
     let near = |frame: &BgraFrame| {
@@ -1108,24 +1191,192 @@ fn hovering_a_ship_shows_where_it_aims() {
     };
     assert_ne!(near(&hovered), near(&resting), "the aim line is drawn");
 
-    let empty_map = [5, 13, 19];
-    for (what, at) in [("the hovered ship", (250.0, 196.0)), ("its target", (target_at.x, target_at.y))] {
+    for (what, at) in [("the hovered ship", (250.0, 196.0)), ("its target", (TARGET_AT.x, TARGET_AT.y))] {
         let before = map_pixel(&resting, session, at);
-        assert_ne!(before, empty_map, "{what} is drawn there");
+        assert_ne!(before, EMPTY_MAP, "{what} is drawn there");
         assert_eq!(map_pixel(&hovered, session, at), before, "{what} stays at full strength");
     }
-    let before = map_pixel(&resting, session, (bystander_at.x, bystander_at.y));
-    let after = map_pixel(&hovered, session, (bystander_at.x, bystander_at.y));
-    assert_ne!(before, empty_map, "the other ship is drawn");
-    let toward_map =
-        |color: [u8; 3]| color.iter().zip(empty_map).map(|(c, m)| (i32::from(*c) - i32::from(m)).abs()).sum::<i32>();
-    assert!(toward_map(after) < toward_map(before), "an unrelated ship is dimmed: {before:?} -> {after:?}");
+    let before = map_pixel(&resting, session, (BYSTANDER_AT.x, BYSTANDER_AT.y));
+    let after = map_pixel(&hovered, session, (BYSTANDER_AT.x, BYSTANDER_AT.y));
+    assert_ne!(before, EMPTY_MAP, "the other ship is drawn");
+    assert!(
+        distance_from_map(after) < distance_from_map(before),
+        "an unrelated ship is dimmed: {before:?} -> {after:?}"
+    );
+
+    // A seek under the resting pointer reads the consumables where playback moved to: the
+    // running one has ended and reloads.
+    session.go_to(FrameIndex::new(1));
+    wait_for_frame(&mut window, session, "the moved-on frame", || session.draws_settled_for_test());
+    settle(&mut window);
+    let slots = card_slots(&window);
+    assert_eq!(slots, [("1/3".to_owned(), false), ("1/2".to_owned(), true), ("0/2".to_owned(), true)]);
 
     // Off the ship, the card and the focus go.
     window.hover_at(map_point(session, (600.0, 650.0)));
     settle(&mut window);
     wait_for_frame(&mut window, session, "the unfocused frame", || {
-        session.draws_settled_for_test() && session.focused_ship().is_none()
+        session.draws_settled_for_test() && session.hovered_ship().is_none()
     });
     assert!(!shown(&window, AIM_READING));
+
+    double_click_map(&mut window, session, (SHIP_POSITION.x, SHIP_POSITION.y));
+    assert_eq!(session.pinned.get_untracked(), Some(shooter));
+    window.hover_at(map_point(session, (600.0, 650.0)));
+    let pinned = wait_for_frame(&mut window, session, "the pinned frame", || {
+        session.draws_settled_for_test() && session.hovered_ship().is_none()
+    });
+    assert_ne!(near(&pinned), near(&resting), "the pinned ship's aim line is drawn");
+    assert!(!shown(&window, AIM_READING), "a pinned ship has no card");
+}
+
+/// Double clicks the map at map point `at`.
+fn double_click_map(window: &mut HeadlessWindow, session: RendererSession, at: (f32, f32)) {
+    let point = map_point(session, at);
+    window.click_at(point);
+    window.click_at(point);
+    settle(window);
+}
+
+/// A double click on a ship pins it without resetting the view, a double click on empty map
+/// still resets the view and keeps the pin, and a double click on the pinned ship lets it go.
+/// Hovering another ship while one is pinned brings that ship and its target forward too, with
+/// its card, until the pointer leaves it.
+#[test]
+fn a_double_click_pins_a_ship_and_a_hovered_one_joins_it() {
+    let shooter = EntityId::from(1u32);
+    let bystander = EntityId::from(3u32);
+    let (mut window, session) = open_battle(aiming_commands(Vec::new()));
+    let resting = settled_frame(&mut window, session);
+    let resting_bystander = map_pixel(&resting, session, (BYSTANDER_AT.x, BYSTANDER_AT.y));
+    let resting_shooter = map_pixel(&resting, session, (250.0, 196.0));
+    session.zoom_to(1.5);
+    settled_frame(&mut window, session);
+    let zoomed = session.map.with_untracked(|map| map.view());
+
+    double_click_map(&mut window, session, (BYSTANDER_AT.x, BYSTANDER_AT.y));
+    assert_eq!(session.pinned.get_untracked(), Some(bystander));
+    assert_eq!(session.map.with_untracked(|map| map.view()), zoomed, "pinning keeps the view");
+    // The whole map again, where the frame's pixels are compared.
+    session.set_view(MapViewport::default());
+
+    // Away from every ship, only the pinned one is in focus.
+    window.hover_at(map_point(session, (600.0, 650.0)));
+    let pinned_only = wait_for_frame(&mut window, session, "the pinned frame", || {
+        session.draws_settled_for_test() && session.hovered_ship().is_none()
+    });
+    assert_eq!(map_pixel(&pinned_only, session, (BYSTANDER_AT.x, BYSTANDER_AT.y)), resting_bystander);
+    let shooter_dimmed = map_pixel(&pinned_only, session, (250.0, 196.0));
+    assert!(distance_from_map(shooter_dimmed) < distance_from_map(resting_shooter), "an unpinned ship is dimmed");
+
+    // Hovering the shooter adds it and its target, and reads its aim.
+    window.hover_at(map_point(session, (SHIP_POSITION.x, SHIP_POSITION.y)));
+    let both = wait_for_frame(&mut window, session, "the frame with both", || {
+        session.draws_settled_for_test() && session.hovered_ship() == Some(shooter)
+    });
+    for (what, at) in [
+        ("the pinned ship", (BYSTANDER_AT.x, BYSTANDER_AT.y)),
+        ("the hovered ship", (250.0, 196.0)),
+        ("its target", (TARGET_AT.x, TARGET_AT.y)),
+    ] {
+        assert_eq!(map_pixel(&both, session, at), map_pixel(&resting, session, at), "{what} stays at full strength");
+    }
+    assert_eq!(
+        window.texts_by_class("wt-renderer-hover__name"),
+        [t!("ui-renderer-aim-target", ship = "Cruiser", player = "Lost")],
+        "the card is the hovered ship's"
+    );
+
+    // Leaving it takes it and its target back out of focus.
+    window.hover_at(map_point(session, (600.0, 650.0)));
+    let left = wait_for_frame(&mut window, session, "the pinned frame again", || {
+        session.draws_settled_for_test() && session.hovered_ship().is_none()
+    });
+    assert_eq!(map_pixel(&left, session, (250.0, 196.0)), shooter_dimmed);
+    assert_eq!(session.pinned.get_untracked(), Some(bystander));
+
+    session.zoom_to(1.5);
+    settled_frame(&mut window, session);
+    double_click_map(&mut window, session, (384.0, 384.0));
+    assert!(session.map.with_untracked(|map| map.view().is_whole_map()), "empty map still resets the view");
+    assert_eq!(session.pinned.get_untracked(), Some(bystander), "and keeps the pin");
+
+    double_click_map(&mut window, session, (BYSTANDER_AT.x, BYSTANDER_AT.y));
+    assert_eq!(session.pinned.get_untracked(), None, "the pinned ship lets go");
+}
+
+/// The pin control on a roster row keeps its ship in focus after the pointer leaves and across a
+/// seek, without opening the row's card, and lets it go again. Escape closes an open card first,
+/// then lets the pin go.
+#[test]
+fn a_row_pin_keeps_the_focus_until_it_is_let_go() {
+    let captain = EntityId::from(1u32);
+    let commands = |kills: u32| {
+        let mut row = roster_row(captain, "Captain", "Submarine");
+        row.kills = kills;
+        let mut commands = map_commands();
+        commands.push(DrawCommand::TeamRoster {
+            side: RosterSide::Friendly,
+            x: 0,
+            y: 0,
+            width: TEAM_ROSTER_WIDTH as i32,
+            height: CANVAS_HEIGHT as i32,
+            rows: vec![row],
+        });
+        commands
+    };
+    let (mut window, session) = open_battle_frames(vec![commands(1), commands(2)]);
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+    wait_for_frame(&mut window, session, "the rosters", || {
+        session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+    });
+    let pin_control = "replay-renderer-pin-1";
+    let has_pin = move || session.roster_pins.with_untracked(|pins| pins.iter().any(|pin| pin.entity_id == captain));
+    assert!(!has_pin(), "no pin control before the pointer comes");
+
+    window.hover_at(row_middle(session, captain));
+    wait_for_frame(&mut window, session, "the hovered row", || session.draws_settled_for_test() && has_pin());
+    settle(&mut window);
+    click(&mut window, pin_control);
+    settle(&mut window);
+    assert_eq!(session.pinned.get_untracked(), Some(captain));
+    assert!(!shown(&window, "replay-renderer-player-card"), "the pin does not open the card");
+
+    window.hover_at(map_point(session, (600.0, 650.0)));
+    wait_for_frame(&mut window, session, "the frame off the row", || {
+        session.draws_settled_for_test() && session.roster_focus().hovered.is_none()
+    });
+    let focus = session.roster_focus();
+    assert_eq!(focus.pinned, Some(captain));
+    assert!(focus.map.contains(captain), "the pinned ship stays in focus");
+    settle(&mut window);
+    let control = window.by_test_id(pin_control).expect("the pinned row keeps its control");
+    let label = window.a11y(control).and_then(|state| state.label);
+    assert_eq!(label.as_deref(), Some(&*t!("ui-renderer-pin-unpin")));
+
+    session.go_to(FrameIndex::new(1));
+    wait_for_frame(&mut window, session, "the frame after the seek", || session.draws_settled_for_test());
+    assert_eq!(session.pinned.get_untracked(), Some(captain), "a seek keeps the pin");
+    assert!(session.roster_focus().map.contains(captain));
+
+    settle(&mut window);
+    click(&mut window, pin_control);
+    settle(&mut window);
+    assert_eq!(session.pinned.get_untracked(), None, "the control lets the pin go");
+
+    click(&mut window, pin_control);
+    settle(&mut window);
+    assert_eq!(session.pinned.get_untracked(), Some(captain));
+    window.click_at(row_middle(session, captain));
+    settle(&mut window);
+    assert!(shown(&window, "replay-renderer-player-card"));
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-player-card"), "Escape closes the card first");
+    assert_eq!(session.pinned.get_untracked(), Some(captain), "and keeps the pin");
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert_eq!(session.pinned.get_untracked(), None, "a second Escape lets the pin go");
 }

@@ -889,6 +889,8 @@ ui-renderer-advantage-hp_incomplete = HP/gemi verileri eksik. Yalnızca puan fak
 
 ## ui.renderer.player_card
 ui-renderer-player_card-close = Kapat
+ui-renderer-pin-pin = Odağı sabitle
+ui-renderer-pin-unpin = Odağı serbest bırak
 ui-renderer-player_card-empty = Bu oyuncu için kayıt yok.
 ui-renderer-aim-target = { $ship } ({ $player }) hedefleniyor
 ui-renderer-aim-no_target = Nişan noktasının yakınında gemi yok

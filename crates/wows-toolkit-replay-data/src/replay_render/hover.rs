@@ -1,7 +1,9 @@
 //! What a pointer resting on a frame reads: a roster's consumable icon, a
 //! support badge on a roster or on the map, the advantage label, or where a
-//! ship is aiming.
+//! ship is aiming and what consumables it has.
 
+use wows_minimap_renderer::draw_command::ChargeCount;
+use wows_minimap_renderer::draw_command::ConsumableAvailability;
 use wows_minimap_renderer::draw_command::ConsumableLines;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::RosterBadge;
@@ -10,6 +12,7 @@ use wows_minimap_renderer::draw_command::TargetCertainty;
 use wows_minimap_renderer::draw_command::consumable_lines;
 use wows_minimap_renderer::drawing::DrawnRegion;
 use wows_minimap_renderer::drawing::RegionKind;
+use wows_minimap_renderer::panel_math::roster::slot_label_forms;
 use wows_replays::types::EntityId;
 use wt_translations::t;
 
@@ -37,7 +40,10 @@ pub fn consumable_at(regions: &[DrawnRegion], commands: &[DrawCommand], at: (f32
     let (entity_id, index) =
         regions.iter().filter(|region| region.contains(at)).find_map(|region| match region.kind {
             RegionKind::RosterConsumable { entity_id, index } => Some((entity_id, index)),
-            RegionKind::RosterRow { .. } | RegionKind::RosterSupport { .. } | RegionKind::MapSupport { .. } => None,
+            RegionKind::RosterRow { .. }
+            | RegionKind::RosterSupport { .. }
+            | RegionKind::MapSupport { .. }
+            | RegionKind::RosterPin { .. } => None,
         })?;
     for command in commands {
         let DrawCommand::TeamRoster { rows, .. } = command else { continue };
@@ -66,7 +72,7 @@ pub fn hover_changed(was: Option<&ConsumableHover>, now: Option<&ConsumableHover
 pub fn support_badge_at(regions: &[DrawnRegion], at: (f32, f32)) -> Option<EntityId> {
     regions.iter().rev().filter(|region| region.contains(at)).find_map(|region| match region.kind {
         RegionKind::RosterSupport { entity_id } | RegionKind::MapSupport { entity_id } => Some(entity_id),
-        RegionKind::RosterConsumable { .. } | RegionKind::RosterRow { .. } => None,
+        RegionKind::RosterConsumable { .. } | RegionKind::RosterRow { .. } | RegionKind::RosterPin { .. } => None,
     })
 }
 
@@ -200,6 +206,46 @@ pub fn aim_reading(commands: &[DrawCommand], aim: &DrawCommand) -> Option<AimRea
     let km = format!("{:.1}", distance.value() / 1000.0);
 
     Some(AimReading { title, locked, estimated, distance: t!("ui-renderer-aim-distance", km = km).into_owned() })
+}
+
+/// One of a ship's consumable slots, as the card over a hovered or pinned ship shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConsumableSlotReading {
+    /// Consumable icon key (e.g. "PCY009_CrashCrewPremium").
+    pub icon_key: String,
+    /// The time left while it runs, else the charges left out of its total. `None` for a
+    /// consumable without a cap.
+    pub label: Option<String>,
+    pub running: bool,
+    /// No charge can be used: out of charges, reloading, or the ship is sunk.
+    pub spent: bool,
+}
+
+/// `entity_id`'s consumable slots as its roster row in `commands` reads them, as the roster draws
+/// them. `None` when the frame has no roster row for the ship.
+pub fn ship_consumables(commands: &[DrawCommand], entity_id: EntityId) -> Option<Vec<ConsumableSlotReading>> {
+    let row = commands.iter().find_map(|command| match command {
+        DrawCommand::TeamRoster { rows, .. } => rows.iter().find(|row| row.entity_id == entity_id),
+        _ => None,
+    })?;
+    let slots = row
+        .consumables
+        .iter()
+        .map(|consumable| {
+            let exhausted = consumable.total_charges.remaining(consumable.charges_used) == ChargeCount::Finite(0);
+            let running = !row.is_dead && consumable.active_remaining_secs.is_some();
+            ConsumableSlotReading {
+                icon_key: consumable.icon_key.clone(),
+                label: slot_label_forms(consumable, row.is_dead).into_iter().next(),
+                running,
+                spent: row.is_dead
+                    || exhausted
+                    || (!running && consumable.availability == ConsumableAvailability::Unavailable),
+            }
+        })
+        .collect();
+
+    Some(slots)
 }
 
 /// The ship and player names `commands` draw `entity_id` with: its icon's
