@@ -99,9 +99,10 @@ impl BuildSlots {
             .max_by_key(|(_, loaded)| *loaded)
             .map(|(asked, _)| asked);
         while self.held.len() > capacity.get() {
-            let releasable = self.recency.iter().copied().find(|build| {
-                Some(*build) != newest && self.held.get(build).is_some_and(|slot| slot.get().is_some())
-            });
+            let releasable =
+                self.recency.iter().copied().find(|build| {
+                    Some(*build) != newest && self.held.get(build).is_some_and(|slot| slot.get().is_some())
+                });
             let Some(build) = releasable else { break };
             self.recency.retain(|held| *held != build);
             let released = match self.held.remove(&build).as_deref().and_then(OnceLock::get) {

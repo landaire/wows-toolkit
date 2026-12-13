@@ -454,5 +454,4 @@ mod tests {
         ));
         assert!(runtime.block_on(wgc_ipc::IpcResponder::load_token2(&responder)).is_none());
     }
-
 }

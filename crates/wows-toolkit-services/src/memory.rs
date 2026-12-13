@@ -6,8 +6,8 @@ mod os;
 mod reserve;
 
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::LazyLock;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;

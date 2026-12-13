@@ -1123,7 +1123,8 @@ fn apply_result(cx: ApplyCx, result: Result<ParsedReplay, ReplayLoadError>) -> O
 fn failure_text(err: &ReplayLoadError) -> String {
     match err {
         ReplayLoadError::NotEnoughMemory { needed, available } => {
-            t!("ui-replay-not_enough_memory", needed = needed.to_string(), available = available.to_string()).into_owned()
+            t!("ui-replay-not_enough_memory", needed = needed.to_string(), available = available.to_string())
+                .into_owned()
         }
         _ => err.to_string(),
     }
