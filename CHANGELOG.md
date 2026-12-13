@@ -196,6 +196,7 @@ All notable changes to this project will be documented in this file.
 - *(wows-query)* Describe torpedo damage falloff as linear between distanceOfDamage points
 - *(build)* Link the macOS app against the system libiconv rather than a Nix store copy, so it starts on a Mac without Nix
 - *(toolkit)* Open each window on a connected screen at a size that fits it. A window closed while minimized or on a screen no longer connected opened off every screen, and a window closed while maximized restored to the size of the whole screen with its edges off it. Window positions saved by earlier versions are not used
+- *(toolkit)* Open a window closed while maximized or full screen on the screen it was on, rather than the screen it was last seen restored on
 - *(replays)* Load event and operation battles such as Bermuda Triangle again, which showed no battle because their mission data was read short, and read long strings in their full length
 - *(toolkit)* Draw the armor viewer on devices that use OpenGL
 - *(toolkit)* Open the tactics mode picker's list on a press as well as on typing

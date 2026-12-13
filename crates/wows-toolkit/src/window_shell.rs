@@ -164,20 +164,22 @@ struct Observed {
 /// The geometry a window seen as `observed` opens with, given `previous`.
 ///
 /// `None` for a minimized window or one with no size yet: Windows reports a minimized window as
-/// zero-sized and off every output. A maximized or full screen window has the desktop's size and
-/// position, so the size and position it restores to are kept from `previous`.
+/// zero-sized and off every output. A maximized or full screen window has the size of its output,
+/// so the size it restores to is kept from `previous`. Its position is kept as observed, since it
+/// names the output the window covers, which the desktop can move it to without it ever being
+/// seen restored there.
 fn restore_geometry(observed: Observed, previous: WindowSettings) -> Option<WindowSettings> {
     let [width, height] = observed.size;
     if observed.minimized || width <= 0.0 || height <= 0.0 {
         return None;
     }
-    let Observed { maximized, fullscreen, .. } = observed;
+    let Observed { maximized, fullscreen, position, .. } = observed;
     if maximized || fullscreen {
-        return Some(WindowSettings { maximized, fullscreen, ..previous });
+        return Some(WindowSettings { maximized, fullscreen, outer_position_points: position, ..previous });
     }
     Some(WindowSettings {
         inner_size_points: Some(observed.size),
-        outer_position_points: observed.position,
+        outer_position_points: position,
         fullscreen: false,
         maximized: false,
     })
@@ -356,18 +358,26 @@ mod tests {
 
     /// A maximized window restores to the size it had before, so that size is what is remembered.
     /// Remembering the maximized size restores the window to the whole screen with its edges off it.
+    /// The output it is maximized on is remembered, which can differ from the one it was restored
+    /// on, as when Windows moves a maximized window to another output.
     #[test]
-    fn a_maximized_window_remembers_the_size_it_restores_to() {
+    fn a_maximized_window_remembers_its_output_and_the_size_it_restores_to() {
         let normal = super::restore_geometry(observed([1200.0, 800.0], [200.0, 120.0]), WindowSettings::default())
             .expect("a shown window has a geometry");
 
-        let maximized = super::Observed { maximized: true, ..observed([2560.0, 1377.0], [-8.0, -8.0]) };
+        let maximized = super::Observed { maximized: true, ..observed([2560.0, 1377.0], [2552.0, -8.0]) };
         let remembered = super::restore_geometry(maximized, normal).expect("a maximized window has a geometry");
-        assert_eq!(remembered, WindowSettings { maximized: true, ..normal });
+        assert_eq!(
+            remembered,
+            WindowSettings { maximized: true, outer_position_points: Some([2552.0, -8.0]), ..normal }
+        );
 
-        let fullscreen = super::Observed { fullscreen: true, ..observed([2560.0, 1440.0], [0.0, 0.0]) };
+        let fullscreen = super::Observed { fullscreen: true, ..observed([2560.0, 1440.0], [2560.0, 0.0]) };
         let remembered = super::restore_geometry(fullscreen, normal).expect("a full screen window has a geometry");
-        assert_eq!(remembered, WindowSettings { fullscreen: true, ..normal });
+        assert_eq!(
+            remembered,
+            WindowSettings { fullscreen: true, outer_position_points: Some([2560.0, 0.0]), ..normal }
+        );
     }
 
     /// The title bar and frame appear only while the desktop leaves the frame to the app, and go
