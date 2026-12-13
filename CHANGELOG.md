@@ -102,6 +102,16 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Show the whole map again with a double click on the tactics board
 - *(toolkit)* List each color scheme of a camouflage that has alternate schemes in the armor viewer and its ship export
 - *(toolkit)* Export a ship from the armor viewer in one dialog that starts from the hull, modules and camouflage the viewport shows
+- *(renderer)* Draw each ship's main battery and torpedo aim when it is hovered on the map or in its roster row, ring the ship it is locked on to or most likely aiming at, and dim the rest
+- *(toolkit)* Pin the replay renderer's focus on a ship from its roster row or with a double click on the map, and list the ship's consumables on its hover card
+- *(toolkit)* Open a player's consumables, supports, kills, heavy damage and capture activity from their roster row or the map's ship menu, and seek to an entry by clicking it
+- *(renderer)* Fit all twelve players in the team rosters, with dead ships on one line and support buffs and sonar pings as badges
+- *(renderer)* Draw submarine sonar pings in a color per submarine, and their marks as arcs on the side of the ship the ping came from, cleared by Damage Control when the pinger is resettable
+- *(renderer)* Draw support consumable drops until their buff leaves the target, and list every active buff with its sender, effect and time left when its badge is hovered
+- *(renderer)* Animate health bars, sunk ships, wrecks, badges, pings, the score bar and the kill feed at the playback or export speed; `--no-animations` turns it off, and the CLI renders a `--from`/`--to` window
+- *(toolkit)* Show the replay renderer's drawing tools in a bar above the map, which can be unpinned into the playback popover, and add a Select button to the tactics board toolbar
+- *(toolkit)* List the support consumables each player sent, with their recipients, and those each player received in the Replay Inspector
+- *(toolkit)* Collapse the Replay Inspector's chat to give the table the full width
 
 ### Bug Fixes
 
@@ -195,10 +205,16 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Treat a game build folder an update left behind as not installed, so its replays are offered the game data download and load from the game data cache
 - *(wowsunpack)* Composite camouflage textures and declare their texture transforms correctly in glTF ship exports
 - *(toolkit)* Write a build's game data once when many replays ask for it at once, and keep the game data store from deleting a dump while it is written
+- *(replays)* Name the consumables of 15.5 and later clients
+- *(replays)* Read a 15.11 replay whose pickle names a far memo id without trying to allocate up to that id
+- *(toolkit)* Report a panic in background work as that feature's error, logged with a backtrace, rather than raising it on the UI thread and closing the app
+- *(toolkit)* Release cached game data, previews and renderers when memory runs short, keep smaller caches for the rest of the session, and refuse a build load that does not fit with a message rather than running out of memory
 
 ### Performance
 
 - *(renderer)* Composite the map layer onto each rendered frame in about a tenth of the time, which takes a third to nearly half off each frame of the replay renderer and of exported videos
+- *(toolkit)* Hold at most two builds of game data, and share fonts, icons and repeated draw-command text between renderers and frames, which takes about a third off the memory the app uses with a replay, its renderer and hover previews open
+- *(toolkit)* Parse translation catalogs on first use, and write the GameParams cache without copying the params
 
 ## [1.0.1] - 2026-08-12
 

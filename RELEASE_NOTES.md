@@ -4,6 +4,32 @@ Player-facing highlights for each release. New entries are generated from `Relea
 commit trailers via `cliff-release.toml`; see that file for the convention. The full,
 per-commit history lives in `CHANGELOG.md`.
 
+## 1.1.5
+
+### Replay renderer
+
+- Hover a ship to see where it is aiming. Its main battery and torpedo aim are drawn, the ship it is locked on to is ringed, and the rest of the map dims.
+- Keep the focus on one ship with the pin button on its roster row, or by double-clicking the ship on the map. The ship's hover card also lists its consumables.
+- Open a player's events from their roster row or from the ship's menu on the map: consumables, supports, kills, heavy damage and capture activity. Click an entry to go to that moment.
+- All twelve players fit in the team rosters. Dead ships take one line, and support buffs and sonar pings show as badges on the row.
+- Submarine sonar pings are drawn on the map, each submarine in its own color. The marks they leave show as arcs on the side of the ship the ping came from.
+- Support consumables are drawn on the map while their buff lasts. Hover a buff badge to see every active buff with its sender, effect and time left.
+- Health bars, sunk ships, wrecks, badges, the score bar and the kill feed animate. Turn this off with **Animations** in the renderer settings.
+- The drawing tools sit in a bar above the map. Unpin the bar to move them back to the playback menu. The tactics board toolbar has a **Select** button.
+
+### Replay Inspector
+
+- See which support consumables each player sent, who they went to, and which ones each player received.
+- Collapse the chat to give the table the full width.
+- Consumables in replays from game version 15.5 and later are named correctly.
+
+### Memory and stability
+
+- The toolkit uses much less memory with a replay open, with the renderer open, and while hovering replays for previews. In our tests the most it used dropped by about a third.
+- When memory runs low, the toolkit releases what it has cached and keeps less from then on. If there is still not enough to open a replay, it says so instead of closing.
+- A fault in background work no longer closes the app. That feature shows an error, and the log records what went wrong.
+- Fixed a crash on some replays from game version 15.11.
+
 ## 1.1.4
 
 ### App windows

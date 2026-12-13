@@ -13021,7 +13021,7 @@ dependencies = [
 
 [[package]]
 name = "wows-toolkit"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "arboard",
  "bytes",
@@ -13451,7 +13451,7 @@ dependencies = [
 
 [[package]]
 name = "wt-collab-client"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "data-encoding",
  "iroh",
@@ -13469,7 +13469,7 @@ dependencies = [
 
 [[package]]
 name = "wt-collab-egui"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -13482,7 +13482,7 @@ dependencies = [
 
 [[package]]
 name = "wt-collab-protocol"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "data-encoding",
  "egui",
@@ -13498,7 +13498,7 @@ dependencies = [
 
 [[package]]
 name = "wt-replay-demo"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "eframe",
  "egui",
@@ -13530,7 +13530,7 @@ dependencies = [
 
 [[package]]
 name = "wt-web"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "eframe",
  "egui",
