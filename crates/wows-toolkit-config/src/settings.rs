@@ -96,6 +96,10 @@ pub struct ReplaySettings {
     /// Whether the replay inspector's chat is collapsed to its header.
     #[serde(default)]
     pub chat_collapsed: bool,
+    /// Whether the replay renderer's drawing tools are pinned above the map rather than kept in a
+    /// popover on the transport.
+    #[serde(default = "default_bool::<true>")]
+    pub drawing_tools_pinned: bool,
     /// Hovering a replay row parses that replay in the background to build a
     /// looping preview. Off is for machines where that read is expensive.
     #[serde(default = "default_bool::<true>")]
@@ -139,6 +143,7 @@ impl Default for ReplaySettings {
             grouping: ReplayGrouping::default(),
             listing_collapsed: false,
             chat_collapsed: false,
+            drawing_tools_pinned: true,
             enable_replay_previews: true,
             anonymize_player_names: false,
             group_win_rate_all_modes: false,
@@ -362,6 +367,15 @@ mod tests {
         let parsed: ReplaySettings = serde_json::from_str(legacy).expect("legacy settings should parse");
         assert!(parsed.enable_replay_previews);
         assert!(ReplaySettings::default().enable_replay_previews);
+    }
+
+    #[test]
+    fn drawing_tools_pinned_defaults_on_and_survives_a_missing_field() {
+        // Settings from before the tools could be put away load with them pinned, as they were.
+        let legacy = r#"{"show_entity_id":false,"show_observed_damage":false}"#;
+        let parsed: ReplaySettings = serde_json::from_str(legacy).expect("legacy settings should parse");
+        assert!(parsed.drawing_tools_pinned);
+        assert!(ReplaySettings::default().drawing_tools_pinned);
     }
 
     #[test]

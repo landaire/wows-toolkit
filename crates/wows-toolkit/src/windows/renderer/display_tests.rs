@@ -1559,9 +1559,11 @@ fn a_ship_card_clears_its_icon_when_zoomed_in() {
     open_ship_events(&mut window, session, SHIP_POSITION);
 
     let (card, ship, icon_half, _) = card_and_ship(&window, session, SHIP_POSITION);
+    // Layout snaps the card to whole pixels, which can land it up to a pixel off its anchor.
+    let snap = 1.0;
     assert!(icon_half > 16.0, "the icon is drawn large at 3x: {icon_half}");
-    assert!(card.left >= ship.x + icon_half, "the card clears the icon: {card:?} for a ship at {ship:?}");
-    assert!(card.top <= ship.y - icon_half, "level with the icon's top: {card:?} for a ship at {ship:?}");
+    assert!(card.left + snap >= ship.x + icon_half, "the card clears the icon: {card:?} for a ship at {ship:?}");
+    assert!(card.top <= ship.y - icon_half + snap, "level with the icon's top: {card:?} for a ship at {ship:?}");
 }
 
 /// A card opened from the map narrows to fit a map too narrow for its full width.

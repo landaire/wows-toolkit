@@ -1385,6 +1385,7 @@ fn DrawTools(model: BoardModel) -> impl IntoView {
             if move || locked.get() {
                 AppIcon(glyph = Glyph::Lock, attr:data-testid = "tactics-locked")
             } else {}
+            SelectButton(model = model, locked = locked)
             for tool in move || BoardTool::ALL.to_vec(), key = |tool: &BoardTool| *tool as u8 {
                 ToolButton(model = model, tool = tool, locked = locked)
             }
@@ -1484,6 +1485,35 @@ fn DrawTools(model: BoardModel) -> impl IntoView {
                     {t!("ui-tactics-clear_drawing").into_owned()}
                 }
             } else {}
+        }
+    }
+}
+
+/// Puts the tool in hand down, as Escape does, so a press on the board picks rather than draws.
+#[component]
+fn SelectButton(model: BoardModel, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+    let chosen = Memo::new(move |_| model.with(|board| !board.has_tool()));
+    let label = t!("ui-renderer-annotations-tool_select").into_owned();
+
+    view! {
+        Tip(tip = label.clone()) {
+            Button(
+                variant = ButtonVariant::Ghost,
+                size = ButtonSize::IconSm,
+                disabled = locked,
+                a11y:label = label,
+                attr:data-chosen = move || chosen.get().then(|| "tactics-tool-select".to_owned()),
+                attr:data-testid = "tactics-tool-select",
+                on:click = move |_| {
+                    model.update(|board| {
+                        if board.has_tool() {
+                            board.set_tool(Tool::None);
+                        }
+                    });
+                }
+            ) {
+                AppIcon(glyph = Glyph::MousePointer)
+            }
         }
     }
 }

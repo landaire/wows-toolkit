@@ -1850,6 +1850,8 @@ ui-replay-renderer-pause = Pozastavit
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Kreslicí nástroje
+ui-renderer-annotations-pin = Připnout kreslicí nástroje
+ui-renderer-annotations-unpin = Odepnout kreslicí nástroje
 ui-renderer-annotations-undo = Zpět
 ui-renderer-annotations-redo = Znovu
 ui-renderer-annotations-ship_hint = Najít loď

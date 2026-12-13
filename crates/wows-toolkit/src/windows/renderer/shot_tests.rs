@@ -157,14 +157,11 @@ fn the_drawing_tools_on_a_real_replay() {
     use wt_collab_client::types::Annotation;
 
     let Some((mut window, session)) = open(ThemeChoice::Dark, TAB_SIZE, false) else { return };
-    let toggle = window.by_test_id("replay-renderer-tools-toggle").expect("the tools control is drawn");
-    window.click(toggle).expect("the tools control has a box");
-    run_in_real_time(&mut window);
+    // Pinned, as the tools open with no settings saved.
     let circle = window.by_test_id("replay-renderer-tool-circle").expect("the circle is offered");
     window.click(circle).expect("the circle has a box");
     run_in_real_time(&mut window);
-    println!("{}", save_shot(&mut window, "renderer-tools").display());
-    window.click(toggle).expect("the tools control has a box");
+    println!("{}", save_shot(&mut window, "renderer-tools-bar").display());
 
     session.annotate(|annotator, link| {
         annotator.take_up(Tool::None);
@@ -188,14 +185,30 @@ fn the_drawing_tools_on_a_real_replay() {
     }
     println!("{}", save_shot(&mut window, "renderer-shape-edit").display());
 
-    // The halo stays under the picked circle while the custom ink picker is open over the tools.
+    // The halo stays under the picked circle while the custom ink picker is open under the bar.
     session.annotate(|annotator, _| annotator.set_ink([0x12, 0x9a, 0xd0, 0xff]));
-    window.click(toggle).expect("the tools control has a box");
-    run_in_real_time(&mut window);
     let custom = window.by_test_id("replay-renderer-ink-custom").expect("the custom ink is offered");
     window.click(custom).expect("the custom ink has a box");
     run_in_real_time(&mut window);
     println!("{}", save_shot(&mut window, "renderer-custom-ink").display());
+    drop(window);
+
+    // A placed ship picked out names itself on a second line of the bar.
+    let Some((mut window, session)) = open(ThemeChoice::Dark, POPPED_OUT_SIZE, true) else { return };
+    session.annotate(|annotator, link| {
+        link.add_annotation(Annotation::Ship {
+            pos: [400.0, 400.0],
+            yaw: 0.0,
+            species: "Destroyer".to_owned(),
+            friendly: true,
+            config: None,
+        });
+        annotator.pick_at(link, [400.0, 400.0], false);
+    });
+    for _ in 0..5 {
+        run_in_real_time(&mut window);
+    }
+    println!("{}", save_shot(&mut window, "renderer-tools-bar-popped-out").display());
 }
 
 #[test]

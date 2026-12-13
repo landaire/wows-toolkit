@@ -1592,6 +1592,8 @@ ui-replay-renderer-pause = Duraklat
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Çizim Araçları
+ui-renderer-annotations-pin = Çizim araçlarını sabitle
+ui-renderer-annotations-unpin = Çizim araçlarının sabitlemesini kaldır
 ui-renderer-annotations-undo = Geri Al
 ui-renderer-annotations-redo = Yinele
 ui-renderer-annotations-ship_hint = Gemi bul

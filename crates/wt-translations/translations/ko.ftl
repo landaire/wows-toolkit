@@ -1626,6 +1626,8 @@ ui-replay-renderer-pause = 일시 정지
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = 그리기 도구
+ui-renderer-annotations-pin = 그리기 도구 고정
+ui-renderer-annotations-unpin = 그리기 도구 고정 해제
 ui-renderer-annotations-undo = 실행 취소
 ui-renderer-annotations-redo = 다시 실행
 ui-renderer-annotations-ship_hint = 함선 찾기

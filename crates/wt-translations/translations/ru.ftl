@@ -1937,6 +1937,8 @@ ui-replay-renderer-pause = Пауза
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Инструменты рисования
+ui-renderer-annotations-pin = Закрепить инструменты рисования
+ui-renderer-annotations-unpin = Открепить инструменты рисования
 ui-renderer-annotations-undo = Отменить
 ui-renderer-annotations-redo = Повторить
 ui-renderer-annotations-ship_hint = Найти корабль

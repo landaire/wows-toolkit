@@ -1632,6 +1632,8 @@ ui-replay-renderer-pause = 一時停止
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = 描画ツール
+ui-renderer-annotations-pin = 描画ツールを固定
+ui-renderer-annotations-unpin = 描画ツールの固定を解除
 ui-renderer-annotations-undo = 元に戻す
 ui-renderer-annotations-redo = やり直す
 ui-renderer-annotations-ship_hint = 艦船を検索

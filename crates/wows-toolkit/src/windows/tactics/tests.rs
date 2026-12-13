@@ -206,6 +206,20 @@ fn a_tool_button_takes_its_tool_up_and_puts_it_down() {
     assert!(!board.chosen(&line));
 }
 
+/// The selector is shown taken up while no tool is in hand, and a press of it puts down the one
+/// that is.
+#[test]
+fn the_selector_puts_the_tool_down() {
+    let mut board = BoardWindow::open();
+    assert!(board.chosen("tactics-tool-select"), "nothing is in hand at first");
+    let circle = tool_id(BoardTool::Circle);
+    board.press(&circle);
+    assert!(!board.chosen("tactics-tool-select"));
+    board.press("tactics-tool-select");
+    assert!(!board.chosen(&circle), "the circle was put down");
+    assert!(board.chosen("tactics-tool-select"));
+}
+
 /// The chords reach the board with nothing focused, and Escape puts the tool down.
 #[test]
 fn the_chords_take_up_tools() {
@@ -247,7 +261,7 @@ fn the_toolbar_follows_the_egui_order() {
     };
     let in_order = |ids: &[String]| ids.windows(2).all(|pair| left(&pair[0]) < left(&pair[1]));
 
-    let tools: Vec<String> = [
+    let mut tools: Vec<String> = [
         BoardTool::Arrow,
         BoardTool::Freehand,
         BoardTool::Line,
@@ -261,6 +275,7 @@ fn the_toolbar_follows_the_egui_order() {
     .into_iter()
     .map(tool_id)
     .collect();
+    tools.insert(0, "tactics-tool-select".to_owned());
     assert!(in_order(&tools), "the tools read left to right as egui's do");
 
     let inks: Vec<String> = ["white", "gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"]

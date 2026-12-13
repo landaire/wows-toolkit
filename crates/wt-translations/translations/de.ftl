@@ -1840,6 +1840,8 @@ ui-replay-renderer-pause = Pause
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Zeichenwerkzeuge
+ui-renderer-annotations-pin = Zeichenwerkzeuge anheften
+ui-renderer-annotations-unpin = Zeichenwerkzeuge lösen
 ui-renderer-annotations-undo = Rückgängig
 ui-renderer-annotations-redo = Wiederholen
 ui-renderer-annotations-ship_hint = Schiff suchen

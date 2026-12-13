@@ -1638,6 +1638,8 @@ ui-replay-renderer-pause = 暫停
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = 繪圖工具
+ui-renderer-annotations-pin = 釘選繪圖工具
+ui-renderer-annotations-unpin = 取消釘選繪圖工具
 ui-renderer-annotations-undo = 復原
 ui-renderer-annotations-redo = 重做
 ui-renderer-annotations-ship_hint = 尋找艦船

@@ -1813,6 +1813,8 @@ ui-replay-renderer-pause = Pausa
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Strumenti di disegno
+ui-renderer-annotations-pin = Fissa gli strumenti di disegno
+ui-renderer-annotations-unpin = Sblocca gli strumenti di disegno
 ui-renderer-annotations-undo = Annulla
 ui-renderer-annotations-redo = Ripeti
 ui-renderer-annotations-ship_hint = Trova una nave

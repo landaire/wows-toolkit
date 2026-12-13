@@ -1846,6 +1846,8 @@ ui-replay-renderer-pause = Pauze
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Tekengereedschap
+ui-renderer-annotations-pin = Tekengereedschap vastzetten
+ui-renderer-annotations-unpin = Tekengereedschap losmaken
 ui-renderer-annotations-undo = Ongedaan maken
 ui-renderer-annotations-redo = Opnieuw
 ui-renderer-annotations-ship_hint = Zoek een schip

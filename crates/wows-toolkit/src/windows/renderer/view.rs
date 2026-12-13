@@ -72,7 +72,11 @@ use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::session::Status;
 use crate::windows::renderer::ship_menu::ShipMenuViewProps;
 use crate::windows::renderer::timeline::TimelinePopoverProps;
+use crate::windows::renderer::tools::ChooserState;
+use crate::windows::renderer::tools::PinnedShipChooserProps;
+use crate::windows::renderer::tools::ToolsBarProps;
 use crate::windows::renderer::tools::ToolsPopoverProps;
+use crate::windows::renderer::tools::tools_pinned;
 
 const SHEET: &str = "wt-renderer";
 
@@ -204,6 +208,8 @@ pub fn ReplayRenderer(session: RendererSession) -> impl IntoView {
         }),
         Status::Ready(_) => AnyView::new(view! { MapArea(session = session, map = map, root = root) }),
     };
+    let pinned = tools_pinned();
+    let chooser = ChooserState::new(session);
 
     let viewport = view! {
         column(
@@ -221,10 +227,16 @@ pub fn ReplayRenderer(session: RendererSession) -> impl IntoView {
             on:key_up = move |ev| session.ctrl_held.set(ev.modifiers.primary()),
             on:focus_out = move |_| session.ctrl_held.set(false)
         ) {
+            Show(when = move || pinned.get() && session.is_ready()) {
+                ToolsBar(session = session, chooser = chooser)
+            }
             row(class = "wt-renderer__body") {
                 {body}
+                Show(when = move || pinned.get() && session.is_ready()) {
+                    PinnedShipChooser(session = session, chooser = chooser)
+                }
             }
-            Transport(session = session)
+            Transport(session = session, tools_pinned = pinned, chooser = chooser)
             ShipMenuView(session = session)
             ExportNotice(session = session)
         }
@@ -425,9 +437,14 @@ fn PlayButton(session: RendererSession, refused: Signal<bool, LocalStorage>) -> 
     }
 }
 
-/// The scrubber, and the row of controls under it.
+/// The scrubber, and the row of controls under it. The drawing tools are offered there only while
+/// they are not pinned above the map.
 #[component]
-fn Transport(session: RendererSession) -> impl IntoView {
+fn Transport(
+    session: RendererSession,
+    tools_pinned: Signal<bool, LocalStorage>,
+    chooser: ChooserState,
+) -> impl IntoView {
     let ready = move || session.is_ready();
     let refused = Signal::derive_local(move || !ready());
     let export_refused =
@@ -551,7 +568,9 @@ fn Transport(session: RendererSession) -> impl IntoView {
                         test_id = "replay-renderer-export", disabled = export_refused,
                         on_press = UnsyncCallback::new(move |()| export_asking_first(session, ExportTarget::File)))
                 }
-                ToolsPopover(session = session)
+                Show(when = move || !tools_pinned.get()) {
+                    ToolsPopover(session = session, chooser = chooser)
+                }
                 OptionsPopover(session = session)
                 TimelinePopover(session = session)
                 Show(when = move || !session.popped_out.get()) {

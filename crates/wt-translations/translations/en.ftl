@@ -1774,6 +1774,8 @@ ui-renderer-controls-speed = Playback speed
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Drawing Tools
+ui-renderer-annotations-pin = Pin drawing tools
+ui-renderer-annotations-unpin = Unpin drawing tools
 ui-renderer-annotations-undo = Undo
 ui-renderer-annotations-redo = Redo
 ui-renderer-annotations-ship_hint = Find a ship

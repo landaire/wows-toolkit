@@ -1638,6 +1638,8 @@ ui-replay-renderer-pause = หยุดชั่วคราว
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = เครื่องมือวาด
+ui-renderer-annotations-pin = ปักหมุดเครื่องมือวาด
+ui-renderer-annotations-unpin = เลิกปักหมุดเครื่องมือวาด
 ui-renderer-annotations-undo = เลิกทำ
 ui-renderer-annotations-redo = ทำซ้ำ
 ui-renderer-annotations-ship_hint = ค้นหาเรือ

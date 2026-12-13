@@ -1806,6 +1806,8 @@ ui-replay-renderer-pause = Pausar
 
 ## ui.renderer.annotations
 ui-renderer-annotations-title = Herramientas de dibujo
+ui-renderer-annotations-pin = Fijar herramientas de dibujo
+ui-renderer-annotations-unpin = Desfijar herramientas de dibujo
 ui-renderer-annotations-undo = Deshacer
 ui-renderer-annotations-redo = Rehacer
 ui-renderer-annotations-ship_hint = Buscar un barco

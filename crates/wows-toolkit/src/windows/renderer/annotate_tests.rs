@@ -44,13 +44,21 @@ use zgui::vocab::NamedKey;
 use zgui::vocab::Toggled;
 
 use crate::services::Services;
+use crate::shell::settings::tests::test_settings;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::view::ReplayRendererProps;
 
-/// A renderer over an empty two-frame battle, with the services a window has.
+/// A renderer over an empty two-frame battle, with the services a window has. With `pinned` the
+/// settings are loaded, with the drawing tools pinned or not; without, none are and the tools
+/// are pinned as the fallback.
 #[component]
-fn Mounted(opened: Rc<Cell<Option<RendererSession>>>) -> impl IntoView {
-    Services::provide(None);
+fn Mounted(opened: Rc<Cell<Option<(RendererSession, Services)>>>, pinned: Option<bool>, width: f32) -> impl IntoView {
+    let services = Services::provide(None);
+    if let Some(pinned) = pinned {
+        let mut adopted = test_settings();
+        adopted.replay.drawing_tools_pinned = pinned;
+        services.settings.adopt_unsaved(adopted);
+    }
     let track = Track {
         frames: vec![Vec::new(); 2],
         clocks: vec![GameClock(0.0), GameClock(30.0)],
@@ -65,11 +73,11 @@ fn Mounted(opened: Rc<Cell<Option<RendererSession>>>) -> impl IntoView {
         map_origin: DEFAULT_MAP_ORIGIN,
     };
     let session = RendererSession::ready_for_test(track);
-    opened.set(Some(session));
+    opened.set(Some((session, services)));
 
     // A tab gives the renderer the room it fills.
     view! {
-        column(style:width = "1400px", style:height = "900px") {
+        column(style:width = format!("{width}px"), style:height = "900px") {
             ReplayRenderer(session = session)
         }
     }
@@ -78,16 +86,34 @@ fn Mounted(opened: Rc<Cell<Option<RendererSession>>>) -> impl IntoView {
 /// Opens the renderer wide enough that the whole transport is on screen, with a frame placed on
 /// the map as a draw would place one.
 fn open() -> (HeadlessWindow, RendererSession) {
+    let (window, session, _services) = open_with(None);
+
+    (window, session)
+}
+
+/// [`open`], with the settings loaded and the drawing tools pinned or not when `pinned` says.
+fn open_with(pinned: Option<bool>) -> (HeadlessWindow, RendererSession, Services) {
+    open_in(1400.0, pinned)
+}
+
+/// [`open_with`] in a window `width` wide, as a docked panel can be.
+fn open_in(width: f32, pinned: Option<bool>) -> (HeadlessWindow, RendererSession, Services) {
     let opened = Rc::new(Cell::new(None));
     let mounted = Rc::clone(&opened);
-    let mut window =
-        HeadlessWindow::open(HeadlessOptions::new(WindowSize { width: 1400.0, height: 900.0 }), move || {
-            view! { Mounted(opened = Rc::clone(&mounted)) }
-        })
-        .expect("the renderer opens headlessly");
-    let session = opened.get().expect("the renderer was built");
+    let mut window = HeadlessWindow::open(HeadlessOptions::new(WindowSize { width, height: 900.0 }), move || {
+        view! { Mounted(opened = Rc::clone(&mounted), pinned = pinned, width = width) }
+    })
+    .expect("the renderer opens headlessly");
+    let (session, services) = opened.get().expect("the renderer was built");
     session.frame_size.set(Some(FrameSize { width: MINIMAP_SIZE, height: MINIMAP_SIZE + HUD_HEIGHT }));
     settle(&mut window);
+
+    (window, session, services)
+}
+
+/// Opens the renderer with the drawing tools put away in the transport's popover.
+fn open_unpinned() -> (HeadlessWindow, RendererSession) {
+    let (window, session, _services) = open_with(Some(false));
 
     (window, session)
 }
@@ -126,42 +152,88 @@ fn corner(window: &HeadlessWindow, id: &str) -> (f32, f32) {
     (bounds.origin.x.0, bounds.origin.y.0)
 }
 
-/// With nobody connected the tools still open, a line dragged on the map is kept, and undo takes
-/// it back.
+/// With nobody connected the tools are still offered, pinned above the map, a line dragged on the
+/// map is kept, and undo takes it back.
 #[test]
 fn the_tools_draw_and_undo_without_a_session() {
     let (mut window, session) = open();
     let drawn = || session.collab.with_untracked(CollabLink::annotation_count);
     assert!(!session.collab.with_untracked(CollabLink::is_active), "nobody is connected");
-    let toggle = window.by_test_id("replay-renderer-tools-toggle").expect("the tools control is drawn");
-    assert_eq!(window.a11y(toggle).map(|state| state.disabled), Some(false), "offered with no session");
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_some(), "the tools are pinned");
+    assert!(window.by_test_id("replay-renderer-tools-toggle").is_none(), "so the transport does not offer them");
+    let line = window.by_test_id("replay-renderer-tool-line").expect("the line is offered");
+    assert_eq!(window.a11y(line).map(|state| state.disabled), Some(false), "offered with no session");
 
-    click(&mut window, "replay-renderer-tools-toggle");
-    assert!(window.by_test_id("replay-renderer-tools").is_some(), "the tools open");
     click(&mut window, "replay-renderer-tool-line");
-    click(&mut window, "replay-renderer-tools-toggle");
-    assert!(window.by_test_id("replay-renderer-tools").is_none(), "and close again");
-
     window.drag_from(window_point(session, (200.0, 200.0)), window_point(session, (320.0, 260.0)), 4);
     settle(&mut window);
     assert_eq!(drawn(), 1, "the line is kept on this end");
 
-    click(&mut window, "replay-renderer-tools-toggle");
     let undo = window.by_test_id("replay-renderer-annotations-undo").expect("undo is drawn");
     assert_eq!(window.a11y(undo).map(|state| state.disabled), Some(false), "the line can be taken back");
     click(&mut window, "replay-renderer-annotations-undo");
     assert_eq!(drawn(), 0, "and it was");
 }
 
-/// A tool, a ship to place and an ink chosen on the popover are what is in hand.
+/// Unpinned, the tools open and close on the transport's popover, and what is chosen there is in
+/// hand.
 #[test]
-fn choosing_on_the_popover_puts_it_in_hand() {
+fn the_popover_offers_the_tools_when_unpinned() {
+    let (mut window, session) = open_unpinned();
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_none(), "nothing is pinned above the map");
+    let toggle = window.by_test_id("replay-renderer-tools-toggle").expect("the tools control is drawn");
+    assert_eq!(window.a11y(toggle).map(|state| state.disabled), Some(false), "offered with no session");
+
+    click(&mut window, "replay-renderer-tools-toggle");
+    assert!(window.by_test_id("replay-renderer-tools").is_some(), "the tools open");
+    click(&mut window, "replay-renderer-tool-line");
+    assert_eq!(tool(session), Tool::Line);
+    click(&mut window, "replay-renderer-tools-toggle");
+    assert!(window.by_test_id("replay-renderer-tools").is_none(), "and close again");
+}
+
+/// The pin moves the tools between the bar above the map and the transport's popover, and the
+/// choice is the stored replay setting.
+#[test]
+fn the_pin_moves_the_tools_between_the_bar_and_the_popover() {
+    let (mut window, _session, services) = open_with(Some(true));
+    let stored = || services.settings.read_untracked(|settings| settings.replay.drawing_tools_pinned);
+    let pin = window.by_test_id("replay-renderer-tools-pin").expect("the bar has a pin");
+    assert_eq!(window.a11y(pin).and_then(|state| state.label), Some(t!("ui-renderer-annotations-unpin").into_owned()));
+
+    click(&mut window, "replay-renderer-tools-pin");
+    assert_eq!(stored(), Some(false), "unpinning is stored");
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_none(), "the bar is put away");
+    assert!(window.by_test_id("replay-renderer-tools-toggle").is_some(), "to the transport");
+
+    click(&mut window, "replay-renderer-tools-toggle");
+    let pin = window.by_test_id("replay-renderer-tools-pin").expect("the popover has a pin");
+    assert_eq!(window.a11y(pin).and_then(|state| state.label), Some(t!("ui-renderer-annotations-pin").into_owned()));
+    click(&mut window, "replay-renderer-tools-pin");
+    assert_eq!(stored(), Some(true), "pinning is stored");
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_some(), "the bar is back");
+    assert!(window.by_test_id("replay-renderer-tools-toggle").is_none());
+    assert!(window.by_test_id("replay-renderer-tools").is_none(), "and the popover went with its button");
+}
+
+/// The bar sits above the map, between the renderer's top and the map's.
+#[test]
+fn the_bar_is_pinned_above_the_map() {
+    let (window, _session) = open();
+    let bar = window.by_test_id("replay-renderer-tools-bar").expect("the bar is drawn");
+    let map = window.by_test_id("replay-renderer-viewport").expect("the map is drawn");
+    let (bar, map) = (window.bounds(bar).expect("a box"), window.bounds(map).expect("a box"));
+    assert!(bar.origin.y.0 + bar.size.height.0 <= map.origin.y.0 + 0.5, "above the map: {bar:?} then {map:?}");
+}
+
+/// A tool, a ship to place and an ink chosen on the bar are what is in hand.
+#[test]
+fn choosing_on_the_bar_puts_it_in_hand() {
     let (mut window, session) = open();
     let state = Arc::default();
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     session.set_collab(link);
     settle(&mut window);
-    click(&mut window, "replay-renderer-tools-toggle");
 
     click(&mut window, "replay-renderer-tool-arrow");
     assert_eq!(tool(session), Tool::Arrow);
@@ -192,7 +264,7 @@ fn choosing_on_the_popover_puts_it_in_hand() {
 /// Its rows wrap, so the order is read row by row.
 #[test]
 fn the_popover_follows_the_egui_order() {
-    let (mut window, _session) = open();
+    let (mut window, _session) = open_unpinned();
     click(&mut window, "replay-renderer-tools-toggle");
     let reading_order = |names: &[&str], prefix: &str| -> Vec<String> {
         let mut placed: Vec<((f32, f32), String)> = names
@@ -213,11 +285,85 @@ fn the_popover_follows_the_egui_order() {
     assert_eq!(reading_order(&inks, "replay-renderer-ink-"), inks, "the inks read as egui's presets do");
 }
 
+/// Every control on the bar, in egui's order: the selector, the ships for either side, the drawing
+/// tools with the eraser last, the inks, the nib, undo and Clear All, then the pin.
+fn bar_controls() -> Vec<String> {
+    let mut order: Vec<String> = vec!["replay-renderer-tool-select".to_owned()];
+    for side in ["friendly", "enemy"] {
+        order.extend(["DD", "CA", "BB", "CV", "SS"].map(|short| format!("replay-renderer-place-{side}-{short}")));
+    }
+    order.extend(
+        ["arrow", "freehand", "line", "circle", "rectangle", "triangle", "measure", "text", "eraser"]
+            .map(|name| format!("replay-renderer-tool-{name}")),
+    );
+    order.push("replay-renderer-ink-custom".to_owned());
+    order.extend(
+        ["white", "gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"]
+            .map(|name| format!("replay-renderer-ink-{name}")),
+    );
+    order.extend(
+        [
+            "replay-renderer-nib-thinner",
+            "replay-renderer-nib-thicker",
+            "replay-renderer-annotations-undo",
+            "replay-renderer-annotations-clear",
+            "replay-renderer-tools-pin",
+        ]
+        .map(str::to_owned),
+    );
+
+    order
+}
+
+/// The bar reads as egui's toolbar did. Its line wraps, so each control is after the one before it
+/// on the same line or on a later one.
+#[test]
+fn the_bar_follows_the_egui_order() {
+    let (window, _session) = open();
+    let middle = |id: &str| {
+        let element = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is drawn"));
+        let bounds = window.bounds(element).unwrap_or_else(|| panic!("{id} has a box"));
+        (bounds.origin.x.0, bounds.origin.y.0 + bounds.size.height.0 / 2.0)
+    };
+
+    for pair in bar_controls().windows(2) {
+        let ((left_x, left_y), (right_x, right_y)) = (middle(&pair[0]), middle(&pair[1]));
+        let same_line = (left_y - right_y).abs() < 4.0;
+        assert!(
+            (same_line && left_x < right_x) || right_y > left_y + 4.0,
+            "{} reads after {}: {right_x},{right_y} against {left_x},{left_y}",
+            pair[1],
+            pair[0]
+        );
+    }
+}
+
+/// In a panel docked narrower than a group of tools, the groups wrap within themselves: every
+/// control stays inside the bar.
+#[test]
+fn a_narrow_bar_wraps_without_overflowing() {
+    let (window, _session, _services) = open_in(240.0, None);
+    let bar = window.by_test_id("replay-renderer-tools-bar").expect("the bar is drawn");
+    let bar = window.bounds(bar).expect("the bar has a box");
+    let (bar_right, bar_bottom) = (bar.origin.x.0 + bar.size.width.0, bar.origin.y.0 + bar.size.height.0);
+    for id in bar_controls() {
+        let element = window.by_test_id(&id).unwrap_or_else(|| panic!("{id} is drawn"));
+        let bounds = window.bounds(element).unwrap_or_else(|| panic!("{id} has a box"));
+        let right = bounds.origin.x.0 + bounds.size.width.0;
+        let bottom = bounds.origin.y.0 + bounds.size.height.0;
+        assert!(
+            bounds.origin.x.0 >= bar.origin.x.0 - 0.5 && right <= bar_right + 0.5,
+            "{id} overflows: {bounds:?} in {bar:?}"
+        );
+        assert!(bottom <= bar_bottom + 0.5, "{id} is below the bar: {bounds:?} in {bar:?}");
+    }
+}
+
 /// Besides the swatches, any ink can be chosen on the popover's picker, which opens over the
 /// popover without closing it.
 #[test]
 fn a_custom_ink_is_chosen_on_the_picker() {
-    let (mut window, session) = open();
+    let (mut window, session) = open_unpinned();
     click(&mut window, "replay-renderer-tools-toggle");
     click(&mut window, "replay-renderer-ink-custom");
     assert!(window.by_test_id("replay-renderer-tools").is_some(), "the tools stay open under the picker");
@@ -237,7 +383,6 @@ fn a_custom_ink_is_chosen_on_the_picker() {
 #[test]
 fn a_second_press_of_a_shape_button_fills_it() {
     let (mut window, session) = open();
-    click(&mut window, "replay-renderer-tools-toggle");
 
     click(&mut window, "replay-renderer-tool-circle");
     assert_eq!(tool(session), Tool::Circle { filled: false });
@@ -256,7 +401,6 @@ fn a_second_press_of_a_shape_button_fills_it() {
 fn clear_all_takes_everything_and_undo_puts_it_back() {
     let (mut window, session) = open();
     let drawn = || session.collab.with_untracked(CollabLink::annotation_count);
-    click(&mut window, "replay-renderer-tools-toggle");
     let clear = window.by_test_id("replay-renderer-annotations-clear").expect("Clear All is drawn");
     assert_eq!(window.a11y(clear).map(|state| state.disabled), Some(true), "nothing to clear yet");
 
@@ -284,7 +428,6 @@ fn the_nib_steps_within_its_range() {
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     session.set_collab(link);
     settle(&mut window);
-    click(&mut window, "replay-renderer-tools-toggle");
 
     let opened_at = session.annotator.with_untracked(|annotator| annotator.drawing().width());
     click(&mut window, "replay-renderer-nib-thicker");
@@ -308,7 +451,6 @@ fn undo_takes_back_what_was_drawn() {
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     session.set_collab(link);
     settle(&mut window);
-    click(&mut window, "replay-renderer-tools-toggle");
 
     let undo = window.by_test_id("replay-renderer-annotations-undo").expect("undo is drawn");
     assert_eq!(window.a11y(undo).map(|state| state.disabled), Some(true), "nothing to undo yet");
@@ -595,11 +737,8 @@ fn a_peer_cursor_appears_where_it_points() {
     assert!(window.by_test_id("replay-renderer-peer-ping-7").is_none(), "a finished ripple is not drawn");
 }
 
-/// Picking a placed ship out on the map puts its rotation handle above it and the chooser that
-/// names it on the popover.
-#[test]
-fn a_picked_ship_gets_a_handle_and_a_chooser() {
-    let (mut window, session) = open();
+/// Sets a link on `session` with one enemy cruiser placed at (300, 400), for a test to pick.
+fn link_with_a_ship(session: RendererSession) {
     let state = Arc::default();
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     state.lock().current_annotation_sync = Some(AnnotationSyncState {
@@ -614,13 +753,23 @@ fn a_picked_ship_gets_a_handle_and_a_chooser() {
         owners: vec![3],
     });
     session.set_collab(link);
+}
+
+/// Picking a placed ship out on the map puts its rotation handle above it and the chooser that
+/// names it under the bar, over the map rather than pushing it down. Escape in its search empties
+/// it, and in the empty search puts the pick down.
+#[test]
+fn a_picked_ship_gets_a_handle_and_a_chooser() {
+    let (mut window, session) = open();
+    link_with_a_ship(session);
     settle(&mut window);
-    click(&mut window, "replay-renderer-tools-toggle");
     assert!(window.by_test_id("replay-renderer-ship-chooser").is_none(), "nothing to name until a ship is picked");
     assert!(window.by_test_id("replay-renderer-rotation-handle").is_none());
-
-    click(&mut window, "replay-renderer-tools-toggle");
-    assert!(window.by_test_id("replay-renderer-tools").is_none(), "the tools close again");
+    let map_box = |window: &HeadlessWindow| {
+        let map = window.by_test_id("replay-renderer-viewport").expect("the map is drawn");
+        window.bounds(map).expect("the map has a box")
+    };
+    let map_before = map_box(&window);
 
     // Picked as a click on the map picks; the map's own click handling is the view's to test.
     session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
@@ -631,10 +780,14 @@ fn a_picked_ship_gets_a_handle_and_a_chooser() {
     assert!(top < ship.y.0, "the handle sits above the ship: {top} against {}", ship.y.0);
     assert!((left + HANDLE_RADIUS - ship.x.0).abs() < 2.0, "over its middle: {left} against {}", ship.x.0);
 
-    click(&mut window, "replay-renderer-tools-toggle");
     assert!(window.by_test_id("replay-renderer-ship-chooser").is_some(), "the chooser is up");
     assert!(window.by_label(&t!("ui-renderer-annotations-no_ship")).is_some(), "saying no ship is chosen yet");
     assert!(window.by_label(&t!("ui-renderer-annotations-ship_hint")).is_some(), "with a search to find one by");
+    assert_eq!(map_box(&window), map_before, "the chooser leaves the map where it was");
+    let bar = window.by_test_id("replay-renderer-tools-bar").expect("the bar is drawn");
+    let bar = window.bounds(bar).expect("the bar has a box");
+    let (_, chooser_top) = corner(&window, "replay-renderer-ship-chooser");
+    assert!(chooser_top >= bar.origin.y.0 + bar.size.height.0 - 0.5, "under the bar: {chooser_top} against {bar:?}");
 
     let search = window.by_test_id("replay-renderer-ship-search").expect("the search is drawn");
     let typed = |window: &mut HeadlessWindow| window.a11y(search).and_then(|state| state.value).unwrap_or_default();
@@ -645,10 +798,109 @@ fn a_picked_ship_gets_a_handle_and_a_chooser() {
     window.press_key(NamedKey::Escape, Modifiers::NONE);
     settle(&mut window);
     assert_eq!(typed(&mut window), "", "Escape empties the search");
+    assert!(window.by_test_id("replay-renderer-ship-chooser").is_some(), "and leaves the pick");
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert!(window.by_test_id("replay-renderer-ship-chooser").is_none(), "Escape in the empty search puts it down");
+}
+
+/// Unpinned, the chooser is on the popover: Escape in its search empties it and leaves the
+/// popover open, and in the empty search closes it.
+#[test]
+fn the_popover_chooser_empties_before_it_closes() {
+    let (mut window, session) = open_unpinned();
+    link_with_a_ship(session);
+    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    settle(&mut window);
+    click(&mut window, "replay-renderer-tools-toggle");
+    assert!(window.by_test_id("replay-renderer-ship-chooser").is_some(), "the chooser is up");
+
+    let search = window.by_test_id("replay-renderer-ship-search").expect("the search is drawn");
+    let typed = |window: &mut HeadlessWindow| window.a11y(search).and_then(|state| state.value).unwrap_or_default();
+    click(&mut window, "replay-renderer-ship-search");
+    window.type_text("yam");
+    settle(&mut window);
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert_eq!(typed(&mut window), "", "Escape empties the search");
     assert!(window.by_test_id("replay-renderer-tools").is_some(), "and leaves the tools open");
     window.press_key(NamedKey::Escape, Modifiers::NONE);
     settle(&mut window);
     assert!(window.by_test_id("replay-renderer-tools").is_none(), "Escape in the empty search closes them");
+}
+
+/// Keys typed into the bar's ship search stay with it, although the bar is inside the renderer:
+/// a space does not start playback and the undo chord does not take back a drawing.
+#[test]
+fn typing_in_the_bar_ship_search_keeps_the_keys() {
+    let (mut window, session) = open();
+    link_with_a_ship(session);
+    session.annotate(|annotator, link| {
+        annotator.take_up(Tool::Line);
+        annotator.stroke(link, Stroke::Began { at: [100.0, 100.0] });
+        annotator.stroke(link, Stroke::Ended { at: [200.0, 100.0] });
+        annotator.take_up(Tool::None);
+        annotator.pick_at(link, [300.0, 400.0], false);
+    });
+    settle(&mut window);
+    click(&mut window, "replay-renderer-ship-search");
+
+    window.type_text("a b");
+    settle(&mut window);
+    let search = window.by_test_id("replay-renderer-ship-search").expect("the search is drawn");
+    assert_eq!(
+        window.a11y(search).and_then(|state| state.value),
+        Some("a b".to_owned()),
+        "the search has the keyboard"
+    );
+    assert!(!session.playback.with_untracked(|playback| playback.is_playing()), "playback did not start");
+
+    window.press_character('z', Modifiers::PRIMARY);
+    settle(&mut window);
+    assert!(session.annotator.with_untracked(|annotator| annotator.can_undo()), "the drawing stands");
+}
+
+/// What is typed in the ship search stays as the pin moves the tools to the popover, and is
+/// emptied once the pick is put down and a ship picked again.
+#[test]
+fn the_ship_search_survives_the_pin_but_not_a_new_pick() {
+    let (mut window, session, _services) = open_with(Some(true));
+    link_with_a_ship(session);
+    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    settle(&mut window);
+    click(&mut window, "replay-renderer-ship-search");
+    window.type_text("yam");
+    settle(&mut window);
+    let typed = |window: &mut HeadlessWindow| {
+        let search = window.by_test_id("replay-renderer-ship-search").expect("the search is drawn");
+        window.a11y(search).and_then(|state| state.value).unwrap_or_default()
+    };
+
+    click(&mut window, "replay-renderer-tools-pin");
+    click(&mut window, "replay-renderer-tools-toggle");
+    assert_eq!(typed(&mut window), "yam", "the popover's search holds what was typed on the bar");
+
+    session.annotate(|annotator, _| annotator.escape());
+    settle(&mut window);
+    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    settle(&mut window);
+    assert_eq!(typed(&mut window), "", "a fresh pick starts with an empty search");
+}
+
+/// A custom ink picker open as the host locks what is drawn closes.
+#[test]
+fn locking_closes_an_open_ink_picker() {
+    let (mut window, session) = open();
+    let state = Arc::default();
+    let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
+    session.set_collab(link);
+    settle(&mut window);
+    click(&mut window, "replay-renderer-ink-custom");
+    assert!(window.by_label("Hex").is_some(), "the picker is open");
+
+    state.lock().permissions.annotations_locked = true;
+    settle(&mut window);
+    assert!(window.by_label("Hex").is_none(), "the lock closes it");
 }
 
 /// A click with the primary modifier held adds to what is picked, as the shortcut sheet says; a
@@ -750,11 +1002,12 @@ fn the_edit_popup_moves_a_ship_to_the_other_side() {
     assert!(matches!(side, Some(Annotation::Ship { friendly: false, .. })), "moved to the enemy: {side:?}");
 }
 
-/// While the host has locked the drawing the tools are refused and say why, and a drag with a
-/// tool in hand draws nothing.
+/// While the host has locked the drawing the bar stays, its tools refused, with a lock saying why,
+/// and a drag with a tool in hand draws nothing. Unpinned, the popover's button shows the lock and
+/// still opens, on the tools refused and the pin offered, so the tools can be pinned again.
 #[test]
 fn locked_annotations_refuse_the_tools() {
-    let (mut window, session) = open();
+    let (mut window, session, _services) = open_with(Some(true));
     let state = Arc::default();
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     state.lock().permissions.annotations_locked = true;
@@ -762,14 +1015,46 @@ fn locked_annotations_refuse_the_tools() {
     session.take_up(Tool::Line);
     settle(&mut window);
 
-    let toggle = window.by_test_id("replay-renderer-tools-toggle").expect("the tools control is drawn");
-    let shown = window.a11y(toggle).expect("the control is described");
-    assert!(shown.disabled, "refused while locked");
-    assert_eq!(shown.label, Some(t!("ui-renderer-annotations-locked").into_owned()), "and says why");
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_some(), "the bar stays");
+    let lock = window.by_test_id("replay-renderer-tools-locked").expect("the bar shows the lock");
+    assert_eq!(
+        window.a11y(lock).and_then(|state| state.label),
+        Some(t!("ui-renderer-annotations-locked").into_owned())
+    );
+    for refused in [
+        "replay-renderer-tool-select",
+        "replay-renderer-tool-line",
+        "replay-renderer-place-friendly-DD",
+        "replay-renderer-ink-custom",
+        "replay-renderer-ink-red",
+        "replay-renderer-nib-thicker",
+        "replay-renderer-annotations-undo",
+        "replay-renderer-annotations-clear",
+    ] {
+        let control = window.by_test_id(refused).unwrap_or_else(|| panic!("{refused} is drawn"));
+        assert_eq!(window.a11y(control).map(|state| state.disabled), Some(true), "{refused} is refused");
+    }
+    let ink = session.annotator.with_untracked(|annotator| annotator.drawing().color());
+    click(&mut window, "replay-renderer-ink-red");
+    assert_eq!(session.annotator.with_untracked(|annotator| annotator.drawing().color()), ink, "the ink stays");
 
     window.drag_from(window_point(session, (200.0, 200.0)), window_point(session, (320.0, 260.0)), 4);
     settle(&mut window);
     assert_eq!(session.collab.with_untracked(CollabLink::annotation_count), 0, "nothing was drawn");
+
+    click(&mut window, "replay-renderer-tools-pin");
+    let toggle = window.by_test_id("replay-renderer-tools-toggle").expect("the tools control is drawn");
+    let shown = window.a11y(toggle).expect("the control is described");
+    assert!(!shown.disabled, "the popover still opens while locked");
+    assert_eq!(shown.label, Some(t!("ui-renderer-annotations-locked").into_owned()), "and says why");
+
+    click(&mut window, "replay-renderer-tools-toggle");
+    let line = window.by_test_id("replay-renderer-tool-line").expect("the popover holds the tools");
+    assert_eq!(window.a11y(line).map(|state| state.disabled), Some(true), "refused inside");
+    let pin = window.by_test_id("replay-renderer-tools-pin").expect("the popover has the pin");
+    assert_eq!(window.a11y(pin).map(|state| state.disabled), Some(false), "which is offered");
+    click(&mut window, "replay-renderer-tools-pin");
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_some(), "and pins the tools again");
 }
 
 /// With the text tool in hand a click on the map opens a field there, focused; the words typed in
@@ -786,10 +1071,8 @@ fn the_text_tool_places_what_is_typed() {
                 .collect::<Vec<_>>()
         })
     };
-    click(&mut window, "replay-renderer-tools-toggle");
     click(&mut window, "replay-renderer-tool-text");
     assert_eq!(tool(session), Tool::Text);
-    click(&mut window, "replay-renderer-tools-toggle");
     assert!(window.by_test_id("replay-renderer-text-entry").is_none(), "no field until the map is clicked");
 
     window.click_at(window_point(session, (300.0, 300.0)));
