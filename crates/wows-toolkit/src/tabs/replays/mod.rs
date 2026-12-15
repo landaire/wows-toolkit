@@ -13,6 +13,7 @@ mod offer;
 pub mod panel;
 mod rating_hover;
 mod session_stats;
+mod share;
 mod sharing;
 mod stats_card;
 pub mod table;
@@ -296,6 +297,7 @@ fn on_browser_event(workspace: ReplayWorkspace, arrivals: Arrivals, offer: GameD
             batch::render_many(workspace, paths, BatchTarget::Clipboard);
         }
         ReplayBrowserEvent::GenerateStatsCard(paths) => stats_card::create(workspace, paths),
+        ReplayBrowserEvent::ShareOnShipBuilds(path) => share::ask(workspace, path),
         ReplayBrowserEvent::SessionStats { paths, replace } => session_stats::record(workspace, paths, replace),
         ReplayBrowserEvent::ReplayAppeared { path, battle, followed, folder } => {
             arrivals.appeared(workspace, path, &battle, followed, folder);

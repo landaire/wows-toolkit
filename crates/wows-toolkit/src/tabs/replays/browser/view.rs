@@ -950,6 +950,7 @@ fn leaf_menu(shell: Shell, listing: Listing, events: BrowserEvents, path: &Path)
         {item(None, t!("ui-collab-open").into_owned(), ReplayBrowserEvent::Open(path.clone()))}
         {item(Some(Glyph::AppWindow), t!("ui-replay-context-open_in_new_tab").into_owned(), ReplayBrowserEvent::OpenInNewTab(path.clone()))}
         {item(Some(Glyph::Play), t!("ui-replay-context-render_replay").into_owned(), ReplayBrowserEvent::RenderReplay(path.clone()))}
+        {item(Some(Glyph::SquareArrowOutUpRight), t!("ui-replay-context-share_on_shipbuilds").into_owned(), ReplayBrowserEvent::ShareOnShipBuilds(path.clone()))}
         {single_items.map(IntoView::into_view)}
         MenuSeparator()
         MenuItem(disabled = session_off, on_select = set_session) {{set_label}}

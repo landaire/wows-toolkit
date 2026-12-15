@@ -741,6 +741,22 @@ ui-replay-context-generate_stats_card = { $count ->
     [one] Generate Stats Card
    *[other] Generate Stats Card ({ $count } replays)
 }
+ui-replay-context-share_on_shipbuilds = Share Replay on ShipBuilds
+
+## ui.replay.share
+ui-replay-share-description = The replay is uploaded to ShipBuilds.com and rendered for anyone with the link to watch. Anonymizing replaces player names and clan tags, but not the text of chat messages.
+ui-replay-share-anonymize = Anonymize player names
+ui-replay-share-share = Share
+ui-replay-share-uploading = Uploading the replay to ShipBuilds...
+ui-replay-share-link_copied = Share link copied: { $url }
+ui-replay-share-render_failed = ShipBuilds could not render this replay. Its game version may not be supported yet.
+ui-replay-share-open = Open
+ui-replay-share-too_large = The replay is larger than the 10 MiB ShipBuilds accepts.
+ui-replay-share-unreadable = ShipBuilds could not read the replay: { $reason }
+ui-replay-share-rate_limited = ShipBuilds limits how often replays can be shared. Try again in a few minutes.
+ui-replay-share-queue_full = The ShipBuilds render queue is full. Try again in { $seconds } seconds.
+ui-replay-share-queue_full_later = The ShipBuilds render queue is full. Try again shortly.
+ui-replay-share-failed = The replay could not be shared: { $error }
 
 ## ui.replay.column
 ui-replay-column-visibility = Visible Columns

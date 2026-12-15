@@ -11,6 +11,7 @@ use crate::settings::DataSharingMode;
 use crate::upload::build_tracker::BuildTrackerPayload;
 
 pub mod build_tracker;
+pub mod share;
 
 /// How long a raw upload waits for the battle's results before going anyway.
 ///

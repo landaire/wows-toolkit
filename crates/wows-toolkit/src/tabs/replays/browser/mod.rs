@@ -52,6 +52,9 @@ pub enum ReplayBrowserEvent {
     RenderManyToClipboard(Vec<PathBuf>),
     /// Reads the replays into one stats card and shows it.
     GenerateStatsCard(Vec<PathBuf>),
+    /// Uploads the replay to ShipBuilds for a shared render, once the reader has chosen how its
+    /// players are named.
+    ShareOnShipBuilds(PathBuf),
     /// Makes the replays the session's stats, or adds them to it.
     SessionStats {
         paths: Vec<PathBuf>,
