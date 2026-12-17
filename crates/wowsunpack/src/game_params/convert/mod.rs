@@ -55,7 +55,7 @@ pub fn game_params_to_pickle(mut game_params_data: Vec<u8>) -> Result<pickled::V
     // global, which `replace_unresolved_globals` then turns into `None`. The
     // loss is silent and partial -- a crew keeps its scalar fields but loses
     // `Skills` -- so it reads as missing game data rather than a decode error.
-    Ok(pickled::value_from_reader(
+    Ok(crate::pickle::value_from_reader(
         &mut decoder,
         DeOptions::default()
             .replace_unresolved_globals()

@@ -40,6 +40,9 @@ pub use wows_core::game_types;
 /// 3D model formats (geometry, visual, etc.)
 #[cfg(feature = "parsing")]
 pub mod models;
+/// Reading the pickles the game client writes, and writing them back out.
+#[cfg(feature = "parsing")]
+pub mod pickle;
 /// Which battle types a performance rating applies to. Lives in `wows-core`.
 pub use wows_core::rating_scope;
 /// Generic wrapper for values that may or may not match a known variant.

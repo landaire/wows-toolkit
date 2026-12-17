@@ -117,7 +117,9 @@ impl RawParams {
         Self::open_or_build_from(cache_root, build, localization, || {
             let root = game_params_to_pickle(game_params_data()?).map_err(RawParamsError::Decode)?;
 
-            base_params_json(&root).map_err(RawParamsError::Decode)
+            Ok(base_params_json(&root)
+                .map_err(RawParamsError::Decode)?
+                .map(|entry| entry.map_err(RawParamsError::Decode)))
         })
     }
 
@@ -130,7 +132,7 @@ impl RawParams {
         params: impl FnOnce() -> Result<P, RawParamsError>,
     ) -> Result<Arc<Self>, RawParamsError>
     where
-        P: IntoIterator<Item = (String, serde_json::Value)>,
+        P: IntoIterator<Item = Result<(String, serde_json::Value), RawParamsError>>,
     {
         localization.check()?;
 
@@ -203,7 +205,7 @@ impl RawParams {
         kind_dir: &Path,
         build: u32,
         localization: Localization<'_>,
-        params: impl IntoIterator<Item = (String, serde_json::Value)>,
+        params: impl IntoIterator<Item = Result<(String, serde_json::Value), RawParamsError>>,
     ) -> Result<Arc<Self>, RawParamsError> {
         localization.check()?;
 
@@ -561,10 +563,11 @@ fn write_store(
     dir: &Path,
     build: u32,
     localization: &Localization<'_>,
-    params: impl IntoIterator<Item = (String, serde_json::Value)>,
+    params: impl IntoIterator<Item = Result<(String, serde_json::Value), RawParamsError>>,
 ) -> Result<(), RawParamsError> {
     let mut builder = Builder::new(localization.language)?;
-    for (name, value) in params {
+    for entry in params {
+        let (name, value) = entry?;
         builder.add_entry(&name, &value, localization)?;
     }
 

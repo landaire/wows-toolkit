@@ -25,6 +25,42 @@ pub enum GameDataError {
     #[cfg(feature = "cbor")]
     #[error(transparent)]
     Cbor(#[from] ciborium::ser::Error<std::io::Error>),
+    #[error("a pickled {kind} has no {format} form")]
+    UnconvertiblePickle { kind: PickleKind, format: ConversionFormat },
+}
+
+/// A kind of pickled value that JSON or CBOR conversion cannot represent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickleKind {
+    /// An integer outside the 64-bit range.
+    BigInteger,
+    /// A value kind added to `pickled` after this conversion was written.
+    Unknown,
+}
+
+impl std::fmt::Display for PickleKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BigInteger => f.write_str("big integer"),
+            Self::Unknown => f.write_str("value of an unknown kind"),
+        }
+    }
+}
+
+/// The output format of a pickle conversion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversionFormat {
+    Json,
+    Cbor,
+}
+
+impl std::fmt::Display for ConversionFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Json => f.write_str("JSON"),
+            Self::Cbor => f.write_str("CBOR"),
+        }
+    }
 }
 
 /// Why the mod folder of a build could not be found.

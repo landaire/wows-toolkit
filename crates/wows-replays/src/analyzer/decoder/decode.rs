@@ -609,7 +609,7 @@ impl PlayerStateData {
             is_bot,
             human_properties,
             raw,
-            raw_with_names: HashMap::from_iter(mapped_values.drain().map(|(k, v)| (k, pickle_to_json(v)))),
+            raw_with_names: mapped_values.drain().filter_map(|(k, v)| Some((k, player_value_json(k, v)?))).collect(),
         })
     }
 
@@ -715,7 +715,9 @@ impl PlayerStateData {
 
         // Update raw_with_names with any new values
         for (k, v) in values.iter() {
-            self.raw_with_names.insert(k, pickle_to_json(v.clone()));
+            if let Some(json) = player_value_json(k, v.clone()) {
+                self.raw_with_names.insert(k, json);
+            }
         }
     }
 
@@ -859,7 +861,7 @@ pub(crate) fn player_states_from_blob(
     player_member_map: Option<&HashMap<String, i64>>,
     bot_member_map: Option<&HashMap<String, i64>>,
 ) -> Vec<PlayerStateData> {
-    let Ok(value) = pickled::de::value_from_slice(blob, pickled::de::DeOptions::new()) else {
+    let Ok(value) = wowsunpack::pickle::value_from_slice(blob, pickled::de::DeOptions::new()) else {
         return Vec::new();
     };
     let value = try_convert_pickle_to_string(value);
@@ -1642,6 +1644,18 @@ pub enum DecodedPacketPayload<'replay, 'argtype, 'rawpacket> {
     */
 }
 
+/// A player state value as JSON. A value with no JSON form is logged and left
+/// out, so one odd field does not drop the player.
+fn player_value_json(key: &str, value: pickled::Value) -> Option<serde_json::Value> {
+    match pickle_to_json(value) {
+        Ok(json) => Some(json),
+        Err(error) => {
+            tracing::warn!(key, %error, "player state value has no JSON form");
+            None
+        }
+    }
+}
+
 fn try_convert_hashable_pickle_to_string(value: pickled::value::HashableValue) -> pickled::value::HashableValue {
     match value {
         pickled::value::HashableValue::Bytes(b) => {
@@ -1866,7 +1880,7 @@ where
                 };
                 let mut extra_data = None;
                 if *sender_id == 0 && args.len() >= 4 {
-                    let extra = pickled::de::value_from_slice(
+                    let extra = wowsunpack::pickle::value_from_slice(
                         args[3].string_ref().expect("failed"),
                         pickled::de::DeOptions::new(),
                     )
@@ -2002,7 +2016,7 @@ where
                 DecodedPacketPayload::VoiceLine { sender_id: AccountId::from(sender_id as u32), is_global, message }
             }
             "onGameRoomStateChanged" => {
-                let player_states = pickled::de::value_from_slice(
+                let player_states = wowsunpack::pickle::value_from_slice(
                     args[0].blob_ref().expect("player_states arg is not a blob"),
                     pickled::de::DeOptions::new(),
                 )
@@ -2031,7 +2045,7 @@ where
                 // Same pickle format as onArenaStateReceived player/bot lists.
                 let mut players_out = vec![];
                 if let Some(ArgValue::Blob(blob)) = args.first()
-                    && let Ok(value) = pickled::de::value_from_slice(blob, pickled::de::DeOptions::new())
+                    && let Ok(value) = wowsunpack::pickle::value_from_slice(blob, pickled::de::DeOptions::new())
                 {
                     let value = try_convert_pickle_to_string(value);
                     if let pickled::value::Value::List(players) = &value {
@@ -2049,7 +2063,7 @@ where
 
                 let mut bots_out = vec![];
                 if let Some(ArgValue::Blob(blob)) = args.get(1)
-                    && let Ok(value) = pickled::de::value_from_slice(blob, pickled::de::DeOptions::new())
+                    && let Ok(value) = wowsunpack::pickle::value_from_slice(blob, pickled::de::DeOptions::new())
                 {
                     let value = try_convert_pickle_to_string(value);
                     if let pickled::value::Value::List(bots) = &value {
@@ -2070,7 +2084,7 @@ where
             "onArenaStateReceived" => {
                 let (arg0, arg1) = unpack_rpc_args!(args, i64, i8);
 
-                let value = pickled::de::value_from_slice(
+                let value = wowsunpack::pickle::value_from_slice(
                     match &args[2] {
                         ArgValue::Blob(x) => x,
                         _ => panic!("foo"),
@@ -2119,7 +2133,7 @@ where
                     arg2.insert(k, v);
                 }
 
-                let value = pickled::de::value_from_slice(
+                let value = wowsunpack::pickle::value_from_slice(
                     match &args[3] {
                         ArgValue::Blob(x) => x,
                         _ => panic!("foo"),
@@ -2144,7 +2158,7 @@ where
 
                 let mut bots_out = vec![];
                 if let Some(ArgValue::Blob(blob)) = args.get(4)
-                    && let Ok(value) = pickled::de::value_from_slice(blob, pickled::de::DeOptions::new())
+                    && let Ok(value) = wowsunpack::pickle::value_from_slice(blob, pickled::de::DeOptions::new())
                 {
                     let value = try_convert_pickle_to_string(value);
                     if let pickled::value::Value::List(bots) = &value {
@@ -2169,7 +2183,7 @@ where
                 }
             }
             "receiveDamageStat" => {
-                let value = pickled::de::value_from_slice(
+                let value = wowsunpack::pickle::value_from_slice(
                     match &args[0] {
                         ArgValue::Blob(x) => x,
                         _ => panic!("foo"),

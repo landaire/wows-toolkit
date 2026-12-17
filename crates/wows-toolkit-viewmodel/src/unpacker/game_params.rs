@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 use wowsunpack::game_params::convert::game_params_to_pickle;
+use wowsunpack::pickle::StringKeyed;
 use wowsunpack::vfs::VfsPath;
 
 /// Where the pickled parameters sit inside a build's package VFS.
@@ -159,7 +160,8 @@ pub fn dump_pickled(
 ) -> Result<(), GameParamsDumpError> {
     let root = load_pickled(package_vfs)?;
     let value = if base_params_only { base_parameters(root)? } else { root };
-    write_value(&value, path, format)
+    // JSON map keys must be strings, and some GameParams dicts are keyed by tuples.
+    write_value(&StringKeyed(&value), path, format)
 }
 
 /// One entry of the dump menu: a format, and whether to write only the base entry.
@@ -255,10 +257,8 @@ mod tests {
 
     #[test]
     fn base_parameters_takes_the_empty_key_out_of_a_dictionary_root() {
-        let dict = pickled::value::Dict::from_sorted_unchecked(vec![(
-            pickled::HashableValue::String(String::new().into()),
-            pickled::Value::I64(7),
-        )]);
+        let dict: pickled::value::Dict =
+            [(pickled::HashableValue::String(String::new().into()), pickled::Value::I64(7))].into_iter().collect();
         let root = pickled::Value::Dict(pickled::value::Shared::new(dict));
 
         assert_eq!(base_parameters(root).unwrap(), pickled::Value::I64(7));

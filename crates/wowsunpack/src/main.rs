@@ -30,6 +30,8 @@ use wowsunpack::data::wrappers::mmap::MmapPkgSource;
 use wowsunpack::export::gltf_export;
 use wowsunpack::export::texture::TextureLod;
 use wowsunpack::game_params::convert::game_params_to_pickle;
+use wowsunpack::pickle::StringKeyed;
+use wowsunpack::pickle::string_key;
 
 use clap::Parser;
 use clap::Subcommand;
@@ -1046,7 +1048,7 @@ fn run() -> Result<(), Report> {
                 };
 
                 for (key, value) in params.iter() {
-                    let key_str: std::borrow::Cow<'_, str> = key.to_string_key().expect("key is not stringable");
+                    let key_str = string_key(key).expect("key is not stringable");
 
                     dump_param(&key_str, value, base_path.to_owned());
                 }
@@ -1065,9 +1067,9 @@ fn run() -> Result<(), Report> {
                     let base_data = value_to_dict(base_data.clone()).expect("params are not a dictionary");
 
                     for (key, value) in base_data.iter() {
-                        let key = key.to_string_key().expect("key is not stringable");
+                        let key = string_key(key).expect("key is not stringable");
 
-                        dump_param(key.as_ref(), value, base_path.to_owned());
+                        dump_param(&key, value, base_path.to_owned());
                     }
 
                     for (region, params) in params_dict
@@ -1078,11 +1080,11 @@ fn run() -> Result<(), Report> {
                             continue;
                         };
 
-                        let region_key = region.to_string_key().expect("could not convert region to string");
-                        let region_path = game_params_path.join(region_key.as_ref());
+                        let region_key = string_key(region).expect("could not convert region to string");
+                        let region_path = game_params_path.join(region_key);
 
                         for (key, value) in params.iter() {
-                            let key_str = key.to_string_key().expect("key is not stringable");
+                            let key_str = string_key(key).expect("key is not stringable");
 
                             dump_param(&key_str, value, region_path.to_owned());
                         }
@@ -1251,8 +1253,9 @@ fn dump_param(file_stem: &str, value: &pickled::Value, mut out_path: PathBuf) ->
 
     let file = BufWriter::new(std::fs::File::create(out_path).expect("failed to create output file"));
 
+    // JSON map keys must be strings, and some GameParams dicts are keyed by tuples.
     let mut serializer = serde_json::Serializer::pretty(file);
-    value.serialize(&mut serializer).expect("failed to serialize data");
+    StringKeyed(value).serialize(&mut serializer).expect("failed to serialize data");
 
     None
 }

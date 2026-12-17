@@ -301,7 +301,8 @@ mod tests {
     fn build(name: &str, entries: Vec<(String, serde_json::Value)>) -> (PathBuf, Arc<RawParams>) {
         let dir = std::env::temp_dir().join(format!("wows-query-jq-input-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let store = RawParams::build(&dir, 1, crate::raw_params::tests::english(), entries).expect("the store builds");
+        let store = RawParams::build(&dir, 1, crate::raw_params::tests::english(), entries.into_iter().map(Ok))
+            .expect("the store builds");
 
         (dir, store)
     }
@@ -353,6 +354,7 @@ mod tests {
         let entries: Vec<(String, serde_json::Value)> = wowsunpack::game_params::convert::base_params_json(&pickle)
             .expect("GameParams has base params")
             .step_by(10)
+            .map(|entry| entry.expect("GameParams converts to JSON"))
             .collect();
         drop(pickle);
         let (dir, store) = build("real", entries.clone());

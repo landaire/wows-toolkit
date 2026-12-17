@@ -90,7 +90,7 @@ fn sample() -> Vec<(String, Value)> {
 }
 
 fn build(root: &TempRoot, build: u32) -> Arc<RawParams> {
-    RawParams::build(&root.kind_dir(), build, english(), sample()).expect("the store builds")
+    RawParams::build(&root.kind_dir(), build, english(), sample().into_iter().map(Ok)).expect("the store builds")
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn a_store_of_another_format_version_is_rebuilt() {
     let mut rebuilt = false;
     let store = RawParams::open_or_build_from(&root.0, 7, english(), || {
         rebuilt = true;
-        Ok(sample())
+        Ok(sample().into_iter().map(Ok))
     })
     .expect("the store is rebuilt");
     assert!(rebuilt);
@@ -194,7 +194,7 @@ fn a_store_of_another_build_or_language_is_refused() {
 
     let outside = Localization { language: "../en", ..english() };
     assert!(matches!(
-        RawParams::open_or_build_from(&root.0, 7, outside, || Ok(sample())),
+        RawParams::open_or_build_from(&root.0, 7, outside, || Ok(sample().into_iter().map(Ok))),
         Err(RawParamsError::Language { .. })
     ));
 }

@@ -85,7 +85,7 @@ fn store(name: &str, values: Vec<serde_json::Value>) -> (Arc<RawParams>, Vec<Ent
     let kind_dir = std::env::temp_dir().join(format!("wows-query-jq-sandbox-{name}-{}", std::process::id()));
     let entries = values.into_iter().enumerate().map(|(position, value)| (format!("entry{position}"), value));
     let localization = Localization { language: "en", names: &NoNames };
-    let store = RawParams::build(&kind_dir, 1, localization, entries).expect("the store builds");
+    let store = RawParams::build(&kind_dir, 1, localization, entries.map(Ok)).expect("the store builds");
     let positions = store.entries().map(|entry| entry.position()).collect();
 
     (store, positions)

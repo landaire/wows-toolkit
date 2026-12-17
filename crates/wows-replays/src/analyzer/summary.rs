@@ -129,7 +129,7 @@ impl Analyzer for Summary {
                     *self.ribbons.get_mut(&ribbon).unwrap() += 1;
                 }
             } else if *method == "receiveDamageStat" {
-                let value = pickled::de::value_from_slice(
+                let value = wowsunpack::pickle::value_from_slice(
                     match &args[0] {
                         ArgValue::Blob(x) => x,
                         _ => panic!("foo"),
