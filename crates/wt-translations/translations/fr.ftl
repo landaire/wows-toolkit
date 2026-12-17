@@ -1702,7 +1702,6 @@ ui-settings-panel-get_token_description = Ouvrir une page de connexion qui déli
 ui-settings-panel-token = Jeton de connexion
 ui-settings-panel-monitored_channel_description = Chaîne à surveiller. Laissez vide pour surveiller la vôtre.
 ui-settings-panel-armor_defaults = Paramètres par défaut enregistrés
-ui-settings-panel-armor_saved_description = Enregistré depuis les options du Visualiseur de modèles
 
 ## ui.settings.licenses
 ui-settings-licenses-title = À propos et licences

@@ -1782,7 +1782,6 @@ ui-settings-panel-get_token_description = Відкрити сторінку вх
 ui-settings-panel-token = Токен входу
 ui-settings-panel-monitored_channel_description = Канал для стеження. Залиште порожнім, щоб стежити за власним.
 ui-settings-panel-armor_defaults = Збережені типові параметри
-ui-settings-panel-armor_saved_description = Збережено з параметрів перегляду моделей
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Про програму та ліцензії

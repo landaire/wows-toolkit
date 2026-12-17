@@ -1487,7 +1487,6 @@ ui-settings-panel-get_token_description = Sohbet belirteci veren bir oturum açm
 ui-settings-panel-token = Oturum Açma Belirteci
 ui-settings-panel-monitored_channel_description = İzlenecek kanal. Kendi kanalınızı izlemek için boş bırakın.
 ui-settings-panel-armor_defaults = Kayıtlı Varsayılanlar
-ui-settings-panel-armor_saved_description = Model Görüntüleyici seçeneklerinden kaydedildi
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Hakkında ve lisanslar

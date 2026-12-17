@@ -5,12 +5,15 @@
 use std::path::PathBuf;
 
 use sqlx::sqlite::SqlitePool;
+use wows_minimap_renderer::SavedRenderOptions;
 use wows_toolkit_config::ReplaySettings;
 use wows_toolkit_config::queries;
 use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 use wows_toolkit_viewmodel::armor::options_panel::OptionsLayout;
 use wows_toolkit_viewmodel::local_api::LocalApiSettings;
 use wows_toolkit_viewmodel::mcp::McpSettings;
+use wows_toolkit_viewmodel::player_tracker::store as tracker_store;
+use wows_toolkit_viewmodel::player_tracker::tracked::ViewModes as TrackerViewModes;
 use wows_toolkit_viewmodel::replay_sort::SortOrder;
 use wows_toolkit_viewmodel::settings::DataSharingMode;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
@@ -108,6 +111,10 @@ pub struct StartupSettings {
     pub mcp: McpSettings,
     /// Whether the local API runs and the port it listens on.
     pub local_api: LocalApiSettings,
+    /// What a replay renderer viewport opens showing, and what an export is encoded with.
+    pub render_defaults: SavedRenderOptions,
+    /// How the player tracker's Current Match roster is shown.
+    pub tracker_view_modes: TrackerViewModes,
 }
 
 impl StartupSettings {
@@ -204,6 +211,13 @@ impl StartupSettings {
         let mcp = queries::get_setting::<McpSettings>(pool, keys::MCP_SERVER).await.unwrap_or_default();
         // Off, on the default port, until the reader turns the API on.
         let local_api = queries::get_setting::<LocalApiSettings>(pool, keys::LOCAL_API).await.unwrap_or_default();
+        let render_defaults = load_render_defaults(pool).await;
+        // The legacy tracker blob carries the view modes, so it is imported before they are read:
+        // imported later, it would overwrite a mode changed from the settings drawer meanwhile.
+        if let Err(err) = tracker_store::import_blob_once(pool).await {
+            tracing::warn!("player tracker: the stored blob was not imported: {err}");
+        }
+        let tracker_view_modes = tracker_store::load_view_modes(pool).await;
 
         Self {
             zoom,
@@ -241,6 +255,31 @@ impl StartupSettings {
             code_integrity,
             mcp,
             local_api,
+            render_defaults,
+            tracker_view_modes,
+        }
+    }
+}
+
+/// Reads the renderer defaults row that Save Defaults and the settings drawer write.
+///
+/// A row that is absent has never been written, and one that cannot be read is worth no more than
+/// that: either way a viewport opens with what the renderer itself defaults to.
+pub async fn load_render_defaults(pool: &SqlitePool) -> SavedRenderOptions {
+    let stored = match queries::get_render_options(pool).await {
+        Ok(stored) => stored,
+        Err(err) => {
+            tracing::warn!("render defaults: the stored options could not be read: {err}");
+            return SavedRenderOptions::default();
+        }
+    };
+
+    let Some(json) = stored else { return SavedRenderOptions::default() };
+    match serde_json::from_str(&json) {
+        Ok(defaults) => defaults,
+        Err(err) => {
+            tracing::warn!("render defaults: the stored options could not be parsed: {err}");
+            SavedRenderOptions::default()
         }
     }
 }

@@ -63,14 +63,9 @@ pub fn render_many(workspace: ReplayWorkspace, paths: Vec<PathBuf>, target: Batc
             toasts.info(t!("ui-replay-renderer-batch_started", count = count, dir = shown.clone()).into_owned());
 
             // What a viewport would have shown, so a batch does not write a different video than
-            // the reader has been watching.
-            let defaults = match services.settings.pool() {
-                Some(pool) => services
-                    .on_tokio(async move { wows_toolkit_replay_data::render_defaults::load(&pool).await })
-                    .await
-                    .unwrap_or_default(),
-                None => SavedRenderOptions::default(),
-            };
+            // the reader has been watching. Without settings, what the renderer itself defaults to.
+            let defaults: SavedRenderOptions =
+                services.settings.read_untracked(|settings| settings.render_defaults.clone()).unwrap_or_default();
 
             let job = services.jobs.start(Job {
                 name: t!("ui-replay-renderer-batch_progress", done = 1, total = count, replay = "").into_owned(),

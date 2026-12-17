@@ -1701,7 +1701,6 @@ ui-settings-panel-get_token_description = Otevřít přihlašovací stránku, kt
 ui-settings-panel-token = Přihlašovací token
 ui-settings-panel-monitored_channel_description = Sledovaný kanál. Ponechte prázdné pro sledování vlastního.
 ui-settings-panel-armor_defaults = Uložené výchozí hodnoty
-ui-settings-panel-armor_saved_description = Uloženo z možností prohlížeče modelů
 
 ## ui.settings.licenses
 ui-settings-licenses-title = O aplikaci a licence

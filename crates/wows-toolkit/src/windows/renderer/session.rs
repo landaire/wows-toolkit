@@ -779,11 +779,10 @@ impl RendererSession {
                 bake(&request.path, &request.alts, &game_data, &cancel, options)
                     .map(|(track, renderer)| (track, renderers_for_playback(renderer)))
             });
-            // Read beside the bake, so the first frame is drawn with what the reader saved.
-            let first = shown.is_none();
-            let defaults = async move { if first { Some(load_saved_defaults(services).await) } else { None } };
-            let (baked, saved) = futures::join!(baking, defaults);
+            let baked = baking.await;
             let baked = baked.unwrap_or_else(|panicked| Err(PreviewError::Panicked { report: panicked.report }.into()));
+            // Read once the bake lands, so the first frame is drawn with what the reader saved.
+            let saved = shown.is_none().then(|| saved_defaults(services));
             let current = self.with_run_value(|run| run.bake_generation == generation);
             if current != Some(true) {
                 return;
@@ -905,38 +904,28 @@ impl RendererSession {
     /// was written.
     pub async fn save_defaults(self) -> bool {
         let Some(services) = self.with_run_value(|run| run.services) else { return false };
-        let Some(pool) = services.settings.pool() else { return false };
-        let read_pool = pool.clone();
-        let stored = services
-            .on_tokio(async move { wows_toolkit_replay_data::render_defaults::load(&read_pool).await })
-            .await
-            .unwrap_or_default();
+        if services.settings.read_untracked(|_| ()).is_none() {
+            return false;
+        }
+
         let settings = self.export.with_untracked(|export| export.settings);
         let own = self.track_untracked().and_then(|track| self_player(&track.frames));
         let self_ranges = own.map(|player| self.choices.with_untracked(|choices| choices.ranges_for(&player)));
-        let saved = self.layers.with_untracked(|layers| {
-            defaults_to_save(&stored, &layers.options, layers.show_dead_ships, &settings, self_ranges)
+        let (written, outcome) = futures::channel::oneshot::channel();
+        self.layers.with_untracked(|layers| {
+            services.settings.edit_render_defaults(
+                |stored| {
+                    *stored = defaults_to_save(stored, &layers.options, layers.show_dead_ships, &settings, self_ranges)
+                },
+                move |result| {
+                    let _ = written.send(result.is_ok());
+                },
+            );
         });
-        let json = match wows_toolkit_replay_data::render_defaults::serialize(&saved) {
-            Ok(json) => json,
-            Err(err) => {
-                tracing::warn!("replay renderer: the defaults could not be saved: {err}");
-                return false;
-            }
-        };
-        let written =
-            services.on_tokio(async move { wows_toolkit_replay_data::render_defaults::save(&pool, &json).await }).await;
-        match written {
-            Ok(Ok(())) => true,
-            Ok(Err(err)) => {
-                tracing::warn!("replay renderer: the defaults could not be saved: {err}");
-                false
-            }
-            Err(err) => {
-                tracing::warn!("replay renderer: the defaults could not be saved: {err}");
-                false
-            }
-        }
+
+        // No report comes when a newer save of the row overtook this one before its turn: the
+        // newer one holds, and this one was taken.
+        outcome.await.unwrap_or(true)
     }
 
     /// Changes what is drawn and redraws the frame on screen, so a toggle shows while paused.
@@ -2723,15 +2712,9 @@ fn ship_point(commands: &[DrawCommand], entity_id: EntityId) -> Option<(f32, f32
 }
 
 /// What the reader saved as the defaults a viewport opens with.
-async fn load_saved_defaults(services: Services) -> SavedRenderOptions {
-    match services.settings.pool() {
-        Some(pool) => services
-            .on_tokio(async move { wows_toolkit_replay_data::render_defaults::load(&pool).await })
-            .await
-            .unwrap_or_default(),
-        // No store to read: what the renderer itself defaults to, as an unwritten row reads.
-        None => SavedRenderOptions::default(),
-    }
+fn saved_defaults(services: Services) -> SavedRenderOptions {
+    // No settings to read: what the renderer itself defaults to, as an unwritten row reads.
+    services.settings.read_untracked(|settings| settings.render_defaults.clone()).unwrap_or_default()
 }
 
 /// What the status bar calls an export at `stage`.

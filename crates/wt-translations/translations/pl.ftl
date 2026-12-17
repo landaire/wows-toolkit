@@ -1768,7 +1768,6 @@ ui-settings-panel-get_token_description = Otwórz stronę logowania, która wyda
 ui-settings-panel-token = Token logowania
 ui-settings-panel-monitored_channel_description = Obserwowany kanał. Pozostaw puste, aby obserwować własny.
 ui-settings-panel-armor_defaults = Zapisane ustawienia domyślne
-ui-settings-panel-armor_saved_description = Zapisane z opcji Przeglądarki modeli
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Informacje i licencje

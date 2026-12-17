@@ -10,6 +10,7 @@ use sqlx::sqlite::SqlitePool;
 use tokio::runtime::Runtime;
 use tokio_util::task::TaskTracker;
 use wows_core::pseudonym::NameDisplay;
+use wows_minimap_renderer::SavedRenderOptions;
 use wows_toolkit_config::ReplaySettings;
 use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 use wows_toolkit_services::settings::StartupSettings;
@@ -212,6 +213,37 @@ impl Settings {
         self.commit_detached("the armor viewer defaults", writer.begin_armor_defaults(row), |_| {});
     }
 
+    /// Changes the renderer defaults row with `apply`, which is a table of its own rather than a
+    /// key, and writes it. Nothing happens while the settings are not loaded. `report` gets how the
+    /// write ended, as [`Self::save_reported`] tells it.
+    pub fn edit_render_defaults(
+        self,
+        apply: impl FnOnce(&mut SavedRenderOptions),
+        report: impl FnOnce(Result<(), SaveError>) + 'static,
+    ) {
+        let mut edited = None;
+        self.state.update(|state| {
+            if let SettingsState::Loaded(settings) = state {
+                apply(&mut settings.render_defaults);
+                edited = Some(serde_json::to_string(&settings.render_defaults));
+            }
+        });
+        let Some(json) = edited else { return };
+        let json = match json {
+            Ok(json) => json,
+            Err(err) => return report(Err(logged(RENDER_DEFAULTS, SaveError::Serialize(err)))),
+        };
+
+        #[cfg(test)]
+        SAVED.with(|saved| saved.borrow_mut().push((RENDER_DEFAULTS, json.clone())));
+
+        let Some(writer) = self.writer() else {
+            return report(Err(logged(RENDER_DEFAULTS, SaveError::DatabaseClosed)));
+        };
+
+        self.commit_detached(RENDER_DEFAULTS, writer.begin_render_defaults(json), report);
+    }
+
     /// Puts the persisted settings back to their defaults and reads them again.
     ///
     /// In the write order, so a save made before it never lands after it, and waited for at quit as
@@ -357,6 +389,9 @@ fn logged(what: &str, err: SaveError) -> SaveError {
     tracing::warn!("settings: {what} was not saved: {err}");
     err
 }
+
+/// What a write of the renderer defaults row is logged as, and what [`saved_for_test`] names it.
+pub const RENDER_DEFAULTS: &str = "render_defaults";
 
 /// What [`saved_for_test`] names a write of the armor viewer defaults row.
 #[cfg(test)]

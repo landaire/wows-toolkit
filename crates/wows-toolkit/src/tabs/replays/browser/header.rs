@@ -12,6 +12,10 @@ use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::paths::shown_path;
 use wows_toolkit_viewmodel::settings::keys;
+use wows_toolkit_viewmodel::settings_drawer::LISTING_ROW_ELEMENTS;
+use wows_toolkit_viewmodel::settings_drawer::REPLAY_GROUPINGS;
+use wows_toolkit_viewmodel::settings_drawer::listing_row_element_label;
+use wows_toolkit_viewmodel::settings_drawer::replay_grouping_label;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
@@ -113,9 +117,6 @@ const CSS: &str = css!(
     .wt-listing-options__checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
     .wt-listing-options__checks .wt-listing-options__check { min-width: 0; }"
 );
-
-/// The grouping choices, in order.
-const GROUPINGS: [ReplayGrouping; 3] = [ReplayGrouping::Date, ReplayGrouping::Ship, ReplayGrouping::None];
 
 #[component]
 pub fn ListingHeader(control: BrowserControl, events: BrowserEvents) -> impl IntoView {
@@ -310,8 +311,9 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
     let grouping = Signal::derive_local(move || vec![grouping_value(control.grouping.get()).to_owned()]);
     let set_grouping = move |values: Vec<String>| {
         // A press on the grouping already chosen would leave none; the choice stays.
-        let Some(grouping) =
-            values.first().and_then(|value| GROUPINGS.into_iter().find(|offered| grouping_value(*offered) == value))
+        let Some(grouping) = values
+            .first()
+            .and_then(|value| REPLAY_GROUPINGS.into_iter().find(|offered| grouping_value(*offered) == value))
         else {
             return;
         };
@@ -451,15 +453,7 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
                             label = t!("ui-replay-group_label").into_owned(),
                             attr:data-testid = "replay-listing-grouping"
                         ) {
-                            ToggleGroupItem(value = grouping_value(ReplayGrouping::Date), attr:data-testid = "replay-listing-grouping-date") {
-                                {locale.text("ui-replay-group-date")}
-                            }
-                            ToggleGroupItem(value = grouping_value(ReplayGrouping::Ship), attr:data-testid = "replay-listing-grouping-ship") {
-                                {locale.text("ui-replay-group-ship")}
-                            }
-                            ToggleGroupItem(value = grouping_value(ReplayGrouping::None), attr:data-testid = "replay-listing-grouping-none") {
-                                {locale.text("ui-replay-group-none")}
-                            }
+                            {REPLAY_GROUPINGS.into_iter().map(grouping_item).collect::<Vec<_>>()}
                         }
                         Tooltip {
                             TooltipTrigger {
@@ -485,13 +479,7 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
                         Separator()
                         text(class = "wt-listing-options__title") {{locale.text("ui-replay-row_elements")}}
                         box(class = "wt-listing-options__checks") {
-                            RowElementCheck(element = ListingRowElement::PersonalRating)
-                            RowElementCheck(element = ListingRowElement::MatchContribution)
-                            RowElementCheck(element = ListingRowElement::Division)
-                            RowElementCheck(element = ListingRowElement::Twitch)
-                            RowElementCheck(element = ListingRowElement::Damage)
-                            RowElementCheck(element = ListingRowElement::Kills)
-                            RowElementCheck(element = ListingRowElement::Time)
+                            {LISTING_ROW_ELEMENTS.into_iter().map(|element| AnyView::new(view! { RowElementCheck(element = element) })).collect::<Vec<_>>()}
                         }
                     }
                 }
@@ -508,6 +496,21 @@ const fn grouping_value(grouping: ReplayGrouping) -> &'static str {
         ReplayGrouping::Ship => "ship",
         ReplayGrouping::None => "none",
     }
+}
+
+/// One grouping's toggle, named in the reader's language.
+fn grouping_item(grouping: ReplayGrouping) -> AnyView {
+    let locale = Services::current().locale;
+    let label = move || {
+        locale.track();
+        replay_grouping_label(grouping).into_owned()
+    };
+
+    AnyView::new(view! {
+        ToggleGroupItem(value = grouping_value(grouping), attr:data-testid = format!("replay-listing-grouping-{}", grouping_value(grouping))) {
+            {label}
+        }
+    })
 }
 
 /// The selected directory's whole path, selectable for copying, with the path as its tooltip. It
@@ -574,7 +577,7 @@ fn RowElementCheck(element: ListingRowElement) -> impl IntoView {
             settings.replay.clone()
         });
     };
-    let label = row_element_label(element);
+    let label = listing_row_element_label(element).into_owned();
     let control = NodeRef::new();
     let name = NodeRef::new();
 
@@ -589,19 +592,6 @@ fn RowElementCheck(element: ListingRowElement) -> impl IntoView {
             Label(node_ref = name, control = control) {{label}}
         }
     }
-}
-
-fn row_element_label(element: ListingRowElement) -> String {
-    match element {
-        ListingRowElement::PersonalRating => t!("ui-replay-row_element_personal_rating"),
-        ListingRowElement::MatchContribution => t!("ui-replay-row_element_match_contribution"),
-        ListingRowElement::Division => t!("ui-replay-row_element_division"),
-        ListingRowElement::Twitch => t!("ui-replay-row_element_twitch"),
-        ListingRowElement::Damage => t!("ui-replay-row_element_damage"),
-        ListingRowElement::Kills => t!("ui-replay-row_element_kills"),
-        ListingRowElement::Time => t!("ui-replay-row_element_time"),
-    }
-    .into_owned()
 }
 
 const fn row_element_test_id(element: ListingRowElement) -> &'static str {

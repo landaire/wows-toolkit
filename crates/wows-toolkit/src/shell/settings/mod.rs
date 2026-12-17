@@ -4,6 +4,7 @@
 
 mod cache;
 mod controls;
+mod defaults;
 mod faults;
 mod licenses;
 #[cfg(test)]
@@ -440,11 +441,15 @@ pub const fn section_glyph(section: SettingsSection) -> Glyph {
         SettingsSection::GameDataCache => Glyph::Archive,
         SettingsSection::ReplayIndex => Glyph::Database,
         SettingsSection::Replays => Glyph::Table,
+        SettingsSection::Stats => Glyph::ChartColumn,
+        SettingsSection::Renderer => Glyph::Monitor,
+        SettingsSection::PlayerTracker => Glyph::Crosshair,
         SettingsSection::Collaboration => Glyph::Users,
         SettingsSection::Twitch => Glyph::Twitch,
         SettingsSection::Mcp => Glyph::Plug,
         SettingsSection::LocalApi => Glyph::Radio,
         SettingsSection::ArmorViewer => Glyph::Shield,
+        SettingsSection::Unpacker => Glyph::Box,
     }
 }
 
@@ -457,6 +462,7 @@ fn matches_setting(setting: Setting, query: &FilterQuery) -> bool {
     setting.matches(query)
         || (setting == Setting::ReplayColumns
             && ReplayColumn::ALL.into_iter().any(|column| query.keeps(&column.visibility_label())))
+        || defaults::choice_labels(setting).iter().any(|label| query.keeps(label))
 }
 
 /// What a test finds a section's heading by.
@@ -811,7 +817,7 @@ fn present(shell: Shell, setting: Setting) -> bool {
                 == Some(true);
             has_base && shell.cache.with(|cache| cache.stats.is_some_and(|stats| stats.version_count > 0))
         }
-        Setting::ArmorPlateEdges | Setting::ArmorOpaqueHull => armor_saved,
+        Setting::ArmorDisplayDefaults | Setting::ArmorOpacityDefaults | Setting::ArmorLightingDefaults => armor_saved,
         Setting::ArmorNoDefaults => !armor_saved,
         setting if setting.is_launcher() => launcher_present(shell, setting),
         _ => true,

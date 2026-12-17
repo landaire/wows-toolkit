@@ -1521,7 +1521,6 @@ ui-settings-panel-get_token_description = 채팅 토큰을 발급하는 로그�
 ui-settings-panel-token = 로그인 토큰
 ui-settings-panel-monitored_channel_description = 감시할 채널. 비워 두면 자신의 채널을 감시합니다.
 ui-settings-panel-armor_defaults = 저장된 기본값
-ui-settings-panel-armor_saved_description = 모델 뷰어 옵션에서 저장됨
 
 ## ui.settings.licenses
 ui-settings-licenses-title = 정보 및 라이선스

@@ -1533,7 +1533,6 @@ ui-settings-panel-get_token_description = 開啟可核發聊天權杖的登入�
 ui-settings-panel-token = 登入權杖
 ui-settings-panel-monitored_channel_description = 要監看的頻道。留空則監看您自己的頻道。
 ui-settings-panel-armor_defaults = 已儲存的預設設定
-ui-settings-panel-armor_saved_description = 從模型檢視器選項儲存
 
 ## ui.settings.licenses
 ui-settings-licenses-title = 關於與授權條款

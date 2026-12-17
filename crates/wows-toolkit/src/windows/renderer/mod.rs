@@ -23,7 +23,7 @@
 mod annotate_tests;
 mod export;
 mod hover;
-mod options;
+pub(crate) mod options;
 #[cfg(test)]
 mod options_tests;
 mod overlays;

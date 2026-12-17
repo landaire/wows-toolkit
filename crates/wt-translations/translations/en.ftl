@@ -302,6 +302,36 @@ ui-settings-replay-index_all_replays = Index All Replays
 
 ui-settings-replay-show_heals = Show Heals
 ui-settings-replay-current_path = Current Replay Path
+ui-settings-replay-hide_test_ship_stats = Hide Test Ship Stats in Replay List
+ui-settings-replay-hide_test_ship_stats_description = The replay list shows NDA in place of the figures from battles played in test ships
+ui-settings-replay-grouping_description = Group the replay list by date, by ship, or not at all
+ui-settings-replay-row_elements_description = Which details each row of the replay list shows
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = Which battles the session stats count: the ones you play and add by hand, or every battle since the app opened
+ui-settings-stats-card_sections = Stats Card Sections
+ui-settings-stats-card_sections_description = Which sections the stats card shows and its image includes
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = Don't show software encoding warning
+ui-settings-renderer-suppress_software_encode_description = Start a video export without first warning that no GPU video encoder was found
+ui-settings-renderer-layers = Display Defaults
+ui-settings-renderer-layers_description = What a new renderer viewport shows. Save Defaults in the renderer writes these too.
+ui-settings-renderer-own_ship_ranges = Own Ship Ranges
+ui-settings-renderer-own_ship_ranges_description = The range circles the recording player's ship opens with
+ui-settings-renderer-export_timing_description = Fit an exported video into a length, or play the battle at a speed
+ui-settings-renderer-codec_description = The video codec an export encodes with. Auto picks the best one this machine can use.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = Current Match View
+ui-settings-tracker-view_mode_description = How much of each player the Current Match roster shows
+ui-settings-tracker-win_rate_mode = Current Match Figures
+ui-settings-tracker-win_rate_mode_description = Whether the roster's figures cover each player's whole account or only the ship they are in
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = Extraction Output Directory
+ui-settings-unpacker-output_dir_description = Where the Resource Unpacker writes extracted files
+
 ## ui.settings.index
 ui-settings-index-heading = Replay Index
 ui-settings-index-description = The searchable record of every replay in your directory
@@ -352,6 +382,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = Replays
 ui-settings-panel-collaboration = Collaboration
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = Replay Renderer
 ui-settings-panel-language_description = Language of the interface
 ui-settings-panel-data_sharing_description = What is sent to ShipBuilds.com after ranked and random battles
 ui-settings-panel-code_integrity_description = Whether code that Microsoft did not sign may load into this application
@@ -379,7 +410,6 @@ ui-settings-panel-get_token_description = Open a sign-in page that issues a chat
 ui-settings-panel-token = Login Token
 ui-settings-panel-monitored_channel_description = Channel to watch. Leave empty to watch your own.
 ui-settings-panel-armor_defaults = Saved Defaults
-ui-settings-panel-armor_saved_description = Saved from the Model Viewer options
 
 ## ui.settings.licenses
 ui-settings-licenses-title = About and licenses
@@ -388,6 +418,15 @@ ui-settings-licenses-third_party_intro = This application contains the third-par
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (no saved defaults)
+ui-settings-armor-xray_highlight_description = When the highlight of a hovered part shows through what is in front of it
+ui-settings-armor-display_defaults = Display Defaults
+ui-settings-armor-display_defaults_description = What a new Model Viewer pane opens with. Changing these in the Model Viewer saves them here.
+ui-settings-armor-opacity_defaults = Opacity Defaults
+ui-settings-armor-opacity_defaults_description = The armor and waterline opacity a new Model Viewer pane opens with
+ui-settings-armor-lighting_defaults_description = Whether a new Model Viewer pane lights the hull, and the preset its lighting starts from
+ui-settings-armor-hull_all_visible = Show the Whole Hull
+ui-settings-armor-armor_all_visible = Show All Armor
+ui-settings-armor-waterline_opacity = Waterline Opacity
 
 ## ui.app
 ui-app-status_cache_checking = Checking the game data cache

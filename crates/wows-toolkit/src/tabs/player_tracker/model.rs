@@ -43,6 +43,7 @@ use zgui::reactive::LocalStorage;
 use zgui::reactive::Memo;
 use zgui::reactive::Owner;
 use zgui::reactive::RwSignal;
+use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
@@ -57,6 +58,7 @@ use zgui::reactive::prelude::WithValue;
 use zgui::task::spawn_local;
 
 use crate::services::Services;
+use crate::services::Settings;
 use crate::shell::Shell;
 use crate::shell::palette::TabRequest;
 use crate::tabs::player_tracker::live::LiveModel;
@@ -118,11 +120,12 @@ pub struct TrackerModel {
     /// The index's latest clan per account, and the encounters whose clan at the time differed.
     clan_latest: RwSignal<HashMap<AccountId, String>, LocalStorage>,
     clan_corrections: RwSignal<Vec<ClanCorrection>, LocalStorage>,
-    pub show_division_mates: RwSignal<bool, LocalStorage>,
+    /// The roster's view settings, as the settings hold them.
+    pub show_division_mates: Signal<bool, LocalStorage>,
     /// Keeps only the players matched to a Twitch chat login.
     pub seen_in_twitch_chat: RwSignal<bool, LocalStorage>,
-    pub view_mode: RwSignal<CurrentMatchViewMode, LocalStorage>,
-    pub win_rate_mode: RwSignal<WinRateMode, LocalStorage>,
+    pub view_mode: Signal<CurrentMatchViewMode, LocalStorage>,
+    pub win_rate_mode: Signal<WinRateMode, LocalStorage>,
     pub load: RwSignal<LoadState, LocalStorage>,
     pub clan_load: RwSignal<LoadState, LocalStorage>,
     generation: StoredValue<Generation>,
@@ -158,7 +161,17 @@ impl TrackerModel {
         let twitch = RwSignal::new_local(HashMap::new());
         let clan_latest = RwSignal::new_local(HashMap::new());
         let clan_corrections = RwSignal::new_local(Vec::new());
-        let show_division_mates = RwSignal::new_local(false);
+        let settings = services.settings;
+        // Until the settings are read, each reads as the setting's own default.
+        let show_division_mates = Signal::derive_local(move || {
+            settings.read(|settings| settings.tracker_view_modes.show_division_mates).unwrap_or_default()
+        });
+        let view_mode = Signal::derive_local(move || {
+            settings.read(|settings| settings.tracker_view_modes.current_match_view_mode).unwrap_or_default()
+        });
+        let win_rate_mode = Signal::derive_local(move || {
+            settings.read(|settings| settings.tracker_view_modes.win_rate_mode).unwrap_or_default()
+        });
         let seen_in_twitch_chat = RwSignal::new_local(false);
 
         // The rows have no equality, so a recompute always notifies; the inputs change rarely.
@@ -197,7 +210,6 @@ impl TrackerModel {
             },
             always_changed,
         );
-        let settings = services.settings;
         let names = Memo::new(move |_| settings.name_display());
         Self {
             services,
@@ -213,8 +225,8 @@ impl TrackerModel {
             clan_corrections,
             show_division_mates,
             seen_in_twitch_chat,
-            view_mode: RwSignal::new_local(CurrentMatchViewMode::default()),
-            win_rate_mode: RwSignal::new_local(WinRateMode::default()),
+            view_mode,
+            win_rate_mode,
             load: RwSignal::new_local(LoadState::Idle),
             clan_load: RwSignal::new_local(LoadState::Idle),
             generation: StoredValue::new(Generation::default()),
@@ -277,10 +289,9 @@ impl TrackerModel {
         });
     }
 
-    /// Reads the tracked players and view modes. The first read of the session also
-    /// marks the index's division encounters, which a tracker recorded before they were marked
-    /// lacks. A read that a later `generation` overtook is dropped, as it may predate a battle
-    /// the later one saw.
+    /// Reads the tracked players. The first read of the session also marks the index's division
+    /// encounters, which a tracker recorded before they were marked lacks. A read that a later
+    /// `generation` overtook is dropped, as it may predate a battle the later one saw.
     fn load_tracked(self, pool: SqlitePool, generation: Generation) {
         let services = self.services;
         let sync_divisions = !self.division_synced.get_value();
@@ -289,16 +300,21 @@ impl TrackerModel {
         self.spawn(async move {
             let read = services
                 .on_tokio(async move {
-                    // Imports the tracker's settings blob into its tables, once.
-                    if let Err(err) = store::import_blob_once(&pool).await {
-                        tracing::warn!("player tracker: the stored blob was not imported: {err}");
-                    }
+                    // Imports the tracker's settings blob into its tables, once. The view settings
+                    // it carried were written after the settings were read, so they are read back.
+                    let imported_modes = match store::import_blob_once(&pool).await {
+                        Ok(store::Imported::Migrated { .. }) => Some(store::load_view_modes(&pool).await),
+                        Ok(store::Imported::NothingStored) => None,
+                        Err(err) => {
+                            tracing::warn!("player tracker: the stored blob was not imported: {err}");
+                            None
+                        }
+                    };
                     if sync_divisions && let Err(err) = store::sync_division_mates(&pool).await {
                         tracing::warn!("player tracker: the division mates were not marked: {err}");
                     }
                     let players = store::load(&pool).await?;
-                    let modes = store::load_view_modes(&pool).await;
-                    Ok::<_, sqlx::Error>((players, modes))
+                    Ok::<_, sqlx::Error>((players, imported_modes))
                 })
                 .await;
             let current = self.generation.get_value();
@@ -311,11 +327,13 @@ impl TrackerModel {
                 return;
             }
             match read {
-                Ok(Ok((players, modes))) => {
+                Ok(Ok((players, imported_modes))) => {
                     self.tracked.set(players);
-                    self.win_rate_mode.set(modes.win_rate_mode);
-                    self.view_mode.set(modes.current_match_view_mode);
-                    self.show_division_mates.set(modes.show_division_mates);
+                    if let Some(modes) = imported_modes {
+                        self.set_win_rate_mode(modes.win_rate_mode);
+                        self.set_view_mode(modes.current_match_view_mode);
+                        self.set_show_division_mates(modes.show_division_mates);
+                    }
                 }
                 Ok(Err(err)) => tracing::warn!("player tracker: the stored players could not be read: {err}"),
                 Err(err) => tracing::warn!("player tracker: the read did not run: {err}"),
@@ -514,11 +532,7 @@ impl TrackerModel {
     }
 
     pub fn set_show_division_mates(self, show: bool) {
-        if self.show_division_mates.get_untracked() == show {
-            return;
-        }
-        self.show_division_mates.set(show);
-        self.store_view_modes();
+        save_show_division_mates(self.services.settings, show);
     }
 
     pub fn set_seen_in_twitch_chat(self, seen: bool) {
@@ -531,29 +545,11 @@ impl TrackerModel {
     }
 
     pub fn set_view_mode(self, mode: CurrentMatchViewMode) {
-        self.view_mode.set(mode);
-        self.store_view_modes();
+        save_view_mode(self.services.settings, mode);
     }
 
     pub fn set_win_rate_mode(self, mode: WinRateMode) {
-        self.win_rate_mode.set(mode);
-        self.store_view_modes();
-    }
-
-    /// Saves the roster's view settings.
-    fn store_view_modes(self) {
-        let Some(pool) = self.pool() else { return };
-        let modes = tracked::ViewModes {
-            win_rate_mode: self.win_rate_mode.get_untracked(),
-            current_match_view_mode: self.view_mode.get_untracked(),
-            show_division_mates: self.show_division_mates.get_untracked(),
-        };
-        let services = self.services;
-        self.spawn(async move {
-            if let Ok(Err(err)) = services.on_tokio(async move { store::store_view_modes(&pool, modes).await }).await {
-                tracing::warn!("player tracker: the view settings were not saved: {err}");
-            }
-        });
+        save_win_rate_mode(self.services.settings, mode);
     }
 
     pub fn toggle_player_expanded(self, account: AccountId) {
@@ -664,6 +660,30 @@ pub fn table_status(state: &LoadState, rows: usize, loading_key: &str, empty_key
         LoadState::Loaded if rows == 0 => Some(t!(empty_key).into_owned()),
         LoadState::Loaded => None,
     }
+}
+
+/// Saves whether the Historical and Clans tables count battles played in a division.
+pub fn save_show_division_mates(settings: Settings, show: bool) {
+    settings.edit(tracked::SHOW_DIVISION_MATES_KEY, |settings| {
+        settings.tracker_view_modes.show_division_mates = show;
+        show
+    });
+}
+
+/// Saves how much of each player the Current Match roster shows.
+pub fn save_view_mode(settings: Settings, mode: CurrentMatchViewMode) {
+    settings.edit(tracked::CURRENT_MATCH_VIEW_MODE_KEY, |settings| {
+        settings.tracker_view_modes.current_match_view_mode = mode;
+        mode
+    });
+}
+
+/// Saves which scope the Current Match roster's figures come from.
+pub fn save_win_rate_mode(settings: Settings, mode: WinRateMode) {
+    settings.edit(tracked::WIN_RATE_MODE_KEY, |settings| {
+        settings.tracker_view_modes.win_rate_mode = mode;
+        mode
+    });
 }
 
 /// A memo comparison for values without equality.

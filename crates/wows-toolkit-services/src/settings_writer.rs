@@ -3,8 +3,9 @@
 //! Every save carries the whole value, so the newest save of a key is the only
 //! one that matters. Writes commit one at a time in the order they were made,
 //! and a write that a newer save of the same key has overtaken is dropped. The
-//! armor viewer's defaults row, a table of its own, is ordered the same way, and
-//! so is a clear of every setting: a save made before it never lands after it.
+//! armor viewer's and the renderer's defaults rows, tables of their own, are
+//! ordered the same way, and so is a clear of every setting: a save made before
+//! it never lands after it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,6 +20,10 @@ use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 /// What the armor viewer's defaults row is ordered under. No setting is saved
 /// under this key, since the row is a table of its own.
 const ARMOR_DEFAULTS_KEY: &str = "armor_viewer_defaults";
+
+/// What the renderer defaults row is ordered under, as the armor viewer's
+/// defaults row is.
+const RENDER_DEFAULTS_KEY: &str = "render_options";
 
 /// What a clear of every setting is ordered under.
 const CLEAR_KEY: &str = "settings_clear";
@@ -53,6 +58,12 @@ impl SettingsWriter {
     /// row, as [`Self::begin`] does for a key.
     pub fn begin_armor_defaults(&self, row: ArmorViewerDefaultsRow) -> PendingWrite {
         self.claim(ARMOR_DEFAULTS_KEY, Value::ArmorDefaults(row))
+    }
+
+    /// Claims the next place in the write order for the renderer defaults row,
+    /// `json` being the serialized options.
+    pub fn begin_render_defaults(&self, json: String) -> PendingWrite {
+        self.claim(RENDER_DEFAULTS_KEY, Value::RenderDefaults(json))
     }
 
     /// Claims the next place in the write order for putting every setting but
@@ -134,6 +145,7 @@ impl TurnedWrite {
         match &pending.value {
             Value::Setting(json) => wows_toolkit_config::queries::set_setting_raw(pool, pending.key, json).await,
             Value::ArmorDefaults(row) => wows_toolkit_config::queries::save_armor_viewer_defaults(pool, row).await,
+            Value::RenderDefaults(json) => wows_toolkit_config::queries::save_render_options(pool, json).await,
             Value::Clear(kept) => wows_toolkit_config::queries::clear_settings(pool, kept).await,
         }
     }
@@ -144,6 +156,8 @@ enum Value {
     /// A JSON value under its key in the settings table.
     Setting(String),
     ArmorDefaults(ArmorViewerDefaultsRow),
+    /// The renderer defaults row, serialized.
+    RenderDefaults(String),
     /// Every setting but these back to its default.
     Clear(Vec<&'static str>),
 }

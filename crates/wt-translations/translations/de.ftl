@@ -1702,7 +1702,6 @@ ui-settings-panel-get_token_description = Eine Anmeldeseite öffnen, die ein Cha
 ui-settings-panel-token = Anmeldetoken
 ui-settings-panel-monitored_channel_description = Zu beobachtender Kanal. Leer lassen, um den eigenen zu beobachten.
 ui-settings-panel-armor_defaults = Gespeicherte Standardwerte
-ui-settings-panel-armor_saved_description = Aus den Optionen der Modellansicht gespeichert
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Info und Lizenzen

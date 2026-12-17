@@ -1705,7 +1705,6 @@ ui-settings-panel-get_token_description = Een aanmeldpagina openen die een chatt
 ui-settings-panel-token = Aanmeldtoken
 ui-settings-panel-monitored_channel_description = Te volgen kanaal. Laat leeg om je eigen kanaal te volgen.
 ui-settings-panel-armor_defaults = Opgeslagen standaarden
-ui-settings-panel-armor_saved_description = Opgeslagen vanuit de opties van de Modelweergave
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Over en licenties

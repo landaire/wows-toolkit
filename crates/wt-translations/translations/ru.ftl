@@ -1777,7 +1777,6 @@ ui-settings-panel-get_token_description = Открыть страницу вхо
 ui-settings-panel-token = Токен входа
 ui-settings-panel-monitored_channel_description = Отслеживаемый канал. Оставьте пустым, чтобы отслеживать свой.
 ui-settings-panel-armor_defaults = Сохранённые настройки
-ui-settings-panel-armor_saved_description = Сохранено из параметров просмотра моделей
 
 ## ui.settings.licenses
 ui-settings-licenses-title = О программе и лицензии

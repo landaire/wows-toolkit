@@ -1533,7 +1533,6 @@ ui-settings-panel-get_token_description = เปิดหน้าลงชื�
 ui-settings-panel-token = โทเค็นเข้าสู่ระบบ
 ui-settings-panel-monitored_channel_description = ช่องที่จะติดตาม เว้นว่างไว้เพื่อติดตามช่องของคุณเอง
 ui-settings-panel-armor_defaults = ค่าเริ่มต้นที่บันทึกไว้
-ui-settings-panel-armor_saved_description = บันทึกจากตัวเลือกของตัวดูโมเดล
 
 ## ui.settings.licenses
 ui-settings-licenses-title = เกี่ยวกับและสัญญาอนุญาต

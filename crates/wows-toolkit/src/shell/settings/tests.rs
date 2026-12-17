@@ -13,9 +13,12 @@ use landaire_ui::test_support::Element;
 use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
+use wows_toolkit_config::ReplayGrouping;
 use wows_toolkit_config::ReplaySettings;
+use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 use wows_toolkit_notices::Notices;
 use wows_toolkit_services::settings::StartupSettings;
+use wows_toolkit_viewmodel::player_tracker::live::CurrentMatchViewMode;
 use wows_toolkit_viewmodel::settings::DataSharingMode;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
 use wows_toolkit_viewmodel::settings::ZoomFactor;
@@ -98,6 +101,8 @@ pub(crate) fn test_settings() -> StartupSettings {
         code_integrity: Default::default(),
         mcp: Default::default(),
         local_api: Default::default(),
+        render_defaults: Default::default(),
+        tracker_view_modes: Default::default(),
     }
 }
 
@@ -702,6 +707,75 @@ fn a_missing_auto_export_directory_is_marked() {
 
     click(&mut window, "auto-export-data");
     assert_eq!(window.attribute(row, "data-error"), None, "nothing is lost while exporting is off");
+}
+
+/// A setting the replay listing's options also offer is changed from the drawer, in the same field
+/// the listing reads.
+#[test]
+fn a_listing_option_is_changed_from_the_drawer() {
+    let mut window = open_unsaved();
+    let hidden =
+        || shell().services().settings.read_untracked(|settings| settings.replay.hide_test_ship_stats_in_listing);
+    assert_eq!(hidden(), Some(true), "test ship figures are hidden until the reader shows them");
+
+    shell().settings_drawer.open_at(Setting::HideTestShipStats);
+    settle(&mut window);
+    settle(&mut window);
+    click(&mut window, "replay-hide-test-ship-stats");
+    assert_eq!(hidden(), Some(false), "the switch shows them");
+
+    shell().settings_drawer.open_at(Setting::ReplayGrouping);
+    settle(&mut window);
+    settle(&mut window);
+    click(&mut window, "replay-grouping-None");
+    let grouping = shell().services().settings.read_untracked(|settings| settings.replay.grouping);
+    assert_eq!(grouping, Some(ReplayGrouping::None), "a grouping choice is taken");
+}
+
+/// The defaults the renderer, the Player Tracker and the Model Viewer keep outside the settings
+/// keys are changed from the drawer, in the fields those tabs read.
+#[test]
+fn defaults_other_tabs_keep_are_changed_from_the_drawer() {
+    let mut settings = test_settings();
+    settings.armor_defaults = Some(ArmorViewerDefaultsRow {
+        show_plate_edges: true,
+        show_waterline: false,
+        show_zero_mm: false,
+        armor_opacity: 1.0,
+        waterline_opacity: 0.5,
+        hull_opaque: false,
+        hull_all_visible: false,
+        armor_all_visible: true,
+        show_splash_boxes: false,
+        show_legend: true,
+        legend_collapsed: false,
+        legend_pos_x: None,
+        legend_pos_y: None,
+        lighting: None,
+    });
+    let mut window = open(None, Some(settings), HeadlessOptions::new(REVIEW_SIZE));
+    let open_at = |window: &mut HeadlessWindow, setting: Setting| {
+        shell().settings_drawer.open_at(setting);
+        settle(window);
+        settle(window);
+    };
+    let read = |read: fn(&StartupSettings) -> bool| shell().services().settings.read_untracked(read);
+
+    assert_eq!(read(|settings| settings.render_defaults.show_timer), Some(true), "the timer is drawn by default");
+    open_at(&mut window, Setting::RendererLayers);
+    click(&mut window, "settings-renderer-opt-timer");
+    assert_eq!(read(|settings| settings.render_defaults.show_timer), Some(false), "the drawer turns it off");
+
+    open_at(&mut window, Setting::TrackerViewMode);
+    click(&mut window, "settings-tracker-view-mode-Compact");
+    let mode =
+        shell().services().settings.read_untracked(|settings| settings.tracker_view_modes.current_match_view_mode);
+    assert_eq!(mode, Some(CurrentMatchViewMode::Compact), "the roster view is chosen");
+
+    open_at(&mut window, Setting::ArmorDisplayDefaults);
+    click(&mut window, "settings-armor-waterline");
+    let waterline = |settings: &StartupSettings| settings.armor_defaults.as_ref().is_some_and(|row| row.show_waterline);
+    assert_eq!(read(waterline), Some(true), "the saved Model Viewer default is rewritten");
 }
 
 /// A path too long for its line gives way in the middle: the directory it names stays as wide as

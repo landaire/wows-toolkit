@@ -1527,7 +1527,6 @@ ui-settings-panel-get_token_description = チャットトークンを発行す�
 ui-settings-panel-token = ログイントークン
 ui-settings-panel-monitored_channel_description = 監視するチャンネル。空欄にすると自分のチャンネルを監視します。
 ui-settings-panel-armor_defaults = 保存済み既定値
-ui-settings-panel-armor_saved_description = モデルビューアーのオプションから保存
 
 ## ui.settings.licenses
 ui-settings-licenses-title = 情報とライセンス

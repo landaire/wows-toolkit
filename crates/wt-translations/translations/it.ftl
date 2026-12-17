@@ -1687,7 +1687,6 @@ ui-settings-panel-get_token_description = Apri una pagina di accesso che rilasci
 ui-settings-panel-token = Token di accesso
 ui-settings-panel-monitored_channel_description = Canale da seguire. Lascia vuoto per seguire il tuo.
 ui-settings-panel-armor_defaults = Predefiniti salvati
-ui-settings-panel-armor_saved_description = Salvati dalle opzioni del Visualizzatore modelli
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Informazioni e licenze

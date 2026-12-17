@@ -1533,7 +1533,6 @@ ui-settings-panel-get_token_description = 打开用于发放聊天令牌的登�
 ui-settings-panel-token = 登录令牌
 ui-settings-panel-monitored_channel_description = 要监视的频道。留空则监视您自己的频道。
 ui-settings-panel-armor_defaults = 已保存的默认设置
-ui-settings-panel-armor_saved_description = 从模型查看器选项中保存
 
 ## ui.settings.licenses
 ui-settings-licenses-title = 关于与许可证

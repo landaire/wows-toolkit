@@ -44,7 +44,9 @@ use zgui::reactive::StoredValue;
 use zgui::reactive::UnsyncCallback;
 use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
+use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::GetValue;
+use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::UpdateValue;
 use zgui::view;
@@ -77,6 +79,7 @@ use crate::tabs::armor_viewer::sidebar::ModelsSource;
 use crate::tabs::armor_viewer::sidebar::SidebarCatalog;
 use crate::tabs::armor_viewer::sidebar::SidebarEvent;
 use crate::tabs::armor_viewer::viewport::ArmorViewportState;
+use crate::tabs::armor_viewer::viewport::OpeningLayer;
 use crate::tabs::armor_viewer::viewport::XRAY_KEY;
 use crate::tabs::armor_viewer::workspace::ArmorWorkspace;
 
@@ -227,6 +230,28 @@ fn adopt_defaults(workspace: ArmorWorkspace) {
         workspace.apply_options_layout(saved.layout);
     });
     on_cleanup_local(move || drop(adopting));
+
+    // Once adopted, what a model opens showing and the x-ray mode follow their settings, which the
+    // settings drawer writes too.
+    let following = RenderEffect::new(move |_| {
+        let Some((show_armor, xray_highlight)) =
+            settings.read(|settings| (settings.model_show_armor, settings.model_xray_highlight))
+        else {
+            return;
+        };
+        if !adopted.get_value() {
+            return;
+        }
+
+        let layer = OpeningLayer::from_show_armor(show_armor);
+        if workspace.opening_layer.get_untracked() != layer {
+            workspace.opening_layer.set(layer);
+        }
+        if workspace.xray_highlight.get_untracked() != xray_highlight {
+            workspace.xray_highlight.set(xray_highlight);
+        }
+    });
+    on_cleanup_local(move || drop(following));
 }
 
 /// What the tab takes from the saved settings.

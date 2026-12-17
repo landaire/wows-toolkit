@@ -75,10 +75,10 @@ pub(super) const CSS: &str = css!(
 
 /// One length or speed the video timing offers.
 #[derive(Clone)]
-struct Rung {
-    test_id: String,
-    label: String,
-    timing: ExportTiming,
+pub(crate) struct Rung {
+    pub(crate) test_id: String,
+    pub(crate) label: String,
+    pub(crate) timing: ExportTiming,
 }
 
 /// The gear. Refused until the bake lands: the options until then are the ones it is baking
@@ -279,19 +279,13 @@ fn VideoTiming(session: RendererSession) -> impl IntoView {
                     label = t!("ui-renderer-settings-export_timing_length").into_owned(),
                     test_id = "replay-renderer-timing-length".to_owned(),
                     picked = Signal::derive_local(move || matches!(timing(), ExportTiming::Length(_))),
-                    on_press = set(|timing| match timing {
-                        ExportTiming::Length(_) => timing,
-                        ExportTiming::Speed(_) => ExportTiming::Length(VideoLength::DEFAULT),
-                    })
+                    on_press = set(in_length_mode)
                 )
                 TimingChoice(
                     label = t!("ui-renderer-settings-export_timing_speed").into_owned(),
                     test_id = "replay-renderer-timing-speed".to_owned(),
                     picked = Signal::derive_local(move || matches!(timing(), ExportTiming::Speed(_))),
-                    on_press = set(|timing| match timing {
-                        ExportTiming::Speed(_) => timing,
-                        ExportTiming::Length(_) => ExportTiming::Speed(ExportSpeed::DEFAULT),
-                    })
+                    on_press = set(in_speed_mode)
                 )
             }
             row(class = "wt-renderer-options__choices") {
@@ -337,8 +331,24 @@ fn TimingChoice(
     }
 }
 
+/// `timing` timed by a length. A timing already in that mode keeps its length.
+pub(crate) fn in_length_mode(timing: ExportTiming) -> ExportTiming {
+    match timing {
+        ExportTiming::Length(_) => timing,
+        ExportTiming::Speed(_) => ExportTiming::Length(VideoLength::DEFAULT),
+    }
+}
+
+/// `timing` played at a speed. A timing already in that mode keeps its speed.
+pub(crate) fn in_speed_mode(timing: ExportTiming) -> ExportTiming {
+    match timing {
+        ExportTiming::Speed(_) => timing,
+        ExportTiming::Length(_) => ExportTiming::Speed(ExportSpeed::DEFAULT),
+    }
+}
+
 /// The lengths or the speeds the video timing offers, in the mode `timing` is in.
-fn ladder(timing: ExportTiming) -> Vec<Rung> {
+pub(crate) fn ladder(timing: ExportTiming) -> Vec<Rung> {
     match timing {
         ExportTiming::Length(_) => VIDEO_LENGTH_LADDER
             .iter()

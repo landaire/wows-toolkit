@@ -1656,7 +1656,6 @@ ui-settings-panel-get_token_description = Abrir una página de inicio de sesión
 ui-settings-panel-token = Token de inicio de sesión
 ui-settings-panel-monitored_channel_description = Canal a observar. Déjelo vacío para observar el suyo.
 ui-settings-panel-armor_defaults = Valores predeterminados guardados
-ui-settings-panel-armor_saved_description = Guardado desde las opciones del visor de modelos
 
 ## ui.settings.licenses
 ui-settings-licenses-title = Acerca de y licencias

@@ -673,17 +673,9 @@ pub fn WatchedPlayback(shared: SharedWindow, link: CollabLink) -> impl IntoView 
     let services = Services::current();
     let watch = WatchSession::open(shared, link, services.game_data.cache_untracked());
     let since = watch.layer_edits();
-    spawn_local(async move {
-        let saved = match services.settings.pool() {
-            Some(pool) => services
-                .on_tokio(async move { wows_toolkit_replay_data::render_defaults::load(&pool).await })
-                .await
-                .unwrap_or_default(),
-            // No store to read: what the renderer itself defaults to, as an unwritten row reads.
-            None => SavedRenderOptions::default(),
-        };
-        watch.adopt_defaults(&saved, since);
-    });
+    // No settings to read: what the renderer itself defaults to, as an unwritten row reads.
+    let saved = services.settings.read_untracked(|settings| settings.render_defaults.clone()).unwrap_or_default();
+    watch.adopt_defaults(&saved, since);
 
     view! { WatchedView(watch = watch) }
 }

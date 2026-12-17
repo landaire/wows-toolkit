@@ -8,7 +8,9 @@ use landaire_ui::TABULAR_CLASS;
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_toolkit_config::ReplayGrouping;
 use wows_toolkit_config::ReplaySettings;
+use wows_toolkit_config::StatsCardSection;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::columns::reset_column_visibility;
@@ -18,9 +20,15 @@ use wows_toolkit_viewmodel::local_api;
 use wows_toolkit_viewmodel::local_api::LocalApiSettings;
 use wows_toolkit_viewmodel::settings::DataSharingMode;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
+use wows_toolkit_viewmodel::settings::XrayHighlight;
 use wows_toolkit_viewmodel::settings::ZoomFactor;
 use wows_toolkit_viewmodel::settings::keys;
 use wows_toolkit_viewmodel::settings_drawer::EXPORT_FORMATS;
+use wows_toolkit_viewmodel::settings_drawer::LISTING_ROW_ELEMENTS;
+use wows_toolkit_viewmodel::settings_drawer::REPLAY_GROUPINGS;
+use wows_toolkit_viewmodel::settings_drawer::listing_row_element_label;
+use wows_toolkit_viewmodel::settings_drawer::replay_grouping_label;
+use wows_toolkit_viewmodel::stats::card::sections::section_heading;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
 use wt_translations::t;
 use zgui::component;
@@ -76,12 +84,21 @@ use crate::icons::AppIconProps;
 use crate::shell::Shell;
 use crate::shell::settings::Setting;
 use crate::shell::settings::cache::CachedBuildsProps;
+use crate::shell::settings::defaults;
+use crate::shell::settings::defaults::ArmorLightingDefaultsProps;
+use crate::shell::settings::defaults::RendererCodecChoicesProps;
+use crate::shell::settings::defaults::RendererTimingChoicesProps;
+use crate::shell::settings::defaults::TrackerViewModeChoicesProps;
+use crate::shell::settings::defaults::TrackerWinRateModeChoicesProps;
 use crate::shell::settings::faults::SettingFault;
 use crate::shell::settings::faults::setting_faults;
 use crate::shell::settings::zoom_anchor::ZoomAnchor;
 use crate::shell::twitch::TwitchPaste;
 use crate::shell::twitch::TwitchStatus;
 use crate::shell::update;
+use crate::tabs::armor_viewer::viewport::XRAY_KEY;
+use crate::tabs::stats::session::SessionScopeChoiceProps;
+use crate::tabs::stats::session::scope_hint;
 use crate::text_marks::marks;
 use crate::theme::palette_choice;
 
@@ -100,18 +117,18 @@ const CSS: &str = css!(
         flex-direction: column;
         gap: 8px;
     }
-    .wt-settings__replay-columns {
+    .wt-settings__checks {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 6px 12px;
     }
-    .wt-settings__replay-column {
+    .wt-settings__check {
         display: flex;
         align-items: center;
         gap: 6px;
         min-width: 0;
     }
-    .wt-settings__replay-column .zui-checkbox { flex: none; }
+    .wt-settings__check .zui-checkbox { flex: none; }
     .wt-settings__choices {
         display: flex;
         flex-direction: row;
@@ -384,6 +401,83 @@ pub fn SettingControl(shell: Shell, setting: Setting, query: Signal<FilterQuery,
             |replay, on| replay.enable_replay_previews = on,
         ),
         Setting::AutoExport => AnyView::new(view! { AutoExport(shell = shell) }),
+        Setting::AutoLoadLatestReplay => setting_switch(
+            shell,
+            setting,
+            "replay-auto-load-latest",
+            |settings| settings.auto_load_latest_replay,
+            |shell, on| {
+                shell.services().settings.edit(keys::AUTO_LOAD_LATEST_REPLAY, |settings| {
+                    settings.auto_load_latest_replay = on;
+                    on
+                });
+            },
+        ),
+        Setting::AnonymizeNames => replay_switch(
+            shell,
+            setting,
+            "replay-anonymize-names",
+            |replay| replay.anonymize_player_names,
+            |replay, on| replay.anonymize_player_names = on,
+        ),
+        Setting::ShowReplaysWithoutGameData => replay_switch(
+            shell,
+            setting,
+            "replay-show-without-game-data",
+            |replay| replay.show_replays_without_game_data,
+            |replay, on| replay.show_replays_without_game_data = on,
+        ),
+        Setting::HideTestShipStats => replay_switch(
+            shell,
+            setting,
+            "replay-hide-test-ship-stats",
+            |replay| replay.hide_test_ship_stats_in_listing,
+            |replay, on| replay.hide_test_ship_stats_in_listing = on,
+        ),
+        Setting::ReplayGrouping => AnyView::new(view! { ReplayGroupingChoices(shell = shell) }),
+        Setting::GroupWinRateAllModes => replay_switch(
+            shell,
+            setting,
+            "replay-group-win-rate-all-modes",
+            |replay| replay.group_win_rate_all_modes,
+            |replay, on| replay.group_win_rate_all_modes = on,
+        ),
+        Setting::ListingRowElements => listing_row_elements(shell, query),
+        Setting::SessionScope => AnyView::new(view! { SessionScopeChoice(test_id = "settings-session-scope") }),
+        Setting::StatsCardSections => stats_card_sections(shell, query),
+        Setting::RendererLayers => defaults::renderer_layers(shell, query),
+        Setting::RendererOwnShipRanges => defaults::own_ship_ranges(shell, query),
+        Setting::RendererPreferCpu => defaults::render_switch(
+            shell,
+            setting,
+            "settings-renderer-prefer-cpu",
+            |saved| saved.prefer_cpu_encoder,
+            |saved, on| saved.prefer_cpu_encoder = on,
+        ),
+        Setting::RendererIncludePreBattle => defaults::render_switch(
+            shell,
+            setting,
+            "settings-renderer-include-pre-battle",
+            |saved| saved.include_pre_battle,
+            |saved, on| saved.include_pre_battle = on,
+        ),
+        Setting::RendererVideoTiming => AnyView::new(view! { RendererTimingChoices(shell = shell) }),
+        Setting::RendererCodec => AnyView::new(view! { RendererCodecChoices(shell = shell) }),
+        Setting::SuppressSoftwareEncodeWarning => setting_switch(
+            shell,
+            setting,
+            "renderer-suppress-software-encode",
+            |settings| settings.suppress_gpu_encoder_warning,
+            |shell, on| {
+                shell.services().settings.edit(keys::SUPPRESS_GPU_ENCODER_WARNING, |settings| {
+                    settings.suppress_gpu_encoder_warning = on;
+                    on
+                });
+            },
+        ),
+        Setting::TrackerViewMode => AnyView::new(view! { TrackerViewModeChoices(shell = shell) }),
+        Setting::TrackerWinRateMode => AnyView::new(view! { TrackerWinRateModeChoices(shell = shell) }),
+        Setting::TrackerShowDivisionMates => defaults::tracker_division_mates(shell, setting),
         Setting::DisplayName => AnyView::new(view! {
             CommittedField(
                 shell = shell,
@@ -521,13 +615,24 @@ pub fn SettingControl(shell: Shell, setting: Setting, query: Signal<FilterQuery,
                 TooltipContent {{local_api::DOCS_URL.to_owned()}}
             }
         }),
-        // The viewport writes these itself when a pane changes, so the drawer reports them rather
-        // than offering a second way to set them.
-        Setting::ArmorPlateEdges => {
-            armor_switch(shell, setting, "armor-show-plate-edges", |defaults| defaults.show_plate_edges)
-        }
-        Setting::ArmorOpaqueHull => armor_switch(shell, setting, "armor-hull-opaque", |defaults| defaults.hull_opaque),
+        Setting::ArmorShowArmorByDefault => setting_switch(
+            shell,
+            setting,
+            "armor-show-armor-by-default",
+            |settings| settings.model_show_armor,
+            |shell, on| {
+                shell.services().settings.edit(keys::MODEL_VIEWER_SHOW_ARMOR, |settings| {
+                    settings.model_show_armor = on;
+                    on
+                });
+            },
+        ),
+        Setting::ArmorXrayHighlight => AnyView::new(view! { XrayHighlightChoices(shell = shell) }),
+        Setting::ArmorDisplayDefaults => defaults::armor_display_defaults(shell, query),
+        Setting::ArmorOpacityDefaults => defaults::armor_opacity_defaults(shell),
+        Setting::ArmorLightingDefaults => AnyView::new(view! { ArmorLightingDefaults(shell = shell) }),
         Setting::ArmorNoDefaults => return AnyView::new(()),
+        Setting::UnpackerOutputDir => AnyView::new(view! { UnpackerOutputDir(shell = shell) }),
         Setting::GameLauncher
         | Setting::GameInstalls
         | Setting::GameRunner
@@ -555,6 +660,7 @@ pub fn SettingNote(shell: Shell, setting: Setting, faults: Memo<Vec<SettingFault
             Setting::DataSharing => services.settings.read(|settings| settings.data_sharing.description().to_owned()),
             Setting::CodeIntegrity => Some(t!("ui-settings-app-code_integrity_tooltip").into_owned()),
             Setting::Zoom => Some(crate::zoom::shortcuts_hint()),
+            Setting::SessionScope => Some(scope_hint(services.session)),
             Setting::TwitchToken => match shell.twitch.paste()? {
                 TwitchPaste::Stored { who } => Some(t!("ui-settings-twitch-signed_in_as", who = who).into_owned()),
                 // The fault says it.
@@ -633,39 +739,32 @@ fn replay_switch(
     })
 }
 
-/// A switch that reports a saved armor viewer default and cannot be moved here.
-fn armor_switch(
-    shell: Shell,
-    setting: Setting,
-    test_id: &'static str,
-    read: fn(&wows_toolkit_config::queries::ArmorViewerDefaultsRow) -> bool,
-) -> AnyView {
-    let settings = shell.services().settings;
-    let on = Signal::derive_local(move || {
-        settings.read(|settings| settings.armor_defaults.as_ref().map(read)).flatten() == Some(true)
-    });
-
-    AnyView::new(view! {
-        Switch(
-            checked = Binding::controlled(on, |_: bool| {}),
-            size = SwitchSize::Sm,
-            disabled = true,
-            attr:data-testid = test_id,
-            a11y:label = setting.title().into_owned()
-        )
-    })
-}
-
 fn replay_columns(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -> AnyView {
     let settings = shell.services().settings;
     let columns = ReplayColumn::ALL
         .into_iter()
-        .map(|column| AnyView::new(view! { ReplayColumnCheckbox(shell = shell, column = column, query = query) }))
+        .map(|column| {
+            let checked = Signal::derive_local(move || {
+                Checked::from(settings.read(|settings| column.is_visible(&settings.replay)) == Some(true))
+            });
+            let set = UnsyncCallback::new(move |shown: bool| {
+                settings.edit_replay(|replay| column.set_visible(replay, shown));
+            });
+            AnyView::new(view! {
+                MarkedCheckbox(
+                    label = column.visibility_label(),
+                    test_id = format!("settings-replay-column-{}", column.storage_key()),
+                    checked = checked,
+                    set = set,
+                    query = query
+                )
+            })
+        })
         .collect::<Vec<_>>();
 
     AnyView::new(view! {
         column(class = "wt-settings__control-stack") {
-            box(class = "wt-settings__replay-columns") {
+            box(class = "wt-settings__checks") {
                 {columns}
             }
             row(class = "wt-settings__control-row") {
@@ -682,25 +781,91 @@ fn replay_columns(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -> Any
     })
 }
 
-#[component]
-fn ReplayColumnCheckbox(shell: Shell, column: ReplayColumn, query: Signal<FilterQuery, LocalStorage>) -> impl IntoView {
+/// A checkbox per optional element of a replay listing row.
+fn listing_row_elements(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -> AnyView {
     let settings = shell.services().settings;
-    let checked = Signal::derive_local(move || {
-        Checked::from(settings.read(|settings| column.is_visible(&settings.replay)) == Some(true))
-    });
+    let elements = LISTING_ROW_ELEMENTS
+        .into_iter()
+        .map(|element| {
+            let checked = Signal::derive_local(move || {
+                Checked::from(
+                    settings.read(|settings| settings.replay.listing_row_elements.shows(element)) == Some(true),
+                )
+            });
+            let set = UnsyncCallback::new(move |shown: bool| {
+                settings.edit_replay(|replay| replay.listing_row_elements.set(element, shown));
+            });
+            AnyView::new(view! {
+                MarkedCheckbox(
+                    label = listing_row_element_label(element).into_owned(),
+                    test_id = format!("settings-row-element-{element:?}"),
+                    checked = checked,
+                    set = set,
+                    query = query
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+
+    AnyView::new(view! {
+        box(class = "wt-settings__checks") {
+            {elements}
+        }
+    })
+}
+
+/// A checkbox per section of the stats card.
+fn stats_card_sections(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -> AnyView {
+    let settings = shell.services().settings;
+    let sections = StatsCardSection::ALL
+        .into_iter()
+        .map(|section| {
+            let checked = Signal::derive_local(move || {
+                Checked::from(
+                    settings.read(|settings| settings.replay.stats_card_sections.shows(section)) == Some(true),
+                )
+            });
+            let set = UnsyncCallback::new(move |shown: bool| {
+                settings.edit_replay(|replay| replay.stats_card_sections.set(section, shown));
+            });
+            AnyView::new(view! {
+                MarkedCheckbox(
+                    label = section_heading(section),
+                    test_id = format!("settings-stats-card-section-{section:?}"),
+                    checked = checked,
+                    set = set,
+                    query = query
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+
+    AnyView::new(view! {
+        box(class = "wt-settings__checks") {
+            {sections}
+        }
+    })
+}
+
+/// One of the checkboxes a row holds several of, with its label marked where the search matched it.
+#[component]
+pub(super) fn MarkedCheckbox(
+    label: String,
+    test_id: String,
+    checked: Signal<Checked, LocalStorage>,
+    set: UnsyncCallback<bool>,
+    query: Signal<FilterQuery, LocalStorage>,
+) -> impl IntoView {
     let control = NodeRef::new();
     let name = NodeRef::new();
-    let label = column.visibility_label();
 
     view! {
-        row(class = "wt-settings__replay-column") {
+        row(class = "wt-settings__check") {
             Checkbox(
-                checked = Binding::controlled(checked, move |checked: Checked| {
-                    settings.edit_replay(|replay| column.set_visible(replay, checked == Checked::Yes));
-                }),
+                checked = Binding::controlled(checked, move |checked: Checked| set.run(checked == Checked::Yes)),
                 node_ref = control,
                 labelled_by = name,
-                attr:data-testid = format!("settings-replay-column-{}", column.storage_key())
+                attr:data-testid = test_id
             )
             Label(node_ref = name, control = control) {
                 {move || {
@@ -709,6 +874,69 @@ fn ReplayColumnCheckbox(shell: Shell, column: ReplayColumn, query: Signal<Filter
                 }}
             }
         }
+    }
+}
+
+/// How the replay listing groups its replays, as three choices.
+#[component]
+fn ReplayGroupingChoices(shell: Shell) -> impl IntoView {
+    let settings = shell.services().settings;
+    let chosen = move || settings.read(|settings| settings.replay.grouping);
+
+    view! {
+        row(class = "wt-settings__choices") {
+            for grouping in move || REPLAY_GROUPINGS.to_vec(), key = |grouping: &ReplayGrouping| *grouping as usize {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Sm,
+                    class = "wt-settings__choice",
+                    attr:data-testid = format!("replay-grouping-{grouping:?}"),
+                    attr:data-selected = move || (chosen() == Some(grouping)).then(String::new),
+                    a11y:selected = move || chosen() == Some(grouping),
+                    on:click = move |_| settings.edit_replay(|replay| replay.grouping = grouping)
+                ) {
+                    {replay_grouping_label(grouping).into_owned()}
+                }
+            }
+        }
+    }
+}
+
+/// When a hovered part's highlight in the Model Viewer shows through, as three choices.
+#[component]
+fn XrayHighlightChoices(shell: Shell) -> impl IntoView {
+    let settings = shell.services().settings;
+    let chosen = move || settings.read(|settings| settings.model_xray_highlight);
+
+    view! {
+        row(class = "wt-settings__choices") {
+            for mode in move || XrayHighlight::ALL.to_vec(), key = |mode: &XrayHighlight| *mode as usize {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Sm,
+                    class = "wt-settings__choice",
+                    attr:data-testid = format!("armor-xray-highlight-{mode:?}"),
+                    attr:data-selected = move || (chosen() == Some(mode)).then(String::new),
+                    a11y:selected = move || chosen() == Some(mode),
+                    on:click = move |_| {
+                        settings.edit(keys::MODEL_VIEWER_XRAY_HIGHLIGHT, |settings| {
+                            settings.model_xray_highlight = mode;
+                            mode
+                        });
+                    }
+                ) {
+                    {xray_label(mode)}
+                }
+            }
+        }
+    }
+}
+
+fn xray_label(mode: XrayHighlight) -> String {
+    match mode {
+        XrayHighlight::Always => t!("ui-armor-xray_always").into_owned(),
+        XrayHighlight::WhileHeld => t!("ui-armor-xray_while_held", key = XRAY_KEY.label()).into_owned(),
+        XrayHighlight::Off => t!("ui-armor-xray_off").into_owned(),
     }
 }
 
@@ -1053,6 +1281,59 @@ fn CacheDirectory(shell: Shell) -> impl IntoView {
             Button(variant = ButtonVariant::Outline, size = ButtonSize::Sm, attr:data-testid = "cache-dir-browse", on:click = browse) {
                 AppIcon(glyph = Glyph::FolderOpen)
                 text {{t!("ui-settings-wows-cache-browse").into_owned()}}
+            }
+        }
+    }
+}
+
+/// Where the Resource Unpacker writes extracted files. The unpacker sets it too, so the field
+/// follows the saved value.
+#[component]
+fn UnpackerOutputDir(shell: Shell) -> impl IntoView {
+    let settings = shell.services().settings;
+    let value =
+        RwSignal::new_local(settings.read_untracked(|settings| settings.output_dir.clone()).unwrap_or_default());
+    let following = RenderEffect::new(move |_| {
+        if let Some(saved) = settings.read(|settings| settings.output_dir.clone()) {
+            value.set(saved);
+        }
+    });
+    on_cleanup_local(move || drop(following));
+    let adopt = move |dir: String| {
+        let unchanged = settings.read_untracked(|settings| settings.output_dir == dir);
+        if unchanged != Some(false) {
+            return;
+        }
+        settings.edit(keys::OUTPUT_DIR, |settings| {
+            settings.output_dir = dir.clone();
+            dir
+        });
+    };
+    let commit = UnsyncCallback::new(adopt);
+    let browse = move |_: &mut zgui::view::EventCx<'_, zgui::view::events::Click>| {
+        let asked = wows_toolkit_services::dialog::pick_folder(&t!("ui-unpacker-extraction_output"));
+        spawn_detached(async move {
+            let Some(picked) = shell.chosen_path(asked).await else { return };
+            if shell.is_unmounted() {
+                return;
+            }
+            adopt(picked.to_string_lossy().into_owned());
+        });
+    };
+
+    view! {
+        row(class = "wt-settings__control-row") {
+            PathField(
+                setting = Setting::UnpackerOutputDir,
+                test_id = "unpacker-output-dir",
+                value = value,
+                placeholder = t!("ui-unpacker-output_dir_hint").into_owned(),
+                invalid = false,
+                commit = commit
+            )
+            Button(variant = ButtonVariant::Outline, size = ButtonSize::Sm, attr:data-testid = "unpacker-output-dir-browse", on:click = browse) {
+                AppIcon(glyph = Glyph::FolderOpen)
+                text {{t!("ui-settings-wows-browse").into_owned()}}
             }
         }
     }

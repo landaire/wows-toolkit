@@ -774,9 +774,9 @@ fn a_saved_default_reaches_a_batch_export_but_not_a_hover_preview() {
         show_self_detection_range: true,
         ..SavedRenderOptions::default()
     };
-    let json = crate::render_defaults::serialize(&changed).expect("the row serializes");
-    runtime.block_on(crate::render_defaults::save(&pool, &json)).expect("the row is written");
-    let stored = runtime.block_on(crate::render_defaults::load(&pool));
+    let json = serde_json::to_string(&changed).expect("the row serializes");
+    runtime.block_on(wows_toolkit_config::queries::save_render_options(&pool, &json)).expect("the row is written");
+    let stored = runtime.block_on(wows_toolkit_services::settings::load_render_defaults(&pool));
 
     let after = film(&stored);
     assert!(!after.iter().any(is_torpedo), "a layer saved off is not filmed");
