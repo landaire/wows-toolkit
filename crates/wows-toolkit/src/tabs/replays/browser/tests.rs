@@ -1463,6 +1463,7 @@ fn summary(outcome: MatchOutcome, rating_scope: RatingScope, self_pr: Option<f64
         rating_scope,
         // Rated battles in these tests also reached their end, so carry a match contribution.
         self_mc: self_pr.map(|pr| pr - 200.0),
+        self_is_test_ship: Some(false),
         self_credits: None,
         division_id: None,
         division_mates: Vec::new(),
@@ -1496,6 +1497,7 @@ fn a_rated_row_carries_its_rating_and_outcome() {
         record_scope: RecordScope::Rated,
         locale: None,
         names: NameDisplay::Real,
+        hide_test_ship_stats: true,
         hidden_builds: &BTreeSet::new(),
     });
 
@@ -1518,6 +1520,64 @@ fn a_rated_row_carries_its_rating_and_outcome() {
 }
 
 #[test]
+fn a_test_ship_row_shows_nda_in_place_of_its_figures_while_the_option_hides_them() {
+    use wows_toolkit_replay_data::browser_tree::ReplayLite;
+    use wows_toolkit_replay_data::columns::NDA;
+    use wows_toolkit_viewmodel::listing_row::LinePart;
+
+    let random = RatingScope::Rated(RatedBattle::Random);
+    let files = scanned(&FIXTURES[..1]);
+    let path = files[0].path.clone();
+    let summaries = HashMap::from([(path.clone(), summary(MatchOutcome::Win, random, Some(1650.4)))]);
+    let inputs = TreeInputs {
+        files: &files,
+        unreadable: &[],
+        summaries: &summaries,
+        cache: None,
+        fallback: None,
+        grouping: ReplayGrouping::Date,
+        record_scope: RecordScope::Rated,
+        locale: None,
+        names: NameDisplay::Real,
+        hide_test_ship_stats: true,
+        hidden_builds: &BTreeSet::new(),
+    };
+    let lites = || {
+        let mut lite = ReplayLite::from_scanned(&files[0], None, None, summaries.get(&path));
+        lite.is_test_ship = true;
+        vec![lite]
+    };
+    let text = |tree: &BrowserTree| -> String {
+        let leaf = tree.leaf(&path).expect("the replay is listed");
+        let line: String = leaf
+            .stats
+            .iter()
+            .filter_map(|part| match part {
+                LinePart::Text(text) => Some(text.as_str()),
+                LinePart::Glyph(_) => None,
+            })
+            .collect();
+        let hover: String = leaf.hover.iter().map(|fact| format!("{}={};", fact.label, fact.value)).collect();
+        format!("{line}|{hover}")
+    };
+
+    let hidden = BrowserTree::from_lites(lites(), &inputs);
+    let leaf = hidden.leaf(&path).expect("the replay is listed");
+    assert!(leaf.personal_rating.is_none() && leaf.match_contribution.is_none(), "no rating chips");
+    let drawn = text(&hidden);
+    assert!(drawn.starts_with(NDA), "the line leads with NDA: {drawn}");
+    assert!(!drawn.contains("50,000") && !drawn.contains("50000"), "no damage anywhere: {drawn}");
+    assert!(leaf.stats.iter().any(|part| matches!(part, LinePart::Glyph(_))), "the clock stays");
+
+    let shown = BrowserTree::from_lites(lites(), &TreeInputs { hide_test_ship_stats: false, ..inputs });
+    let leaf = shown.leaf(&path).expect("the replay is listed");
+    assert!(matches!(leaf.personal_rating, Some(BattleRating::Rated(_))), "the rating chip is back");
+    let drawn = text(&shown);
+    assert!(!drawn.contains(NDA), "the figures are back: {drawn}");
+    assert!(drawn.contains("50"), "the damage is drawn: {drawn}");
+}
+
+#[test]
 fn grouping_by_date_puts_each_replay_under_its_day_and_keeps_group_keys() {
     let files = scanned(&FIXTURES);
     let summaries = HashMap::new();
@@ -1531,6 +1591,7 @@ fn grouping_by_date_puts_each_replay_under_its_day_and_keeps_group_keys() {
         record_scope: RecordScope::Rated,
         locale: None,
         names: NameDisplay::Real,
+        hide_test_ship_stats: true,
         hidden_builds: &BTreeSet::new(),
     };
     let tree = BrowserTree::build(&inputs);

@@ -398,6 +398,9 @@ pub struct RowSummary {
     pub rating_scope: RatingScope,
     /// The perspective player's match contribution, from their roster row.
     pub self_mc: Option<f64>,
+    /// Whether the perspective player sailed a test ship, from their roster row. `None` when
+    /// there is no such row.
+    pub self_is_test_ship: Option<bool>,
     pub self_credits: Option<RecordCredits>,
     /// The self player's division, resolved from the roster row belonging to
     /// `replay_record.self_account_id`. `None` when the perspective player had

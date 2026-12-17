@@ -283,6 +283,17 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
             settings.replay.clone()
         });
     };
+    let hide_test_ship_stats = Signal::derive_local(move || {
+        // Checked until the settings are read, as the setting's own default is.
+        let on = services.settings.read(|settings| settings.replay.hide_test_ship_stats_in_listing).unwrap_or(true);
+        if on { Checked::Yes } else { Checked::No }
+    });
+    let set_hide_test_ship_stats = move |checked: Checked| {
+        services.settings.edit(keys::REPLAY_SETTINGS, |settings| {
+            settings.replay.hide_test_ship_stats_in_listing = checked == Checked::Yes;
+            settings.replay.clone()
+        });
+    };
     let show_unreadable = Signal::derive_local(move || {
         // Unchecked until the settings are read, as the setting's own default is.
         let on = services.settings.read(|settings| settings.replay.show_replays_without_game_data).unwrap_or(false);
@@ -314,6 +325,8 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
     let auto_load_name = NodeRef::new();
     let anonymize_box = NodeRef::new();
     let anonymize_name = NodeRef::new();
+    let hide_test_ship_stats_box = NodeRef::new();
+    let hide_test_ship_stats_name = NodeRef::new();
     let all_modes = Signal::derive_local(move || {
         // Unchecked until the settings are read, as the setting's own default is.
         let on = services.settings.read(|settings| settings.replay.group_win_rate_all_modes).unwrap_or(false);
@@ -392,6 +405,22 @@ fn ListingOptions(control: BrowserControl, events: BrowserEvents) -> impl IntoVi
                                 }
                             }
                             TooltipContent {{locale.text("ui-replay-anonymize_names_tooltip")}}
+                        }
+                        Tooltip {
+                            TooltipTrigger {
+                                row(class = "wt-listing-options__check") {
+                                    Checkbox(
+                                        checked = Binding::controlled(hide_test_ship_stats, set_hide_test_ship_stats),
+                                        node_ref = hide_test_ship_stats_box,
+                                        labelled_by = hide_test_ship_stats_name,
+                                        attr:data-testid = "replay-listing-hide-test-ship-stats"
+                                    )
+                                    Label(node_ref = hide_test_ship_stats_name, control = hide_test_ship_stats_box) {
+                                        {locale.text("ui-replay-hide_test_ship_stats")}
+                                    }
+                                }
+                            }
+                            TooltipContent {{locale.text("ui-replay-hide_test_ship_stats_tooltip")}}
                         }
                         Tooltip {
                             TooltipTrigger {

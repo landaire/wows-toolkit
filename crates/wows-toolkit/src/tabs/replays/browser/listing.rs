@@ -285,6 +285,9 @@ impl Listing {
             let cache = services.game_data.cache();
             let locale = services.settings.read(|settings| settings.locale.clone()).flatten();
             let names = services.settings.name_display();
+            // Hidden until the settings are read, as the setting's own default hides them.
+            let hide_test_ship_stats =
+                services.settings.read(|settings| settings.replay.hide_test_ship_stats_in_listing).unwrap_or(true);
             let grouping = self.grouping.get();
             // Random and Ranked only until the settings are read, as the setting's own default is.
             let all_modes =
@@ -315,6 +318,7 @@ impl Listing {
                                 record_scope,
                                 locale: locale.as_deref(),
                                 names,
+                                hide_test_ship_stats,
                                 hidden_builds,
                             })
                         })

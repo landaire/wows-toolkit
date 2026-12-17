@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -18,6 +19,7 @@ use wows_toolkit_replay_data::browser_tree::RecordScope;
 use wows_toolkit_replay_data::browser_tree::ReplayLite;
 use wows_toolkit_replay_data::browser_tree::build_browser_tree;
 use wows_toolkit_replay_data::browser_tree::group_label;
+use wows_toolkit_replay_data::columns::NDA;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::replay_dir::ScannedReplay;
 use wows_toolkit_replay_data::replay_dir::UnreadableReplay;
@@ -26,6 +28,7 @@ use wows_toolkit_viewmodel::listing_row::LinePart;
 use wows_toolkit_viewmodel::listing_row::hover_facts;
 use wows_toolkit_viewmodel::personal_rating::BattleRating;
 use wowsunpack::game_params::provider::GameMetadataProvider;
+use wt_translations::t;
 
 /// A group row, by what it gathers and the date or ship it gathers. A rebuild that changes the
 /// group's count or results keeps its key, so it stays collapsed or selected.
@@ -139,6 +142,8 @@ pub struct TreeInputs<'a> {
     pub record_scope: RecordScope,
     pub locale: Option<&'a str>,
     pub names: NameDisplay,
+    /// Whether a battle sailed in a test ship hides its figures.
+    pub hide_test_ship_stats: bool,
     /// Builds whose replays are left out.
     pub hidden_builds: &'a BTreeSet<u32>,
 }
@@ -151,10 +156,24 @@ impl BrowserTree {
             .filter(|file| file.listed.build.is_none_or(|build| !inputs.hidden_builds.contains(&build)))
             .map(|file| ReplayLite::from_scanned(file, inputs.cache, inputs.fallback, inputs.summaries.get(&file.path)))
             .collect();
+        Self::from_lites(lites, inputs)
+    }
+
+    /// The rows for `lites`, already read off `inputs.files`.
+    pub(crate) fn from_lites(mut lites: Vec<ReplayLite>, inputs: &TreeInputs<'_>) -> Self {
+        let mut nda: HashSet<PathBuf> = HashSet::new();
+        if inputs.hide_test_ship_stats {
+            for lite in lites.iter_mut().filter(|lite| lite.is_test_ship && lite.stats.known) {
+                lite.stats.damage = None;
+                lite.stats.kills = None;
+                lite.stats.credits = None;
+                nda.insert(lite.path.clone());
+            }
+        }
         let mut hover: HashMap<PathBuf, Vec<HoverFact>> = lites
             .iter()
             .map(|lite| {
-                let facts = match inputs.names {
+                let mut facts = match inputs.names {
                     NameDisplay::Real => hover_facts(&lite.identity, &lite.stats, inputs.locale),
                     NameDisplay::Pseudonym => {
                         let mut stats = lite.stats.clone();
@@ -162,6 +181,9 @@ impl BrowserTree {
                         hover_facts(&lite.identity, &stats, inputs.locale)
                     }
                 };
+                if nda.contains(&lite.path) {
+                    facts.push(HoverFact { label: t!("ui-replay-hover-stats").into_owned(), value: NDA.to_owned() });
+                }
                 (lite.path.clone(), facts)
             })
             .collect();
@@ -183,8 +205,22 @@ impl BrowserTree {
                     tree.groups.insert(group.clone(), GroupRow { label, title, record, paths });
                     (NodeKey::Group(group), Some(children))
                 }
-                BrowserNode::Leaf { label, battle, stats, path, map_name, outcome, in_division, in_twitch_chat } => {
-                    let summary = inputs.summaries.get(&path);
+                BrowserNode::Leaf {
+                    label,
+                    battle,
+                    mut stats,
+                    path,
+                    map_name,
+                    outcome,
+                    in_division,
+                    in_twitch_chat,
+                } => {
+                    let nda = nda.contains(&path);
+                    // Kept out of the scores too, so a hidden battle draws none.
+                    let summary = inputs.summaries.get(&path).filter(|_| !nda);
+                    if nda {
+                        stats.insert(0, LinePart::Text(format!("{NDA}  ")));
+                    }
                     let personal_rating =
                         summary.and_then(|summary| BattleRating::from_stored(summary.rating_scope, summary.self_pr));
                     let match_contribution =

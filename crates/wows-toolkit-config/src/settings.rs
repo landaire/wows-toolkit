@@ -119,6 +119,10 @@ pub struct ReplaySettings {
     /// and not in the game data cache.
     #[serde(default)]
     pub show_replays_without_game_data: bool,
+    /// Whether a listing row writes "NDA" in place of the figures of a battle played in a test
+    /// ship, as the player table does for other players' test ships.
+    #[serde(default = "default_bool::<true>")]
+    pub hide_test_ship_stats_in_listing: bool,
     /// Which sections the stats card view shows and its image export draws.
     #[serde(default)]
     pub stats_card_sections: StatsCardSections,
@@ -149,6 +153,7 @@ impl Default for ReplaySettings {
             group_win_rate_all_modes: false,
             listing_row_elements: ListingRowElements::default(),
             show_replays_without_game_data: false,
+            hide_test_ship_stats_in_listing: true,
             stats_card_sections: StatsCardSections::default(),
         }
     }

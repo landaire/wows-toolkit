@@ -1161,7 +1161,9 @@ pub async fn row_summaries_for_source(
                 (SELECT v.division_id FROM indexed_vehicle v \
                    WHERE v.arena_id = r.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS division_id, \
                 (SELECT v.mc FROM indexed_vehicle v \
-                   WHERE v.arena_id = r.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS self_mc \
+                   WHERE v.arena_id = r.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS self_mc, \
+                (SELECT v.is_test_ship FROM indexed_vehicle v \
+                   WHERE v.arena_id = r.arena_id AND v.account_id = r.self_account_id LIMIT 1) AS self_is_test_ship \
          FROM replay_record r JOIN indexed_match m ON m.arena_id = r.arena_id WHERE r.source_id = ?1",
     )
     .bind(source.0)
@@ -1246,6 +1248,7 @@ fn row_to_row_summary(row: &sqlx::sqlite::SqliteRow) -> Result<(PathBuf, RowSumm
         self_kills: row.try_get("self_kills")?,
         self_survived: row.try_get::<Option<bool>, _>("self_survived")?,
         self_pr: row.try_get("self_pr")?,
+        self_is_test_ship: row.try_get::<Option<bool>, _>("self_is_test_ship")?,
         rating_scope: row_rating_scope(row)?,
         self_mc: row.try_get("self_mc")?,
         self_credits: row_credits(row)?,

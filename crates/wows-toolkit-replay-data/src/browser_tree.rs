@@ -28,6 +28,7 @@ use wows_toolkit_viewmodel::listing_row::listed_row_identity;
 use wows_toolkit_viewmodel::listing_row::resolve_row_stats;
 use wows_toolkit_viewmodel::listing_row::stats_line_parts;
 use wowsunpack::game_params::provider::GameMetadataProvider;
+use wowsunpack::game_params::types::GameParamProvider;
 
 use crate::force_reindex::HEADER_DATE_FORMAT;
 use crate::load::GameDataCache;
@@ -51,6 +52,9 @@ pub struct ReplayLite {
     /// Whether the battle is a Random or Ranked one, which decides whether a
     /// group's record counts it by default.
     pub rating_scope: RatingScope,
+    /// Whether the recording player sailed a test ship, as the index recorded it, else as the
+    /// game data says. False when neither knows the ship.
+    pub is_test_ship: bool,
 }
 
 impl ReplayLite {
@@ -77,12 +81,23 @@ impl ReplayLite {
             },
         };
 
+        // The index's flag comes with the figures it guards, so it holds whenever there are any.
+        let is_test_ship = summary
+            .and_then(|summary| summary.self_is_test_ship)
+            .or_else(|| {
+                let (ship_id, metadata) = listed.ship_id.zip(metadata)?;
+                let param = metadata.game_param_by_id(ship_id.raw().into())?;
+                param.data().vehicle_ref().map(|vehicle| vehicle.is_test_ship())
+            })
+            .unwrap_or(false);
+
         Self {
             path: scanned.path.clone(),
             map_name: listed.map_name.clone(),
             identity,
             stats: resolve_row_stats(None, summary),
             rating_scope: listed.rating_scope,
+            is_test_ship,
         }
     }
 }
@@ -327,6 +342,7 @@ mod tests {
                 known: true,
             },
             rating_scope: RatingScope::Rated(RatedBattle::Random),
+            is_test_ship: false,
         }
     }
 
