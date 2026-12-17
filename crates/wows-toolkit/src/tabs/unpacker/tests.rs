@@ -818,3 +818,74 @@ fn another_tab_can_ask_for_a_package_file_to_be_shown() {
     assert_eq!(tab.model.pkg.selected_dir.get_untracked(), "/content/gameplay");
     assert_eq!(tab.model.pkg.listing_selection.get_untracked(), HashSet::from([RowKey(0)]));
 }
+
+/// The directory a reveal lands in, among enough sibling directories that the folder tree must
+/// scroll to it, holding enough files that the listing must scroll too.
+const DEEP_DIR: &str = "content/gameplay/usa/ship/destroyer/textures";
+const DEEP_FILE_COUNT: usize = 300;
+const DEEP_TARGET: usize = 250;
+
+fn deep_fixture() -> VfsPath {
+    let root: VfsPath = MemoryFS::new().into();
+    let mut parent = String::new();
+    for part in DEEP_DIR.split('/') {
+        for sibling in 0..40 {
+            root.join(format!("{parent}a{sibling:02}_{part}")).unwrap().create_dir_all().unwrap();
+        }
+        parent.push_str(part);
+        parent.push('/');
+    }
+    root.join(DEEP_DIR).unwrap().create_dir_all().unwrap();
+    for ix in 0..DEEP_FILE_COUNT {
+        write(&root, &format!("{DEEP_DIR}/file_{ix:03}.dds"), "dds");
+    }
+    root
+}
+
+/// Whether `inner` lies wholly inside `outer`, top to bottom.
+fn inside(window: &HeadlessWindow, inner: &str, outer: &str) -> bool {
+    let bounds = |id: &str| {
+        let element = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is built"));
+        window.bounds(element).unwrap_or_else(|| panic!("{id} has a box"))
+    };
+    let (inner, outer) = (bounds(inner), bounds(outer));
+
+    inner.origin.y.0 >= outer.origin.y.0
+        && inner.origin.y.0 + inner.size.height.0 <= outer.origin.y.0 + outer.size.height.0
+}
+
+fn assert_deep_file_shown(tab: &UnpackerWindow) {
+    assert_eq!(tab.model.pkg.selected_dir.get_untracked(), format!("/{DEEP_DIR}"));
+    assert_eq!(tab.model.pkg.listing_selection.get_untracked(), HashSet::from([RowKey(DEEP_TARGET)]));
+    let row = format!("unpacker-pkg-row-{DEEP_TARGET}");
+    assert!(inside(&tab.window, &row, "unpacker-pkg-listing"), "the file's row is in view");
+    let folder = format!("unpacker-pkg-folder-/{DEEP_DIR}");
+    assert!(inside(&tab.window, &folder, "unpacker-pkg-tree"), "the file's folder is in view");
+}
+
+#[test]
+fn a_revealed_deep_file_is_selected_and_scrolled_into_view() {
+    let mut tab = UnpackerWindow::with_vfs(options(), deep_fixture());
+    let shell = tab.model.shell;
+
+    let path = format!("{DEEP_DIR}/file_{DEEP_TARGET:03}.dds");
+    shell.palette.send(shell, TabRequest::RevealInUnpacker { path });
+    settle_in_real_time(&mut tab.window);
+
+    assert_deep_file_shown(&tab);
+}
+
+#[test]
+fn a_file_asked_for_from_another_tab_is_scrolled_into_view() {
+    let mut tab = UnpackerWindow::with_vfs(options(), deep_fixture());
+    let shell = tab.model.shell;
+    let armor = tab.window.by_test_id("armor-viewer").expect("the strip has an Armor Viewer tab");
+    tab.window.click(armor).expect("the tab can be pressed");
+    settle_in_real_time(&mut tab.window);
+
+    let path = format!("{DEEP_DIR}/file_{DEEP_TARGET:03}.dds");
+    shell.palette.send(shell, TabRequest::RevealInUnpacker { path });
+    settle_in_real_time(&mut tab.window);
+
+    assert_deep_file_shown(&tab);
+}

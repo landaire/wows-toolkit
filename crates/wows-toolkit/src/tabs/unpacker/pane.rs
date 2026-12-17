@@ -277,6 +277,7 @@ pub struct Pane {
     pub rows: RwSignal<Rows, LocalStorage>,
     pub listing: RwSignal<Rc<ListingModel>, LocalStorage>,
     pub listing_selection: RwSignal<HashSet<RowKey>, LocalStorage>,
+    pub listing_handle: TreeHandle<RowKey>,
     pub tree: RwSignal<Rc<FolderTree>, LocalStorage>,
     pub expanded: RwSignal<HashSet<DirKey>, LocalStorage>,
     pub tree_selection: RwSignal<HashSet<DirKey>, LocalStorage>,
@@ -300,6 +301,7 @@ impl Pane {
             rows: RwSignal::new_local(Rows::empty()),
             listing: RwSignal::new_local(Rc::new(ListingModel::new(0))),
             listing_selection: RwSignal::new_local(HashSet::new()),
+            listing_handle: TreeHandle::new(),
             tree: RwSignal::new_local(Rc::new(FolderTree::new(&[]))),
             expanded: RwSignal::new_local(HashSet::from([DirKey::root()])),
             tree_selection: RwSignal::new_local(HashSet::new()),
@@ -424,7 +426,7 @@ impl Pane {
         self.sidebar_open.set(true);
     }
 
-    /// Selects the revealed file once the listing holds it.
+    /// Selects the revealed file once the listing holds it, and scrolls its row into view.
     fn select_revealed(self) {
         let Some(file) = self.revealed.get_value() else { return };
         let at = self.rows.with_untracked(|rows| match rows {
@@ -433,7 +435,7 @@ impl Pane {
         });
         let Some(at) = at else { return };
         self.revealed.set_value(None);
-        self.listing_selection.set(HashSet::from([RowKey(at)]));
+        self.listing_handle.select_key(RowKey(at));
     }
 
     pub fn files(self) -> Option<Arc<FileList>> {

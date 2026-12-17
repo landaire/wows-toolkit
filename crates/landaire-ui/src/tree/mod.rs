@@ -377,13 +377,17 @@ where
     let state = TreeState::new(model, expanded, selection, selection_mode, kept);
     let port = NodeRef::new();
     let following = follow_model(state);
-    let revealing = handle.map(|handle| follow_handle(state, handle, port, row_height, sticky_branches));
-    let landing = handle.map(|handle| follow_landing(state, handle, port, row_height, sticky_branches));
+    // The key of a row the handle asked to bring into view, until the port is laid out.
+    let viewing = RwSignal::new_local(None);
+    let revealing = handle.map(|handle| follow_handle(state, handle, viewing));
+    let landing = handle.map(|handle| follow_landing(state, handle, port, viewing));
+    let showing = handle.map(|_| follow_view(state, viewing, port, row_height, sticky_branches));
     let remembering = memory.map(|memory| follow_scroll(memory, port));
     on_cleanup_local(move || {
         drop(following);
         drop(revealing);
         drop(landing);
+        drop(showing);
         drop(remembering);
     });
 
@@ -1120,9 +1124,7 @@ fn follow_model<M: TreeModel>(state: TreeState<M>) -> RenderEffect<(u64, HashSet
 fn follow_handle<M: TreeModel>(
     state: TreeState<M>,
     handle: TreeHandle<M::Key>,
-    port: NodeRef,
-    row_height: Signal<RowHeight, LocalStorage>,
-    sticky: bool,
+    viewing: RwSignal<Option<M::Key>, LocalStorage>,
 ) -> RenderEffect<()> {
     RenderEffect::new(move |_| {
         let Some(key) = handle.request.get() else {
@@ -1131,10 +1133,10 @@ fn follow_handle<M: TreeModel>(
 
         // Read with tracking, so a request waiting on its ancestors to open runs again once their
         // rows are in.
-        let found = state.rows.with(|rows| rows.position(&key));
-        if let Some(index) = found {
+        let found = state.rows.with(|rows| rows.position(&key).is_some());
+        if found {
             handle.request.set(None);
-            bring_into_view(port, state, row_height.get_untracked(), index, sticky);
+            viewing.set(Some(key));
             return;
         }
 
@@ -1153,8 +1155,7 @@ fn follow_landing<M: TreeModel>(
     state: TreeState<M>,
     handle: TreeHandle<M::Key>,
     port: NodeRef,
-    row_height: Signal<RowHeight, LocalStorage>,
-    sticky: bool,
+    viewing: RwSignal<Option<M::Key>, LocalStorage>,
 ) -> RenderEffect<()> {
     RenderEffect::new(move |_| {
         let Some(Landing { key, focus, reveal }) = handle.landing.get() else {
@@ -1163,17 +1164,45 @@ fn follow_landing<M: TreeModel>(
 
         // Read with tracking, so a request made with the model it lands in runs again once the
         // rows follow that model.
-        let found = state.rows.with(|rows| rows.position(&key));
-        let Some(index) = found else {
+        let found = state.rows.with(|rows| rows.position(&key).is_some());
+        if !found {
             return;
-        };
+        }
         handle.landing.set(None);
-        state.select_only(key);
+        state.select_only(key.clone());
         if reveal {
-            bring_into_view(port, state, row_height.get_untracked(), index, sticky);
+            viewing.set(Some(key));
         }
         if focus {
             port.focus();
+        }
+    })
+}
+
+/// Scrolls the row `viewing` names into view once `port` is laid out. A port that is not, as on a
+/// page hidden when the request is made, has no scrollport to place the row in.
+fn follow_view<M: TreeModel>(
+    state: TreeState<M>,
+    viewing: RwSignal<Option<M::Key>, LocalStorage>,
+    port: NodeRef,
+    row_height: Signal<RowHeight, LocalStorage>,
+    sticky: bool,
+) -> RenderEffect<()> {
+    let scroll = port.observe_scroll_while(move || viewing.with(Option::is_some));
+
+    RenderEffect::new(move |_| {
+        let Some(key) = viewing.get() else {
+            return;
+        };
+        // Tracked only to run again once the port is laid out; gone as the tree is torn down.
+        if scroll.try_get().is_none() || port.scroll_position().scrollport.height.0 <= 0.0 {
+            return;
+        }
+
+        viewing.set(None);
+        // Rows that changed while the port waited may no longer hold the key.
+        if let Some(index) = state.rows.with_untracked(|rows| rows.position(&key)) {
+            bring_into_view(port, state, row_height.get_untracked(), index, sticky);
         }
     })
 }

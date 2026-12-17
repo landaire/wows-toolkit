@@ -396,6 +396,7 @@ fn Listing(model: UnpackerModel, pane: Pane) -> impl IntoView {
                     model = listing,
                     row = move |row: TreeRow<RowKey>| file_row(model, pane, row),
                     selection = pane.listing_selection,
+                    handle = pane.listing_handle,
                     branch_click = BranchClick::Select,
                     stripes = TreeStripes::Rows,
                     leaf_lead = LeafLead::Nothing,
