@@ -199,6 +199,13 @@ stat-survival_rate = Процент выживания
 stat-torpedoes_spotted = Обнаружено торпед
 stat-avg_pr = Средний PR
 stat-avg_prefix = Средн. { $name }
+stat-net_credits = Чистая прибыль
+stat-gross_credits = Заработано кредитов
+stat-battle_cost = Стоимость боя
+stat-base_credits = Базовые кредиты
+stat-ship_xp = XP корабля
+stat-free_xp = Свободный XP
+stat-commander_xp = XP командира
 
 ## chart
 chart-combined = Общее
@@ -271,9 +278,13 @@ ui-settings-wows-cache-repair_needed = { $count ->
 }
 
 ## ui.settings.replay
+ui-settings-replay-column_visibility_description = Выберите, какие столбцы игроков отображаются в таблице результатов реплея. Также можно щёлкнуть правой кнопкой по заголовку любого столбца.
 ui-settings-replay-show_raw_xp = Показывать чистый XP
 ui-settings-replay-show_entity_id = Показывать ID сущности
 ui-settings-replay-show_observed_damage = Показывать наблюдаемый урон
+ui-settings-replay-show_damage_dealt_bar = Показывать полосу нанесённого урона
+ui-settings-replay-show_damage_received_bar = Показывать полосу полученного урона
+ui-settings-replay-show_nation_flags = Показывать флаги наций
 ui-settings-replay-enable_previews = Показывать превью миникарты при наведении
 ui-settings-replay-enable_previews_tooltip = При наведении на реплей он читается и проигрывается в фоне, чтобы построить зацикленное превью миникарты. Отключите на медленных накопителях.
 ui-settings-replay-auto_export_data = Автоэкспорт данных
@@ -282,6 +293,35 @@ ui-settings-replay-export_path_missing = Каталог не существуе�
 ui-settings-replay-index_all_replays = Проиндексировать все реплеи
 ui-settings-replay-show_heals = Показывать лечение
 ui-settings-replay-current_path = Путь к текущему реплею
+ui-settings-replay-hide_test_ship_stats = Скрывать статистику тестовых кораблей в списке реплеев
+ui-settings-replay-hide_test_ship_stats_description = Вместо показателей боёв на тестовых кораблях список реплеев показывает NDA
+ui-settings-replay-grouping_description = Группировать список реплеев по дате, по кораблю или не группировать
+ui-settings-replay-row_elements_description = Какие сведения показывает каждая строка списка реплеев
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = Какие бои учитывает статистика сессии: сыгранные и добавленные вручную или все бои с момента запуска приложения
+ui-settings-stats-card_sections = Разделы карточки статистики
+ui-settings-stats-card_sections_description = Какие разделы показывает карточка статистики и включает её изображение
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = Не предупреждать о программном кодировании
+ui-settings-renderer-suppress_software_encode_description = Начинать экспорт видео без предупреждения о том, что аппаратный видеокодировщик не найден
+ui-settings-renderer-layers = Отображение по умолчанию
+ui-settings-renderer-layers_description = Что показывает новое окно рендерера. Кнопка «Сохранить по умолчанию» в рендерере тоже записывает эти настройки.
+ui-settings-renderer-own_ship_ranges = Дальности своего корабля
+ui-settings-renderer-own_ship_ranges_description = Круги дальности, с которыми открывается корабль записавшего игрока
+ui-settings-renderer-export_timing_description = Уложить экспортируемое видео в заданную длительность или воспроизвести бой с заданной скоростью
+ui-settings-renderer-codec_description = Видеокодек, которым кодируется экспорт. «Авто» выбирает лучший из доступных на этом компьютере.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = Вид текущего боя
+ui-settings-tracker-view_mode_description = Сколько сведений о каждом игроке показывает состав текущего боя
+ui-settings-tracker-win_rate_mode = Показатели текущего боя
+ui-settings-tracker-win_rate_mode_description = Охватывают ли показатели в составе весь аккаунт игрока или только корабль, на котором он играет
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = Каталог для извлечения
+ui-settings-unpacker-output_dir_description = Куда распаковщик ресурсов записывает извлечённые файлы
 
 ## ui.settings.session
 ui-settings-session-display_name = Отображаемое имя
@@ -315,6 +355,7 @@ ui-replay-preview_unwalkable = Не удалось обработать бой �
 ui-replay-preview_unknown_version = Реплей сообщает нечитаемую версию клиента: { $value }
 ui-replay-preview_no_map = Нет данных карты для { $value }
 ui-replay-preview_render_failed = Не удалось отрисовать превью: { $value }
+ui-replay-preview_panicked = Превью остановилось из-за внутренней ошибки: { $value }
 ui-replay-incomplete_results = Неполные результаты боя
 ui-replay-incomplete_results_tooltip = Реплей ещё не содержит результатов боя. Данные будут автоматически перезагружены после окончания боя и добавления результатов в реплей.
 ui-replay-no_chat = В этом реплее не было отправлено сообщений в чат
@@ -327,6 +368,28 @@ ui-replay-chat_saved = Чат сохранён в { $path }
 ui-replay-chat_save_failed = Чат не сохранён: { $error }
 ui-replay-team_damage = Урон по союзникам:{" "}
 ui-replay-team_share = { $pct } от суммы команды ({ $team })
+ui-replay-economics-premium = Премиум аккаунт
+ui-replay-economics-premium_none = Нет
+ui-replay-economics-premium_wargaming = Премиум аккаунт Wargaming
+ui-replay-economics-premium_warships = Корабельный премиум аккаунт
+ui-replay-economics-base_credits = Базовые кредиты
+ui-replay-economics-battle_credits = С премиумом
+ui-replay-economics-bonuses = Бонусы
+ui-replay-economics-compensation = Компенсация
+ui-replay-economics-penalty = Штраф
+ui-replay-economics-gross_credits = Заработано кредитов
+ui-replay-economics-service = Обслуживание
+ui-replay-economics-resupply = Боеприпасы и снаряжение
+ui-replay-economics-camouflage = Камуфляж
+ui-replay-economics-signals = Сигналы
+ui-replay-economics-economic_bonuses = Экономические бонусы
+ui-replay-economics-doubloons = Потрачено дублонов
+ui-replay-economics-battle_cost = Стоимость боя
+ui-replay-economics-net_credits = Чистая прибыль
+ui-replay-economics-base_xp = Базовый XP
+ui-replay-economics-ship_xp = XP корабля
+ui-replay-economics-free_xp = Свободный XP
+ui-replay-economics-commander_xp = XP командира
 ui-replay-hide_my_stats = Скрыть статистику моего тестового корабля
 ui-replay-open_manually = Открыть файл реплея вручную...
 ui-replay-open_directory = Открыть каталог реплеев...
@@ -376,6 +439,7 @@ ui-replay-constants_fallback_embedded = Используются встроен�
 ui-replay-copy_latest_log = Копировать последний журнал в буфер обмена
 ui-replay-load_alt_perspective = Загрузить вид другой команды...
 ui-replay-load_alt_perspective_failed = Не удалось объединить реплей: { $error }
+ui-replay-not_enough_memory = Недостаточно памяти для загрузки данных игры для этого реплея: нужно { $needed }, доступно { $available }. Закройте другие программы и откройте реплей снова.
 ui-replay-load_alt_perspective_limit = Этот бой уже просматривается через { $limit ->
     [one] { $limit } другую запись
     [few] { $limit } другие записи
@@ -405,6 +469,10 @@ ui-replay-autoload_latest = Автозагрузка последнего реп
 ui-replay-autoload_latest_tooltip = Открывать бой сразу после того, как игра закончит его запись
 ui-replay-anonymize_names = Анонимизировать имена игроков
 ui-replay-anonymize_names_tooltip = Показывать сгенерированные имена вместо имён игроков и тегов кланов. Экспорт сохраняет настоящие имена.
+ui-replay-hide_test_ship_stats = Скрывать статистику тестовых кораблей
+ui-replay-hide_test_ship_stats_tooltip = Показывать NDA вместо урона, уничтожений и рейтингов для боёв на тестовых кораблях.
+ui-replay-show_without_game_data = Показывать реплеи без данных игры
+ui-replay-show_without_game_data_tooltip = Показывать реплеи версий игры, которые не установлены и отсутствуют в кэше данных игры. Их нельзя открыть, пока данные этой версии не загружены.
 ui-replay-group_win_rate_all_modes = Учитывать все режимы игры в проценте побед групп
 ui-replay-group_win_rate_all_modes_tooltip = По умолчанию заголовки групп учитывают только случайные и ранговые бои. Если включено, учитываются все режимы игры, а процент побед не окрашивается, так как цвета откалиброваны для случайных боёв.
 ui-replay-select_replay = Выберите реплей
@@ -412,6 +480,7 @@ ui-replay-drop_hint = Перетащите сюда реплей, чтобы о�
 ui-replay-scanning = Сканирование реплеев...
 ui-replay-scanning_count = Чтение реплея { $done } из { $total }
 ui-replay-no_replays_in = В { $folder } нет реплеев
+ui-replay-listing_failed = Не удалось получить список реплеев: { $reason }
 ui-replay-drop_folder_hint = Перетащите папку в окно, чтобы показать её в отдельной вкладке
 ui-replay-new_tag = Новый
 ui-replay-loading_game_data = Загрузка игровых данных...
@@ -509,6 +578,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = Показать в проводнике
 ui-replay-context-show_replay_controls = Показать управление реплеем
 ui-replay-context-open_in_game = Открыть в игре
+ui-replay-open_in_game-game_running = Закройте игру, чтобы посмотреть реплей.
 ui-replay-context-render_replay = Отрендерить реплей
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = Задать как статистику сессии ({ $count ->
@@ -537,8 +607,31 @@ ui-replay-context-render_to_clipboard = { $count ->
     [many] Экспорт { $count } реплеев в буфер обмена
    *[other] Экспорт { $count } реплеев в буфер обмена
 }
+ui-replay-context-generate_stats_card = { $count ->
+    [one] Создать карточку статистики
+   *[other] Создать карточку статистики (реплеев: { $count })
+}
+ui-replay-context-share_on_shipbuilds = Поделиться реплеем на ShipBuilds
+
+## ui.replay.share
+ui-replay-share-description = Реплей загружается на ShipBuilds.com и рендерится для просмотра всеми, у кого есть ссылка. Анонимизация заменяет имена игроков и теги кланов, но не текст сообщений чата.
+ui-replay-share-anonymize = Скрыть имена игроков
+ui-replay-share-share = Поделиться
+ui-replay-share-uploading = Загрузка реплея на ShipBuilds...
+ui-replay-share-link_copied = Ссылка скопирована: { $url }
+ui-replay-share-render_failed = ShipBuilds не удалось отрисовать этот реплей. Возможно, его версия игры ещё не поддерживается.
+ui-replay-share-open = Открыть
+ui-replay-share-too_large = Реплей больше 10 МиБ, допустимых на ShipBuilds.
+ui-replay-share-unreadable = ShipBuilds не удалось прочитать реплей: { $reason }
+ui-replay-share-rate_limited = ShipBuilds ограничивает частоту публикации реплеев. Повторите попытку через несколько минут.
+ui-replay-share-queue_full = Очередь рендеринга ShipBuilds заполнена. Повторите попытку через { $seconds } с.
+ui-replay-share-queue_full_later = Очередь рендеринга ShipBuilds заполнена. Повторите попытку чуть позже.
+ui-replay-share-failed = Не удалось поделиться реплеем: { $error }
 
 ## ui.replay.column
+ui-replay-column-visibility = Видимые столбцы
+ui-replay-column-reset_visibility = Вернуть столбцы по умолчанию
+ui-replay-column-none_visible = Нет видимых столбцов игроков.
 ui-replay-column-player_name = Имя игрока
 ui-replay-column-base_xp = Базовый XP
 ui-replay-column-ship_name = Название корабля
@@ -630,6 +723,10 @@ ui-replay-group-none = Нет
 ## ui.replay.player
 ui-replay-player-hidden_profile = У игрока скрытый профиль
 ui-replay-player-never_connected = Игрок не подключился к бою
+ui-replay-player-disconnected_at = Отключение
+ui-replay-player-reconnected_at = Переподключение
+ui-replay-player-disconnect_duration = Длительность
+ui-replay-player-reconnect_unknown = Не записано
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = Открыть сборку в ShipTool
@@ -804,6 +901,51 @@ finish_type-pve_failed = Задание провалено
 finish_type-score_zero = Очки исчерпаны
 finish_type-score_excess = Лимит очков превышен
 
+# -- Death causes --
+
+## death_cause
+death_cause-unknown = Неизвестно ({ $name })
+death_cause-artillery = Главный калибр
+death_cause-secondaries = Вспомогательный калибр
+death_cause-torpedo = Торпеды
+death_cause-dive_bomber = Бомбы
+death_cause-aerial_torpedo = Авиаторпеды
+death_cause-fire = Пожар
+death_cause-ramming = Таран
+death_cause-terrain = Столкновение с рельефом
+death_cause-flooding = Затопление
+death_cause-mirror = Отражённый урон по союзникам
+death_cause-sea_mine = Морская мина
+death_cause-special = Особое
+death_cause-depth_charge = Глубинные бомбы
+death_cause-aerial_rocket = Ракеты
+death_cause-detonation = Детонация
+death_cause-health = Очки боеспособности исчерпаны
+death_cause-ap_shell = Бронебойный снаряд
+death_cause-he_shell = Фугасный снаряд
+death_cause-cs_shell = Полубронебойный снаряд
+death_cause-fel = Скверна
+death_cause-portal = Портал
+death_cause-skip_bombs = Топмачтовые бомбы
+death_cause-sector_wave = Секторная волна
+death_cause-acid = Кислота
+death_cause-laser = Лазер
+death_cause-match = Матч
+death_cause-timer = Таймер
+death_cause-aerial_depth_charge = Авиационные глубинные бомбы
+death_cause-event_1 = Оружие события 1
+death_cause-event_2 = Оружие события 2
+death_cause-event_3 = Оружие события 3
+death_cause-event_4 = Оружие события 4
+death_cause-event_5 = Оружие события 5
+death_cause-event_6 = Оружие события 6
+death_cause-missile = Ракета
+
+## ui.replay.kills
+ui-replay-kills-destroyed = Уничтожено кораблей
+ui-replay-kills-destroyed_by = Кем уничтожен
+ui-replay-kills-destroyed_no_killer = Уничтожен
+
 ## ui.stats
 ui-stats-overview = Обзор
 ui-stats-sample_notice = Пример данных, а не записанные бои
@@ -824,6 +966,9 @@ ui-stats-best_frags = Лучший: { $ship } ({ $count ->
    *[other] { $count } уничтожения
 })
 ui-stats-max_damage = Макс. урон: { $ship } ({ $damage })
+ui-stats-total_free_xp = Свободный XP: { $xp }
+ui-stats-total_gross_credits = Заработано кредитов: { $credits }
+ui-stats-total_net_credits = Чистая прибыль: { $credits }
 ui-stats-copy_markdown = Копировать как Markdown
 ui-stats-copy_image = Копировать как изображение
 ui-stats-copy_image_done = График скопирован в буфер обмена
@@ -965,6 +1110,170 @@ ui-stats-games_left_out = { $count ->
 ui-stats-reset_filters = Сбросить фильтры
 ui-stats-reset_filters_tooltip = Показать все бои: без лимита, периода, отряда, режима и исключённых кораблей и боёв
 
+## ui.stats.card
+ui-stats-card-no_selection = Сначала выберите реплеи для карточки в списке реплеев.
+ui-stats-card-no_game_data = Реплеи нельзя прочитать, пока не загружены данные игры.
+ui-stats-card-reading = Чтение боёв для карточки статистики: { $done } из { $total }
+ui-stats-card-read_failed = Не удалось прочитать бои для карточки статистики: { $reason }
+ui-stats-card-dialog_title = Карточка статистики
+ui-stats-card-title_label = Заголовок
+ui-stats-card-copy = Копировать как изображение
+ui-stats-card-copy_section = Копировать этот раздел как изображение
+ui-stats-card-copied = Карточка статистики скопирована в буфер обмена
+ui-stats-card-copy_failed = Не удалось скопировать карточку статистики: { $reason }
+ui-stats-card-save = Сохранить как PNG
+ui-stats-card-save_title = Сохранить карточку статистики
+ui-stats-card-saved = Карточка статистики сохранена в { $path }
+ui-stats-card-save_failed = Не удалось сохранить карточку статистики: { $reason }
+ui-stats-card-close = Закрыть
+ui-stats-card-nothing_shown = Включите раздел, чтобы он появился здесь.
+ui-stats-card-battles = Бои
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+    [one] { $count } бой
+    [few] { $count } боя
+    [many] { $count } боёв
+   *[other] { $count } боя
+}
+ui-stats-card-section-overview = Обзор
+ui-stats-card-section-endings = Как заканчивались бои
+ui-stats-card-section-lengths = Длительность боёв
+ui-stats-card-section-players = Игроки
+ui-stats-card-section-trades = Размен HP
+ui-stats-card-section-ships = По кораблям
+ui-stats-card-section-tiers = По уровням
+ui-stats-card-section-classes = По классам
+ui-stats-card-section-nations = По нациям
+ui-stats-card-section-maps = По картам
+ui-stats-card-section-opponents = Кланы противника
+ui-stats-card-section-battles = Бои
+ui-stats-card-total_battles = Бои
+ui-stats-card-wins_label = Победы
+ui-stats-card-losses_label = Поражения
+ui-stats-card-draws_label = Ничьи
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = Средн. урон
+ui-stats-card-avg_frags = Средн. фраги
+ui-stats-card-avg_base_xp = Средн. базовый XP
+ui-stats-card-avg_spotting = Средн. урон по засвету
+ui-stats-card-avg_potential = Средн. потенциальный урон
+ui-stats-card-survival_rate = Выжил
+ui-stats-card-stomps = Разгромы
+ui-stats-card-stomps_hint = Победы, завершившиеся в течение { $minutes } мин. после начала боя.
+ui-stats-card-stomped = Разгромлены
+ui-stats-card-stomped_hint = Поражения, завершившиеся в течение { $minutes } мин. после начала боя.
+ui-stats-card-close_wins = Упорные победы
+ui-stats-card-close_losses = Упорные поражения
+ui-stats-card-close_hint = Решены по лимиту очков или по времени при разнице между командами не более { $points } очков либо решены иначе, когда до конца оставалось не более { $seconds } с.
+ui-stats-card-ending-elimination = Уничтожение команды
+ui-stats-card-ending-points_limit = Достигнут лимит очков
+ui-stats-card-ending-timeout = Преимущество по очкам по истечении времени
+ui-stats-card-ending-points_depleted = Очки закончились
+ui-stats-card-ending-base_captured = База захвачена
+ui-stats-card-ending-other = Другое
+ui-stats-card-ending-unknown = Неизвестно
+ui-stats-card-length_min = Самый короткий
+ui-stats-card-length_median = Медиана
+ui-stats-card-length_mode = Самая частая
+ui-stats-card-length_mode_value = { $minute }-{ $next } мин
+ui-stats-card-length_mode_hint = { $count ->
+    [one] { $count } бой завершился в эту минуту.
+    [few] { $count } боя завершились в эту минуту.
+    [many] { $count } боёв завершились в эту минуту.
+   *[other] { $count } боя завершились в эту минуту.
+}
+ui-stats-card-length_max = Самый длинный
+ui-stats-card-tier = Уровень { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = Исход
+ui-stats-card-column-wins = Победы
+ui-stats-card-column-share_of_wins = Доля побед
+ui-stats-card-column-losses = Поражения
+ui-stats-card-column-share_of_losses = Доля поражений
+ui-stats-card-column-player = Игрок
+ui-stats-card-column-battles = Бои
+ui-stats-card-column-recorded = Записано
+ui-stats-card-column-avg_damage = Средн. урон
+ui-stats-card-column-avg_spotting = Средн. засвет
+ui-stats-card-column-avg_potential = Средн. потенциальный
+ui-stats-card-column-hp_dealt = Нанесено / свои HP
+ui-stats-card-column-hp_received = Получено / свои HP
+ui-stats-card-column-enemies_damaged = Задето противников
+ui-stats-card-column-target_classes = Урон по классам целей
+ui-stats-card-column-clan = Клан
+ui-stats-card-column-result = Результат
+ui-stats-card-column-map = Карта
+ui-stats-card-column-ship = Корабль
+ui-stats-card-column-tier = Уровень
+ui-stats-card-column-class = Класс
+ui-stats-card-column-nation = Нация
+ui-stats-card-column-length = Длительность
+ui-stats-card-column-damage = Урон
+ui-stats-card-column-win_rate = Процент побед
+ui-stats-card-result_win = П
+ui-stats-card-result_loss = Пр
+ui-stats-card-result_draw = Н
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = АВ
+ui-stats-card-class_short-battleship = ЛК
+ui-stats-card-class_short-cruiser = КР
+ui-stats-card-class_short-destroyer = ЭМ
+ui-stats-card-class_short-submarine = ПЛ
+ui-stats-card-more_rows = +{ $count } ещё
+ui-stats-card-note_unreported = { $count ->
+    [one] { $count } бой сыгран в версии без результатов боя; его урон, фраги, засвет и XP не учитываются.
+    [few] { $count } боя сыграны в версии без результатов боя; их урон, фраги, засвет и XP не учитываются.
+    [many] { $count } боёв сыграны в версии без результатов боя; их урон, фраги, засвет и XP не учитываются.
+   *[other] { $count } боя сыграны в версии без результатов боя; их урон, фраги, засвет и XP не учитываются.
+}
+ui-stats-card-note_undecided = { $count ->
+    [one] У { $count } боя нет записанного результата.
+    [few] У { $count } боёв нет записанного результата.
+    [many] У { $count } боёв нет записанного результата.
+   *[other] У { $count } боя нет записанного результата.
+}
+ui-stats-card-note_no_results = { $count ->
+    [one] { $count } реплей без результатов боя (выход до конца или бой не завершён) не учитывается.
+    [few] { $count } реплея без результатов боя (выход до конца или бой не завершён) не учитываются.
+    [many] { $count } реплеев без результатов боя (выход до конца или бой не завершён) не учитываются.
+   *[other] { $count } реплея без результатов боя (выход до конца или бой не завершён) не учитываются.
+}
+ui-stats-card-note_missing_build = { $count ->
+    [one] { $count } реплей из версии игры, для которой здесь нет данных игры, не учитывается.
+    [few] { $count } реплея из версий игры, для которых здесь нет данных игры, не учитываются.
+    [many] { $count } реплеев из версий игры, для которых здесь нет данных игры, не учитываются.
+   *[other] { $count } реплея из версий игры, для которых здесь нет данных игры, не учитываются.
+}
+ui-stats-card-note_unreadable = { $count ->
+    [one] { $count } реплей не удалось прочитать, он не учитывается.
+    [few] { $count } реплея не удалось прочитать, они не учитываются.
+    [many] { $count } реплеев не удалось прочитать, они не учитываются.
+   *[other] { $count } реплея не удалось прочитать, они не учитываются.
+}
+ui-stats-card-note_merged = { $count ->
+    [one] Объединена { $count } дополнительная запись уже учтённого боя.
+    [few] Объединены { $count } дополнительные записи уже учтённых боёв.
+    [many] Объединено { $count } дополнительных записей уже учтённых боёв.
+   *[other] Объединено { $count } дополнительной записи уже учтённых боёв.
+}
+ui-stats-card-note_unmeasured = { $count ->
+    [one] У { $count } боя не записана длительность.
+    [few] У { $count } боёв не записана длительность.
+    [many] У { $count } боёв не записана длительность.
+   *[other] У { $count } боя не записана длительность.
+}
+ui-stats-card-note_players = Каждый игрок, записавший бой, и его соклановцы в той же команде. «Записано» — число боёв, записанных игроком.
+ui-stats-card-note_not_reported = Прочерк означает показатель, отсутствующий в результатах боя.
+ui-stats-card-note_trades = Нанесённый и полученный урон в долях от начальных HP игрока, по результатам боя.
+ui-stats-card-note_no_targets = Урон по отдельным целям отсутствовал в результатах для { $count } из { $total } боёв игроков.
+ui-stats-card-note_unnamed_opponents = { $count ->
+    [one] В { $count } бою не было единственного клана противника.
+    [few] В { $count } боях не было единственного клана противника.
+    [many] В { $count } боях не было единственного клана противника.
+   *[other] В { $count } боя не было единственного клана противника.
+}
+
 ## ui.stats.table
 ui-stats-table-min = Мин
 ui-stats-table-max = Макс
@@ -986,6 +1295,11 @@ ui-player_tracker-live_no_directory = Укажите каталог World of War
 ui-player_tracker-live_checking = Проверка текущего боя...
 ui-player_tracker-live_none = Нет текущего боя
 ui-player_tracker-live_loading_build = Загрузка данных кораблей для этой версии; названия и классы появятся после загрузки.
+ui-player_tracker-session_matches = Бои сессии
+ui-player_tracker-session_match_none = Выберите бой сессии
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = Последний бой - { $match_label }
+ui-player_tracker-session_matches_hint = Бои хранятся до закрытия приложения.
 ui-player_tracker-waiting_for_index = Ожидание индекса реплеев
 ui-player_tracker-loading_clans = Загрузка кланов...
 ui-player_tracker-loading_players = Загрузка игроков...
@@ -1004,6 +1318,15 @@ ui-player_tracker-copy_wg_id = Нажмите, чтобы скопировать
 ui-player_tracker-copied_wg_id = WG ID { $id } скопирован
 ui-player_tracker-aliases_hover = Также известен как: { $names }
 ui-player_tracker-notes_hint = Заметки об этом игроке
+ui-player_tracker-nickname_hint = Псевдоним, отображаемый вместо игрового имени
+ui-player_tracker-real_name_hover = Игровое имя: { $name }
+ui-player_tracker-annotation_title = Псевдоним и заметка для { $name }
+ui-player_tracker-set_nickname = Задать псевдоним...
+ui-player_tracker-change_nickname = Изменить псевдоним...
+ui-player_tracker-clear_nickname = Убрать псевдоним
+ui-player_tracker-add_note = Добавить заметку...
+ui-player_tracker-edit_note = Изменить заметку...
+ui-player_tracker-save_annotation = Сохранить
 ui-player_tracker-arena_count = { $count ->
     [one] записан { $count } бой
     [few] записано { $count } боя
@@ -1036,6 +1359,8 @@ ui-player_tracker-win_rate_ship = Корабль
 ui-player_tracker-view_compact = Компактный
 ui-player_tracker-view_detailed = Подробный
 ui-player_tracker-ship_stats = Статистика корабля
+ui-player_tracker-stats_mode_random = Статистика случайных боёв
+ui-player_tracker-stats_mode_random_hover = Процент побед, бои, урон и показатели кораблей взяты из случайных боёв игроков, а не из боёв этого типа.
 ui-player_tracker-stats_resolving = Чтение состава боя...
 ui-player_tracker-stats_fetching = Получение статистики игроков...
 ui-player_tracker-stats_unavailable = Статистика недоступна: { $reason }
@@ -1094,6 +1419,13 @@ ui-twitch-possible_name = Возможное имя на стриме: { $name }
 ui-twitch-seen_minutes = Замечен: через { $minutes } минут после начала боя
 ui-twitch-click_to_copy = Нажмите, чтобы скопировать
 ui-twitch-copied = Скопировано: { $name }
+ui-twitch-history = Замечен в чате Twitch в прошлых боях как { $logins }: { $count ->
+    [one] { $count } бой
+    [few] { $count } боя
+    [many] { $count } боёв
+   *[other] { $count } боя
+}
+ui-twitch-history_not_now = Не замечен в чате этого боя.
 
 ## ui.renderer
 ui-renderer-preparing_export = Подготовка экспорта...
@@ -1175,6 +1507,9 @@ ui-renderer-settings-dead_ship_trails = Следы уничтоженных ко
 ui-renderer-settings-buildings = Здания
 ui-renderer-settings-capture_points = Точки захвата
 ui-renderer-settings-consumables = Снаряжение
+ui-renderer-settings-submarine_surveillance = Наблюдение подводных лодок
+ui-renderer-settings-submarine_status = Батарея и глубина подводных лодок
+ui-renderer-settings-pingers = Импульсы гидролокатора подводных лодок
 ui-renderer-settings-planes = Самолёты
 ui-renderer-settings-smoke = Дымовая завеса
 ui-renderer-settings-torpedoes = Торпеды
@@ -1211,6 +1546,10 @@ ui-renderer-settings-event_timeline = Шкала событий
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = Загрузка assets.bin...
 ui-unpacker-load_failed = Не удалось загрузить: { $error }
+ui-no_game_dir-title = Каталог игры не задан
+ui-no_game_dir-choose = Выбрать каталог игры
+ui-no_game_dir-unpacker = Укажите каталог World of Warships, чтобы просматривать его файлы.
+ui-no_game_dir-ships = Укажите каталог World of Warships, чтобы загрузить корабли.
 ui-unpacker-no_game_data = Данные игры не загружены. Укажите каталог World of Warships в настройках.
 ui-unpacker-filter_files = Фильтр файлов...
 ui-unpacker-search_in_files = Поиск в файлах
@@ -1352,6 +1691,7 @@ ui-armor-angle_bad = более 45 град.
 ui-armor-trajectory_ship = Корабль:
 ui-armor-trajectory_select_ship = Выбрать корабль
 ui-armor-trajectory_ship_tooltip = Выберите корабль, снаряд которого используется для траектории
+ui-armor-trajectory_no_ship = Добавьте корабль в разделе «Корабли», чтобы делать выстрелы
 ui-armor-trajectory_shell = Снаряд:
 ui-armor-trajectory_select_shell = Выбрать снаряд
 ui-armor-trajectory_shell_tooltip = Выберите снаряд для расчёта траекторий
@@ -1629,6 +1969,12 @@ ui-search-field-ship = Корабль
 ui-search-field-ship_index = Индекс корабля
 ui-search-field-nation = Нация
 ui-search-field-test_ship = Тестовый корабль
+ui-search-field-base_credits = Базовые кредиты
+ui-search-field-gross_credits = Заработано кредитов
+ui-search-field-battle_cost = Стоимость боя
+ui-search-field-net_credits = Чистая прибыль
+ui-search-field-ship_xp = XP корабля
+ui-search-field-free_xp = Свободный XP
 ui-search-field-stream_sniper = Стримснайпер
 ui-search-field-sniper_login = Логин снайпера на Twitch
 
@@ -1736,6 +2082,7 @@ ui-settings-not_set = (не задано)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = Сервер MCP
+ui-settings-panel-local_api = Локальный API
 ui-settings-panel-open = Открыть настройки
 ui-settings-panel-search_placeholder = Поиск настроек
 ui-settings-panel-count = { $count ->
@@ -1753,6 +2100,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = Реплеи
 ui-settings-panel-collaboration = Совместная работа
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = Рендерер реплеев
 ui-settings-panel-language_description = Язык интерфейса
 ui-settings-panel-data_sharing_description = Что отправляется на ShipBuilds.com после ранговых и случайных боёв
 ui-settings-panel-code_integrity_description = Можно ли загружать в это приложение код, не подписанный Microsoft
@@ -1771,6 +2119,9 @@ ui-settings-panel-show_raw_xp_description = Добавить в таблицу �
 ui-settings-panel-show_observed_damage_description = Добавить в таблицу результатов столбец наблюдаемого урона
 ui-settings-panel-show_entity_id_description = Добавить в таблицу результатов столбец ID сущности
 ui-settings-panel-show_heals_description = Добавить в таблицу результатов столбец лечения
+ui-settings-panel-show_damage_dealt_bar_description = Отображать полосу типов урона под нанесённым уроном в таблице игроков реплея
+ui-settings-panel-show_damage_received_bar_description = Отображать полосу типов урона под полученным уроном в таблице игроков реплея
+ui-settings-panel-show_nation_flags_description = Отображать флаг нации каждого корабля в таблице игроков реплея
 ui-settings-panel-auto_export_description = Записывать данные каждого боя в файл в выбранном формате и каталоге
 ui-settings-panel-display_name_description = Имя, которое видят другие участники сеанса
 ui-settings-panel-get_token_description = Открыть страницу входа, выдающую токен чата
@@ -1785,6 +2136,15 @@ ui-settings-licenses-third_party_intro = Это приложение содер�
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (нет сохранённых настроек)
+ui-settings-armor-xray_highlight_description = Когда подсветка наведённой части видна сквозь то, что находится перед ней
+ui-settings-armor-display_defaults = Отображение по умолчанию
+ui-settings-armor-display_defaults_description = С чем открывается новая панель просмотра моделей. Изменения в просмотре моделей сохраняются здесь.
+ui-settings-armor-opacity_defaults = Прозрачность по умолчанию
+ui-settings-armor-opacity_defaults_description = Прозрачность брони и ватерлинии, с которой открывается новая панель просмотра моделей
+ui-settings-armor-lighting_defaults_description = Освещается ли корпус в новой панели просмотра моделей и с какой предустановки начинается освещение
+ui-settings-armor-hull_all_visible = Показывать весь корпус
+ui-settings-armor-armor_all_visible = Показывать всю броню
+ui-settings-armor-waterline_opacity = Прозрачность ватерлинии
 
 ## ui.app
 ui-app-status_cache_checking = Проверка кэша игровых данных
@@ -1857,6 +2217,7 @@ ui-palette-games_i_died_in = Бои, в которых я погиб
 ui-palette-games_i_won = Бои, которые я выиграл
 ui-palette-send_all_replays = Отправить все реплеи в ShipBuilds
 ui-palette-send_all_replays_again = Отправить все реплеи в ShipBuilds (игнорировать журнал отправок)
+ui-palette-generate_stats_card = Создать карточку статистики из выбранных реплеев
 ui-palette-search_players = Поиск игроков...
 ui-palette-my_matches_in_ship = Мои бои на корабле...
 ui-palette-open_ship_in_armor_viewer = Открыть корабль в просмотре моделей...
@@ -1887,11 +2248,15 @@ ui-replay-hover-map = Карта
 ui-replay-hover-mode = Режим
 ui-replay-hover-blank_mode = Пусто
 ui-replay-hover-played = Сыграно
+ui-replay-hover-stats = Статистика
 ui-replay-hover-damage = Урон
 ui-replay-hover-kills = Уничтожено
 ui-replay-hover-result = Результат
 ui-replay-hover-division = Дивизион
 ui-replay-hover-twitch = Чат Twitch
+ui-replay-hover-gross_credits = Заработано кредитов
+ui-replay-hover-battle_cost = Стоимость боя
+ui-replay-hover-net_credits = Чистая прибыль
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = Рендер в видео
@@ -1926,7 +2291,9 @@ ui-replay-renderer-batch_copied = { $written ->
    *[other] Отрисовано { $written } реплея и помещены в буфер обмена
 }
 ui-replay-renderer-batch_not_copied = Отрисовано в { $dir }, но буфер обмена их не принял: { $reason }
+ui-replay-renderer-draw_failed = Не удалось отрисовать бой: { $reason }
 ui-replay-renderer-batch_progress = Рендер { $done } из { $total }: { $replay }
+ui-replay-renderer-batch_stopped = Рендеринг в { $dir } остановлен из-за внутренней ошибки: { $reason }
 ui-replay-renderer-baking = Чтение реплея и обработка боя...
 ui-replay-renderer-failed = Не удалось воспроизвести этот реплей
 ui-replay-renderer-play = Воспроизвести
@@ -1954,6 +2321,7 @@ ui-renderer-annotations-tool_circle = Круг
 ui-renderer-annotations-tool_rectangle = Прямоугольник
 ui-renderer-annotations-tool_triangle = Треугольник
 ui-renderer-annotations-tool_measurement = Измерение
+ui-renderer-annotations-tool_text = Текст
 ui-renderer-annotations-tool_eraser = Ластик
 ui-renderer-annotations-action_undo = Отменить
 ui-renderer-annotations-action_multi_select = Множественный выбор
@@ -1968,6 +2336,11 @@ ui-renderer-annotations-color = Цвет
 ui-renderer-annotations-custom_ink = Свой цвет
 ui-renderer-annotations-filled = Заливка
 ui-renderer-annotations-locked = Аннотации заблокированы хостом
+ui-renderer-annotations-text = Надпись
+ui-renderer-annotations-text_hint = Введите текст и нажмите Enter
+ui-renderer-annotations-text_size = Размер текста
+ui-renderer-annotations-smaller_text = Уменьшить текст
+ui-renderer-annotations-larger_text = Увеличить текст
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+щелчок по корпусу добавляет точку попадания
@@ -2088,6 +2461,7 @@ ui-tactics-clear_drawing = Очистить рисунок
 ui-tactics-scan_replays = Заполнить точки из реплеев
 ui-tactics-scan_replays_tooltip = Прочитать реплеи, чтобы получить расположение точек захвата для сыгранных режимов
 ui-tactics-scan_needs_game_data = Сначала загрузите версию игры
+ui-tactics-scan_failed = Чтение реплеев остановлено из-за внутренней ошибки: { $error }
 ui-tactics-scan_running = Чтение реплеев...
 ui-tactics-scan_progress = Чтение реплеев... { $read } / { $total }
 ui-tactics-scan_done = Прочитан{ $total ->
@@ -2645,6 +3019,18 @@ ui-mcp-status_running = Сервер MCP работает по адресу { $u
 ui-mcp-status_starting = Сервер MCP запускается на { $address }
 ui-mcp-status_failed = Сервер MCP не запустился. Нажмите, чтобы повторить.
 ui-mcp-status_stopped = Сервер MCP остановлен. Нажмите, чтобы запустить.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = Включить локальный API
+ui-settings-local_api-enabled_description = Предоставлять программам на этом компьютере текущий бой, сведения о кораблях, переводы игры и проиндексированные реплеи по HTTP и WebSocket. Если включено, запускается вместе с программой.
+ui-settings-local_api-port = Порт
+ui-settings-local_api-port_description = TCP-порт для прослушивания. Доступ к API есть только с этого компьютера.
+ui-settings-local_api-docs = Документация API
+ui-settings-local_api-docs_description = Конечные точки, форматы сообщений и примеры.
+
+## ui.local_api
+ui-local_api-started = Локальный API работает по адресу { $url }
+ui-local_api-start_failed = Не удалось запустить локальный API: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = Включить лаунчер игры

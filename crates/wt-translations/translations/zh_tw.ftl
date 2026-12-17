@@ -192,6 +192,13 @@ stat-survival_rate = 存活率
 stat-torpedoes_spotted = 發現魚雷
 stat-avg_pr = 平均 PR
 stat-avg_prefix = 平均 { $name }
+stat-net_credits = 淨收益
+stat-gross_credits = 獲得銀幣
+stat-battle_cost = 戰鬥開銷
+stat-base_credits = 基礎銀幣
+stat-ship_xp = 艦船 XP
+stat-free_xp = 自由 XP
+stat-commander_xp = 艦長 XP
 
 ## chart
 chart-combined = 合計
@@ -253,11 +260,15 @@ ui-settings-wows-cache-updates_available = { $count } 個快取組建有更新�
 ui-settings-wows-cache-validate = 驗證快取
 ui-settings-wows-cache-repair = 修復
 ui-settings-wows-cache-repair_needed = { $count } 個快取組建已過期或損毀
+ui-settings-replay-column_visibility_description = 選擇回放結果表中顯示哪些玩家欄位。也可以在任一欄位標題上按右鍵。
 
 ## ui.settings.replay
 ui-settings-replay-show_raw_xp = 顯示原始 XP
 ui-settings-replay-show_entity_id = 顯示實體 ID
 ui-settings-replay-show_observed_damage = 顯示觀測傷害
+ui-settings-replay-show_damage_dealt_bar = 顯示造成傷害條
+ui-settings-replay-show_damage_received_bar = 顯示受到傷害條
+ui-settings-replay-show_nation_flags = 顯示國旗
 ui-settings-replay-enable_previews = 滑鼠停留時顯示小地圖預覽
 ui-settings-replay-enable_previews_tooltip = 將滑鼠停留在回放上時，會在背景讀取並重播該回放，以建立循環播放的小地圖預覽。若儲存裝置速度較慢，請關閉此功能。
 ui-settings-replay-auto_export_data = 自動匯出資料
@@ -266,6 +277,35 @@ ui-settings-replay-export_path_missing = 該目錄不存在，無法匯出資料
 ui-settings-replay-index_all_replays = 為所有回放建立索引
 ui-settings-replay-show_heals = 顯示維修
 ui-settings-replay-current_path = 當前回放路徑
+ui-settings-replay-hide_test_ship_stats = 在回放清單中隱藏測試艦數據
+ui-settings-replay-hide_test_ship_stats_description = 對於使用測試艦進行的戰鬥，回放清單以 NDA 取代數據顯示
+ui-settings-replay-grouping_description = 依日期、依艦船將回放清單分組，或不分組
+ui-settings-replay-row_elements_description = 回放清單每一列顯示哪些詳細資訊
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = 工作階段統計計入哪些戰鬥：您遊玩並手動加入的戰鬥，或自應用程式開啟以來的所有戰鬥
+ui-settings-stats-card_sections = 戰績卡區塊
+ui-settings-stats-card_sections_description = 戰績卡顯示並包含在圖片中的區塊
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = 不顯示軟體編碼警告
+ui-settings-renderer-suppress_software_encode_description = 找不到 GPU 影片編碼器時，不先發出警告直接開始匯出影片
+ui-settings-renderer-layers = 顯示預設值
+ui-settings-renderer-layers_description = 新的渲染器檢視區顯示的內容。在渲染器中儲存預設值也會寫入這些設定。
+ui-settings-renderer-own_ship_ranges = 本艦射程
+ui-settings-renderer-own_ship_ranges_description = 錄製玩家的艦船一開始顯示的射程圈
+ui-settings-renderer-export_timing_description = 將匯出的影片縮放至指定長度，或以指定速度播放戰鬥
+ui-settings-renderer-codec_description = 匯出時使用的影片編解碼器。自動會選擇本機可用的最佳編解碼器。
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = 目前對戰檢視
+ui-settings-tracker-view_mode_description = 目前對戰名單中顯示每位玩家多少資訊
+ui-settings-tracker-win_rate_mode = 目前對戰數據
+ui-settings-tracker-win_rate_mode_description = 名單中的數據是統計每位玩家的整個帳號，還是僅統計其目前駕駛的艦船
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = 解壓輸出目錄
+ui-settings-unpacker-output_dir_description = 資源解包器寫入解壓檔案的位置
 
 ## ui.settings.session
 ui-settings-session-display_name = 顯示名稱
@@ -301,6 +341,7 @@ ui-replay-preview_unwalkable = 無法重播此回放的戰鬥：{ $value }
 ui-replay-preview_unknown_version = 此回放回報了無法讀取的用戶端版本：{ $value }
 ui-replay-preview_no_map = 沒有 { $value } 的地圖資料
 ui-replay-preview_render_failed = 無法繪製預覽：{ $value }
+ui-replay-preview_panicked = 預覽因內部錯誤而停止：{ $value }
 ui-replay-incomplete_results = 不完整的比賽結果
 ui-replay-incomplete_results_tooltip = 回放尚無比賽結束結果。比賽結束並將結果加入回放後，資料將自動重新載入。
 ui-replay-no_chat = 此回放中沒有發送聊天訊息
@@ -313,6 +354,28 @@ ui-replay-chat_saved = 聊天已儲存到 { $path }
 ui-replay-chat_save_failed = 聊天未能儲存：{ $error }
 ui-replay-team_damage = 隊友傷害：
 ui-replay-team_share = 佔隊伍總計的 { $pct }（{ $team }）
+ui-replay-economics-premium = 高級帳號
+ui-replay-economics-premium_none = 無
+ui-replay-economics-premium_wargaming = Wargaming 高級帳號
+ui-replay-economics-premium_warships = 戰艦高級帳號
+ui-replay-economics-base_credits = 基礎銀幣
+ui-replay-economics-battle_credits = 計入高級帳號
+ui-replay-economics-bonuses = 加成
+ui-replay-economics-compensation = 補償
+ui-replay-economics-penalty = 懲罰
+ui-replay-economics-gross_credits = 獲得銀幣
+ui-replay-economics-service = 維修
+ui-replay-economics-resupply = 彈藥與消耗品
+ui-replay-economics-camouflage = 迷彩
+ui-replay-economics-signals = 信號旗
+ui-replay-economics-economic_bonuses = 經濟加成
+ui-replay-economics-doubloons = 花費的達布隆
+ui-replay-economics-battle_cost = 戰鬥開銷
+ui-replay-economics-net_credits = 淨收益
+ui-replay-economics-base_xp = 基礎 XP
+ui-replay-economics-ship_xp = 艦船 XP
+ui-replay-economics-free_xp = 自由 XP
+ui-replay-economics-commander_xp = 艦長 XP
 ui-replay-hide_my_stats = 隱藏我的測試艦統計
 ui-replay-open_manually = 手動開啟回放檔案...
 ui-replay-open_directory = 開啟回放目錄...
@@ -347,6 +410,7 @@ ui-replay-constants_fallback_embedded = 使用內建常數。
 ui-replay-copy_latest_log = 將最新日誌複製到剪貼簿
 ui-replay-load_alt_perspective = 載入另一隊的視角...
 ui-replay-load_alt_perspective_failed = 合併回放失敗：{ $error }
+ui-replay-not_enough_memory = 記憶體不足，無法載入此回放的遊戲資料：需要 { $needed }，可用 { $available }。請關閉其他程式後重新開啟回放。
 ui-replay-load_alt_perspective_limit = 這場戰鬥已在透過 { $limit } 個其他錄影讀取
 ui-replay-consumable_charges_remaining = 剩餘 { $remaining } 次，共 { $total } 次
 ui-replay-consumable_charges_unlimited = 已使用 { $used } 次（次數無限）
@@ -366,6 +430,10 @@ ui-replay-autoload_latest = 自動載入最新回放
 ui-replay-autoload_latest_tooltip = 遊戲寫入完成後立即開啟比賽
 ui-replay-anonymize_names = 匿名化玩家名稱
 ui-replay-anonymize_names_tooltip = 以產生的名稱取代玩家名稱與軍團標籤顯示。匯出會保留真實名稱。
+ui-replay-hide_test_ship_stats = 隱藏測試艦數據
+ui-replay-hide_test_ship_stats_tooltip = 對於使用測試艦進行的戰鬥，以 NDA 取代傷害、擊沉和評分顯示。
+ui-replay-show_without_game_data = 顯示沒有遊戲資料的回放
+ui-replay-show_without_game_data_tooltip = 列出既未安裝、也不在遊戲資料快取中的遊戲版本的回放。在下載該版本的遊戲資料之前無法開啟。
 ui-replay-group_win_rate_all_modes = 分組勝率統計所有遊戲模式
 ui-replay-group_win_rate_all_modes_tooltip = 預設情況下，分組標題僅統計隨機戰和排位戰。開啟後會統計所有遊戲模式，且勝率不再著色，因為顏色是依隨機戰校準的。
 ui-replay-select_replay = 選擇回放
@@ -373,6 +441,7 @@ ui-replay-drop_hint = 將回放拖放到此處即可開啟，拖放資料夾則�
 ui-replay-scanning = 正在掃描回放...
 ui-replay-scanning_count = 正在讀取回放 { $done } / { $total }
 ui-replay-no_replays_in = { $folder } 中沒有回放
+ui-replay-listing_failed = 無法列出此處的回放：{ $reason }
 ui-replay-drop_folder_hint = 將資料夾拖放到視窗即可在其專屬分頁中列出
 ui-replay-new_tag = 新
 ui-replay-loading_game_data = 正在載入遊戲資料...
@@ -459,6 +528,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = 在檔案總管中顯示
 ui-replay-context-show_replay_controls = 顯示回放控制項
 ui-replay-context-open_in_game = 在遊戲中開啟
+ui-replay-open_in_game-game_running = 請關閉遊戲後再觀看回放。
 ui-replay-context-render_replay = 渲染回放
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = 設為工作階段統計（{ $count } 個回放）
@@ -471,6 +541,28 @@ ui-replay-context-render_to_clipboard = { $count ->
     [one] 匯出到剪貼簿
    *[other] 將 { $count } 個回放匯出到剪貼簿
 }
+ui-replay-context-generate_stats_card = { $count ->
+   *[other] 產生戰績卡（{ $count } 個回放）
+}
+ui-replay-context-share_on_shipbuilds = 在 ShipBuilds 上分享回放
+
+## ui.replay.share
+ui-replay-share-description = 回放會上傳到 ShipBuilds.com 並渲染，任何擁有連結的人都可以觀看。匿名化會取代玩家名稱和公會標籤，但不會取代聊天訊息的內容。
+ui-replay-share-anonymize = 匿名化玩家名稱
+ui-replay-share-share = 分享
+ui-replay-share-uploading = 正在將回放上傳到 ShipBuilds...
+ui-replay-share-link_copied = 已複製分享連結：{ $url }
+ui-replay-share-render_failed = ShipBuilds 無法渲染此回放。可能尚未支援其遊戲版本。
+ui-replay-share-open = 開啟
+ui-replay-share-too_large = 回放大於 ShipBuilds 接受的 10 MiB 上限。
+ui-replay-share-unreadable = ShipBuilds 無法讀取回放：{ $reason }
+ui-replay-share-rate_limited = ShipBuilds 限制了分享回放的頻率。請幾分鐘後再試。
+ui-replay-share-queue_full = ShipBuilds 渲染佇列已滿。請在 { $seconds } 秒後再試。
+ui-replay-share-queue_full_later = ShipBuilds 渲染佇列已滿。請稍後再試。
+ui-replay-share-failed = 無法分享回放：{ $error }
+ui-replay-column-visibility = 可見欄位
+ui-replay-column-reset_visibility = 重設為預設欄位
+ui-replay-column-none_visible = 沒有可見的玩家欄位。
 
 ## ui.replay.column
 ui-replay-column-player_name = 玩家名稱
@@ -544,6 +636,10 @@ ui-replay-group-none = 無
 ## ui.replay.player
 ui-replay-player-hidden_profile = 該玩家的個人檔案已隱藏
 ui-replay-player-never_connected = 該玩家從未連線至比賽
+ui-replay-player-disconnected_at = 斷線
+ui-replay-player-reconnected_at = 重新連線
+ui-replay-player-disconnect_duration = 時長
+ui-replay-player-reconnect_unknown = 未記錄
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = 在 ShipTool 中開啟配裝
@@ -689,6 +785,50 @@ finish_type-pve_failed = 任務失敗
 finish_type-score_zero = 分數耗盡
 finish_type-score_excess = 超過分數上限
 
+# -- Death causes --
+## death_cause
+death_cause-unknown = 未知（{ $name }）
+death_cause-artillery = 主砲
+death_cause-secondaries = 副砲
+death_cause-torpedo = 魚雷
+death_cause-dive_bomber = 炸彈
+death_cause-aerial_torpedo = 空投魚雷
+death_cause-fire = 火災
+death_cause-ramming = 衝撞
+death_cause-terrain = 地形
+death_cause-flooding = 進水
+death_cause-mirror = 反彈的友軍傷害
+death_cause-sea_mine = 水雷
+death_cause-special = 特殊
+death_cause-depth_charge = 深水炸彈
+death_cause-aerial_rocket = 火箭
+death_cause-detonation = 彈藥庫殉爆
+death_cause-health = 耐久值耗盡
+death_cause-ap_shell = 穿甲彈
+death_cause-he_shell = 高爆彈
+death_cause-cs_shell = 半穿甲彈
+death_cause-fel = 邪能
+death_cause-portal = 傳送門
+death_cause-skip_bombs = 跳彈轟炸
+death_cause-sector_wave = 扇區衝擊波
+death_cause-acid = 酸液
+death_cause-laser = 雷射
+death_cause-match = 對戰
+death_cause-timer = 計時器
+death_cause-aerial_depth_charge = 空投深水炸彈
+death_cause-event_1 = 活動武器 1
+death_cause-event_2 = 活動武器 2
+death_cause-event_3 = 活動武器 3
+death_cause-event_4 = 活動武器 4
+death_cause-event_5 = 活動武器 5
+death_cause-event_6 = 活動武器 6
+death_cause-missile = 飛彈
+
+## ui.replay.kills
+ui-replay-kills-destroyed = 擊沉的艦船
+ui-replay-kills-destroyed_by = 被誰擊沉
+ui-replay-kills-destroyed_no_killer = 被擊沉
+
 # -- 統計分頁 --
 
 ## ui.stats
@@ -706,6 +846,9 @@ ui-stats-pr = PR：
 ui-stats-mc = MC：
 ui-stats-best_frags = 最佳：{ $ship }（{ $count } 擊沉）
 ui-stats-max_damage = 最大傷害：{ $ship }（{ $damage }）
+ui-stats-total_free_xp = 自由 XP：{ $xp }
+ui-stats-total_gross_credits = 獲得銀幣：{ $credits }
+ui-stats-total_net_credits = 淨收益：{ $credits }
 ui-stats-copy_markdown = 複製為 Markdown
 ui-stats-copy_image = 複製為圖片
 ui-stats-copy_image_done = 圖表已複製到剪貼簿
@@ -812,6 +955,140 @@ ui-stats-games_left_out = 已排除 { $count } 場對局
 ui-stats-reset_filters = 重設篩選
 ui-stats-reset_filters_tooltip = 顯示所有對局：無數量限制、日期範圍、分隊、模式或已排除的艦船和對局
 
+## ui.stats.card
+ui-stats-card-no_selection = 請先在回放清單中選擇用於戰績卡的回放。
+ui-stats-card-no_game_data = 遊戲資料載入完成之前無法讀取回放。
+ui-stats-card-reading = 正在讀取戰績卡的戰鬥：{ $done } / { $total }
+ui-stats-card-read_failed = 無法讀取戰績卡的戰鬥：{ $reason }
+ui-stats-card-dialog_title = 戰績卡
+ui-stats-card-title_label = 標題
+ui-stats-card-copy = 複製為圖片
+ui-stats-card-copy_section = 將此區塊複製為圖片
+ui-stats-card-copied = 戰績卡已複製到剪貼簿
+ui-stats-card-copy_failed = 無法複製戰績卡：{ $reason }
+ui-stats-card-save = 儲存為 PNG
+ui-stats-card-save_title = 儲存戰績卡
+ui-stats-card-saved = 戰績卡已儲存至 { $path }
+ui-stats-card-save_failed = 無法儲存戰績卡：{ $reason }
+ui-stats-card-close = 關閉
+ui-stats-card-nothing_shown = 開啟區塊後將在此顯示。
+ui-stats-card-battles = 戰鬥
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+   *[other] { $count } 場戰鬥
+}
+ui-stats-card-section-overview = 概覽
+ui-stats-card-section-endings = 戰鬥結束方式
+ui-stats-card-section-lengths = 戰鬥時長
+ui-stats-card-section-players = 玩家
+ui-stats-card-section-trades = 血量交換
+ui-stats-card-section-ships = 依艦船
+ui-stats-card-section-tiers = 依階級
+ui-stats-card-section-classes = 依艦種
+ui-stats-card-section-nations = 依國家
+ui-stats-card-section-maps = 依地圖
+ui-stats-card-section-opponents = 對手公會
+ui-stats-card-section-battles = 戰鬥
+ui-stats-card-total_battles = 戰鬥
+ui-stats-card-wins_label = 勝利
+ui-stats-card-losses_label = 失敗
+ui-stats-card-draws_label = 平手
+ui-stats-card-count_share = { $count }（{ $share }）
+ui-stats-card-avg_damage = 平均傷害
+ui-stats-card-avg_frags = 平均擊沉
+ui-stats-card-avg_base_xp = 平均基礎 XP
+ui-stats-card-avg_spotting = 平均偵察傷害
+ui-stats-card-avg_potential = 平均潛在傷害
+ui-stats-card-survival_rate = 存活
+ui-stats-card-stomps = 輾壓
+ui-stats-card-stomps_hint = 戰鬥開始後 { $minutes } 分鐘內結束的勝利。
+ui-stats-card-stomped = 被輾壓
+ui-stats-card-stomped_hint = 戰鬥開始後 { $minutes } 分鐘內結束的失敗。
+ui-stats-card-close_wins = 險勝
+ui-stats-card-close_losses = 惜敗
+ui-stats-card-close_hint = 以分數上限或時間耗盡決出且雙方分差不超過 { $points } 分，或以其他方式決出且剩餘時間不超過 { $seconds } 秒。
+ui-stats-card-ending-elimination = 殲滅一方
+ui-stats-card-ending-points_limit = 達到分數上限
+ui-stats-card-ending-timeout = 時間耗盡時分數領先
+ui-stats-card-ending-points_depleted = 分數耗盡
+ui-stats-card-ending-base_captured = 基地被佔領
+ui-stats-card-ending-other = 其他
+ui-stats-card-ending-unknown = 未知
+ui-stats-card-length_min = 最短
+ui-stats-card-length_median = 中位數
+ui-stats-card-length_mode = 最常見
+ui-stats-card-length_mode_value = { $minute }-{ $next } 分鐘
+ui-stats-card-length_mode_hint = { $count ->
+   *[other] 有 { $count } 場戰鬥在這一分鐘內結束。
+}
+ui-stats-card-length_max = 最長
+ui-stats-card-tier = 階級 { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = 結束方式
+ui-stats-card-column-wins = 勝利
+ui-stats-card-column-share_of_wins = 佔勝利
+ui-stats-card-column-losses = 失敗
+ui-stats-card-column-share_of_losses = 佔失敗
+ui-stats-card-column-player = 玩家
+ui-stats-card-column-battles = 戰鬥
+ui-stats-card-column-recorded = 已錄製
+ui-stats-card-column-avg_damage = 平均傷害
+ui-stats-card-column-avg_spotting = 平均偵察
+ui-stats-card-column-avg_potential = 平均潛在
+ui-stats-card-column-hp_dealt = 造成 / 自身血量
+ui-stats-card-column-hp_received = 承受 / 自身血量
+ui-stats-card-column-enemies_damaged = 命中敵艦
+ui-stats-card-column-target_classes = 依目標艦種的傷害
+ui-stats-card-column-clan = 公會
+ui-stats-card-column-result = 結果
+ui-stats-card-column-map = 地圖
+ui-stats-card-column-ship = 艦船
+ui-stats-card-column-tier = 階級
+ui-stats-card-column-class = 艦種
+ui-stats-card-column-nation = 國家
+ui-stats-card-column-length = 時長
+ui-stats-card-column-damage = 傷害
+ui-stats-card-column-win_rate = 勝率
+ui-stats-card-result_win = 勝
+ui-stats-card-result_loss = 敗
+ui-stats-card-result_draw = 平
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = 另有 { $count } 項
+ui-stats-card-note_unreported = { $count ->
+   *[other] { $count } 場戰鬥來自沒有戰鬥結果的版本，其傷害、擊沉、偵察和 XP 不計入統計。
+}
+ui-stats-card-note_undecided = { $count ->
+   *[other] { $count } 場戰鬥沒有記錄結果。
+}
+ui-stats-card-note_no_results = { $count ->
+   *[other] { $count } 個回放沒有戰鬥結果（提前離開或未結束），不計入統計。
+}
+ui-stats-card-note_missing_build = { $count ->
+   *[other] { $count } 個回放來自此處沒有遊戲資料的遊戲版本，不計入統計。
+}
+ui-stats-card-note_unreadable = { $count ->
+   *[other] { $count } 個回放無法讀取，不計入統計。
+}
+ui-stats-card-note_merged = { $count ->
+   *[other] 已合併所列戰鬥的另外 { $count } 份錄影。
+}
+ui-stats-card-note_unmeasured = { $count ->
+   *[other] { $count } 場戰鬥沒有記錄時長。
+}
+ui-stats-card-note_players = 每位錄製了戰鬥的玩家，以及同隊的公會成員。「已錄製」統計該玩家錄製的戰鬥場數。
+ui-stats-card-note_not_reported = 破折號表示戰鬥結果未回報的數據。
+ui-stats-card-note_trades = 根據戰鬥結果，以玩家自身初始血量的倍數表示造成和承受的傷害。
+ui-stats-card-note_no_targets = 在 { $total } 場玩家戰鬥中，有 { $count } 場的結果缺少依目標統計的傷害。
+ui-stats-card-note_unnamed_opponents = { $count ->
+   *[other] { $count } 場戰鬥沒有單一的對手公會。
+}
+
 ## ui.stats.table
 ui-stats-table-min = 最小
 ui-stats-table-max = 最大
@@ -835,6 +1112,11 @@ ui-player_tracker-live_no_directory = 請設定 World of Warships 目錄以監�
 ui-player_tracker-live_checking = 正在檢查是否有進行中的戰鬥...
 ui-player_tracker-live_none = 沒有進行中的戰鬥
 ui-player_tracker-live_loading_build = 正在載入此組建的艦船資料，載入完成後將補全名稱和艦種。
+ui-player_tracker-session_matches = 本次工作階段的對戰
+ui-player_tracker-session_match_none = 選擇工作階段對戰
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = 最新對戰 - { $match_label }
+ui-player_tracker-session_matches_hint = 對戰會保留到您關閉應用程式為止。
 ui-player_tracker-waiting_for_index = 正在等待回放索引
 ui-player_tracker-loading_clans = 正在載入公會...
 ui-player_tracker-loading_players = 正在載入玩家...
@@ -848,6 +1130,15 @@ ui-player_tracker-copy_wg_id = 點擊以複製 WG ID
 ui-player_tracker-copied_wg_id = 已複製 WG ID { $id }
 ui-player_tracker-aliases_hover = 又稱：{ $names }
 ui-player_tracker-notes_hint = 關於此玩家的備註
+ui-player_tracker-nickname_hint = 取代遊戲內名稱顯示的暱稱
+ui-player_tracker-real_name_hover = 遊戲內名稱：{ $name }
+ui-player_tracker-annotation_title = { $name } 的暱稱與備註
+ui-player_tracker-set_nickname = 設定暱稱...
+ui-player_tracker-change_nickname = 變更暱稱...
+ui-player_tracker-clear_nickname = 清除暱稱
+ui-player_tracker-add_note = 新增備註...
+ui-player_tracker-edit_note = 編輯備註...
+ui-player_tracker-save_annotation = 儲存
 ui-player_tracker-arena_count = 已記錄 { $count } 場比賽
 ui-player_tracker-last_encountered_exact = 上次遭遇於 { $timestamp }
 ui-player_tracker-subtab_clans = 公會
@@ -865,6 +1156,8 @@ ui-player_tracker-win_rate_ship = 艦船
 ui-player_tracker-view_compact = 精簡
 ui-player_tracker-view_detailed = 詳細
 ui-player_tracker-ship_stats = 艦船統計
+ui-player_tracker-stats_mode_random = 隨機戰統計
+ui-player_tracker-stats_mode_random_hover = 勝率、戰鬥場數、傷害和艦船數據來自玩家的隨機戰，而非此類型的戰鬥。
 ui-player_tracker-stats_resolving = 正在讀取比賽名單...
 ui-player_tracker-stats_fetching = 正在取得玩家統計...
 ui-player_tracker-stats_unavailable = 統計不可用：{ $reason }
@@ -910,6 +1203,10 @@ ui-twitch-possible_name = 可能的直播名稱：{ $name }
 ui-twitch-seen_minutes = 在比賽開始 { $minutes } 分鐘後看到
 ui-twitch-click_to_copy = 點擊以複製
 ui-twitch-copied = 已複製 { $name }
+ui-twitch-history = 在先前的戰鬥中以 { $logins } 出現在 Twitch 聊天室：{ $count ->
+   *[other] { $count } 場戰鬥
+}
+ui-twitch-history_not_now = 未在本場戰鬥的聊天中出現。
 
 # -- 回放渲染器 --
 
@@ -993,6 +1290,9 @@ ui-renderer-settings-dead_ship_trails = 被摧毀艦船的航跡
 ui-renderer-settings-buildings = 建築物
 ui-renderer-settings-capture_points = 佔領點
 ui-renderer-settings-consumables = 消耗品
+ui-renderer-settings-submarine_surveillance = 潛艦監視
+ui-renderer-settings-submarine_status = 潛艦電量與深度
+ui-renderer-settings-pingers = 潛艦聲納脈衝
 ui-renderer-settings-planes = 飛機
 ui-renderer-settings-smoke = 煙幕
 ui-renderer-settings-torpedoes = 魚雷
@@ -1031,6 +1331,10 @@ ui-renderer-settings-event_timeline = 事件時間軸
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = 正在載入 Assets.bin...
 ui-unpacker-load_failed = 載入失敗：{ $error }
+ui-no_game_dir-title = 未設定遊戲目錄
+ui-no_game_dir-choose = 選擇遊戲目錄
+ui-no_game_dir-unpacker = 設定 World of Warships 目錄以瀏覽其檔案。
+ui-no_game_dir-ships = 設定 World of Warships 目錄以載入艦船。
 ui-unpacker-no_game_data = 未載入遊戲資料。請在設定中設定您的 World of Warships 目錄。
 ui-unpacker-filter_files = 篩選檔案...
 ui-unpacker-search_in_files = 在檔案中搜尋
@@ -1151,6 +1455,7 @@ ui-armor-angle_bad = 大於 45 度
 ui-armor-trajectory_ship = 艦船：
 ui-armor-trajectory_select_ship = 選擇艦船
 ui-armor-trajectory_ship_tooltip = 選擇提供彈道砲彈的艦船
+ui-armor-trajectory_no_ship = 請在「艦船」區塊中新增艦船以進行射擊模擬
 ui-armor-trajectory_shell = 砲彈：
 ui-armor-trajectory_select_shell = 選擇砲彈
 ui-armor-trajectory_shell_tooltip = 選擇用於彈道投射的砲彈
@@ -1400,6 +1705,12 @@ ui-search-field-ship = 艦船
 ui-search-field-ship_index = 艦船索引
 ui-search-field-nation = 國家
 ui-search-field-test_ship = 測試艦
+ui-search-field-base_credits = 基礎銀幣
+ui-search-field-gross_credits = 獲得銀幣
+ui-search-field-battle_cost = 戰鬥開銷
+ui-search-field-net_credits = 淨收益
+ui-search-field-ship_xp = 艦船 XP
+ui-search-field-free_xp = 自由 XP
 ui-search-field-stream_sniper = 直播狙擊者
 ui-search-field-sniper_login = 狙擊者 Twitch 帳號
 
@@ -1497,6 +1808,7 @@ ui-settings-not_set = （未設定）
 
 ## ui.settings.panel
 ui-settings-panel-mcp = MCP 伺服器
+ui-settings-panel-local_api = 本機 API
 ui-settings-panel-open = 開啟設定
 ui-settings-panel-search_placeholder = 搜尋設定
 ui-settings-panel-count = { $count } 項設定
@@ -1509,6 +1821,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = 重播
 ui-settings-panel-collaboration = 協作
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = 回放渲染器
 ui-settings-panel-language_description = 介面語言
 ui-settings-panel-data_sharing_description = 排位戰和隨機戰結束後傳送至 ShipBuilds.com 的內容
 ui-settings-panel-code_integrity_description = 是否允許未經 Microsoft 簽署的程式碼載入此應用程式
@@ -1527,6 +1840,9 @@ ui-settings-panel-show_raw_xp_description = 在結果表中新增原始 XP 欄
 ui-settings-panel-show_observed_damage_description = 在結果表中新增觀測傷害欄
 ui-settings-panel-show_entity_id_description = 在結果表中新增實體 ID 欄
 ui-settings-panel-show_heals_description = 在結果表中新增治療欄
+ui-settings-panel-show_damage_dealt_bar_description = 在回放玩家表中造成傷害下方繪製傷害類型條
+ui-settings-panel-show_damage_received_bar_description = 在回放玩家表中受到傷害下方繪製傷害類型條
+ui-settings-panel-show_nation_flags_description = 在回放玩家表中繪製每艘艦船的國旗
 ui-settings-panel-auto_export_description = 將每場戰鬥的資料以所選格式寫入所選目錄中的檔案
 ui-settings-panel-display_name_description = 工作階段中其他人看到的名稱
 ui-settings-panel-get_token_description = 開啟可核發聊天權杖的登入頁面
@@ -1541,6 +1857,15 @@ ui-settings-licenses-third_party_intro = 本應用程式包含以下列出的第
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = （沒有已儲存的預設設定）
+ui-settings-armor-xray_highlight_description = 游標停留部位的醒目提示何時透過其前方的物體顯示
+ui-settings-armor-display_defaults = 顯示預設值
+ui-settings-armor-display_defaults_description = 新的模型檢視器窗格開啟時的顯示內容。在模型檢視器中變更會儲存到這裡。
+ui-settings-armor-opacity_defaults = 不透明度預設值
+ui-settings-armor-opacity_defaults_description = 新的模型檢視器窗格開啟時的裝甲與水線不透明度
+ui-settings-armor-lighting_defaults_description = 新的模型檢視器窗格是否照亮艦體，以及光照的初始預設組合
+ui-settings-armor-hull_all_visible = 顯示整個艦體
+ui-settings-armor-armor_all_visible = 顯示全部裝甲
+ui-settings-armor-waterline_opacity = 水線不透明度
 
 ## ui.app
 ui-app-status_cache_checking = 正在檢查遊戲資料快取
@@ -1583,6 +1908,7 @@ ui-palette-games_i_died_in = 我被擊沉的比賽
 ui-palette-games_i_won = 我獲勝的比賽
 ui-palette-send_all_replays = 將所有回放傳送到 ShipBuilds
 ui-palette-send_all_replays_again = 將所有回放傳送到 ShipBuilds（忽略傳送記錄）
+ui-palette-generate_stats_card = 以所選回放產生戰績卡
 ui-palette-search_players = 搜尋玩家...
 ui-palette-my_matches_in_ship = 我使用某艦船的比賽...
 ui-palette-open_ship_in_armor_viewer = 在模型檢視器中開啟艦船...
@@ -1608,11 +1934,15 @@ ui-replay-hover-map = 地圖
 ui-replay-hover-mode = 模式
 ui-replay-hover-blank_mode = 空白
 ui-replay-hover-played = 遊戲時間
+ui-replay-hover-stats = 統計
 ui-replay-hover-damage = 傷害
 ui-replay-hover-kills = 擊沉
 ui-replay-hover-result = 結果
 ui-replay-hover-division = 分隊
 ui-replay-hover-twitch = Twitch 聊天室
+ui-replay-hover-gross_credits = 獲得銀幣
+ui-replay-hover-battle_cost = 戰鬥開銷
+ui-replay-hover-net_credits = 淨收益
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = 渲染為影片
@@ -1627,7 +1957,9 @@ ui-replay-renderer-batch_finished = 已渲染 { $written } 個回放，{ $failed
 ui-replay-renderer-batch_all_written = 已渲染 { $written } 個回放
 ui-replay-renderer-batch_copied = 已渲染 { $written } 個回放並放入剪貼簿
 ui-replay-renderer-batch_not_copied = 已渲染到 { $dir }，但剪貼簿拒絕接收：{ $reason }
+ui-replay-renderer-draw_failed = 無法繪製戰鬥：{ $reason }
 ui-replay-renderer-batch_progress = 正在渲染 { $done } / { $total }：{ $replay }
+ui-replay-renderer-batch_stopped = 渲染至 { $dir } 因內部錯誤而停止：{ $reason }
 ui-replay-renderer-baking = 正在讀取回放並重放戰鬥...
 ui-replay-renderer-failed = 無法播放此回放
 ui-replay-renderer-play = 播放
@@ -1655,6 +1987,7 @@ ui-renderer-annotations-tool_circle = 圓形
 ui-renderer-annotations-tool_rectangle = 矩形
 ui-renderer-annotations-tool_triangle = 三角形
 ui-renderer-annotations-tool_measurement = 測量
+ui-renderer-annotations-tool_text = 文字
 ui-renderer-annotations-tool_eraser = 橡皮擦
 ui-renderer-annotations-action_undo = 復原
 ui-renderer-annotations-action_multi_select = 多選
@@ -1669,6 +2002,11 @@ ui-renderer-annotations-color = 顏色
 ui-renderer-annotations-custom_ink = 自訂顏色
 ui-renderer-annotations-filled = 填滿
 ui-renderer-annotations-locked = 主持人已鎖定標註
+ui-renderer-annotations-text = 內容
+ui-renderer-annotations-text_hint = 輸入後按 Enter
+ui-renderer-annotations-text_size = 文字大小
+ui-renderer-annotations-smaller_text = 縮小文字
+ui-renderer-annotations-larger_text = 放大文字
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+點擊艦體以新增命中點
@@ -1774,6 +2112,7 @@ ui-tactics-clear_drawing = 清除繪圖
 ui-tactics-scan_replays = 從回放填充佔領點
 ui-tactics-scan_replays_tooltip = 讀取回放，獲取其所在模式的佔領點佈局
 ui-tactics-scan_needs_game_data = 請先載入一個遊戲組建
+ui-tactics-scan_failed = 讀取回放因內部錯誤而停止：{ $error }
 ui-tactics-scan_running = 正在讀取回放...
 ui-tactics-scan_progress = 正在讀取回放... { $read } / { $total }
 ui-tactics-scan_done = 已讀取 { $total } 個回放，發現 { $added } 個新佈局
@@ -2215,6 +2554,18 @@ ui-mcp-status_running = MCP 伺服器執行於 { $url }。點擊停止。
 ui-mcp-status_starting = MCP 伺服器正在 { $address } 上啟動
 ui-mcp-status_failed = MCP 伺服器啟動失敗。點擊重試。
 ui-mcp-status_stopped = MCP 伺服器已停止。點擊啟動。
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = 啟用本機 API
+ui-settings-local_api-enabled_description = 透過 HTTP 和 WebSocket 向這台電腦上的程式提供目前對戰、艦船詳細資料、遊戲翻譯和已索引的回放。開啟時隨程式一同啟動。
+ui-settings-local_api-port = 連接埠
+ui-settings-local_api-port_description = 要監聽的 TCP 連接埠。只有這台電腦可以存取此 API。
+ui-settings-local_api-docs = API 文件
+ui-settings-local_api-docs_description = 端點、訊息格式與範例。
+
+## ui.local_api
+ui-local_api-started = 本機 API 正在 { $url } 執行
+ui-local_api-start_failed = 無法啟動本機 API：{ $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = 啟用遊戲啟動器

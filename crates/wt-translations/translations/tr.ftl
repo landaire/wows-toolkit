@@ -174,6 +174,13 @@ stat-survival_rate = Hayatta Kalma Oranı
 stat-torpedoes_spotted = Tespit Edilen Torpidolar
 stat-avg_pr = Ort. PR
 stat-avg_prefix = Ort. { $name }
+stat-net_credits = Net Kredi
+stat-gross_credits = Kazanılan Kredi
+stat-battle_cost = Savaş Maliyeti
+stat-base_credits = Temel Kredi
+stat-ship_xp = Gemi XP
+stat-free_xp = Serbest XP
+stat-commander_xp = Kaptan XP
 
 ## chart
 chart-combined = Birleşik
@@ -231,9 +238,13 @@ ui-settings-wows-cache-repair = Onar
 ui-settings-wows-cache-repair_needed = Önbellekteki { $count } build güncel değil veya bozuk
 
 ## ui.settings.replay
+ui-settings-replay-column_visibility_description = Tekrar sonuç tablosunda hangi oyuncu sütunlarının görüneceğini seçin. Herhangi bir sütun başlığına sağ tıklayarak da seçebilirsiniz.
 ui-settings-replay-show_raw_xp = Ham XP Göster
 ui-settings-replay-show_entity_id = Varlık ID Göster
 ui-settings-replay-show_observed_damage = Gözlemlenen Hasarı Göster
+ui-settings-replay-show_damage_dealt_bar = Verilen Hasar Çubuğunu Göster
+ui-settings-replay-show_damage_received_bar = Alınan Hasar Çubuğunu Göster
+ui-settings-replay-show_nation_flags = Ulus Bayraklarını Göster
 ui-settings-replay-enable_previews = Fareyle Üzerine Gelince Mini Harita Önizlemesi Göster
 ui-settings-replay-enable_previews_tooltip = Bir tekrarın üzerine gelindiğinde tekrar arka planda okunup oynatılır ve döngüsel bir mini harita önizlemesi oluşturulur. Yavaş depolama birimlerinde bunu kapatın.
 ui-settings-replay-auto_export_data = Otomatik Veri Dışa Aktarımı
@@ -242,6 +253,35 @@ ui-settings-replay-export_path_missing = Dizin mevcut değil. Bu dizine veri dı
 ui-settings-replay-index_all_replays = Tüm Tekrarları İndeksle
 ui-settings-replay-show_heals = İyileştirmeleri Göster
 ui-settings-replay-current_path = Geçerli Tekrar Yolu
+ui-settings-replay-hide_test_ship_stats = Tekrar Listesinde Test Gemisi İstatistiklerini Gizle
+ui-settings-replay-hide_test_ship_stats_description = Tekrar listesi, test gemileriyle oynanan savaşların değerleri yerine NDA gösterir
+ui-settings-replay-grouping_description = Tekrar listesini tarihe veya gemiye göre grupla ya da hiç gruplama
+ui-settings-replay-row_elements_description = Tekrar listesindeki her satırın hangi ayrıntıları göstereceği
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = Oturum istatistiklerinin hangi savaşları sayacağı: oynadığınız ve elle eklediğiniz savaşlar ya da uygulama açıldığından beri tüm savaşlar
+ui-settings-stats-card_sections = İstatistik Kartı Bölümleri
+ui-settings-stats-card_sections_description = İstatistik kartının hangi bölümleri gösterdiği ve görüntüsüne dahil ettiği
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = Yazılımla kodlama uyarısını gösterme
+ui-settings-renderer-suppress_software_encode_description = GPU video kodlayıcı bulunamadığı uyarısını göstermeden video dışa aktarmayı başlat
+ui-settings-renderer-layers = Varsayılan Görünüm
+ui-settings-renderer-layers_description = Yeni bir oluşturucu penceresinin ne göstereceği. Oluşturucudaki Varsayılan Olarak Kaydet düğmesi de bunları yazar.
+ui-settings-renderer-own_ship_ranges = Kendi Gemi Menzilleri
+ui-settings-renderer-own_ship_ranges_description = Kaydı yapan oyuncunun gemisinin açılışta gösterdiği menzil çemberleri
+ui-settings-renderer-export_timing_description = Dışa aktarılan videoyu belirli bir süreye sığdır veya savaşı belirli bir hızda oynat
+ui-settings-renderer-codec_description = Dışa aktarmanın kodlandığı video kodeği. Otomatik, bu bilgisayarın kullanabileceği en iyisini seçer.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = Mevcut Maç Görünümü
+ui-settings-tracker-view_mode_description = Mevcut Maç kadrosunun her oyuncu hakkında ne kadar bilgi gösterdiği
+ui-settings-tracker-win_rate_mode = Mevcut Maç Değerleri
+ui-settings-tracker-win_rate_mode_description = Kadrodaki değerlerin oyuncunun tüm hesabını mı yoksa yalnızca bulunduğu gemiyi mi kapsadığı
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = Çıkarma Hedef Dizini
+ui-settings-unpacker-output_dir_description = Kaynak Çıkarıcının çıkarılan dosyaları yazdığı yer
 
 ## ui.settings.session
 ui-settings-session-display_name = Görünen Ad
@@ -275,6 +315,7 @@ ui-replay-preview_unwalkable = Bu tekrarın savaşı işlenemedi: { $value }
 ui-replay-preview_unknown_version = Bu tekrar okunamayan bir istemci sürümü bildiriyor: { $value }
 ui-replay-preview_no_map = { $value } için harita verisi yok
 ui-replay-preview_render_failed = Önizleme çizilemedi: { $value }
+ui-replay-preview_panicked = Önizleme dahili bir hata nedeniyle durdu: { $value }
 ui-replay-incomplete_results = Tamamlanmamış Maç Sonuçları
 ui-replay-incomplete_results_tooltip = Tekrar henüz maç sonu sonuçlarına sahip değil. Maç bittiğinde ve maç sonu sonuçları tekrara eklendiğinde veriler otomatik olarak yeniden yüklenecektir.
 ui-replay-no_chat = Bu tekrarda sohbet mesajı gönderilmedi
@@ -287,6 +328,28 @@ ui-replay-chat_saved = Sohbet { $path } konumuna kaydedildi
 ui-replay-chat_save_failed = Sohbet kaydedilemedi: { $error }
 ui-replay-team_damage = Takım Hasarı:{" "}
 ui-replay-team_share = Takım toplamının { $pct } kadarı ({ $team })
+ui-replay-economics-premium = Premium hesap
+ui-replay-economics-premium_none = Yok
+ui-replay-economics-premium_wargaming = Wargaming Premium
+ui-replay-economics-premium_warships = Warships Premium
+ui-replay-economics-base_credits = Temel kredi
+ui-replay-economics-battle_credits = Premium ile
+ui-replay-economics-bonuses = Bonuslar
+ui-replay-economics-compensation = Tazminat
+ui-replay-economics-penalty = Ceza
+ui-replay-economics-gross_credits = Kazanılan kredi
+ui-replay-economics-service = Bakım
+ui-replay-economics-resupply = Mühimmat ve sarf malzemeleri
+ui-replay-economics-camouflage = Kamuflaj
+ui-replay-economics-signals = Sinyaller
+ui-replay-economics-economic_bonuses = Ekonomik bonuslar
+ui-replay-economics-doubloons = Harcanan doblon
+ui-replay-economics-battle_cost = Savaş maliyeti
+ui-replay-economics-net_credits = Net kredi
+ui-replay-economics-base_xp = Temel XP
+ui-replay-economics-ship_xp = Gemi XP
+ui-replay-economics-free_xp = Serbest XP
+ui-replay-economics-commander_xp = Kaptan XP
 ui-replay-hide_my_stats = Test Gemisi İstatistiklerimi Gizle
 ui-replay-open_manually = Tekrar Dosyasını El İle Aç...
 ui-replay-open_directory = Tekrar Dizinini Aç...
@@ -321,6 +384,7 @@ ui-replay-constants_fallback_embedded = Yerleşik sabitler kullanılıyor.
 ui-replay-copy_latest_log = Son Günlüğü Panoya Kopyala
 ui-replay-load_alt_perspective = Diğer Takımın Bakış Açısını Yükle...
 ui-replay-load_alt_perspective_failed = Tekrar birleştirilemedi: { $error }
+ui-replay-not_enough_memory = Bu tekrarın oyun verilerini yüklemek için yeterli bellek yok: { $needed } gerekli, { $available } kullanılabilir. Diğer programları kapatıp tekrarı yeniden açın.
 ui-replay-load_alt_perspective_limit = Bu savaş zaten { $limit } başka kayıt üzerinden okunuyor
 ui-replay-consumable_charges_remaining = { $total } kullanım hakkından { $remaining } tanesi kaldı
 ui-replay-consumable_charges_unlimited = { $used } kez kullanıldı (sınırsız kullanım)
@@ -340,6 +404,10 @@ ui-replay-autoload_latest = En Son Tekrarı Otomatik Yükle
 ui-replay-autoload_latest_tooltip = Oyun bir maçı yazmayı bitirir bitirmez aç
 ui-replay-anonymize_names = Oyuncu adlarını anonimleştir
 ui-replay-anonymize_names_tooltip = Oyuncu adları ve klan etiketleri yerine oluşturulmuş adlar göster. Dışa aktarımlar gerçek adları korur.
+ui-replay-hide_test_ship_stats = Test gemisi istatistiklerini gizle
+ui-replay-hide_test_ship_stats_tooltip = Test gemisiyle oynanan savaşlarda hasar, imha ve derecelendirmeler yerine NDA göster.
+ui-replay-show_without_game_data = Oyun verisi olmayan tekrarları göster
+ui-replay-show_without_game_data_tooltip = Ne kurulu olan ne de oyun verisi önbelleğinde bulunan oyun sürümlerinin tekrarlarını listele. Bu sürümün oyun verileri indirilene kadar açılamazlar.
 ui-replay-group_win_rate_all_modes = Grup kazanma oranlarında tüm oyun modlarını say
 ui-replay-group_win_rate_all_modes_tooltip = Varsayılan olarak grup başlıkları yalnızca rastgele ve dereceli savaşları sayar. Açıkken tüm oyun modları sayılır ve renkler rastgele savaşlara göre ayarlandığından kazanma oranı renklendirilmez.
 ui-replay-select_replay = Bir tekrar seçin
@@ -347,6 +415,7 @@ ui-replay-drop_hint = Açmak için bir tekrarı, tekrarlarını listelemek için
 ui-replay-scanning = Tekrarlar taranıyor...
 ui-replay-scanning_count = Tekrar okunuyor: { $done } / { $total }
 ui-replay-no_replays_in = { $folder } içinde tekrar yok
+ui-replay-listing_failed = Buradaki tekrarlar listelenemedi: { $reason }
 ui-replay-drop_folder_hint = Bir klasörü kendi sekmesinde listelemek için pencereye bırakın
 ui-replay-new_tag = Yeni
 ui-replay-loading_game_data = Oyun verisi yükleniyor...
@@ -433,6 +502,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = Dosya Gezgininde Göster
 ui-replay-context-show_replay_controls = Tekrar Kontrollerini Göster
 ui-replay-context-open_in_game = Oyunda Aç
+ui-replay-open_in_game-game_running = Bir tekrarı izlemek için oyunu kapatın.
 ui-replay-context-render_replay = Tekrarı Oluştur
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = Oturum İstatistikleri Olarak Ayarla ({ $count } tekrar)
@@ -445,8 +515,31 @@ ui-replay-context-render_to_clipboard = { $count ->
     [one] Panoya Aktar
    *[other] { $count } Tekrarı Panoya Aktar
 }
+ui-replay-context-generate_stats_card = { $count ->
+    [one] İstatistik Kartı Oluştur
+   *[other] İstatistik Kartı Oluştur ({ $count } tekrar)
+}
+ui-replay-context-share_on_shipbuilds = Tekrarı ShipBuilds'te Paylaş
+
+## ui.replay.share
+ui-replay-share-description = Tekrar ShipBuilds.com'a yüklenir ve bağlantıya sahip herkesin izleyebilmesi için oluşturulur. Anonimleştirme oyuncu adlarını ve klan etiketlerini değiştirir, ancak sohbet mesajlarının metnini değiştirmez.
+ui-replay-share-anonymize = Oyuncu adlarını anonimleştir
+ui-replay-share-share = Paylaş
+ui-replay-share-uploading = Tekrar ShipBuilds'e yükleniyor...
+ui-replay-share-link_copied = Paylaşım bağlantısı kopyalandı: { $url }
+ui-replay-share-render_failed = ShipBuilds bu tekrarı oluşturamadı. Oyun sürümü henüz desteklenmiyor olabilir.
+ui-replay-share-open = Aç
+ui-replay-share-too_large = Tekrar, ShipBuilds'in kabul ettiği 10 MiB sınırından büyük.
+ui-replay-share-unreadable = ShipBuilds tekrarı okuyamadı: { $reason }
+ui-replay-share-rate_limited = ShipBuilds, tekrarların ne sıklıkla paylaşılabileceğini sınırlar. Birkaç dakika sonra tekrar deneyin.
+ui-replay-share-queue_full = ShipBuilds oluşturma kuyruğu dolu. { $seconds } saniye sonra tekrar deneyin.
+ui-replay-share-queue_full_later = ShipBuilds oluşturma kuyruğu dolu. Kısa süre sonra tekrar deneyin.
+ui-replay-share-failed = Tekrar paylaşılamadı: { $error }
 
 ## ui.replay.column
+ui-replay-column-visibility = Görünür Sütunlar
+ui-replay-column-reset_visibility = Varsayılan Sütunlara Sıfırla
+ui-replay-column-none_visible = Görünür oyuncu sütunu yok.
 ui-replay-column-player_name = Oyuncu Adı
 ui-replay-column-base_xp = Temel XP
 ui-replay-column-ship_name = Gemi Adı
@@ -518,6 +611,10 @@ ui-replay-group-none = Yok
 ## ui.replay.player
 ui-replay-player-hidden_profile = Oyuncunun profili gizli
 ui-replay-player-never_connected = Oyuncu maça hiç bağlanmadı
+ui-replay-player-disconnected_at = Bağlantı kesilmesi
+ui-replay-player-reconnected_at = Yeniden bağlanma
+ui-replay-player-disconnect_duration = Süre
+ui-replay-player-reconnect_unknown = Kaydedilmedi
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = Build'i ShipTool'da Aç
@@ -657,6 +754,51 @@ finish_type-pve_failed = Görev başarısız
 finish_type-score_zero = Puan tükendi
 finish_type-score_excess = Puan sınırı aşıldı
 
+# -- Death causes --
+
+## death_cause
+death_cause-unknown = Bilinmiyor ({ $name })
+death_cause-artillery = Ana batarya
+death_cause-secondaries = İkincil batarya
+death_cause-torpedo = Torpidolar
+death_cause-dive_bomber = Bombalar
+death_cause-aerial_torpedo = Hava torpidoları
+death_cause-fire = Yangın
+death_cause-ramming = Çarpma
+death_cause-terrain = Arazi
+death_cause-flooding = Su baskını
+death_cause-mirror = Yansıtılan takım hasarı
+death_cause-sea_mine = Deniz mayını
+death_cause-special = Özel
+death_cause-depth_charge = Derinlik bombaları
+death_cause-aerial_rocket = Roketler
+death_cause-detonation = İnfilak
+death_cause-health = Can puanı tükendi
+death_cause-ap_shell = AP mermisi
+death_cause-he_shell = HE mermisi
+death_cause-cs_shell = SAP mermisi
+death_cause-fel = Fel
+death_cause-portal = Portal
+death_cause-skip_bombs = Sektirme bombaları
+death_cause-sector_wave = Sektör dalgası
+death_cause-acid = Asit
+death_cause-laser = Lazer
+death_cause-match = Maç
+death_cause-timer = Zamanlayıcı
+death_cause-aerial_depth_charge = Hava derinlik bombaları
+death_cause-event_1 = Etkinlik silahı 1
+death_cause-event_2 = Etkinlik silahı 2
+death_cause-event_3 = Etkinlik silahı 3
+death_cause-event_4 = Etkinlik silahı 4
+death_cause-event_5 = Etkinlik silahı 5
+death_cause-event_6 = Etkinlik silahı 6
+death_cause-missile = Füze
+
+## ui.replay.kills
+ui-replay-kills-destroyed = İmha edilen gemiler
+ui-replay-kills-destroyed_by = İmha eden
+ui-replay-kills-destroyed_no_killer = İmha edildi
+
 ## ui.stats
 ui-stats-overview = Genel Bakış
 ui-stats-sample_notice = Örnek veri, kayıtlı oyunlar değil
@@ -672,6 +814,9 @@ ui-stats-pr = PR:
 ui-stats-mc = MK:
 ui-stats-best_frags = En iyi: { $ship } ({ $count } öldürme)
 ui-stats-max_damage = Maks Hasar: { $ship } ({ $damage })
+ui-stats-total_free_xp = Serbest XP: { $xp }
+ui-stats-total_gross_credits = Kazanılan Kredi: { $credits }
+ui-stats-total_net_credits = Net Kredi: { $credits }
 ui-stats-copy_markdown = Markdown Olarak Kopyala
 ui-stats-copy_image = Görüntü Olarak Kopyala
 ui-stats-copy_image_done = Grafik panoya kopyalandı
@@ -778,6 +923,120 @@ ui-stats-games_left_out = { $count } savaş çıkarıldı
 ui-stats-reset_filters = Filtreleri sıfırla
 ui-stats-reset_filters_tooltip = Tüm savaşları göster: sınır, tarih aralığı, filo, mod veya çıkarılan gemi ve savaş yok
 
+## ui.stats.card
+ui-stats-card-no_selection = Önce tekrar listesinden kart için tekrarları seçin.
+ui-stats-card-no_game_data = Oyun verileri yüklenene kadar tekrarlar okunamaz.
+ui-stats-card-reading = İstatistik kartı için savaşlar okunuyor: { $done } / { $total }
+ui-stats-card-read_failed = İstatistik kartı için savaşlar okunamadı: { $reason }
+ui-stats-card-dialog_title = İstatistik Kartı
+ui-stats-card-title_label = Başlık
+ui-stats-card-copy = Görüntü Olarak Kopyala
+ui-stats-card-copy_section = Bu bölümü görüntü olarak kopyala
+ui-stats-card-copied = İstatistik kartı panoya kopyalandı
+ui-stats-card-copy_failed = İstatistik kartı kopyalanamadı: { $reason }
+ui-stats-card-save = PNG Olarak Kaydet
+ui-stats-card-save_title = İstatistik Kartını Kaydet
+ui-stats-card-saved = İstatistik kartı { $path } konumuna kaydedildi
+ui-stats-card-save_failed = İstatistik kartı kaydedilemedi: { $reason }
+ui-stats-card-close = Kapat
+ui-stats-card-nothing_shown = Burada göstermek için bir bölümü açın.
+ui-stats-card-battles = Savaşlar
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count } savaş
+ui-stats-card-section-overview = Genel Bakış
+ui-stats-card-section-endings = Savaşlar Nasıl Bitti
+ui-stats-card-section-lengths = Savaş Süresi
+ui-stats-card-section-players = Oyuncular
+ui-stats-card-section-trades = HP Takası
+ui-stats-card-section-ships = Gemiye Göre
+ui-stats-card-section-tiers = Seviyeye Göre
+ui-stats-card-section-classes = Sınıfa Göre
+ui-stats-card-section-nations = Ulusa Göre
+ui-stats-card-section-maps = Haritaya Göre
+ui-stats-card-section-opponents = Rakip Klanlar
+ui-stats-card-section-battles = Savaşlar
+ui-stats-card-total_battles = Savaşlar
+ui-stats-card-wins_label = Galibiyetler
+ui-stats-card-losses_label = Mağlubiyetler
+ui-stats-card-draws_label = Beraberlikler
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = Ort. hasar
+ui-stats-card-avg_frags = Ort. av
+ui-stats-card-avg_base_xp = Ort. temel XP
+ui-stats-card-avg_spotting = Ort. keşif hasarı
+ui-stats-card-avg_potential = Ort. potansiyel hasar
+ui-stats-card-survival_rate = Hayatta kalma
+ui-stats-card-stomps = Ezici galibiyetler
+ui-stats-card-stomps_hint = Savaşın başlamasından sonraki { $minutes } dakika içinde biten galibiyetler.
+ui-stats-card-stomped = Ezici mağlubiyetler
+ui-stats-card-stomped_hint = Savaşın başlamasından sonraki { $minutes } dakika içinde biten mağlubiyetler.
+ui-stats-card-close_wins = Kıl payı galibiyetler
+ui-stats-card-close_losses = Kıl payı mağlubiyetler
+ui-stats-card-close_hint = Takımlar arasında en fazla { $points } puan farkla puan sınırında veya sürede belirlenen ya da sürenin bitmesine en fazla { $seconds } saniye kala başka bir şekilde belirlenen savaşlar.
+ui-stats-card-ending-elimination = Bir takım yok edildi
+ui-stats-card-ending-points_limit = Puan sınırına ulaşıldı
+ui-stats-card-ending-timeout = Süre sonunda puan üstünlüğü
+ui-stats-card-ending-points_depleted = Puanlar tükendi
+ui-stats-card-ending-base_captured = Üs ele geçirildi
+ui-stats-card-ending-other = Diğer
+ui-stats-card-ending-unknown = Bilinmiyor
+ui-stats-card-length_min = En kısa
+ui-stats-card-length_median = Ortanca
+ui-stats-card-length_mode = En sık
+ui-stats-card-length_mode_value = { $minute }-{ $next } dk
+ui-stats-card-length_mode_hint = Bu dakikada { $count } savaş bitti.
+ui-stats-card-length_max = En uzun
+ui-stats-card-tier = Seviye { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = Bitiş
+ui-stats-card-column-wins = Galibiyet
+ui-stats-card-column-share_of_wins = Galibiyet payı
+ui-stats-card-column-losses = Mağlubiyet
+ui-stats-card-column-share_of_losses = Mağlubiyet payı
+ui-stats-card-column-player = Oyuncu
+ui-stats-card-column-battles = Savaşlar
+ui-stats-card-column-recorded = Kaydedilen
+ui-stats-card-column-avg_damage = Ort. hasar
+ui-stats-card-column-avg_spotting = Ort. keşif
+ui-stats-card-column-avg_potential = Ort. potansiyel
+ui-stats-card-column-hp_dealt = Verilen / kendi HP
+ui-stats-card-column-hp_received = Alınan / kendi HP
+ui-stats-card-column-enemies_damaged = Vurulan düşman
+ui-stats-card-column-target_classes = Hedef sınıfına göre hasar
+ui-stats-card-column-clan = Klan
+ui-stats-card-column-result = Sonuç
+ui-stats-card-column-map = Harita
+ui-stats-card-column-ship = Gemi
+ui-stats-card-column-tier = Seviye
+ui-stats-card-column-class = Sınıf
+ui-stats-card-column-nation = Ulus
+ui-stats-card-column-length = Süre
+ui-stats-card-column-damage = Hasar
+ui-stats-card-column-win_rate = Kazanma oranı
+ui-stats-card-result_win = G
+ui-stats-card-result_loss = M
+ui-stats-card-result_draw = B
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = +{ $count } daha
+ui-stats-card-note_unreported = { $count } savaş, savaş sonuçlarını içermeyen bir sürümden; hasar, av, keşif ve XP değerleri sayılmaz.
+ui-stats-card-note_undecided = { $count } savaşın kayıtlı sonucu yok.
+ui-stats-card-note_no_results = Savaş sonuçları olmayan (erken ayrılan veya bitmeyen) { $count } tekrar sayılmaz.
+ui-stats-card-note_missing_build = Burada oyun verisi bulunmayan oyun sürümlerinden { $count } tekrar sayılmaz.
+ui-stats-card-note_unreadable = { $count } tekrar okunamadı ve sayılmaz.
+ui-stats-card-note_merged = Listelenen savaşların { $count } ek kaydı birleştirildi.
+ui-stats-card-note_unmeasured = { $count } savaşın kayıtlı süresi yok.
+ui-stats-card-note_players = Savaş kaydeden her oyuncu ve aynı takımdaki klan arkadaşları. Kaydedilen, oyuncunun kaydettiği savaşları sayar.
+ui-stats-card-note_not_reported = Tire, savaş sonuçlarında bildirilmeyen bir değeri gösterir.
+ui-stats-card-note_trades = Savaş sonuçlarına göre, oyuncunun başlangıç HP'sinin katı olarak verilen ve alınan hasar.
+ui-stats-card-note_no_targets = { $total } oyuncu savaşının { $count } tanesinde sonuçlarda hedef başına hasar yoktu.
+ui-stats-card-note_unnamed_opponents = { $count } savaşta tek bir rakip klan yoktu.
+
 ## ui.stats.table
 ui-stats-table-min = Min
 ui-stats-table-max = Maks
@@ -799,6 +1058,11 @@ ui-player_tracker-live_no_directory = Savaşları izlemek için World of Warship
 ui-player_tracker-live_checking = Devam eden savaş denetleniyor...
 ui-player_tracker-live_none = Devam eden savaş yok
 ui-player_tracker-live_loading_build = Bu sürümün gemi verisi yükleniyor; adlar ve sınıflar yüklendiğinde doldurulacak.
+ui-player_tracker-session_matches = Oturum maçları
+ui-player_tracker-session_match_none = Bir oturum maçı seçin
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = Son maç - { $match_label }
+ui-player_tracker-session_matches_hint = Maçlar uygulamayı kapatana kadar saklanır.
 ui-player_tracker-waiting_for_index = Tekrar indeksi bekleniyor
 ui-player_tracker-loading_clans = Klanlar yükleniyor...
 ui-player_tracker-loading_players = Oyuncular yükleniyor...
@@ -812,6 +1076,15 @@ ui-player_tracker-copy_wg_id = WG ID'yi kopyalamak için tıklayın
 ui-player_tracker-copied_wg_id = WG ID kopyalandı: { $id }
 ui-player_tracker-aliases_hover = Diğer adları: { $names }
 ui-player_tracker-notes_hint = Bu oyuncuyla ilgili notlar
+ui-player_tracker-nickname_hint = Oyun içi adın yerine gösterilen takma ad
+ui-player_tracker-real_name_hover = Oyun içi ad: { $name }
+ui-player_tracker-annotation_title = { $name } için takma ad ve not
+ui-player_tracker-set_nickname = Takma Ad Belirle...
+ui-player_tracker-change_nickname = Takma Adı Değiştir...
+ui-player_tracker-clear_nickname = Takma Adı Temizle
+ui-player_tracker-add_note = Not Ekle...
+ui-player_tracker-edit_note = Notu Düzenle...
+ui-player_tracker-save_annotation = Kaydet
 ui-player_tracker-arena_count = { $count } maç kaydedildi
 ui-player_tracker-last_encountered_exact = Son karşılaşma: { $timestamp }
 ui-player_tracker-subtab_clans = Klanlar
@@ -829,6 +1102,8 @@ ui-player_tracker-win_rate_ship = Gemi
 ui-player_tracker-view_compact = Kompakt
 ui-player_tracker-view_detailed = Ayrıntılı
 ui-player_tracker-ship_stats = Gemi İstatistikleri
+ui-player_tracker-stats_mode_random = Rastgele savaş istatistikleri
+ui-player_tracker-stats_mode_random_hover = Kazanma oranları, savaşlar, hasar ve gemi değerleri bu türdeki savaşlardan değil, oyuncuların Rastgele savaşlarından alınır.
 ui-player_tracker-stats_resolving = Maç kadrosu okunuyor...
 ui-player_tracker-stats_fetching = Oyuncu istatistikleri alınıyor...
 ui-player_tracker-stats_unavailable = İstatistikler kullanılamıyor: { $reason }
@@ -872,6 +1147,8 @@ ui-twitch-possible_name = Olası yayın adı: { $name }
 ui-twitch-seen_minutes = Görüldü: maç başlangıcından { $minutes } dakika sonra
 ui-twitch-click_to_copy = Kopyalamak için tıklayın
 ui-twitch-copied = { $name } kopyalandı
+ui-twitch-history = Önceki savaşlarda Twitch sohbetinde { $logins } olarak görüldü: { $count } savaş
+ui-twitch-history_not_now = Bu savaşın sohbetinde görülmedi.
 
 ## ui.renderer
 ui-renderer-preparing_export = Dışa aktarım hazırlanıyor...
@@ -953,6 +1230,9 @@ ui-renderer-settings-dead_ship_trails = Batmış Gemi İzleri
 ui-renderer-settings-buildings = Binalar
 ui-renderer-settings-capture_points = Ele Geçirme Noktaları
 ui-renderer-settings-consumables = Sarf Malzemeleri
+ui-renderer-settings-submarine_surveillance = Denizaltı Gözetimi
+ui-renderer-settings-submarine_status = Denizaltı Bataryası ve Derinliği
+ui-renderer-settings-pingers = Denizaltı Sonar Pingleri
 ui-renderer-settings-planes = Uçaklar
 ui-renderer-settings-smoke = Duman
 ui-renderer-settings-torpedoes = Torpidolar
@@ -989,6 +1269,10 @@ ui-renderer-settings-event_timeline = Olay Zaman Çizelgesi
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = assets.bin yükleniyor...
 ui-unpacker-load_failed = Yükleme başarısız: { $error }
+ui-no_game_dir-title = Oyun dizini ayarlanmadı
+ui-no_game_dir-choose = Oyun dizinini seç
+ui-no_game_dir-unpacker = Dosyalarına göz atmak için World of Warships dizinini ayarlayın.
+ui-no_game_dir-ships = Gemileri yüklemek için World of Warships dizinini ayarlayın.
 ui-unpacker-no_game_data = Oyun verisi yüklenmedi. Ayarlar'da World of Warships dizininizi ayarlayın.
 ui-unpacker-filter_files = Dosyaları filtrele...
 ui-unpacker-search_in_files = Dosyalarda Ara
@@ -1107,6 +1391,7 @@ ui-armor-angle_bad = 45 derecenin üstünde
 ui-armor-trajectory_ship = Gemi:
 ui-armor-trajectory_select_ship = Gemi seç
 ui-armor-trajectory_ship_tooltip = Yörünge mermisini sağlayan gemiyi seçin
+ui-armor-trajectory_no_ship = Atış yapmak için Gemiler bölümüne bir gemi ekleyin
 ui-armor-trajectory_shell = Mermi:
 ui-armor-trajectory_select_shell = Mermi seç
 ui-armor-trajectory_shell_tooltip = Yörünge atışlarında kullanılacak mermiyi seçin
@@ -1354,6 +1639,12 @@ ui-search-field-ship = Gemi
 ui-search-field-ship_index = Gemi indeksi
 ui-search-field-nation = Ulus
 ui-search-field-test_ship = Test gemisi
+ui-search-field-base_credits = Temel kredi
+ui-search-field-gross_credits = Kazanılan kredi
+ui-search-field-battle_cost = Savaş maliyeti
+ui-search-field-net_credits = Net kredi
+ui-search-field-ship_xp = Gemi XP
+ui-search-field-free_xp = Serbest XP
 ui-search-field-stream_sniper = Yayın avcısı
 ui-search-field-sniper_login = Avcının Twitch girişi
 
@@ -1451,6 +1742,7 @@ ui-settings-not_set = (ayarlanmamış)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = MCP Sunucusu
+ui-settings-panel-local_api = Yerel API
 ui-settings-panel-open = Ayarları Aç
 ui-settings-panel-search_placeholder = Ayarlarda ara
 ui-settings-panel-count = { $count } ayar
@@ -1463,6 +1755,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = Tekrarlar
 ui-settings-panel-collaboration = İş birliği
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = Tekrar Oluşturucu
 ui-settings-panel-language_description = Arayüz dili
 ui-settings-panel-data_sharing_description = Dereceli ve rastgele savaşlardan sonra ShipBuilds.com'a gönderilenler
 ui-settings-panel-code_integrity_description = Microsoft tarafından imzalanmamış kodun bu uygulamaya yüklenip yüklenemeyeceği
@@ -1481,6 +1774,9 @@ ui-settings-panel-show_raw_xp_description = Sonuç tablosuna ham XP sütunu ekle
 ui-settings-panel-show_observed_damage_description = Sonuç tablosuna gözlemlenen hasar sütunu ekle
 ui-settings-panel-show_entity_id_description = Sonuç tablosuna varlık ID sütunu ekle
 ui-settings-panel-show_heals_description = Sonuç tablosuna iyileştirme sütunu ekle
+ui-settings-panel-show_damage_dealt_bar_description = Tekrar oyuncu tablosunda verilen hasarın altına hasar türü çubuğunu çiz
+ui-settings-panel-show_damage_received_bar_description = Tekrar oyuncu tablosunda alınan hasarın altına hasar türü çubuğunu çiz
+ui-settings-panel-show_nation_flags_description = Tekrar oyuncu tablosunda her geminin ulus bayrağını çiz
 ui-settings-panel-auto_export_description = Her savaşın verilerini seçilen biçimde ve dizinde bir dosyaya yaz
 ui-settings-panel-display_name_description = Oturumdaki diğer kişilerin gördüğü ad
 ui-settings-panel-get_token_description = Sohbet belirteci veren bir oturum açma sayfası aç
@@ -1495,6 +1791,15 @@ ui-settings-licenses-third_party_intro = Bu uygulama aşağıda listelenen üç�
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (kayıtlı varsayılan yok)
+ui-settings-armor-xray_highlight_description = Üzerine gelinen parçanın vurgusunun önündekilerin arasından ne zaman görüneceği
+ui-settings-armor-display_defaults = Varsayılan Görünüm
+ui-settings-armor-display_defaults_description = Yeni bir Model Görüntüleyici bölmesinin nasıl açılacağı. Model Görüntüleyici'de bunları değiştirmek buraya kaydeder.
+ui-settings-armor-opacity_defaults = Varsayılan Opaklık
+ui-settings-armor-opacity_defaults_description = Yeni bir Model Görüntüleyici bölmesinin açıldığı zırh ve su hattı opaklığı
+ui-settings-armor-lighting_defaults_description = Yeni bir Model Görüntüleyici bölmesinin gövdeyi aydınlatıp aydınlatmadığı ve aydınlatmanın başladığı ön ayar
+ui-settings-armor-hull_all_visible = Tüm Gövdeyi Göster
+ui-settings-armor-armor_all_visible = Tüm Zırhı Göster
+ui-settings-armor-waterline_opacity = Su Hattı Opaklığı
 
 ## ui.app
 ui-app-status_cache_checking = Oyun verisi önbelleği denetleniyor
@@ -1537,6 +1842,7 @@ ui-palette-games_i_died_in = Battığım maçlar
 ui-palette-games_i_won = Kazandığım maçlar
 ui-palette-send_all_replays = Tüm Tekrarları ShipBuilds'e Gönder
 ui-palette-send_all_replays_again = Tüm Tekrarları ShipBuilds'e Gönder (kayıt defterini yok say)
+ui-palette-generate_stats_card = Seçili Tekrarlardan İstatistik Kartı Oluştur
 ui-palette-search_players = Oyuncu ara...
 ui-palette-my_matches_in_ship = Gemideki maçlarım...
 ui-palette-open_ship_in_armor_viewer = Gemiyi Model Görüntüleyici'de aç...
@@ -1562,11 +1868,15 @@ ui-replay-hover-map = Harita
 ui-replay-hover-mode = Mod
 ui-replay-hover-blank_mode = Boş
 ui-replay-hover-played = Oynanma
+ui-replay-hover-stats = İstatistikler
 ui-replay-hover-damage = Hasar
 ui-replay-hover-kills = İmha
 ui-replay-hover-result = Sonuç
 ui-replay-hover-division = Div
 ui-replay-hover-twitch = Twitch Sohbeti
+ui-replay-hover-gross_credits = Kazanılan kredi
+ui-replay-hover-battle_cost = Savaş maliyeti
+ui-replay-hover-net_credits = Net kredi
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = Videoya Dönüştür
@@ -1581,7 +1891,9 @@ ui-replay-renderer-batch_finished = { $written } tekrar oluşturuldu; { $failed 
 ui-replay-renderer-batch_all_written = { $written } tekrar oluşturuldu
 ui-replay-renderer-batch_copied = { $written } tekrar oluşturuldu ve panoya kopyalandı
 ui-replay-renderer-batch_not_copied = { $dir } konumuna oluşturuldu, ancak pano bunları kabul etmedi: { $reason }
+ui-replay-renderer-draw_failed = Savaş çizilemedi: { $reason }
 ui-replay-renderer-batch_progress = Oluşturuluyor { $done } / { $total }: { $replay }
+ui-replay-renderer-batch_stopped = { $dir } içine oluşturma dahili bir hata nedeniyle durdu: { $reason }
 ui-replay-renderer-baking = Tekrar okunuyor ve savaş işleniyor...
 ui-replay-renderer-failed = Bu tekrar oynatılamadı
 ui-replay-renderer-play = Oynat
@@ -1609,6 +1921,7 @@ ui-renderer-annotations-tool_circle = Daire
 ui-renderer-annotations-tool_rectangle = Dikdörtgen
 ui-renderer-annotations-tool_triangle = Üçgen
 ui-renderer-annotations-tool_measurement = Ölçüm
+ui-renderer-annotations-tool_text = Metin
 ui-renderer-annotations-tool_eraser = Silgi
 ui-renderer-annotations-action_undo = Geri Al
 ui-renderer-annotations-action_multi_select = Çoklu seçim
@@ -1623,6 +1936,11 @@ ui-renderer-annotations-color = Renk
 ui-renderer-annotations-custom_ink = Özel renk
 ui-renderer-annotations-filled = Dolgulu
 ui-renderer-annotations-locked = Açıklamalar sunucu tarafından kilitlendi
+ui-renderer-annotations-text = Yazı
+ui-renderer-annotations-text_hint = Yazın, ardından Enter'a basın
+ui-renderer-annotations-text_size = Metin boyutu
+ui-renderer-annotations-smaller_text = Daha küçük metin
+ui-renderer-annotations-larger_text = Daha büyük metin
 
 ## ui.armor.cast
 ui-armor-cast-prompt = Darbe noktası eklemek için gövdeye { $key }+tıklayın
@@ -1728,6 +2046,7 @@ ui-tactics-clear_drawing = Çizimi temizle
 ui-tactics-scan_replays = Noktaları tekrarlardan doldur
 ui-tactics-scan_replays_tooltip = Oynandıkları modların ele geçirme düzenleri için tekrarları oku
 ui-tactics-scan_needs_game_data = Önce bir oyun sürümü yükleyin
+ui-tactics-scan_failed = Tekrarların okunması dahili bir hata nedeniyle durdu: { $error }
 ui-tactics-scan_running = Tekrarlar okunuyor...
 ui-tactics-scan_progress = Tekrarlar okunuyor... { $read } / { $total }
 ui-tactics-scan_done = { $total } tekrar okundu ve { $added } yeni düzen bulundu
@@ -2169,6 +2488,18 @@ ui-mcp-status_running = MCP sunucusu { $url } adresinde çalışıyor. Durdurmak
 ui-mcp-status_starting = MCP sunucusu { $address } üzerinde başlatılıyor
 ui-mcp-status_failed = MCP sunucusu başlatılamadı. Yeniden denemek için tıklayın.
 ui-mcp-status_stopped = MCP sunucusu durduruldu. Başlatmak için tıklayın.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = Yerel API'yi etkinleştir
+ui-settings-local_api-enabled_description = Mevcut maçı, gemi ayrıntılarını, oyun çevirilerini ve indekslenmiş tekrarları bu bilgisayardaki programlara HTTP ve WebSocket üzerinden sun. Açıkken program ile birlikte başlar.
+ui-settings-local_api-port = Bağlantı noktası
+ui-settings-local_api-port_description = Dinlenecek TCP bağlantı noktası. API'ye yalnızca bu bilgisayar erişebilir.
+ui-settings-local_api-docs = API belgeleri
+ui-settings-local_api-docs_description = Uç noktalar, mesaj biçimleri ve örnekler.
+
+## ui.local_api
+ui-local_api-started = Yerel API { $url } adresinde çalışıyor
+ui-local_api-start_failed = Yerel API başlatılamıyor: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = Oyun başlatıcıyı etkinleştir

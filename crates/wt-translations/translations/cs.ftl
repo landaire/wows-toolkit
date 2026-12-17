@@ -194,6 +194,13 @@ stat-survival_rate = Míra přežití
 stat-torpedoes_spotted = Odhalená torpéda
 stat-avg_pr = Prům. PR
 stat-avg_prefix = Prům. { $name }
+stat-net_credits = Čisté kredity
+stat-gross_credits = Získané kredity
+stat-battle_cost = Cena bitvy
+stat-base_credits = Základní kredity
+stat-ship_xp = XP lodi
+stat-free_xp = Volné XP
+stat-commander_xp = XP velitele
 
 ## chart
 chart-combined = Kombinované
@@ -263,9 +270,13 @@ ui-settings-wows-cache-repair_needed = { $count ->
 }
 
 ## ui.settings.replay
+ui-settings-replay-column_visibility_description = Vyberte, které sloupce hráčů se zobrazí v tabulce výsledků záznamu. Můžete také kliknout pravým tlačítkem na libovolné záhlaví sloupce.
 ui-settings-replay-show_raw_xp = Zobrazit hrubé XP
 ui-settings-replay-show_entity_id = Zobrazit ID entity
 ui-settings-replay-show_observed_damage = Zobrazit pozorované poškození
+ui-settings-replay-show_damage_dealt_bar = Zobrazit pruh způsobeného poškození
+ui-settings-replay-show_damage_received_bar = Zobrazit pruh přijatého poškození
+ui-settings-replay-show_nation_flags = Zobrazit vlajky národů
 ui-settings-replay-enable_previews = Zobrazit náhled minimapy při najetí
 ui-settings-replay-enable_previews_tooltip = Najetí na záznam jej na pozadí načte a přehraje, aby vznikl opakující se náhled minimapy. Na pomalých discích toto vypněte.
 ui-settings-replay-auto_export_data = Automatický export dat
@@ -274,6 +285,35 @@ ui-settings-replay-export_path_missing = Adresář neexistuje. Data do něj nelz
 ui-settings-replay-index_all_replays = Indexovat všechny záznamy
 ui-settings-replay-show_heals = Zobrazit léčení
 ui-settings-replay-current_path = Aktuální cesta k záznamům
+ui-settings-replay-hide_test_ship_stats = Skrýt statistiky testovacích lodí v seznamu záznamů
+ui-settings-replay-hide_test_ship_stats_description = Seznam záznamů zobrazuje NDA místo hodnot z bitev odehraných na testovacích lodích
+ui-settings-replay-grouping_description = Seskupit seznam záznamů podle data, podle lodi, nebo vůbec
+ui-settings-replay-row_elements_description = Které podrobnosti zobrazuje každý řádek seznamu záznamů
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = Které bitvy statistiky relace počítají: ty, které odehrajete a přidáte ručně, nebo každou bitvu od spuštění aplikace
+ui-settings-stats-card_sections = Sekce karty statistik
+ui-settings-stats-card_sections_description = Které sekce karta statistik zobrazuje a obsahuje její obrázek
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = Nezobrazovat varování o softwarovém kódování
+ui-settings-renderer-suppress_software_encode_description = Spustit export videa bez předchozího varování, že nebyl nalezen žádný GPU kodér videa
+ui-settings-renderer-layers = Výchozí zobrazení
+ui-settings-renderer-layers_description = Co zobrazí nové okno přehrávače. Tyto hodnoty zapisuje i tlačítko Uložit jako výchozí v přehrávači.
+ui-settings-renderer-own_ship_ranges = Dosahy vlastní lodi
+ui-settings-renderer-own_ship_ranges_description = Kruhy dosahů, se kterými se otevře loď nahrávajícího hráče
+ui-settings-renderer-export_timing_description = Přizpůsobit exportované video délce, nebo přehrát bitvu určitou rychlostí
+ui-settings-renderer-codec_description = Kodek videa, kterým se export kóduje. Automaticky vybere nejlepší, který tento počítač dokáže použít.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = Zobrazení aktuálního zápasu
+ui-settings-tracker-view_mode_description = Kolik informací o každém hráči zobrazuje sestava aktuálního zápasu
+ui-settings-tracker-win_rate_mode = Hodnoty aktuálního zápasu
+ui-settings-tracker-win_rate_mode_description = Zda hodnoty v sestavě pokrývají celý účet každého hráče, nebo jen loď, na které pluje
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = Výstupní adresář extrakce
+ui-settings-unpacker-output_dir_description = Kam Rozbalovač zdrojů zapisuje extrahované soubory
 
 ## ui.settings.session
 ui-settings-session-display_name = Zobrazované jméno
@@ -307,6 +347,7 @@ ui-replay-preview_unwalkable = Bitvu z tohoto záznamu nelze zpracovat: { $value
 ui-replay-preview_unknown_version = Tento záznam uvádí nečitelnou verzi klienta: { $value }
 ui-replay-preview_no_map = Žádná data mapy pro { $value }
 ui-replay-preview_render_failed = Náhled nelze vykreslit: { $value }
+ui-replay-preview_panicked = Náhled se zastavil kvůli vnitřní chybě: { $value }
 ui-replay-incomplete_results = Neúplné výsledky zápasu
 ui-replay-incomplete_results_tooltip = Záznam zatím nemá výsledky z konce zápasu. Data budou automaticky znovu načtena po skončení zápasu a přidání výsledků.
 ui-replay-no_chat = V tomto záznamu nebyly odeslány žádné chatové zprávy
@@ -319,6 +360,28 @@ ui-replay-chat_saved = Chat uložen do { $path }
 ui-replay-chat_save_failed = Chat nebyl uložen: { $error }
 ui-replay-team_damage = Týmové poškození:{" "}
 ui-replay-team_share = { $pct } z celkové hodnoty týmu ({ $team })
+ui-replay-economics-premium = Prémiový účet
+ui-replay-economics-premium_none = Žádný
+ui-replay-economics-premium_wargaming = Wargaming Premium
+ui-replay-economics-premium_warships = Warships Premium
+ui-replay-economics-base_credits = Základní kredity
+ui-replay-economics-battle_credits = S prémiovým účtem
+ui-replay-economics-bonuses = Bonusy
+ui-replay-economics-compensation = Kompenzace
+ui-replay-economics-penalty = Pokuta
+ui-replay-economics-gross_credits = Získané kredity
+ui-replay-economics-service = Údržba
+ui-replay-economics-resupply = Munice a spotřební materiál
+ui-replay-economics-camouflage = Maskování
+ui-replay-economics-signals = Signální vlajky
+ui-replay-economics-economic_bonuses = Ekonomické bonusy
+ui-replay-economics-doubloons = Utracené dublony
+ui-replay-economics-battle_cost = Cena bitvy
+ui-replay-economics-net_credits = Čisté kredity
+ui-replay-economics-base_xp = Základní XP
+ui-replay-economics-ship_xp = XP lodi
+ui-replay-economics-free_xp = Volné XP
+ui-replay-economics-commander_xp = XP velitele
 ui-replay-hide_my_stats = Skrýt statistiky mých testovacích lodí
 ui-replay-open_manually = Ručně otevřít soubor záznamu...
 ui-replay-open_directory = Otevřít adresář záznamů...
@@ -365,6 +428,7 @@ ui-replay-constants_fallback_embedded = Používají se vestavěné konstanty.
 ui-replay-copy_latest_log = Kopírovat poslední protokol do schránky
 ui-replay-load_alt_perspective = Načíst pohled druhého týmu...
 ui-replay-load_alt_perspective_failed = Nepodařilo se sloučit záznam: { $error }
+ui-replay-not_enough_memory = Nedostatek paměti pro načtení herních dat tohoto záznamu: je potřeba { $needed } a k dispozici je { $available }. Zavřete ostatní programy a otevřete záznam znovu.
 ui-replay-load_alt_perspective_limit = Tato bitva se již čte z { $limit ->
     [one] { $limit } dalšího záznamu
     [few] { $limit } dalších záznamů
@@ -392,6 +456,10 @@ ui-replay-autoload_latest = Automaticky načíst nejnovější záznam
 ui-replay-autoload_latest_tooltip = Otevřít bitvu, jakmile ji hra dokončí zapisovat
 ui-replay-anonymize_names = Anonymizovat jména hráčů
 ui-replay-anonymize_names_tooltip = Zobrazit vygenerovaná jména místo jmen hráčů a klanových zkratek. Exporty zachovají skutečná jména.
+ui-replay-hide_test_ship_stats = Skrýt statistiky testovacích lodí
+ui-replay-hide_test_ship_stats_tooltip = Zobrazit NDA místo poškození, zničení a hodnocení u bitev odehraných na testovací lodi.
+ui-replay-show_without_game_data = Zobrazit záznamy bez herních dat
+ui-replay-show_without_game_data_tooltip = Vypsat záznamy z verzí hry, které nejsou nainstalované ani v mezipaměti herních dat. Nelze je otevřít, dokud se herní data dané verze nestáhnou.
 ui-replay-group_win_rate_all_modes = Započítat všechny herní režimy do míry výher skupin
 ui-replay-group_win_rate_all_modes_tooltip = Ve výchozím stavu záhlaví skupin počítají pouze náhodné a hodnocené bitvy. Po zapnutí se počítají všechny herní režimy a míra výher není barevně odlišena, protože barvy jsou kalibrovány pro náhodné bitvy.
 ui-replay-select_replay = Vyberte záznam
@@ -399,6 +467,7 @@ ui-replay-drop_hint = Přetáhněte sem záznam pro jeho otevření, nebo složk
 ui-replay-scanning = Prohledávání záznamů...
 ui-replay-scanning_count = Čtení záznamu { $done } z { $total }
 ui-replay-no_replays_in = Ve složce { $folder } nejsou žádné záznamy
+ui-replay-listing_failed = Záznamy zde nelze vypsat: { $reason }
 ui-replay-drop_folder_hint = Přetáhněte složku do okna a zobrazí se na vlastní kartě
 ui-replay-new_tag = Nový
 ui-replay-loading_game_data = Načítání herních dat...
@@ -487,6 +556,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = Zobrazit v průzkumníku souborů
 ui-replay-context-show_replay_controls = Zobrazit ovládání záznamu
 ui-replay-context-open_in_game = Otevřít ve hře
+ui-replay-open_in_game-game_running = Pro přehrání záznamu zavřete hru.
 ui-replay-context-render_replay = Vykreslit záznam
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = Nastavit jako statistiky relace ({ $count ->
@@ -509,8 +579,32 @@ ui-replay-context-render_to_clipboard = { $count ->
     [few] Exportovat { $count } záznamy do schránky
    *[other] Exportovat { $count } záznamů do schránky
 }
+ui-replay-context-generate_stats_card = { $count ->
+    [one] Vytvořit kartu statistik
+    [few] Vytvořit kartu statistik ({ $count } záznamy)
+   *[other] Vytvořit kartu statistik ({ $count } záznamů)
+}
+ui-replay-context-share_on_shipbuilds = Sdílet záznam na ShipBuilds
+
+## ui.replay.share
+ui-replay-share-description = Záznam se nahraje na ShipBuilds.com a vykreslí, aby si ho mohl přehrát kdokoli s odkazem. Anonymizace nahradí jména hráčů a klanové zkratky, ale ne text zpráv v chatu.
+ui-replay-share-anonymize = Anonymizovat jména hráčů
+ui-replay-share-share = Sdílet
+ui-replay-share-uploading = Nahrávání záznamu na ShipBuilds...
+ui-replay-share-link_copied = Odkaz ke sdílení zkopírován: { $url }
+ui-replay-share-render_failed = ShipBuilds nedokázal tento záznam vykreslit. Jeho verze hry možná ještě není podporována.
+ui-replay-share-open = Otevřít
+ui-replay-share-too_large = Záznam je větší než 10 MiB, které ShipBuilds přijímá.
+ui-replay-share-unreadable = ShipBuilds nedokázal záznam přečíst: { $reason }
+ui-replay-share-rate_limited = ShipBuilds omezuje, jak často lze záznamy sdílet. Zkuste to znovu za několik minut.
+ui-replay-share-queue_full = Fronta vykreslování ShipBuilds je plná. Zkuste to znovu za { $seconds } s.
+ui-replay-share-queue_full_later = Fronta vykreslování ShipBuilds je plná. Zkuste to znovu za chvíli.
+ui-replay-share-failed = Záznam nelze sdílet: { $error }
 
 ## ui.replay.column
+ui-replay-column-visibility = Viditelné sloupce
+ui-replay-column-reset_visibility = Obnovit výchozí sloupce
+ui-replay-column-none_visible = Nejsou viditelné žádné sloupce hráčů.
 ui-replay-column-player_name = Jméno hráče
 ui-replay-column-base_xp = Základní XP
 ui-replay-column-ship_name = Název lodi
@@ -598,6 +692,10 @@ ui-replay-group-none = Žádné
 ## ui.replay.player
 ui-replay-player-hidden_profile = Hráč má skrytý profil
 ui-replay-player-never_connected = Hráč se nikdy nepřipojil k zápasu
+ui-replay-player-disconnected_at = Odpojení
+ui-replay-player-reconnected_at = Opětovné připojení
+ui-replay-player-disconnect_duration = Doba trvání
+ui-replay-player-reconnect_unknown = Nezaznamenáno
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = Otevřít build v ShipTool
@@ -765,6 +863,49 @@ finish_type-pve_failed = Mise selhala
 finish_type-score_zero = Skóre vyčerpáno
 finish_type-score_excess = Limit skóre překročen
 
+## death_cause
+death_cause-unknown = Neznámá ({ $name })
+death_cause-artillery = Hlavní dělostřelectvo
+death_cause-secondaries = Sekundární dělostřelectvo
+death_cause-torpedo = Torpéda
+death_cause-dive_bomber = Pumy
+death_cause-aerial_torpedo = Letecká torpéda
+death_cause-fire = Požár
+death_cause-ramming = Taranování
+death_cause-terrain = Terén
+death_cause-flooding = Zaplavení
+death_cause-mirror = Odražené poškození spojenců
+death_cause-sea_mine = Námořní mina
+death_cause-special = Speciální
+death_cause-depth_charge = Hlubinné pumy
+death_cause-aerial_rocket = Rakety
+death_cause-detonation = Detonace
+death_cause-health = Vyčerpané body výdrže
+death_cause-ap_shell = Granát AP
+death_cause-he_shell = Granát HE
+death_cause-cs_shell = Granát SAP
+death_cause-fel = Fel
+death_cause-portal = Portál
+death_cause-skip_bombs = Odrazové pumy
+death_cause-sector_wave = Sektorová vlna
+death_cause-acid = Kyselina
+death_cause-laser = Laser
+death_cause-match = Zápas
+death_cause-timer = Časovač
+death_cause-aerial_depth_charge = Letecké hlubinné pumy
+death_cause-event_1 = Zbraň události 1
+death_cause-event_2 = Zbraň události 2
+death_cause-event_3 = Zbraň události 3
+death_cause-event_4 = Zbraň události 4
+death_cause-event_5 = Zbraň události 5
+death_cause-event_6 = Zbraň události 6
+death_cause-missile = Řízená střela
+
+## ui.replay.kills
+ui-replay-kills-destroyed = Zničené lodě
+ui-replay-kills-destroyed_by = Zničil
+ui-replay-kills-destroyed_no_killer = Zničena
+
 ## ui.stats
 ui-stats-overview = Přehled
 ui-stats-sample_notice = Ukázková data, nikoli zaznamenané hry
@@ -780,6 +921,9 @@ ui-stats-pr = PR:
 ui-stats-mc = MC:
 ui-stats-best_frags = Nejlepší: { $ship } ({ $count } zabití)
 ui-stats-max_damage = Max poškození: { $ship } ({ $damage })
+ui-stats-total_free_xp = Volné XP: { $xp }
+ui-stats-total_gross_credits = Získané kredity: { $credits }
+ui-stats-total_net_credits = Čisté kredity: { $credits }
 ui-stats-copy_markdown = Kopírovat jako Markdown
 ui-stats-copy_image = Kopírovat jako obrázek
 ui-stats-copy_image_done = Graf zkopírován do schránky
@@ -910,6 +1054,160 @@ ui-stats-games_left_out = { $count ->
 ui-stats-reset_filters = Obnovit filtry
 ui-stats-reset_filters_tooltip = Zobrazit všechny hry: bez limitu, rozsahu dat, divize, režimu ani vynechaných lodí a her
 
+## ui.stats.card
+ui-stats-card-no_selection = Nejprve vyberte záznamy pro kartu v seznamu záznamů.
+ui-stats-card-no_game_data = Záznamy nelze přečíst, dokud se nenačtou herní data.
+ui-stats-card-reading = Čtení bitev pro kartu statistik: { $done } z { $total }
+ui-stats-card-read_failed = Bitvy pro kartu statistik nelze přečíst: { $reason }
+ui-stats-card-dialog_title = Karta statistik
+ui-stats-card-title_label = Název
+ui-stats-card-copy = Kopírovat jako obrázek
+ui-stats-card-copy_section = Kopírovat tuto sekci jako obrázek
+ui-stats-card-copied = Karta statistik zkopírována do schránky
+ui-stats-card-copy_failed = Kartu statistik nelze zkopírovat: { $reason }
+ui-stats-card-save = Uložit jako PNG
+ui-stats-card-save_title = Uložit kartu statistik
+ui-stats-card-saved = Karta statistik uložena do { $path }
+ui-stats-card-save_failed = Kartu statistik nelze uložit: { $reason }
+ui-stats-card-close = Zavřít
+ui-stats-card-nothing_shown = Zapněte sekci, aby se zde zobrazila.
+ui-stats-card-battles = Bitvy
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+    [one] { $count } bitva
+    [few] { $count } bitvy
+   *[other] { $count } bitev
+}
+ui-stats-card-section-overview = Přehled
+ui-stats-card-section-endings = Jak bitvy skončily
+ui-stats-card-section-lengths = Délka bitev
+ui-stats-card-section-players = Hráči
+ui-stats-card-section-trades = Výměna HP
+ui-stats-card-section-ships = Podle lodi
+ui-stats-card-section-tiers = Podle úrovně
+ui-stats-card-section-classes = Podle třídy
+ui-stats-card-section-nations = Podle národa
+ui-stats-card-section-maps = Podle mapy
+ui-stats-card-section-opponents = Soupeřící klany
+ui-stats-card-section-battles = Bitvy
+ui-stats-card-total_battles = Bitvy
+ui-stats-card-wins_label = Výhry
+ui-stats-card-losses_label = Prohry
+ui-stats-card-draws_label = Remízy
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = Prům. poškození
+ui-stats-card-avg_frags = Prům. zabití
+ui-stats-card-avg_base_xp = Prům. základní XP
+ui-stats-card-avg_spotting = Prům. poškození z pozorování
+ui-stats-card-avg_potential = Prům. potenciální poškození
+ui-stats-card-survival_rate = Přežití
+ui-stats-card-stomps = Drtivé výhry
+ui-stats-card-stomps_hint = Výhry, které skončily do { $minutes } min od začátku bitvy.
+ui-stats-card-stomped = Drtivé prohry
+ui-stats-card-stomped_hint = Prohry, které skončily do { $minutes } min od začátku bitvy.
+ui-stats-card-close_wins = Těsné výhry
+ui-stats-card-close_losses = Těsné prohry
+ui-stats-card-close_hint = Rozhodnuté limitem bodů nebo časem při rozdílu týmů nejvýše { $points } bodů, nebo rozhodnuté jinak, když na hodinách zbývalo { $seconds } s nebo méně.
+ui-stats-card-ending-elimination = Tým zničen
+ui-stats-card-ending-points_limit = Dosažen limit bodů
+ui-stats-card-ending-timeout = Bodový náskok při vypršení času
+ui-stats-card-ending-points_depleted = Došly body
+ui-stats-card-ending-base_captured = Základna obsazena
+ui-stats-card-ending-other = Jiné
+ui-stats-card-ending-unknown = Neznámé
+ui-stats-card-length_min = Nejkratší
+ui-stats-card-length_median = Medián
+ui-stats-card-length_mode = Nejčastější
+ui-stats-card-length_mode_value = { $minute }-{ $next } min
+ui-stats-card-length_mode_hint = { $count ->
+    [one] V této minutě skončila { $count } bitva.
+    [few] V této minutě skončily { $count } bitvy.
+   *[other] V této minutě skončilo { $count } bitev.
+}
+ui-stats-card-length_max = Nejdelší
+ui-stats-card-tier = Úroveň { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = Konec
+ui-stats-card-column-wins = Výhry
+ui-stats-card-column-share_of_wins = Z výher
+ui-stats-card-column-losses = Prohry
+ui-stats-card-column-share_of_losses = Z proher
+ui-stats-card-column-player = Hráč
+ui-stats-card-column-battles = Bitvy
+ui-stats-card-column-recorded = Nahráno
+ui-stats-card-column-avg_damage = Prům. poškození
+ui-stats-card-column-avg_spotting = Prům. pozorování
+ui-stats-card-column-avg_potential = Prům. potenciální
+ui-stats-card-column-hp_dealt = Způsobeno / vlastní HP
+ui-stats-card-column-hp_received = Přijato / vlastní HP
+ui-stats-card-column-enemies_damaged = Zasažení nepřátelé
+ui-stats-card-column-target_classes = Poškození podle třídy cíle
+ui-stats-card-column-clan = Klan
+ui-stats-card-column-result = Výsledek
+ui-stats-card-column-map = Mapa
+ui-stats-card-column-ship = Loď
+ui-stats-card-column-tier = Úroveň
+ui-stats-card-column-class = Třída
+ui-stats-card-column-nation = Národ
+ui-stats-card-column-length = Délka
+ui-stats-card-column-damage = Poškození
+ui-stats-card-column-win_rate = Míra výher
+ui-stats-card-result_win = V
+ui-stats-card-result_loss = P
+ui-stats-card-result_draw = R
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = +{ $count } další
+ui-stats-card-note_unreported = { $count ->
+    [one] { $count } bitva je z verze bez výsledků bitev; její poškození, zabití, pozorování a XP se nezapočítávají.
+    [few] { $count } bitvy jsou z verze bez výsledků bitev; jejich poškození, zabití, pozorování a XP se nezapočítávají.
+   *[other] { $count } bitev je z verze bez výsledků bitev; jejich poškození, zabití, pozorování a XP se nezapočítávají.
+}
+ui-stats-card-note_undecided = { $count ->
+    [one] { $count } bitva nemá zaznamenaný výsledek.
+    [few] { $count } bitvy nemají zaznamenaný výsledek.
+   *[other] { $count } bitev nemá zaznamenaný výsledek.
+}
+ui-stats-card-note_no_results = { $count ->
+    [one] { $count } záznam nemá výsledky bitvy (předčasný odchod nebo nedokončeno) a nezapočítává se.
+    [few] { $count } záznamy nemají výsledky bitvy (předčasný odchod nebo nedokončeno) a nezapočítávají se.
+   *[other] { $count } záznamů nemá výsledky bitvy (předčasný odchod nebo nedokončeno) a nezapočítávají se.
+}
+ui-stats-card-note_missing_build = { $count ->
+    [one] { $count } záznam je z verze hry, pro kterou zde nejsou herní data, a nezapočítává se.
+    [few] { $count } záznamy jsou z verzí hry, pro které zde nejsou herní data, a nezapočítávají se.
+   *[other] { $count } záznamů je z verzí hry, pro které zde nejsou herní data, a nezapočítávají se.
+}
+ui-stats-card-note_unreadable = { $count ->
+    [one] { $count } záznam nelze přečíst a nezapočítává se.
+    [few] { $count } záznamy nelze přečíst a nezapočítávají se.
+   *[other] { $count } záznamů nelze přečíst a nezapočítávají se.
+}
+ui-stats-card-note_merged = { $count ->
+    [one] Byl sloučen { $count } další záznam uvedené bitvy.
+    [few] Byly sloučeny { $count } další záznamy uvedených bitev.
+   *[other] Bylo sloučeno { $count } dalších záznamů uvedených bitev.
+}
+ui-stats-card-note_unmeasured = { $count ->
+    [one] { $count } bitva nemá zaznamenanou délku.
+    [few] { $count } bitvy nemají zaznamenanou délku.
+   *[other] { $count } bitev nemá zaznamenanou délku.
+}
+ui-stats-card-note_players = Každý hráč, který nahrál bitvu, a jeho spoluhráči z klanu ve stejném týmu. Nahráno udává počet bitev, které hráč nahrál.
+ui-stats-card-note_not_reported = Pomlčka označuje hodnotu, kterou výsledky bitvy neuvedly.
+ui-stats-card-note_trades = Způsobené a přijaté poškození jako násobky počátečních HP hráče, podle výsledků bitvy.
+ui-stats-card-note_no_targets = Poškození podle cílů chybělo ve výsledcích { $count } z { $total } bitev hráčů.
+ui-stats-card-note_unnamed_opponents = { $count ->
+    [one] { $count } bitva neměla jediný soupeřící klan.
+    [few] { $count } bitvy neměly jediný soupeřící klan.
+   *[other] { $count } bitev nemělo jediný soupeřící klan.
+}
+
 ## ui.stats.table
 ui-stats-table-min = Min
 ui-stats-table-max = Max
@@ -931,6 +1229,11 @@ ui-player_tracker-live_no_directory = Nastavte adresář World of Warships pro s
 ui-player_tracker-live_checking = Kontrola probíhající bitvy...
 ui-player_tracker-live_none = Žádná bitva neprobíhá
 ui-player_tracker-live_loading_build = Načítání dat lodí pro tento build; názvy a třídy se doplní po načtení.
+ui-player_tracker-session_matches = Zápasy relace
+ui-player_tracker-session_match_none = Vyberte zápas relace
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = Poslední zápas - { $match_label }
+ui-player_tracker-session_matches_hint = Zápasy se uchovávají, dokud aplikaci nezavřete.
 ui-player_tracker-waiting_for_index = Čekání na index záznamů
 ui-player_tracker-loading_clans = Načítání klanů...
 ui-player_tracker-loading_players = Načítání hráčů...
@@ -948,6 +1251,15 @@ ui-player_tracker-copy_wg_id = Kliknutím zkopírujete WG ID
 ui-player_tracker-copied_wg_id = WG ID { $id } zkopírováno
 ui-player_tracker-aliases_hover = Také znám jako: { $names }
 ui-player_tracker-notes_hint = Poznámky k tomuto hráči
+ui-player_tracker-nickname_hint = Přezdívka zobrazená místo herního jména
+ui-player_tracker-real_name_hover = Herní jméno: { $name }
+ui-player_tracker-annotation_title = Přezdívka a poznámka pro { $name }
+ui-player_tracker-set_nickname = Nastavit přezdívku...
+ui-player_tracker-change_nickname = Změnit přezdívku...
+ui-player_tracker-clear_nickname = Odebrat přezdívku
+ui-player_tracker-add_note = Přidat poznámku...
+ui-player_tracker-edit_note = Upravit poznámku...
+ui-player_tracker-save_annotation = Uložit
 ui-player_tracker-arena_count = { $count ->
     [one] { $count } zaznamenaný zápas
     [few] { $count } zaznamenané zápasy
@@ -977,6 +1289,8 @@ ui-player_tracker-win_rate_ship = Loď
 ui-player_tracker-view_compact = Kompaktní
 ui-player_tracker-view_detailed = Podrobné
 ui-player_tracker-ship_stats = Statistiky lodi
+ui-player_tracker-stats_mode_random = Statistiky náhodných bitev
+ui-player_tracker-stats_mode_random_hover = Míry výher, bitvy, poškození a hodnoty lodí pocházejí z náhodných bitev hráčů, ne z bitev tohoto typu.
 ui-player_tracker-stats_resolving = Načítání soupisky zápasu...
 ui-player_tracker-stats_fetching = Získávání statistik hráčů...
 ui-player_tracker-stats_unavailable = Statistiky nedostupné: { $reason }
@@ -1032,6 +1346,12 @@ ui-twitch-possible_name = Možné jméno na streamu: { $name }
 ui-twitch-seen_minutes = Spatřen: { $minutes } minut po zahájení zápasu
 ui-twitch-click_to_copy = Kliknutím zkopírujete
 ui-twitch-copied = Zkopírováno { $name }
+ui-twitch-history = Viděn v chatu Twitch v dřívějších bitvách jako { $logins }: { $count ->
+    [one] { $count } bitva
+    [few] { $count } bitvy
+   *[other] { $count } bitev
+}, naposledy { $last }.
+ui-twitch-history_not_now = V chatu této bitvy nebyl viděn.
 
 ## ui.renderer
 ui-renderer-preparing_export = Příprava exportu...
@@ -1113,6 +1433,9 @@ ui-renderer-settings-dead_ship_trails = Stopy zničených lodí
 ui-renderer-settings-buildings = Budovy
 ui-renderer-settings-capture_points = Body obsazení
 ui-renderer-settings-consumables = Spotřební materiál
+ui-renderer-settings-submarine_surveillance = Podvodní sledování
+ui-renderer-settings-submarine_status = Baterie a hloubka ponorek
+ui-renderer-settings-pingers = Sonarové pulzy ponorek
 ui-renderer-settings-planes = Letadla
 ui-renderer-settings-smoke = Kouř
 ui-renderer-settings-torpedoes = Torpéda
@@ -1149,6 +1472,10 @@ ui-renderer-settings-event_timeline = Časová osa událostí
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = Načítání assets.bin...
 ui-unpacker-load_failed = Nepodařilo se načíst: { $error }
+ui-no_game_dir-title = Adresář hry není nastaven
+ui-no_game_dir-choose = Vybrat adresář hry
+ui-no_game_dir-unpacker = Nastavte adresář World of Warships, abyste mohli procházet jeho soubory.
+ui-no_game_dir-ships = Nastavte adresář World of Warships, aby se načetly lodě.
 ui-unpacker-no_game_data = Herní data nejsou načtena. Nastavte adresář World of Warships v Nastavení.
 ui-unpacker-filter_files = Filtrovat soubory...
 ui-unpacker-search_in_files = Hledat v souborech
@@ -1285,6 +1612,7 @@ ui-armor-angle_bad = nad 45 deg
 ui-armor-trajectory_ship = Loď:
 ui-armor-trajectory_select_ship = Vybrat loď
 ui-armor-trajectory_ship_tooltip = Vyberte loď, jejíž střela se použije pro trajektorii
+ui-armor-trajectory_no_ship = Přidejte loď v sekci Lodě, abyste mohli vrhat trajektorie
 ui-armor-trajectory_shell = Střela:
 ui-armor-trajectory_select_shell = Vybrat střelu
 ui-armor-trajectory_shell_tooltip = Vyberte střelu použitou pro simulaci trajektorie
@@ -1556,6 +1884,12 @@ ui-search-field-ship = Loď
 ui-search-field-ship_index = Index lodi
 ui-search-field-nation = Národ
 ui-search-field-test_ship = Testovací loď
+ui-search-field-base_credits = Základní kredity
+ui-search-field-gross_credits = Získané kredity
+ui-search-field-battle_cost = Cena bitvy
+ui-search-field-net_credits = Čisté kredity
+ui-search-field-ship_xp = XP lodi
+ui-search-field-free_xp = Volné XP
 ui-search-field-stream_sniper = Stream sniper
 ui-search-field-sniper_login = Twitch login snipera
 
@@ -1665,6 +1999,7 @@ ui-settings-not_set = (nenastaveno)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = Server MCP
+ui-settings-panel-local_api = Místní API
 ui-settings-panel-open = Otevřít nastavení
 ui-settings-panel-search_placeholder = Hledat v nastavení
 ui-settings-panel-count = { $count } nastavení
@@ -1677,6 +2012,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = Záznamy
 ui-settings-panel-collaboration = Spolupráce
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = Přehrávač záznamů
 ui-settings-panel-language_description = Jazyk rozhraní
 ui-settings-panel-data_sharing_description = Co se po hodnocených a náhodných bitvách odesílá na ShipBuilds.com
 ui-settings-panel-code_integrity_description = Zda se do této aplikace smí načíst kód, který Microsoft nepodepsal
@@ -1695,6 +2031,9 @@ ui-settings-panel-show_raw_xp_description = Přidat do tabulky výsledků sloupe
 ui-settings-panel-show_observed_damage_description = Přidat do tabulky výsledků sloupec pozorovaného poškození
 ui-settings-panel-show_entity_id_description = Přidat do tabulky výsledků sloupec ID entity
 ui-settings-panel-show_heals_description = Přidat do tabulky výsledků sloupec léčení
+ui-settings-panel-show_damage_dealt_bar_description = Vykreslit pruh typů poškození pod způsobeným poškozením v tabulce hráčů záznamu
+ui-settings-panel-show_damage_received_bar_description = Vykreslit pruh typů poškození pod přijatým poškozením v tabulce hráčů záznamu
+ui-settings-panel-show_nation_flags_description = Vykreslit vlajku národa každé lodi v tabulce hráčů záznamu
 ui-settings-panel-auto_export_description = Zapsat data každé bitvy do souboru ve zvoleném formátu a adresáři
 ui-settings-panel-display_name_description = Jméno, které vidí ostatní v relaci
 ui-settings-panel-get_token_description = Otevřít přihlašovací stránku, která vydá token pro chat
@@ -1709,6 +2048,15 @@ ui-settings-licenses-third_party_intro = Tato aplikace obsahuje níže uvedené 
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (žádné uložené výchozí hodnoty)
+ui-settings-armor-xray_highlight_description = Kdy je zvýraznění části pod kurzorem vidět skrz to, co je před ní
+ui-settings-armor-display_defaults = Výchozí zobrazení
+ui-settings-armor-display_defaults_description = S čím se otevře nový panel Prohlížeče modelů. Změny v Prohlížeči modelů se ukládají sem.
+ui-settings-armor-opacity_defaults = Výchozí průhlednost
+ui-settings-armor-opacity_defaults_description = Průhlednost pancíře a vodní čáry, se kterou se otevře nový panel Prohlížeče modelů
+ui-settings-armor-lighting_defaults_description = Zda nový panel Prohlížeče modelů osvětluje trup a z jaké předvolby osvětlení začíná
+ui-settings-armor-hull_all_visible = Zobrazit celý trup
+ui-settings-armor-armor_all_visible = Zobrazit celý pancíř
+ui-settings-armor-waterline_opacity = Průhlednost vodní čáry
 
 ## ui.app
 ui-app-status_cache_checking = Kontrola mezipaměti herních dat
@@ -1775,6 +2123,7 @@ ui-palette-games_i_died_in = Bitvy, ve kterých jsem byl zničen
 ui-palette-games_i_won = Bitvy, které jsem vyhrál
 ui-palette-send_all_replays = Odeslat všechny záznamy do ShipBuilds
 ui-palette-send_all_replays_again = Odeslat všechny záznamy do ShipBuilds (ignorovat evidenci)
+ui-palette-generate_stats_card = Vytvořit kartu statistik z vybraných záznamů
 ui-palette-search_players = Hledat hráče...
 ui-palette-my_matches_in_ship = Moje bitvy na lodi...
 ui-palette-open_ship_in_armor_viewer = Otevřít loď v prohlížeči modelů...
@@ -1804,11 +2153,15 @@ ui-replay-hover-map = Mapa
 ui-replay-hover-mode = Režim
 ui-replay-hover-blank_mode = Prázdný
 ui-replay-hover-played = Odehráno
+ui-replay-hover-stats = Statistiky
 ui-replay-hover-damage = Poškození
 ui-replay-hover-kills = Zabití
 ui-replay-hover-result = Výsledek
 ui-replay-hover-division = Divize
 ui-replay-hover-twitch = Chat Twitch
+ui-replay-hover-gross_credits = Získané kredity
+ui-replay-hover-battle_cost = Cena bitvy
+ui-replay-hover-net_credits = Čisté kredity
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = Vykreslit do videa
@@ -1839,7 +2192,9 @@ ui-replay-renderer-batch_copied = { $written ->
    *[other] Vykresleno { $written } záznamů a vloženo do schránky
 }
 ui-replay-renderer-batch_not_copied = Vykresleno do { $dir }, ale schránka je odmítla: { $reason }
+ui-replay-renderer-draw_failed = Bitvu nelze vykreslit: { $reason }
 ui-replay-renderer-batch_progress = Vykreslování { $done } z { $total }: { $replay }
+ui-replay-renderer-batch_stopped = Vykreslování do { $dir } se zastavilo kvůli vnitřní chybě: { $reason }
 ui-replay-renderer-baking = Čtení záznamu a procházení bitvy...
 ui-replay-renderer-failed = Tento záznam nelze přehrát
 ui-replay-renderer-play = Přehrát
@@ -1867,6 +2222,7 @@ ui-renderer-annotations-tool_circle = Kruh
 ui-renderer-annotations-tool_rectangle = Obdélník
 ui-renderer-annotations-tool_triangle = Trojúhelník
 ui-renderer-annotations-tool_measurement = Měření
+ui-renderer-annotations-tool_text = Text
 ui-renderer-annotations-tool_eraser = Guma
 ui-renderer-annotations-action_undo = Zpět
 ui-renderer-annotations-action_multi_select = Vícenásobný výběr
@@ -1881,6 +2237,11 @@ ui-renderer-annotations-color = Barva
 ui-renderer-annotations-custom_ink = Vlastní barva
 ui-renderer-annotations-filled = Vyplněno
 ui-renderer-annotations-locked = Anotace uzamkl hostitel
+ui-renderer-annotations-text = Obsah
+ui-renderer-annotations-text_hint = Napište text a stiskněte Enter
+ui-renderer-annotations-text_size = Velikost textu
+ui-renderer-annotations-smaller_text = Menší text
+ui-renderer-annotations-larger_text = Větší text
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+kliknutím na trup přidáte bod zásahu
@@ -2005,6 +2366,7 @@ ui-tactics-clear_drawing = Vymazat kresbu
 ui-tactics-scan_replays = Načíst body ze záznamů
 ui-tactics-scan_replays_tooltip = Přečíst záznamy a získat rozložení bodů obsazení pro režimy, ve kterých byly odehrány
 ui-tactics-scan_needs_game_data = Nejprve načtěte build hry
+ui-tactics-scan_failed = Čtení záznamů se zastavilo kvůli vnitřní chybě: { $error }
 ui-tactics-scan_running = Čtení záznamů...
 ui-tactics-scan_progress = Čtení záznamů... { $read } / { $total }
 ui-tactics-scan_done = { $total ->
@@ -2529,6 +2891,18 @@ ui-mcp-status_running = Server MCP běží na { $url }. Kliknutím zastavíte.
 ui-mcp-status_starting = Server MCP se spouští na { $address }
 ui-mcp-status_failed = Server MCP se nepodařilo spustit. Kliknutím zkusíte znovu.
 ui-mcp-status_stopped = Server MCP je zastaven. Kliknutím spustíte.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = Zapnout místní API
+ui-settings-local_api-enabled_description = Poskytuje aktuální zápas, podrobnosti o lodích, herní překlady a indexované záznamy programům na tomto počítači přes HTTP a WebSocket. Když je zapnuto, spouští se spolu s programem.
+ui-settings-local_api-port = Port
+ui-settings-local_api-port_description = Port TCP, na kterém se naslouchá. API je dostupné pouze z tohoto počítače.
+ui-settings-local_api-docs = Dokumentace API
+ui-settings-local_api-docs_description = Koncové body, formáty zpráv a příklady.
+
+## ui.local_api
+ui-local_api-started = Místní API běží na { $url }
+ui-local_api-start_failed = Místní API nelze spustit: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = Povolit spouštěč hry

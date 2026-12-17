@@ -192,6 +192,13 @@ stat-survival_rate = 생존율
 stat-torpedoes_spotted = 탐지한 어뢰
 stat-avg_pr = 평균 PR
 stat-avg_prefix = 평균 { $name }
+stat-net_credits = 순수익
+stat-gross_credits = 획득 크레딧
+stat-battle_cost = 전투 비용
+stat-base_credits = 기본 크레딧
+stat-ship_xp = 함선 XP
+stat-free_xp = 자유 XP
+stat-commander_xp = 함장 XP
 
 ## chart
 chart-combined = 통합
@@ -253,11 +260,15 @@ ui-settings-wows-cache-updates_available = 캐시된 빌드 { $count }개에 더
 ui-settings-wows-cache-validate = 캐시 검증
 ui-settings-wows-cache-repair = 복구
 ui-settings-wows-cache-repair_needed = 캐시된 빌드 { $count }개가 오래되었거나 손상되었습니다
+ui-settings-replay-column_visibility_description = 리플레이 결과 표에 표시할 플레이어 열을 선택합니다. 열 머리글을 마우스 오른쪽 버튼으로 클릭해도 됩니다.
 
 ## ui.settings.replay
 ui-settings-replay-show_raw_xp = Raw XP 표시
 ui-settings-replay-show_entity_id = Entity ID 표시
 ui-settings-replay-show_observed_damage = 관측 피해량 표시
+ui-settings-replay-show_damage_dealt_bar = 가한 피해량 막대 표시
+ui-settings-replay-show_damage_received_bar = 받은 피해량 막대 표시
+ui-settings-replay-show_nation_flags = 국가 깃발 표시
 ui-settings-replay-enable_previews = 마우스를 올리면 미니맵 미리보기 표시
 ui-settings-replay-enable_previews_tooltip = 리플레이 위에 마우스를 올리면 백그라운드에서 리플레이를 읽고 재생하여 반복되는 미니맵 미리보기를 만듭니다. 느린 저장 장치에서는 끄세요.
 ui-settings-replay-auto_export_data = 데이터 자동 내보내기
@@ -266,6 +277,35 @@ ui-settings-replay-export_path_missing = 디렉토리가 존재하지 않습니�
 ui-settings-replay-index_all_replays = 모든 리플레이 색인
 ui-settings-replay-show_heals = 수리 표시
 ui-settings-replay-current_path = 현재 리플레이 경로
+ui-settings-replay-hide_test_ship_stats = 리플레이 목록에서 테스트 함선 기록 숨기기
+ui-settings-replay-hide_test_ship_stats_description = 테스트 함선으로 플레이한 전투의 수치 대신 리플레이 목록에 NDA를 표시합니다
+ui-settings-replay-grouping_description = 리플레이 목록을 날짜별, 함선별로 묶거나 묶지 않습니다
+ui-settings-replay-row_elements_description = 리플레이 목록의 각 행에 표시할 세부 정보
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = 세션 통계에 집계할 전투: 직접 플레이하고 추가한 전투 또는 앱을 연 이후의 모든 전투
+ui-settings-stats-card_sections = 전적 카드 섹션
+ui-settings-stats-card_sections_description = 전적 카드에 표시하고 이미지에 포함할 섹션
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = 소프트웨어 인코딩 경고 표시 안 함
+ui-settings-renderer-suppress_software_encode_description = GPU 비디오 인코더를 찾지 못했다는 경고 없이 영상 내보내기를 시작합니다
+ui-settings-renderer-layers = 표시 기본값
+ui-settings-renderer-layers_description = 새 렌더러 뷰포트에 표시되는 내용입니다. 렌더러의 기본값 저장도 이 값을 기록합니다.
+ui-settings-renderer-own_ship_ranges = 내 함선 사거리
+ui-settings-renderer-own_ship_ranges_description = 녹화한 플레이어의 함선에 처음 표시되는 사거리 원
+ui-settings-renderer-export_timing_description = 내보낸 영상을 지정한 길이에 맞추거나, 지정한 속도로 전투를 재생합니다
+ui-settings-renderer-codec_description = 내보내기에 사용할 비디오 코덱입니다. 자동은 이 컴퓨터에서 사용할 수 있는 가장 좋은 코덱을 고릅니다.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = 현재 전투 보기
+ui-settings-tracker-view_mode_description = 현재 전투 명단에 각 플레이어 정보를 얼마나 표시할지
+ui-settings-tracker-win_rate_mode = 현재 전투 수치
+ui-settings-tracker-win_rate_mode_description = 명단의 수치를 각 플레이어의 계정 전체 기준으로 할지, 탑승한 함선 기준으로만 할지
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = 추출 출력 디렉터리
+ui-settings-unpacker-output_dir_description = 리소스 언패커가 추출한 파일을 저장할 위치
 
 ## ui.settings.session
 ui-settings-session-display_name = 표시 이름
@@ -301,6 +341,7 @@ ui-replay-preview_unwalkable = 이 리플레이의 전투를 분석할 수 없�
 ui-replay-preview_unknown_version = 이 리플레이가 읽을 수 없는 클라이언트 버전을 보고합니다: { $value }
 ui-replay-preview_no_map = { $value }의 맵 데이터가 없습니다
 ui-replay-preview_render_failed = 미리 보기를 그릴 수 없습니다: { $value }
+ui-replay-preview_panicked = 내부 오류로 미리보기가 중지되었습니다: { $value }
 ui-replay-incomplete_results = 불완전한 전투 결과
 ui-replay-incomplete_results_tooltip = 리플레이에 아직 전투 종료 결과가 없습니다. 전투가 끝나고 결과가 리플레이에 추가되면 데이터가 자동으로 다시 로드됩니다.
 ui-replay-no_chat = 이 리플레이에서 채팅 메시지가 전송되지 않았습니다
@@ -313,6 +354,28 @@ ui-replay-chat_saved = 채팅을 { $path }에 저장했습니다
 ui-replay-chat_save_failed = 채팅을 저장하지 못했습니다: { $error }
 ui-replay-team_damage = 팀 피해량:{" "}
 ui-replay-team_share = 팀 합계의 { $pct } ({ $team })
+ui-replay-economics-premium = 프리미엄 계정
+ui-replay-economics-premium_none = 없음
+ui-replay-economics-premium_wargaming = Wargaming 프리미엄
+ui-replay-economics-premium_warships = Warships 프리미엄
+ui-replay-economics-base_credits = 기본 크레딧
+ui-replay-economics-battle_credits = 프리미엄 적용
+ui-replay-economics-bonuses = 보너스
+ui-replay-economics-compensation = 보상
+ui-replay-economics-penalty = 페널티
+ui-replay-economics-gross_credits = 획득 크레딧
+ui-replay-economics-service = 정비
+ui-replay-economics-resupply = 탄약 및 소모품
+ui-replay-economics-camouflage = 위장
+ui-replay-economics-signals = 신호기
+ui-replay-economics-economic_bonuses = 경제 보너스
+ui-replay-economics-doubloons = 사용한 더블룬
+ui-replay-economics-battle_cost = 전투 비용
+ui-replay-economics-net_credits = 순수익
+ui-replay-economics-base_xp = Base XP
+ui-replay-economics-ship_xp = 함선 XP
+ui-replay-economics-free_xp = 자유 XP
+ui-replay-economics-commander_xp = 함장 XP
 ui-replay-hide_my_stats = 내 테스트 함선 통계 숨기기
 ui-replay-open_manually = 리플레이 파일 수동 열기...
 ui-replay-open_directory = 리플레이 디렉토리 열기...
@@ -347,6 +410,7 @@ ui-replay-constants_fallback_embedded = 내장 상수를 사용합니다.
 ui-replay-copy_latest_log = 최신 로그를 클립보드에 복사
 ui-replay-load_alt_perspective = 상대 팀 시점 불러오기...
 ui-replay-load_alt_perspective_failed = 리플레이 병합 실패: { $error }
+ui-replay-not_enough_memory = 이 리플레이의 게임 데이터를 불러올 메모리가 부족합니다: { $needed }이(가) 필요하지만 { $available }만 사용할 수 있습니다. 다른 프로그램을 닫고 리플레이를 다시 여세요.
 ui-replay-load_alt_perspective_limit = 이 전투는 이미 다른 녹화 { $limit }개를 통해 읽고 있습니다
 ui-replay-consumable_charges_remaining = 총 { $total }회 중 { $remaining }회 남음
 ui-replay-consumable_charges_unlimited = { $used }회 사용 (무제한)
@@ -366,6 +430,10 @@ ui-replay-autoload_latest = 최신 리플레이 자동 로드
 ui-replay-autoload_latest_tooltip = 게임이 기록을 마치는 즉시 전투 열기
 ui-replay-anonymize_names = 플레이어 이름 익명화
 ui-replay-anonymize_names_tooltip = 플레이어 이름과 클랜 태그 대신 생성된 이름을 표시합니다. 내보내기에는 실제 이름이 유지됩니다.
+ui-replay-hide_test_ship_stats = 테스트 함선 기록 숨기기
+ui-replay-hide_test_ship_stats_tooltip = 테스트 함선으로 플레이한 전투에서는 피해량, 격침, 등급 대신 NDA를 표시합니다.
+ui-replay-show_without_game_data = 게임 데이터가 없는 리플레이 표시
+ui-replay-show_without_game_data_tooltip = 설치되어 있지도 않고 게임 데이터 캐시에도 없는 게임 버전의 리플레이를 목록에 표시합니다. 해당 버전의 게임 데이터를 다운로드하기 전까지는 열 수 없습니다.
 ui-replay-group_win_rate_all_modes = 그룹 승률에 모든 게임 모드 포함
 ui-replay-group_win_rate_all_modes_tooltip = 기본적으로 그룹 머리글은 랜덤 전투와 랭크 전투만 집계합니다. 켜면 모든 게임 모드를 집계하며, 색상이 랜덤 전투 기준으로 조정되어 있으므로 승률에 색상이 적용되지 않습니다.
 ui-replay-select_replay = 리플레이 선택
@@ -373,6 +441,7 @@ ui-replay-drop_hint = 리플레이를 여기에 놓으면 열리고, 폴더를 �
 ui-replay-scanning = 리플레이 검색 중...
 ui-replay-scanning_count = 리플레이 읽는 중 { $done } / { $total }
 ui-replay-no_replays_in = { $folder }에 리플레이가 없습니다
+ui-replay-listing_failed = 이곳의 리플레이 목록을 불러올 수 없습니다: { $reason }
 ui-replay-drop_folder_hint = 폴더를 창에 놓으면 해당 폴더의 탭에 목록이 표시됩니다
 ui-replay-new_tag = 새 항목
 ui-replay-loading_game_data = 게임 데이터 로딩 중...
@@ -453,12 +522,35 @@ ui-replay-context-copy_paths = 경로 { $count }개 복사
 ui-replay-context-show_in_explorer = 파일 탐색기에서 보기
 ui-replay-context-show_replay_controls = 리플레이 컨트롤 표시
 ui-replay-context-open_in_game = 게임에서 열기
+ui-replay-open_in_game-game_running = 리플레이를 보려면 게임을 종료하세요.
 ui-replay-context-render_replay = 리플레이 렌더링
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = 세션 통계로 설정 ({ $count }개 리플레이)
 ui-replay-context-add_session_stats = 세션 통계에 추가 ({ $count }개 리플레이)
 ui-replay-context-render_to_video = 리플레이 { $count }개를 동영상으로 렌더링
 ui-replay-context-render_to_clipboard = 리플레이 { $count }개를 클립보드로 렌더링
+ui-replay-context-generate_stats_card = { $count ->
+   *[other] 전적 카드 생성 (리플레이 { $count }개)
+}
+ui-replay-context-share_on_shipbuilds = ShipBuilds에 리플레이 공유
+
+## ui.replay.share
+ui-replay-share-description = 리플레이가 ShipBuilds.com에 업로드되어 렌더링되며, 링크가 있는 누구나 볼 수 있습니다. 익명화하면 플레이어 이름과 클랜 태그는 바뀌지만 채팅 메시지 내용은 바뀌지 않습니다.
+ui-replay-share-anonymize = 플레이어 이름 익명화
+ui-replay-share-share = 공유
+ui-replay-share-uploading = ShipBuilds에 리플레이 업로드 중...
+ui-replay-share-link_copied = 공유 링크 복사됨: { $url }
+ui-replay-share-render_failed = ShipBuilds에서 이 리플레이를 렌더링할 수 없습니다. 이 게임 버전이 아직 지원되지 않을 수 있습니다.
+ui-replay-share-open = 열기
+ui-replay-share-too_large = 리플레이가 ShipBuilds 허용 크기인 10 MiB보다 큽니다.
+ui-replay-share-unreadable = ShipBuilds에서 리플레이를 읽을 수 없습니다: { $reason }
+ui-replay-share-rate_limited = ShipBuilds는 리플레이 공유 빈도를 제한합니다. 몇 분 후 다시 시도하세요.
+ui-replay-share-queue_full = ShipBuilds 렌더링 대기열이 가득 찼습니다. { $seconds }초 후 다시 시도하세요.
+ui-replay-share-queue_full_later = ShipBuilds 렌더링 대기열이 가득 찼습니다. 잠시 후 다시 시도하세요.
+ui-replay-share-failed = 리플레이를 공유할 수 없습니다: { $error }
+ui-replay-column-visibility = 표시할 열
+ui-replay-column-reset_visibility = 기본 열로 초기화
+ui-replay-column-none_visible = 표시된 플레이어 열이 없습니다.
 
 ## ui.replay.column
 ui-replay-column-player_name = 플레이어 이름
@@ -532,6 +624,10 @@ ui-replay-group-none = 없음
 ## ui.replay.player
 ui-replay-player-hidden_profile = 비공개 프로필 플레이어
 ui-replay-player-never_connected = 플레이어가 전투에 접속하지 않았습니다
+ui-replay-player-disconnected_at = 접속 끊김
+ui-replay-player-reconnected_at = 재접속
+ui-replay-player-disconnect_duration = 시간
+ui-replay-player-reconnect_unknown = 기록 없음
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = ShipTool에서 빌드 열기
@@ -677,6 +773,50 @@ finish_type-pve_failed = 임무 실패
 finish_type-score_zero = 점수 고갈
 finish_type-score_excess = 점수 한도 초과
 
+# -- Death causes --
+## death_cause
+death_cause-unknown = 알 수 없음 ({ $name })
+death_cause-artillery = 주포
+death_cause-secondaries = 부포
+death_cause-torpedo = 어뢰
+death_cause-dive_bomber = 폭탄
+death_cause-aerial_torpedo = 항공 어뢰
+death_cause-fire = 화재
+death_cause-ramming = 충돌
+death_cause-terrain = 지형
+death_cause-flooding = 침수
+death_cause-mirror = 반사된 아군 피해
+death_cause-sea_mine = 기뢰
+death_cause-special = 특수
+death_cause-depth_charge = 폭뢰
+death_cause-aerial_rocket = 로켓
+death_cause-detonation = 탄약고 폭발
+death_cause-health = 내구도 소진
+death_cause-ap_shell = AP탄
+death_cause-he_shell = HE탄
+death_cause-cs_shell = SAP탄
+death_cause-fel = 펠
+death_cause-portal = 포털
+death_cause-skip_bombs = 도약 폭탄
+death_cause-sector_wave = 구역 파동
+death_cause-acid = 산성
+death_cause-laser = 레이저
+death_cause-match = 매치
+death_cause-timer = 타이머
+death_cause-aerial_depth_charge = 항공 폭뢰
+death_cause-event_1 = 이벤트 무장 1
+death_cause-event_2 = 이벤트 무장 2
+death_cause-event_3 = 이벤트 무장 3
+death_cause-event_4 = 이벤트 무장 4
+death_cause-event_5 = 이벤트 무장 5
+death_cause-event_6 = 이벤트 무장 6
+death_cause-missile = 미사일
+
+## ui.replay.kills
+ui-replay-kills-destroyed = 격침한 함선
+ui-replay-kills-destroyed_by = 격침한 플레이어
+ui-replay-kills-destroyed_no_killer = 격침됨
+
 # -- 통계 탭 --
 
 ## ui.stats
@@ -694,6 +834,9 @@ ui-stats-pr = PR:
 ui-stats-mc = MC:
 ui-stats-best_frags = 최고: { $ship } ({ $count } 격침)
 ui-stats-max_damage = 최대 피해량: { $ship } ({ $damage })
+ui-stats-total_free_xp = 자유 XP: { $xp }
+ui-stats-total_gross_credits = 획득 크레딧: { $credits }
+ui-stats-total_net_credits = 순수익: { $credits }
 ui-stats-copy_markdown = Markdown으로 복사
 ui-stats-copy_image = 이미지로 복사
 ui-stats-copy_image_done = 차트를 클립보드에 복사했습니다
@@ -800,6 +943,140 @@ ui-stats-games_left_out = { $count }개 전투 제외됨
 ui-stats-reset_filters = 필터 초기화
 ui-stats-reset_filters_tooltip = 모든 전투 표시: 개수 제한, 기간, 소대, 모드, 제외된 함선 및 전투 없음
 
+## ui.stats.card
+ui-stats-card-no_selection = 먼저 리플레이 목록에서 카드에 사용할 리플레이를 선택하세요.
+ui-stats-card-no_game_data = 게임 데이터를 불러오기 전에는 리플레이를 읽을 수 없습니다.
+ui-stats-card-reading = 전적 카드용 전투 읽는 중: { $done } / { $total }
+ui-stats-card-read_failed = 전적 카드용 전투를 읽을 수 없습니다: { $reason }
+ui-stats-card-dialog_title = 전적 카드
+ui-stats-card-title_label = 제목
+ui-stats-card-copy = 이미지로 복사
+ui-stats-card-copy_section = 이 섹션을 이미지로 복사
+ui-stats-card-copied = 전적 카드를 클립보드에 복사했습니다
+ui-stats-card-copy_failed = 전적 카드를 복사할 수 없습니다: { $reason }
+ui-stats-card-save = PNG로 저장
+ui-stats-card-save_title = 전적 카드 저장
+ui-stats-card-saved = 전적 카드를 { $path }에 저장했습니다
+ui-stats-card-save_failed = 전적 카드를 저장할 수 없습니다: { $reason }
+ui-stats-card-close = 닫기
+ui-stats-card-nothing_shown = 여기에 표시하려면 섹션을 켜세요.
+ui-stats-card-battles = 전투
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+   *[other] { $count }전투
+}
+ui-stats-card-section-overview = 개요
+ui-stats-card-section-endings = 전투 종료 방식
+ui-stats-card-section-lengths = 전투 시간
+ui-stats-card-section-players = 플레이어
+ui-stats-card-section-trades = HP 교환
+ui-stats-card-section-ships = 함선별
+ui-stats-card-section-tiers = 티어별
+ui-stats-card-section-classes = 함급별
+ui-stats-card-section-nations = 국가별
+ui-stats-card-section-maps = 맵별
+ui-stats-card-section-opponents = 상대 클랜
+ui-stats-card-section-battles = 전투
+ui-stats-card-total_battles = 전투
+ui-stats-card-wins_label = 승리
+ui-stats-card-losses_label = 패배
+ui-stats-card-draws_label = 무승부
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = 평균 피해량
+ui-stats-card-avg_frags = 평균 격침
+ui-stats-card-avg_base_xp = 평균 Base XP
+ui-stats-card-avg_spotting = 평균 탐지 피해량
+ui-stats-card-avg_potential = 평균 잠재 피해량
+ui-stats-card-survival_rate = 생존
+ui-stats-card-stomps = 압승
+ui-stats-card-stomps_hint = 전투 시작 후 { $minutes }분 이내에 끝난 승리입니다.
+ui-stats-card-stomped = 완패
+ui-stats-card-stomped_hint = 전투 시작 후 { $minutes }분 이내에 끝난 패배입니다.
+ui-stats-card-close_wins = 접전 승리
+ui-stats-card-close_losses = 접전 패배
+ui-stats-card-close_hint = 점수 한도나 시간 종료로 결정되었고 두 팀의 점수 차가 { $points }점 이하였거나, 다른 방식으로 남은 시간이 { $seconds }초 이하일 때 결정된 전투입니다.
+ui-stats-card-ending-elimination = 팀 전멸
+ui-stats-card-ending-points_limit = 점수 한도 도달
+ui-stats-card-ending-timeout = 시간 종료 시 점수 우위
+ui-stats-card-ending-points_depleted = 점수 소진
+ui-stats-card-ending-base_captured = 기지 점령
+ui-stats-card-ending-other = 기타
+ui-stats-card-ending-unknown = 알 수 없음
+ui-stats-card-length_min = 최단
+ui-stats-card-length_median = 중앙값
+ui-stats-card-length_mode = 최빈값
+ui-stats-card-length_mode_value = { $minute }-{ $next }분
+ui-stats-card-length_mode_hint = { $count ->
+   *[other] 이 1분 동안 { $count }전투가 끝났습니다.
+}
+ui-stats-card-length_max = 최장
+ui-stats-card-tier = 티어 { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = 종료
+ui-stats-card-column-wins = 승리
+ui-stats-card-column-share_of_wins = 승리 중 비율
+ui-stats-card-column-losses = 패배
+ui-stats-card-column-share_of_losses = 패배 중 비율
+ui-stats-card-column-player = 플레이어
+ui-stats-card-column-battles = 전투
+ui-stats-card-column-recorded = 녹화
+ui-stats-card-column-avg_damage = 평균 피해량
+ui-stats-card-column-avg_spotting = 평균 탐지
+ui-stats-card-column-avg_potential = 평균 잠재
+ui-stats-card-column-hp_dealt = 가한 피해 / 자기 HP
+ui-stats-card-column-hp_received = 받은 피해 / 자기 HP
+ui-stats-card-column-enemies_damaged = 명중시킨 적
+ui-stats-card-column-target_classes = 대상 함급별 피해량
+ui-stats-card-column-clan = 클랜
+ui-stats-card-column-result = 결과
+ui-stats-card-column-map = 맵
+ui-stats-card-column-ship = 함선
+ui-stats-card-column-tier = 티어
+ui-stats-card-column-class = 함급
+ui-stats-card-column-nation = 국가
+ui-stats-card-column-length = 시간
+ui-stats-card-column-damage = 피해량
+ui-stats-card-column-win_rate = 승률
+ui-stats-card-result_win = 승
+ui-stats-card-result_loss = 패
+ui-stats-card-result_draw = 무
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = 외 { $count }개
+ui-stats-card-note_unreported = { $count ->
+   *[other] { $count }개 전투는 전투 결과가 없는 버전의 전투이므로 피해량, 격침, 탐지, XP가 집계되지 않습니다.
+}
+ui-stats-card-note_undecided = { $count ->
+   *[other] { $count }개 전투는 기록된 결과가 없습니다.
+}
+ui-stats-card-note_no_results = { $count ->
+   *[other] 리플레이 { $count }개는 전투 결과가 없어(일찍 나갔거나 끝나지 않음) 집계되지 않습니다.
+}
+ui-stats-card-note_missing_build = { $count ->
+   *[other] 리플레이 { $count }개는 이곳에 게임 데이터가 없는 게임 버전의 것이므로 집계되지 않습니다.
+}
+ui-stats-card-note_unreadable = { $count ->
+   *[other] 리플레이 { $count }개는 읽을 수 없어 집계되지 않습니다.
+}
+ui-stats-card-note_merged = { $count ->
+   *[other] 목록에 있는 전투의 추가 녹화 { $count }개를 병합했습니다.
+}
+ui-stats-card-note_unmeasured = { $count ->
+   *[other] { $count }개 전투는 전투 시간이 기록되지 않았습니다.
+}
+ui-stats-card-note_players = 전투를 녹화한 각 플레이어와 같은 팀에 있던 클랜원입니다. 녹화는 해당 플레이어가 녹화한 전투 수입니다.
+ui-stats-card-note_not_reported = 대시는 전투 결과에 보고되지 않은 수치를 나타냅니다.
+ui-stats-card-note_trades = 전투 결과에 따른, 가한 피해와 받은 피해를 플레이어 자신의 시작 HP 배수로 나타낸 값입니다.
+ui-stats-card-note_no_targets = 플레이어 전투 { $total }개 중 { $count }개의 결과에 대상별 피해량이 없었습니다.
+ui-stats-card-note_unnamed_opponents = { $count ->
+   *[other] { $count }개 전투는 상대 클랜이 하나로 정해지지 않았습니다.
+}
+
 ## ui.stats.table
 ui-stats-table-min = 최소
 ui-stats-table-max = 최대
@@ -823,6 +1100,11 @@ ui-player_tracker-live_no_directory = 전투를 감시하려면 World of Warship
 ui-player_tracker-live_checking = 진행 중인 전투 확인 중...
 ui-player_tracker-live_none = 진행 중인 전투 없음
 ui-player_tracker-live_loading_build = 이 빌드의 함선 데이터를 로딩 중입니다. 완료되면 이름과 함종이 표시됩니다.
+ui-player_tracker-session_matches = 세션 전투
+ui-player_tracker-session_match_none = 세션 전투 선택
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = 최근 전투 - { $match_label }
+ui-player_tracker-session_matches_hint = 전투는 앱을 닫을 때까지 유지됩니다.
 ui-player_tracker-waiting_for_index = 리플레이 색인 대기 중
 ui-player_tracker-loading_clans = 클랜 로딩 중...
 ui-player_tracker-loading_players = 플레이어 로딩 중...
@@ -836,6 +1118,15 @@ ui-player_tracker-copy_wg_id = 클릭하여 WG ID 복사
 ui-player_tracker-copied_wg_id = WG ID { $id } 복사됨
 ui-player_tracker-aliases_hover = 다른 이름: { $names }
 ui-player_tracker-notes_hint = 이 플레이어에 대한 메모
+ui-player_tracker-nickname_hint = 게임 내 이름 대신 표시할 별명
+ui-player_tracker-real_name_hover = 게임 내 이름: { $name }
+ui-player_tracker-annotation_title = { $name }의 별명 및 메모
+ui-player_tracker-set_nickname = 별명 설정...
+ui-player_tracker-change_nickname = 별명 변경...
+ui-player_tracker-clear_nickname = 별명 지우기
+ui-player_tracker-add_note = 메모 추가...
+ui-player_tracker-edit_note = 메모 편집...
+ui-player_tracker-save_annotation = 저장
 ui-player_tracker-arena_count = 기록된 전투 { $count }회
 ui-player_tracker-last_encountered_exact = 마지막 만남 { $timestamp }
 ui-player_tracker-subtab_clans = 클랜
@@ -853,6 +1144,8 @@ ui-player_tracker-win_rate_ship = 함선
 ui-player_tracker-view_compact = 간략히
 ui-player_tracker-view_detailed = 자세히
 ui-player_tracker-ship_stats = 함선 통계
+ui-player_tracker-stats_mode_random = 랜덤 전투 통계
+ui-player_tracker-stats_mode_random_hover = 승률, 전투 수, 피해량, 함선 수치는 이 유형의 전투가 아니라 플레이어의 랜덤 전투 기록입니다.
 ui-player_tracker-stats_resolving = 전투 명단을 읽는 중...
 ui-player_tracker-stats_fetching = 플레이어 통계를 가져오는 중...
 ui-player_tracker-stats_unavailable = 통계를 사용할 수 없음: { $reason }
@@ -898,6 +1191,10 @@ ui-twitch-possible_name = 가능한 스트림 이름: { $name }
 ui-twitch-seen_minutes = 확인: 전투 시작 { $minutes }분 후
 ui-twitch-click_to_copy = 클릭하여 복사
 ui-twitch-copied = { $name } 복사됨
+ui-twitch-history = 이전 전투에서 { $logins }(으)로 Twitch 채팅에 나타남: { $count ->
+   *[other] { $count }전투
+}
+ui-twitch-history_not_now = 이번 전투의 채팅에는 나타나지 않았습니다.
 
 # -- 리플레이 렌더러 --
 
@@ -981,6 +1278,9 @@ ui-renderer-settings-dead_ship_trails = 침몰 함선 경로
 ui-renderer-settings-buildings = 건물
 ui-renderer-settings-capture_points = 점령 지역
 ui-renderer-settings-consumables = 소모품
+ui-renderer-settings-submarine_surveillance = 잠수함 감시
+ui-renderer-settings-submarine_status = 잠수함 배터리 및 심도
+ui-renderer-settings-pingers = 잠수함 소나 핑
 ui-renderer-settings-planes = 항공기
 ui-renderer-settings-smoke = 연막
 ui-renderer-settings-torpedoes = 어뢰
@@ -1019,6 +1319,10 @@ ui-renderer-settings-event_timeline = 이벤트 타임라인
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = assets.bin 로딩 중...
 ui-unpacker-load_failed = 로드 실패: { $error }
+ui-no_game_dir-title = 게임 디렉터리가 설정되지 않음
+ui-no_game_dir-choose = 게임 디렉터리 선택
+ui-no_game_dir-unpacker = 파일을 탐색하려면 World of Warships 디렉터리를 설정하세요.
+ui-no_game_dir-ships = 함선을 불러오려면 World of Warships 디렉터리를 설정하세요.
 ui-unpacker-no_game_data = 게임 데이터가 로드되지 않았습니다. 설정에서 World of Warships 디렉토리를 설정하세요.
 ui-unpacker-filter_files = 파일 필터...
 ui-unpacker-search_in_files = 파일에서 검색
@@ -1139,6 +1443,7 @@ ui-armor-angle_bad = 45도 초과
 ui-armor-trajectory_ship = 함선:
 ui-armor-trajectory_select_ship = 함선 선택
 ui-armor-trajectory_ship_tooltip = 탄도 포탄을 제공할 함선 선택
+ui-armor-trajectory_no_ship = 사격을 시뮬레이션하려면 함선 섹션에서 함선을 추가하세요
 ui-armor-trajectory_shell = 포탄:
 ui-armor-trajectory_select_shell = 포탄 선택
 ui-armor-trajectory_shell_tooltip = 탄도 계산에 사용할 포탄 선택
@@ -1388,6 +1693,12 @@ ui-search-field-ship = 함선
 ui-search-field-ship_index = 함선 인덱스
 ui-search-field-nation = 국가
 ui-search-field-test_ship = 테스트 함선
+ui-search-field-base_credits = 기본 크레딧
+ui-search-field-gross_credits = 획득 크레딧
+ui-search-field-battle_cost = 전투 비용
+ui-search-field-net_credits = 순수익
+ui-search-field-ship_xp = 함선 XP
+ui-search-field-free_xp = 자유 XP
 ui-search-field-stream_sniper = 스트림 스나이퍼
 ui-search-field-sniper_login = 스나이퍼 Twitch 로그인
 
@@ -1485,6 +1796,7 @@ ui-settings-not_set = (설정 안 됨)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = MCP 서버
+ui-settings-panel-local_api = 로컬 API
 ui-settings-panel-open = 설정 열기
 ui-settings-panel-search_placeholder = 설정 검색
 ui-settings-panel-count = 설정 { $count }개
@@ -1497,6 +1809,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = 리플레이
 ui-settings-panel-collaboration = 공동 작업
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = 리플레이 렌더러
 ui-settings-panel-language_description = 인터페이스 언어
 ui-settings-panel-data_sharing_description = 랭크 전투와 랜덤 전투 후 ShipBuilds.com으로 전송되는 내용
 ui-settings-panel-code_integrity_description = Microsoft가 서명하지 않은 코드를 이 애플리케이션에 로드할 수 있는지 여부
@@ -1515,6 +1828,9 @@ ui-settings-panel-show_raw_xp_description = 결과 표에 원시 XP 열을 추�
 ui-settings-panel-show_observed_damage_description = 결과 표에 관측 피해 열을 추가합니다
 ui-settings-panel-show_entity_id_description = 결과 표에 엔티티 ID 열을 추가합니다
 ui-settings-panel-show_heals_description = 결과 표에 치유 열을 추가합니다
+ui-settings-panel-show_damage_dealt_bar_description = 리플레이 플레이어 표에서 가한 피해량 아래에 피해 유형 막대를 표시합니다
+ui-settings-panel-show_damage_received_bar_description = 리플레이 플레이어 표에서 받은 피해량 아래에 피해 유형 막대를 표시합니다
+ui-settings-panel-show_nation_flags_description = 리플레이 플레이어 표에 각 함선의 국가 깃발을 표시합니다
 ui-settings-panel-auto_export_description = 각 전투의 데이터를 선택한 형식과 디렉터리의 파일로 기록합니다
 ui-settings-panel-display_name_description = 세션에서 다른 사람에게 표시되는 이름
 ui-settings-panel-get_token_description = 채팅 토큰을 발급하는 로그인 페이지를 엽니다
@@ -1529,6 +1845,15 @@ ui-settings-licenses-third_party_intro = 이 애플리케이션에는 아래에 
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (저장된 기본값 없음)
+ui-settings-armor-xray_highlight_description = 마우스를 올린 부위의 강조 표시가 앞에 있는 물체를 투과해 보이는 경우
+ui-settings-armor-display_defaults = 표시 기본값
+ui-settings-armor-display_defaults_description = 새 모델 뷰어 창이 열릴 때의 표시 설정입니다. 모델 뷰어에서 변경하면 여기에 저장됩니다.
+ui-settings-armor-opacity_defaults = 불투명도 기본값
+ui-settings-armor-opacity_defaults_description = 새 모델 뷰어 창이 열릴 때의 장갑 및 흘수선 불투명도
+ui-settings-armor-lighting_defaults_description = 새 모델 뷰어 창에서 선체에 조명을 비출지 여부와 조명의 초기 프리셋
+ui-settings-armor-hull_all_visible = 선체 전체 표시
+ui-settings-armor-armor_all_visible = 모든 장갑 표시
+ui-settings-armor-waterline_opacity = 흘수선 불투명도
 
 ## ui.app
 ui-app-status_cache_checking = 게임 데이터 캐시 확인 중
@@ -1571,6 +1896,7 @@ ui-palette-games_i_died_in = 내가 격침된 게임
 ui-palette-games_i_won = 내가 승리한 게임
 ui-palette-send_all_replays = 모든 리플레이를 ShipBuilds로 전송
 ui-palette-send_all_replays_again = 모든 리플레이를 ShipBuilds로 전송 (전송 기록 무시)
+ui-palette-generate_stats_card = 선택한 리플레이로 전적 카드 생성
 ui-palette-search_players = 플레이어 검색...
 ui-palette-my_matches_in_ship = 함선별 내 전투...
 ui-palette-open_ship_in_armor_viewer = 모델 뷰어에서 함선 열기...
@@ -1596,11 +1922,15 @@ ui-replay-hover-map = 맵
 ui-replay-hover-mode = 모드
 ui-replay-hover-blank_mode = 없음
 ui-replay-hover-played = 플레이 일시
+ui-replay-hover-stats = 통계
 ui-replay-hover-damage = 피해량
 ui-replay-hover-kills = 격침
 ui-replay-hover-result = 결과
 ui-replay-hover-division = 분대
 ui-replay-hover-twitch = Twitch 채팅
+ui-replay-hover-gross_credits = 획득 크레딧
+ui-replay-hover-battle_cost = 전투 비용
+ui-replay-hover-net_credits = 순수익
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = 비디오로 렌더링
@@ -1615,7 +1945,9 @@ ui-replay-renderer-batch_finished = 리플레이 { $written }개 렌더링 완�
 ui-replay-renderer-batch_all_written = 리플레이 { $written }개 렌더링 완료
 ui-replay-renderer-batch_copied = 리플레이 { $written }개를 렌더링하여 클립보드에 복사했습니다
 ui-replay-renderer-batch_not_copied = { $dir }에 렌더링했지만 클립보드에 복사하지 못했습니다: { $reason }
+ui-replay-renderer-draw_failed = 전투를 그릴 수 없습니다: { $reason }
 ui-replay-renderer-batch_progress = 렌더링 중 { $done } / { $total }: { $replay }
+ui-replay-renderer-batch_stopped = 내부 오류로 { $dir }에 대한 렌더링이 중지되었습니다: { $reason }
 ui-replay-renderer-baking = 리플레이를 읽고 전투를 처리하는 중...
 ui-replay-renderer-failed = 이 리플레이를 재생할 수 없습니다
 ui-replay-renderer-play = 재생
@@ -1643,6 +1975,7 @@ ui-renderer-annotations-tool_circle = 원
 ui-renderer-annotations-tool_rectangle = 사각형
 ui-renderer-annotations-tool_triangle = 삼각형
 ui-renderer-annotations-tool_measurement = 측정
+ui-renderer-annotations-tool_text = 텍스트
 ui-renderer-annotations-tool_eraser = 지우개
 ui-renderer-annotations-action_undo = 실행 취소
 ui-renderer-annotations-action_multi_select = 다중 선택
@@ -1657,6 +1990,11 @@ ui-renderer-annotations-color = 색상
 ui-renderer-annotations-custom_ink = 사용자 지정 색상
 ui-renderer-annotations-filled = 채우기
 ui-renderer-annotations-locked = 호스트가 주석을 잠갔습니다
+ui-renderer-annotations-text = 문구
+ui-renderer-annotations-text_hint = 입력한 후 Enter를 누르세요
+ui-renderer-annotations-text_size = 글자 크기
+ui-renderer-annotations-smaller_text = 글자 작게
+ui-renderer-annotations-larger_text = 글자 크게
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+클릭으로 선체에 착탄 지점을 추가합니다
@@ -1762,6 +2100,7 @@ ui-tactics-clear_drawing = 그림 지우기
 ui-tactics-scan_replays = 리플레이에서 점령 지역 가져오기
 ui-tactics-scan_replays_tooltip = 리플레이를 읽어 플레이된 모드의 점령 지역 배치를 가져옵니다
 ui-tactics-scan_needs_game_data = 먼저 게임 빌드를 로드하세요
+ui-tactics-scan_failed = 내부 오류로 리플레이 읽기가 중지되었습니다: { $error }
 ui-tactics-scan_running = 리플레이 읽는 중...
 ui-tactics-scan_progress = 리플레이 읽는 중... { $read } / { $total }
 ui-tactics-scan_done = 리플레이 { $total }개를 읽고 새 배치 { $added }개를 찾았습니다
@@ -2197,6 +2536,18 @@ ui-mcp-status_running = MCP 서버 실행 중: { $url }. 클릭하여 중지합�
 ui-mcp-status_starting = { $address }에서 MCP 서버 시작 중
 ui-mcp-status_failed = MCP 서버를 시작하지 못했습니다. 클릭하여 다시 시도합니다.
 ui-mcp-status_stopped = MCP 서버 중지됨. 클릭하여 시작합니다.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = 로컬 API 사용
+ui-settings-local_api-enabled_description = 현재 전투, 함선 세부 정보, 게임 번역, 색인된 리플레이를 HTTP 및 WebSocket을 통해 이 컴퓨터의 프로그램에 제공합니다. 켜져 있으면 프로그램과 함께 시작됩니다.
+ui-settings-local_api-port = 포트
+ui-settings-local_api-port_description = 수신할 TCP 포트입니다. 이 컴퓨터에서만 API에 접근할 수 있습니다.
+ui-settings-local_api-docs = API 문서
+ui-settings-local_api-docs_description = 엔드포인트, 메시지 형식 및 예시.
+
+## ui.local_api
+ui-local_api-started = 로컬 API가 { $url }에서 실행 중
+ui-local_api-start_failed = 로컬 API를 시작할 수 없습니다: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = 게임 런처 활성화

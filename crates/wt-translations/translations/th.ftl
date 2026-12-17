@@ -192,6 +192,13 @@ stat-survival_rate = อัตราการรอดชีวิต
 stat-torpedoes_spotted = ตอร์ปิโดที่ตรวจพบ
 stat-avg_pr = PR เฉลี่ย
 stat-avg_prefix = เฉลี่ย { $name }
+stat-net_credits = เครดิตสุทธิ
+stat-gross_credits = เครดิตที่ได้รับ
+stat-battle_cost = ค่าใช้จ่ายการรบ
+stat-base_credits = เครดิตพื้นฐาน
+stat-ship_xp = XP เรือ
+stat-free_xp = Free XP
+stat-commander_xp = XP ผู้บัญชาการ
 
 ## chart
 chart-combined = รวม
@@ -255,9 +262,13 @@ ui-settings-wows-cache-repair = ซ่อมแซม
 ui-settings-wows-cache-repair_needed = บิลด์ที่แคชไว้ { $count } รายการล้าสมัยหรือเสียหาย
 
 ## ui.settings.replay
+ui-settings-replay-column_visibility_description = เลือกคอลัมน์ผู้เล่นที่จะแสดงในตารางผลลัพธ์ของรีเพลย์ คุณยังคลิกขวาที่หัวคอลัมน์ใดก็ได้เพื่อเลือก
 ui-settings-replay-show_raw_xp = แสดง Raw XP
 ui-settings-replay-show_entity_id = แสดง Entity ID
 ui-settings-replay-show_observed_damage = แสดงความเสียหายที่สังเกต
+ui-settings-replay-show_damage_dealt_bar = แสดงแถบความเสียหายที่ทำได้
+ui-settings-replay-show_damage_received_bar = แสดงแถบความเสียหายที่ได้รับ
+ui-settings-replay-show_nation_flags = แสดงธงชาติ
 ui-settings-replay-enable_previews = แสดงตัวอย่างมินิแมปเมื่อชี้เมาส์
 ui-settings-replay-enable_previews_tooltip = เมื่อชี้เมาส์ที่รีเพลย์ ระบบจะอ่านและเล่นรีเพลย์เบื้องหลังเพื่อสร้างตัวอย่างมินิแมปแบบวนซ้ำ ปิดตัวเลือกนี้หากใช้ที่เก็บข้อมูลที่ช้า
 ui-settings-replay-auto_export_data = ส่งออกข้อมูลอัตโนมัติ
@@ -266,6 +277,35 @@ ui-settings-replay-export_path_missing = ไม่มีไดเรกทอร
 ui-settings-replay-index_all_replays = จัดทำดัชนีรีเพลย์ทั้งหมด
 ui-settings-replay-show_heals = แสดงการซ่อมแซม
 ui-settings-replay-current_path = เส้นทางรีเพลย์ปัจจุบัน
+ui-settings-replay-hide_test_ship_stats = ซ่อนสถิติเรือทดสอบในรายการรีเพลย์
+ui-settings-replay-hide_test_ship_stats_description = รายการรีเพลย์จะแสดง NDA แทนตัวเลขจากการรบที่ใช้เรือทดสอบ
+ui-settings-replay-grouping_description = จัดกลุ่มรายการรีเพลย์ตามวันที่ ตามเรือ หรือไม่จัดกลุ่ม
+ui-settings-replay-row_elements_description = รายละเอียดที่แต่ละแถวของรายการรีเพลย์แสดง
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = การรบที่สถิติเซสชันนับ: การรบที่คุณเล่นและเพิ่มเอง หรือทุกการรบตั้งแต่เปิดแอป
+ui-settings-stats-card_sections = ส่วนของการ์ดสถิติ
+ui-settings-stats-card_sections_description = ส่วนที่การ์ดสถิติแสดงและรวมไว้ในรูปภาพ
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = ไม่ต้องแสดงคำเตือนการเข้ารหัสด้วยซอฟต์แวร์
+ui-settings-renderer-suppress_software_encode_description = เริ่มส่งออกวิดีโอโดยไม่เตือนก่อนว่าไม่พบตัวเข้ารหัสวิดีโอ GPU
+ui-settings-renderer-layers = การแสดงผลเริ่มต้น
+ui-settings-renderer-layers_description = สิ่งที่วิวพอร์ตตัวเรนเดอร์ใหม่แสดง ปุ่มบันทึกค่าเริ่มต้นในตัวเรนเดอร์ก็บันทึกค่าเหล่านี้เช่นกัน
+ui-settings-renderer-own_ship_ranges = ระยะของเรือตนเอง
+ui-settings-renderer-own_ship_ranges_description = วงระยะที่เรือของผู้เล่นที่บันทึกรีเพลย์แสดงเมื่อเปิด
+ui-settings-renderer-export_timing_description = ปรับวิดีโอที่ส่งออกให้พอดีกับความยาวที่กำหนด หรือเล่นการรบที่ความเร็วที่กำหนด
+ui-settings-renderer-codec_description = โคเดกวิดีโอที่ใช้เข้ารหัสการส่งออก อัตโนมัติจะเลือกตัวที่ดีที่สุดที่เครื่องนี้ใช้ได้
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = มุมมองแมตช์ปัจจุบัน
+ui-settings-tracker-view_mode_description = ปริมาณข้อมูลของผู้เล่นแต่ละคนที่รายชื่อแมตช์ปัจจุบันแสดง
+ui-settings-tracker-win_rate_mode = ตัวเลขแมตช์ปัจจุบัน
+ui-settings-tracker-win_rate_mode_description = ตัวเลขในรายชื่อครอบคลุมทั้งบัญชีของผู้เล่นหรือเฉพาะเรือที่กำลังใช้
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = ไดเรกทอรีผลลัพธ์การแตกไฟล์
+ui-settings-unpacker-output_dir_description = ตำแหน่งที่ตัวแกะไฟล์ทรัพยากรเขียนไฟล์ที่แตกออกมา
 
 ## ui.settings.session
 ui-settings-session-display_name = ชื่อที่แสดง
@@ -301,6 +341,7 @@ ui-replay-preview_unwalkable = ไม่สามารถไล่ดูกา�
 ui-replay-preview_unknown_version = รีเพลย์นี้ระบุไคลเอนต์เวอร์ชันที่อ่านไม่ได้: { $value }
 ui-replay-preview_no_map = ไม่มีข้อมูลแผนที่สำหรับ { $value }
 ui-replay-preview_render_failed = วาดตัวอย่างไม่ได้: { $value }
+ui-replay-preview_panicked = ตัวอย่างหยุดทำงานเนื่องจากข้อผิดพลาดภายใน: { $value }
 ui-replay-incomplete_results = ผลการแข่งขันไม่สมบูรณ์
 ui-replay-incomplete_results_tooltip = รีเพลย์ยังไม่มีผลลัพธ์สิ้นสุดการแข่งขัน ข้อมูลจะถูกโหลดใหม่อัตโนมัติเมื่อการแข่งขันสิ้นสุดและเพิ่มผลลัพธ์ลงในรีเพลย์
 ui-replay-no_chat = ไม่มีข้อความแชทในรีเพลย์นี้
@@ -313,6 +354,28 @@ ui-replay-chat_saved = บันทึกแชทไปยัง { $path } แ�
 ui-replay-chat_save_failed = บันทึกแชทไม่สำเร็จ: { $error }
 ui-replay-team_damage = ความเสียหายต่อทีม:{" "}
 ui-replay-team_share = { $pct } ของผลรวมทีม ({ $team })
+ui-replay-economics-premium = บัญชีพรีเมียม
+ui-replay-economics-premium_none = ไม่มี
+ui-replay-economics-premium_wargaming = Wargaming Premium
+ui-replay-economics-premium_warships = Warships Premium
+ui-replay-economics-base_credits = เครดิตพื้นฐาน
+ui-replay-economics-battle_credits = รวมพรีเมียม
+ui-replay-economics-bonuses = โบนัส
+ui-replay-economics-compensation = ค่าชดเชย
+ui-replay-economics-penalty = บทลงโทษ
+ui-replay-economics-gross_credits = เครดิตที่ได้รับ
+ui-replay-economics-service = ค่าบำรุงรักษา
+ui-replay-economics-resupply = กระสุนและอุปกรณ์สิ้นเปลือง
+ui-replay-economics-camouflage = ลายพราง
+ui-replay-economics-signals = ธงสัญญาณ
+ui-replay-economics-economic_bonuses = โบนัสเศรษฐกิจ
+ui-replay-economics-doubloons = ดับลูนที่ใช้
+ui-replay-economics-battle_cost = ค่าใช้จ่ายการรบ
+ui-replay-economics-net_credits = เครดิตสุทธิ
+ui-replay-economics-base_xp = Base XP
+ui-replay-economics-ship_xp = XP เรือ
+ui-replay-economics-free_xp = Free XP
+ui-replay-economics-commander_xp = XP ผู้บัญชาการ
 ui-replay-hide_my_stats = ซ่อนสถิติเรือทดสอบของฉัน
 ui-replay-open_manually = เปิดไฟล์รีเพลย์ด้วยตนเอง...
 ui-replay-open_directory = เปิดไดเรกทอรีรีเพลย์...
@@ -347,6 +410,7 @@ ui-replay-constants_fallback_embedded = ใช้ค่าคงที่ใน�
 ui-replay-copy_latest_log = คัดลอกบันทึกล่าสุดไปยังคลิปบอร์ด
 ui-replay-load_alt_perspective = โหลดมุมมองของทีมอีกฝ่าย...
 ui-replay-load_alt_perspective_failed = รวมรีเพลย์ไม่สำเร็จ: { $error }
+ui-replay-not_enough_memory = หน่วยความจำไม่พอสำหรับโหลดข้อมูลเกมของรีเพลย์นี้: ต้องใช้ { $needed } แต่มีอยู่ { $available } ปิดโปรแกรมอื่นแล้วเปิดรีเพลย์อีกครั้ง
 ui-replay-load_alt_perspective_limit = การรบนี้กำลังอ่านผ่านไฟล์บันทึกอื่น { $limit } ไฟล์อยู่แล้ว
 ui-replay-consumable_charges_remaining = เหลือ { $remaining } จากทั้งหมด { $total } ครั้ง
 ui-replay-consumable_charges_unlimited = ใช้ไป { $used } ครั้ง (ใช้ได้ไม่จำกัด)
@@ -366,6 +430,10 @@ ui-replay-autoload_latest = โหลดรีเพลย์ล่าสุด�
 ui-replay-autoload_latest_tooltip = เปิดแมตช์ทันทีที่เกมเขียนไฟล์เสร็จ
 ui-replay-anonymize_names = ซ่อนชื่อผู้เล่น
 ui-replay-anonymize_names_tooltip = แสดงชื่อที่สร้างขึ้นแทนชื่อผู้เล่นและแท็กแคลน ไฟล์ส่งออกยังคงใช้ชื่อจริง
+ui-replay-hide_test_ship_stats = ซ่อนสถิติเรือทดสอบ
+ui-replay-hide_test_ship_stats_tooltip = แสดง NDA แทนความเสียหาย การสังหาร และเรตติ้งของการรบที่ใช้เรือทดสอบ
+ui-replay-show_without_game_data = แสดงรีเพลย์ที่ไม่มีข้อมูลเกม
+ui-replay-show_without_game_data_tooltip = แสดงรายการรีเพลย์จากเวอร์ชันเกมที่ไม่ได้ติดตั้งและไม่อยู่ในแคชข้อมูลเกม จะเปิดรีเพลย์เหล่านี้ไม่ได้จนกว่าจะดาวน์โหลดข้อมูลเกมของเวอร์ชันนั้น
 ui-replay-group_win_rate_all_modes = นับทุกโหมดเกมในอัตราชนะของกลุ่ม
 ui-replay-group_win_rate_all_modes_tooltip = โดยค่าเริ่มต้น หัวข้อกลุ่มจะนับเฉพาะการรบแบบสุ่มและการรบจัดอันดับ เมื่อเปิดใช้ จะนับทุกโหมดเกมและอัตราชนะจะไม่แสดงสี เนื่องจากสีถูกปรับเทียบสำหรับการรบแบบสุ่ม
 ui-replay-select_replay = เลือกรีเพลย์
@@ -373,6 +441,7 @@ ui-replay-drop_hint = วางรีเพลย์ที่นี่เพื�
 ui-replay-scanning = กำลังสแกนรีเพลย์...
 ui-replay-scanning_count = กำลังอ่านรีเพลย์ { $done } จาก { $total }
 ui-replay-no_replays_in = ไม่มีรีเพลย์ใน { $folder }
+ui-replay-listing_failed = ไม่สามารถแสดงรายการรีเพลย์ที่นี่ได้: { $reason }
 ui-replay-drop_folder_hint = วางโฟลเดอร์ลงในหน้าต่างเพื่อแสดงรายการในแท็บของโฟลเดอร์นั้น
 ui-replay-new_tag = ใหม่
 ui-replay-loading_game_data = กำลังโหลดข้อมูลเกม...
@@ -459,6 +528,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = แสดงในตัวจัดการไฟล์
 ui-replay-context-show_replay_controls = แสดงตัวควบคุมรีเพลย์
 ui-replay-context-open_in_game = เปิดในเกม
+ui-replay-open_in_game-game_running = ปิดเกมเพื่อดูรีเพลย์
 ui-replay-context-render_replay = เรนเดอร์รีเพลย์
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = ตั้งเป็นสถิติเซสชัน (รีเพลย์ { $count } รายการ)
@@ -471,8 +541,31 @@ ui-replay-context-render_to_clipboard = { $count ->
     [one] ส่งออกไปยังคลิปบอร์ด
    *[other] ส่งออกรีเพลย์ { $count } รายการไปยังคลิปบอร์ด
 }
+ui-replay-context-generate_stats_card = { $count ->
+    [one] สร้างการ์ดสถิติ
+   *[other] สร้างการ์ดสถิติ ({ $count } รีเพลย์)
+}
+ui-replay-context-share_on_shipbuilds = แชร์รีเพลย์บน ShipBuilds
+
+## ui.replay.share
+ui-replay-share-description = รีเพลย์จะถูกอัปโหลดไปยัง ShipBuilds.com และเรนเดอร์ให้ทุกคนที่มีลิงก์ดูได้ การปิดบังตัวตนจะแทนที่ชื่อผู้เล่นและแท็กแคลน แต่ไม่แทนที่ข้อความในแชต
+ui-replay-share-anonymize = ปิดบังชื่อผู้เล่น
+ui-replay-share-share = แชร์
+ui-replay-share-uploading = กำลังอัปโหลดรีเพลย์ไปยัง ShipBuilds...
+ui-replay-share-link_copied = คัดลอกลิงก์แชร์แล้ว: { $url }
+ui-replay-share-render_failed = ShipBuilds เรนเดอร์รีเพลย์นี้ไม่ได้ อาจยังไม่รองรับเวอร์ชันเกมของรีเพลย์นี้
+ui-replay-share-open = เปิด
+ui-replay-share-too_large = รีเพลย์มีขนาดใหญ่กว่า 10 MiB ที่ ShipBuilds รับได้
+ui-replay-share-unreadable = ShipBuilds อ่านรีเพลย์ไม่ได้: { $reason }
+ui-replay-share-rate_limited = ShipBuilds จำกัดความถี่ในการแชร์รีเพลย์ ลองใหม่อีกครั้งในอีกไม่กี่นาที
+ui-replay-share-queue_full = คิวเรนเดอร์ของ ShipBuilds เต็ม ลองใหม่อีกครั้งในอีก { $seconds } วินาที
+ui-replay-share-queue_full_later = คิวเรนเดอร์ของ ShipBuilds เต็ม ลองใหม่อีกครั้งในอีกสักครู่
+ui-replay-share-failed = แชร์รีเพลย์ไม่ได้: { $error }
 
 ## ui.replay.column
+ui-replay-column-visibility = คอลัมน์ที่แสดง
+ui-replay-column-reset_visibility = รีเซ็ตเป็นคอลัมน์เริ่มต้น
+ui-replay-column-none_visible = ไม่มีคอลัมน์ผู้เล่นที่แสดงอยู่
 ui-replay-column-player_name = ชื่อผู้เล่น
 ui-replay-column-base_xp = Base XP
 ui-replay-column-ship_name = ชื่อเรือ
@@ -544,6 +637,10 @@ ui-replay-group-none = ไม่มี
 ## ui.replay.player
 ui-replay-player-hidden_profile = ผู้เล่นซ่อนโปรไฟล์
 ui-replay-player-never_connected = ผู้เล่นไม่ได้เชื่อมต่อเข้าร่วมการแข่งขัน
+ui-replay-player-disconnected_at = ตัดการเชื่อมต่อ
+ui-replay-player-reconnected_at = เชื่อมต่อใหม่
+ui-replay-player-disconnect_duration = ระยะเวลา
+ui-replay-player-reconnect_unknown = ไม่ได้บันทึก
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = เปิดบิลด์ใน ShipTool
@@ -689,6 +786,51 @@ finish_type-pve_failed = ภารกิจล้มเหลว
 finish_type-score_zero = คะแนนหมด
 finish_type-score_excess = เกินขีดจำกัดคะแนน
 
+# -- Death causes --
+
+## death_cause
+death_cause-unknown = ไม่ทราบ ({ $name })
+death_cause-artillery = ปืนใหญ่หลัก
+death_cause-secondaries = ปืนรอง
+death_cause-torpedo = ตอร์ปิโด
+death_cause-dive_bomber = ระเบิด
+death_cause-aerial_torpedo = ตอร์ปิโดจากอากาศยาน
+death_cause-fire = ไฟไหม้
+death_cause-ramming = การพุ่งชน
+death_cause-terrain = ภูมิประเทศ
+death_cause-flooding = น้ำท่วม
+death_cause-mirror = ความเสียหายต่อทีมที่สะท้อนกลับ
+death_cause-sea_mine = ทุ่นระเบิดทางทะเล
+death_cause-special = พิเศษ
+death_cause-depth_charge = ระเบิดน้ำลึก
+death_cause-aerial_rocket = จรวด
+death_cause-detonation = การระเบิดคลังกระสุน
+death_cause-health = HP หมด
+death_cause-ap_shell = กระสุน AP
+death_cause-he_shell = กระสุน HE
+death_cause-cs_shell = กระสุน SAP
+death_cause-fel = Fel
+death_cause-portal = ประตูมิติ
+death_cause-skip_bombs = ระเบิดสะท้อนน้ำ
+death_cause-sector_wave = คลื่นเซกเตอร์
+death_cause-acid = กรด
+death_cause-laser = เลเซอร์
+death_cause-match = แมตช์
+death_cause-timer = ตัวจับเวลา
+death_cause-aerial_depth_charge = ระเบิดน้ำลึกจากอากาศยาน
+death_cause-event_1 = อาวุธกิจกรรม 1
+death_cause-event_2 = อาวุธกิจกรรม 2
+death_cause-event_3 = อาวุธกิจกรรม 3
+death_cause-event_4 = อาวุธกิจกรรม 4
+death_cause-event_5 = อาวุธกิจกรรม 5
+death_cause-event_6 = อาวุธกิจกรรม 6
+death_cause-missile = ขีปนาวุธ
+
+## ui.replay.kills
+ui-replay-kills-destroyed = เรือที่ทำลาย
+ui-replay-kills-destroyed_by = ถูกทำลายโดย
+ui-replay-kills-destroyed_no_killer = ถูกทำลาย
+
 # -- แท็บสถิติ --
 
 ## ui.stats
@@ -706,6 +848,9 @@ ui-stats-pr = PR:
 ui-stats-mc = MC:
 ui-stats-best_frags = ดีที่สุด: { $ship } (สังหาร { $count } ลำ)
 ui-stats-max_damage = ความเสียหายสูงสุด: { $ship } ({ $damage })
+ui-stats-total_free_xp = Free XP: { $xp }
+ui-stats-total_gross_credits = เครดิตที่ได้รับ: { $credits }
+ui-stats-total_net_credits = เครดิตสุทธิ: { $credits }
 ui-stats-copy_markdown = คัดลอกเป็น Markdown
 ui-stats-copy_image = คัดลอกเป็นรูปภาพ
 ui-stats-copy_image_done = คัดลอกแผนภูมิไปยังคลิปบอร์ดแล้ว
@@ -812,6 +957,120 @@ ui-stats-games_left_out = ไม่นับ { $count } การรบ
 ui-stats-reset_filters = รีเซ็ตตัวกรอง
 ui-stats-reset_filters_tooltip = แสดงทุกการรบ: ไม่มีขีดจำกัด ช่วงวันที่ กองเรือ โหมด หรือเรือและการรบที่ไม่นับ
 
+## ui.stats.card
+ui-stats-card-no_selection = เลือกรีเพลย์สำหรับการ์ดในรายการรีเพลย์ก่อน
+ui-stats-card-no_game_data = ยังอ่านรีเพลย์ไม่ได้จนกว่าข้อมูลเกมจะโหลดเสร็จ
+ui-stats-card-reading = กำลังอ่านการรบสำหรับการ์ดสถิติ: { $done } จาก { $total }
+ui-stats-card-read_failed = อ่านการรบสำหรับการ์ดสถิติไม่ได้: { $reason }
+ui-stats-card-dialog_title = การ์ดสถิติ
+ui-stats-card-title_label = ชื่อเรื่อง
+ui-stats-card-copy = คัดลอกเป็นรูปภาพ
+ui-stats-card-copy_section = คัดลอกส่วนนี้เป็นรูปภาพ
+ui-stats-card-copied = คัดลอกการ์ดสถิติไปยังคลิปบอร์ดแล้ว
+ui-stats-card-copy_failed = คัดลอกการ์ดสถิติไม่ได้: { $reason }
+ui-stats-card-save = บันทึกเป็น PNG
+ui-stats-card-save_title = บันทึกการ์ดสถิติ
+ui-stats-card-saved = บันทึกการ์ดสถิติไปที่ { $path } แล้ว
+ui-stats-card-save_failed = บันทึกการ์ดสถิติไม่ได้: { $reason }
+ui-stats-card-close = ปิด
+ui-stats-card-nothing_shown = เปิดส่วนใดส่วนหนึ่งเพื่อแสดงที่นี่
+ui-stats-card-battles = การรบ
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count } การรบ
+ui-stats-card-section-overview = ภาพรวม
+ui-stats-card-section-endings = การรบจบอย่างไร
+ui-stats-card-section-lengths = ระยะเวลาการรบ
+ui-stats-card-section-players = ผู้เล่น
+ui-stats-card-section-trades = การแลก HP
+ui-stats-card-section-ships = ตามเรือ
+ui-stats-card-section-tiers = ตามระดับ
+ui-stats-card-section-classes = ตามประเภท
+ui-stats-card-section-nations = ตามชาติ
+ui-stats-card-section-maps = ตามแผนที่
+ui-stats-card-section-opponents = แคลนฝ่ายตรงข้าม
+ui-stats-card-section-battles = การรบ
+ui-stats-card-total_battles = การรบ
+ui-stats-card-wins_label = ชนะ
+ui-stats-card-losses_label = แพ้
+ui-stats-card-draws_label = เสมอ
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = ความเสียหายเฉลี่ย
+ui-stats-card-avg_frags = สังหารเฉลี่ย
+ui-stats-card-avg_base_xp = Base XP เฉลี่ย
+ui-stats-card-avg_spotting = ความเสียหายจากการตรวจจับเฉลี่ย
+ui-stats-card-avg_potential = ความเสียหายที่อาจเกิดขึ้นเฉลี่ย
+ui-stats-card-survival_rate = รอดชีวิต
+ui-stats-card-stomps = ชนะขาด
+ui-stats-card-stomps_hint = ชัยชนะที่จบภายใน { $minutes } นาทีหลังเริ่มการรบ
+ui-stats-card-stomped = แพ้ขาด
+ui-stats-card-stomped_hint = ความพ่ายแพ้ที่จบภายใน { $minutes } นาทีหลังเริ่มการรบ
+ui-stats-card-close_wins = ชนะอย่างสูสี
+ui-stats-card-close_losses = แพ้อย่างสูสี
+ui-stats-card-close_hint = ตัดสินด้วยขีดจำกัดคะแนนหรือเวลาโดยทั้งสองทีมมีคะแนนห่างกันไม่เกิน { $points } คะแนน หรือตัดสินด้วยวิธีอื่นขณะเหลือเวลาไม่เกิน { $seconds } วินาที
+ui-stats-card-ending-elimination = ทำลายทีมหนึ่งหมด
+ui-stats-card-ending-points_limit = ถึงขีดจำกัดคะแนน
+ui-stats-card-ending-timeout = คะแนนนำเมื่อหมดเวลา
+ui-stats-card-ending-points_depleted = คะแนนหมด
+ui-stats-card-ending-base_captured = ยึดฐานได้
+ui-stats-card-ending-other = อื่นๆ
+ui-stats-card-ending-unknown = ไม่ทราบ
+ui-stats-card-length_min = สั้นที่สุด
+ui-stats-card-length_median = มัธยฐาน
+ui-stats-card-length_mode = พบบ่อยที่สุด
+ui-stats-card-length_mode_value = { $minute }-{ $next } นาที
+ui-stats-card-length_mode_hint = มี { $count } การรบที่จบในนาทีนี้
+ui-stats-card-length_max = ยาวที่สุด
+ui-stats-card-tier = ระดับ { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = การจบ
+ui-stats-card-column-wins = ชนะ
+ui-stats-card-column-share_of_wins = สัดส่วนของชัยชนะ
+ui-stats-card-column-losses = แพ้
+ui-stats-card-column-share_of_losses = สัดส่วนของความพ่ายแพ้
+ui-stats-card-column-player = ผู้เล่น
+ui-stats-card-column-battles = การรบ
+ui-stats-card-column-recorded = บันทึกไว้
+ui-stats-card-column-avg_damage = ความเสียหายเฉลี่ย
+ui-stats-card-column-avg_spotting = การตรวจจับเฉลี่ย
+ui-stats-card-column-avg_potential = ความเสียหายที่อาจเกิดขึ้นเฉลี่ย
+ui-stats-card-column-hp_dealt = ทำได้ / HP ตนเอง
+ui-stats-card-column-hp_received = ได้รับ / HP ตนเอง
+ui-stats-card-column-enemies_damaged = ศัตรูที่โจมตีโดน
+ui-stats-card-column-target_classes = ความเสียหายตามประเภทเป้าหมาย
+ui-stats-card-column-clan = แคลน
+ui-stats-card-column-result = ผลลัพธ์
+ui-stats-card-column-map = แผนที่
+ui-stats-card-column-ship = เรือ
+ui-stats-card-column-tier = ระดับ
+ui-stats-card-column-class = ประเภท
+ui-stats-card-column-nation = ชาติ
+ui-stats-card-column-length = ระยะเวลา
+ui-stats-card-column-damage = ความเสียหาย
+ui-stats-card-column-win_rate = อัตราชนะ
+ui-stats-card-result_win = ชนะ
+ui-stats-card-result_loss = แพ้
+ui-stats-card-result_draw = เสมอ
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = +อีก { $count }
+ui-stats-card-note_unreported = { $count } การรบมาจากเวอร์ชันที่ไม่มีผลการรบ จึงไม่นับความเสียหาย การสังหาร การตรวจจับ และ XP
+ui-stats-card-note_undecided = { $count } การรบไม่มีผลการรบที่บันทึกไว้
+ui-stats-card-note_no_results = { $count } รีเพลย์ไม่มีผลการรบ (ออกก่อนหรือการรบยังไม่จบ) จึงไม่ถูกนับ
+ui-stats-card-note_missing_build = { $count } รีเพลย์มาจากเวอร์ชันเกมที่ไม่มีข้อมูลเกมที่นี่ จึงไม่ถูกนับ
+ui-stats-card-note_unreadable = อ่าน { $count } รีเพลย์ไม่ได้ จึงไม่ถูกนับ
+ui-stats-card-note_merged = รวมการบันทึกเพิ่มเติมของการรบที่อยู่ในรายการแล้ว { $count } รายการ
+ui-stats-card-note_unmeasured = { $count } การรบไม่มีระยะเวลาที่บันทึกไว้
+ui-stats-card-note_players = ผู้เล่นแต่ละคนที่บันทึกการรบ และเพื่อนร่วมแคลนในทีมเดียวกัน บันทึกไว้ คือจำนวนการรบที่ผู้เล่นบันทึก
+ui-stats-card-note_not_reported = ขีดแสดงถึงตัวเลขที่ผลการรบไม่ได้รายงาน
+ui-stats-card-note_trades = ความเสียหายที่ทำได้และได้รับเป็นจำนวนเท่าของ HP เริ่มต้นของผู้เล่น จากผลการรบ
+ui-stats-card-note_no_targets = ผลการรบไม่มีความเสียหายแยกตามเป้าหมายใน { $count } จาก { $total } การรบของผู้เล่น
+ui-stats-card-note_unnamed_opponents = { $count } การรบไม่มีแคลนฝ่ายตรงข้ามเพียงแคลนเดียว
+
 ## ui.stats.table
 ui-stats-table-min = ต่ำสุด
 ui-stats-table-max = สูงสุด
@@ -835,6 +1094,11 @@ ui-player_tracker-live_no_directory = ตั้งค่าไดเรกทอ
 ui-player_tracker-live_checking = กำลังตรวจสอบการรบที่กำลังดำเนินอยู่...
 ui-player_tracker-live_none = ไม่มีการรบที่กำลังดำเนินอยู่
 ui-player_tracker-live_loading_build = กำลังโหลดข้อมูลเรือของบิลด์นี้ ชื่อและประเภทจะแสดงเมื่อโหลดเสร็จ
+ui-player_tracker-session_matches = แมตช์ในเซสชัน
+ui-player_tracker-session_match_none = เลือกแมตช์ในเซสชัน
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = แมตช์ล่าสุด - { $match_label }
+ui-player_tracker-session_matches_hint = แมตช์จะถูกเก็บไว้จนกว่าคุณจะปิดแอป
 ui-player_tracker-waiting_for_index = กำลังรอดัชนีรีเพลย์
 ui-player_tracker-loading_clans = กำลังโหลดแคลน...
 ui-player_tracker-loading_players = กำลังโหลดผู้เล่น...
@@ -848,6 +1112,15 @@ ui-player_tracker-copy_wg_id = คลิกเพื่อคัดลอก WG 
 ui-player_tracker-copied_wg_id = คัดลอก WG ID { $id } แล้ว
 ui-player_tracker-aliases_hover = รู้จักในชื่ออื่นว่า: { $names }
 ui-player_tracker-notes_hint = หมายเหตุเกี่ยวกับผู้เล่นคนนี้
+ui-player_tracker-nickname_hint = ชื่อเล่นที่แสดงแทนชื่อในเกม
+ui-player_tracker-real_name_hover = ชื่อในเกม: { $name }
+ui-player_tracker-annotation_title = ชื่อเล่นและบันทึกสำหรับ { $name }
+ui-player_tracker-set_nickname = ตั้งชื่อเล่น...
+ui-player_tracker-change_nickname = เปลี่ยนชื่อเล่น...
+ui-player_tracker-clear_nickname = ล้างชื่อเล่น
+ui-player_tracker-add_note = เพิ่มบันทึก...
+ui-player_tracker-edit_note = แก้ไขบันทึก...
+ui-player_tracker-save_annotation = บันทึก
 ui-player_tracker-arena_count = บันทึกไว้ { $count } แมตช์
 ui-player_tracker-last_encountered_exact = พบล่าสุด { $timestamp }
 ui-player_tracker-subtab_clans = แคลน
@@ -865,6 +1138,8 @@ ui-player_tracker-win_rate_ship = เรือ
 ui-player_tracker-view_compact = กระชับ
 ui-player_tracker-view_detailed = ละเอียด
 ui-player_tracker-ship_stats = สถิติเรือ
+ui-player_tracker-stats_mode_random = สถิติการรบแบบสุ่ม
+ui-player_tracker-stats_mode_random_hover = อัตราชนะ จำนวนการรบ ความเสียหาย และตัวเลขของเรือมาจากการรบแบบสุ่มของผู้เล่น ไม่ใช่จากการรบประเภทนี้
 ui-player_tracker-stats_resolving = กำลังอ่านรายชื่อผู้เล่นในแมตช์...
 ui-player_tracker-stats_fetching = กำลังดึงสถิติผู้เล่น...
 ui-player_tracker-stats_unavailable = สถิติไม่พร้อมใช้งาน: { $reason }
@@ -910,6 +1185,8 @@ ui-twitch-possible_name = ชื่อสตรีมที่เป็นไป
 ui-twitch-seen_minutes = พบ: { $minutes } นาทีหลังเริ่มแมตช์
 ui-twitch-click_to_copy = คลิกเพื่อคัดลอก
 ui-twitch-copied = คัดลอก { $name } แล้ว
+ui-twitch-history = พบในแชต Twitch ในการรบก่อนหน้าในชื่อ { $logins }: { $count } การรบ
+ui-twitch-history_not_now = ไม่พบในแชตของการรบนี้
 
 # -- ตัวเรนเดอร์รีเพลย์ --
 
@@ -993,6 +1270,9 @@ ui-renderer-settings-dead_ship_trails = เส้นทางเรือที�
 ui-renderer-settings-buildings = อาคาร
 ui-renderer-settings-capture_points = จุดยึด
 ui-renderer-settings-consumables = อุปกรณ์สิ้นเปลือง
+ui-renderer-settings-submarine_surveillance = การตรวจการณ์ของเรือดำน้ำ
+ui-renderer-settings-submarine_status = แบตเตอรี่และความลึกของเรือดำน้ำ
+ui-renderer-settings-pingers = คลื่นโซนาร์ของเรือดำน้ำ
 ui-renderer-settings-planes = เครื่องบิน
 ui-renderer-settings-smoke = ควัน
 ui-renderer-settings-torpedoes = ตอร์ปิโด
@@ -1031,6 +1311,10 @@ ui-renderer-settings-event_timeline = ไทม์ไลน์เหตุกา
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = กำลังโหลด assets.bin...
 ui-unpacker-load_failed = โหลดไม่สำเร็จ: { $error }
+ui-no_game_dir-title = ยังไม่ได้ตั้งไดเรกทอรีเกม
+ui-no_game_dir-choose = เลือกไดเรกทอรีเกม
+ui-no_game_dir-unpacker = ตั้งไดเรกทอรี World of Warships เพื่อเรียกดูไฟล์ของเกม
+ui-no_game_dir-ships = ตั้งไดเรกทอรี World of Warships เพื่อโหลดเรือ
 ui-unpacker-no_game_data = ไม่มีข้อมูลเกมที่โหลด ตั้งค่าไดเรกทอรี World of Warships ในการตั้งค่า
 ui-unpacker-filter_files = กรองไฟล์...
 ui-unpacker-search_in_files = ค้นหาในไฟล์
@@ -1151,6 +1435,7 @@ ui-armor-angle_bad = มากกว่า 45 องศา
 ui-armor-trajectory_ship = เรือ:
 ui-armor-trajectory_select_ship = เลือกเรือ
 ui-armor-trajectory_ship_tooltip = เลือกเรือที่ให้กระสุนสำหรับวิถีกระสุน
+ui-armor-trajectory_no_ship = เพิ่มเรือในส่วนเรือเพื่อจำลองการยิง
 ui-armor-trajectory_shell = กระสุน:
 ui-armor-trajectory_select_shell = เลือกกระสุน
 ui-armor-trajectory_shell_tooltip = เลือกกระสุนที่ใช้จำลองวิถีกระสุน
@@ -1400,6 +1685,12 @@ ui-search-field-ship = เรือ
 ui-search-field-ship_index = รหัสเรือ
 ui-search-field-nation = ชาติ
 ui-search-field-test_ship = เรือทดสอบ
+ui-search-field-base_credits = เครดิตพื้นฐาน
+ui-search-field-gross_credits = เครดิตที่ได้รับ
+ui-search-field-battle_cost = ค่าใช้จ่ายการรบ
+ui-search-field-net_credits = เครดิตสุทธิ
+ui-search-field-ship_xp = XP เรือ
+ui-search-field-free_xp = Free XP
 ui-search-field-stream_sniper = สตรีมสไนเปอร์
 ui-search-field-sniper_login = บัญชี Twitch ของสไนเปอร์
 
@@ -1497,6 +1788,7 @@ ui-settings-not_set = (ยังไม่ได้ตั้งค่า)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = เซิร์ฟเวอร์ MCP
+ui-settings-panel-local_api = Local API
 ui-settings-panel-open = เปิดการตั้งค่า
 ui-settings-panel-search_placeholder = ค้นหาการตั้งค่า
 ui-settings-panel-count = การตั้งค่า { $count } รายการ
@@ -1509,6 +1801,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = รีเพลย์
 ui-settings-panel-collaboration = การทำงานร่วมกัน
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = ตัวเรนเดอร์รีเพลย์
 ui-settings-panel-language_description = ภาษาของอินเทอร์เฟซ
 ui-settings-panel-data_sharing_description = ข้อมูลที่ส่งไปยัง ShipBuilds.com หลังการรบจัดอันดับและการรบแบบสุ่ม
 ui-settings-panel-code_integrity_description = อนุญาตให้โหลดโค้ดที่ Microsoft ไม่ได้ลงนามเข้าสู่แอปพลิเคชันนี้หรือไม่
@@ -1527,6 +1820,9 @@ ui-settings-panel-show_raw_xp_description = เพิ่มคอลัมน์
 ui-settings-panel-show_observed_damage_description = เพิ่มคอลัมน์ความเสียหายที่สังเกตได้ในตารางผลลัพธ์
 ui-settings-panel-show_entity_id_description = เพิ่มคอลัมน์ ID ของเอนทิตีในตารางผลลัพธ์
 ui-settings-panel-show_heals_description = เพิ่มคอลัมน์การรักษาในตารางผลลัพธ์
+ui-settings-panel-show_damage_dealt_bar_description = วาดแถบประเภทความเสียหายใต้ความเสียหายที่ทำได้ในตารางผู้เล่นของรีเพลย์
+ui-settings-panel-show_damage_received_bar_description = วาดแถบประเภทความเสียหายใต้ความเสียหายที่ได้รับในตารางผู้เล่นของรีเพลย์
+ui-settings-panel-show_nation_flags_description = วาดธงชาติของเรือแต่ละลำในตารางผู้เล่นของรีเพลย์
 ui-settings-panel-auto_export_description = เขียนข้อมูลของการรบแต่ละครั้งลงไฟล์ในรูปแบบและไดเรกทอรีที่เลือก
 ui-settings-panel-display_name_description = ชื่อที่ผู้อื่นในเซสชันมองเห็น
 ui-settings-panel-get_token_description = เปิดหน้าลงชื่อเข้าใช้ที่ออกโทเค็นแชท
@@ -1541,6 +1837,15 @@ ui-settings-licenses-third_party_intro = แอปพลิเคชันนี
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (ไม่มีค่าเริ่มต้นที่บันทึกไว้)
+ui-settings-armor-xray_highlight_description = เมื่อใดที่ไฮไลต์ของชิ้นส่วนที่ชี้เมาส์จะมองทะลุสิ่งที่อยู่ด้านหน้า
+ui-settings-armor-display_defaults = การแสดงผลเริ่มต้น
+ui-settings-armor-display_defaults_description = สิ่งที่แผงดูโมเดลใหม่แสดงเมื่อเปิด การเปลี่ยนค่าเหล่านี้ในตัวดูโมเดลจะบันทึกไว้ที่นี่
+ui-settings-armor-opacity_defaults = ความทึบเริ่มต้น
+ui-settings-armor-opacity_defaults_description = ความทึบของเกราะและแนวน้ำที่แผงดูโมเดลใหม่ใช้เมื่อเปิด
+ui-settings-armor-lighting_defaults_description = แผงดูโมเดลใหม่จะให้แสงตัวเรือหรือไม่ และพรีเซ็ตแสงเริ่มต้น
+ui-settings-armor-hull_all_visible = แสดงตัวเรือทั้งหมด
+ui-settings-armor-armor_all_visible = แสดงเกราะทั้งหมด
+ui-settings-armor-waterline_opacity = ความทึบแนวน้ำ
 
 ## ui.app
 ui-app-status_cache_checking = กำลังตรวจสอบแคชข้อมูลเกม
@@ -1583,6 +1888,7 @@ ui-palette-games_i_died_in = เกมที่ฉันถูกจม
 ui-palette-games_i_won = เกมที่ฉันชนะ
 ui-palette-send_all_replays = ส่งรีเพลย์ทั้งหมดไปยัง ShipBuilds
 ui-palette-send_all_replays_again = ส่งรีเพลย์ทั้งหมดไปยัง ShipBuilds (ไม่สนใจบันทึกการส่ง)
+ui-palette-generate_stats_card = สร้างการ์ดสถิติจากรีเพลย์ที่เลือก
 ui-palette-search_players = ค้นหาผู้เล่น...
 ui-palette-my_matches_in_ship = แมตช์ของฉันด้วยเรือ...
 ui-palette-open_ship_in_armor_viewer = เปิดเรือในตัวดูโมเดล...
@@ -1608,11 +1914,15 @@ ui-replay-hover-map = แผนที่
 ui-replay-hover-mode = โหมด
 ui-replay-hover-blank_mode = ว่าง
 ui-replay-hover-played = เล่นเมื่อ
+ui-replay-hover-stats = สถิติ
 ui-replay-hover-damage = ความเสียหาย
 ui-replay-hover-kills = สังหาร
 ui-replay-hover-result = ผลลัพธ์
 ui-replay-hover-division = กองเรือ
 ui-replay-hover-twitch = แชท Twitch
+ui-replay-hover-gross_credits = เครดิตที่ได้รับ
+ui-replay-hover-battle_cost = ค่าใช้จ่ายการรบ
+ui-replay-hover-net_credits = เครดิตสุทธิ
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = เรนเดอร์เป็นวิดีโอ
@@ -1627,7 +1937,9 @@ ui-replay-renderer-batch_finished = เรนเดอร์แล้ว { $writ
 ui-replay-renderer-batch_all_written = เรนเดอร์แล้ว { $written } รีเพลย์
 ui-replay-renderer-batch_copied = เรนเดอร์แล้ว { $written } รีเพลย์และวางไว้ในคลิปบอร์ด
 ui-replay-renderer-batch_not_copied = เรนเดอร์ไปยัง { $dir } แล้ว แต่คลิปบอร์ดไม่รับ: { $reason }
+ui-replay-renderer-draw_failed = วาดการรบไม่ได้: { $reason }
 ui-replay-renderer-batch_progress = กำลังเรนเดอร์ { $done } จาก { $total }: { $replay }
+ui-replay-renderer-batch_stopped = การเรนเดอร์ไปยัง { $dir } หยุดลงเนื่องจากข้อผิดพลาดภายใน: { $reason }
 ui-replay-renderer-baking = กำลังอ่านรีเพลย์และประมวลผลการรบ...
 ui-replay-renderer-failed = ไม่สามารถเล่นรีเพลย์นี้ได้
 ui-replay-renderer-play = เล่น
@@ -1655,6 +1967,7 @@ ui-renderer-annotations-tool_circle = วงกลม
 ui-renderer-annotations-tool_rectangle = สี่เหลี่ยม
 ui-renderer-annotations-tool_triangle = สามเหลี่ยม
 ui-renderer-annotations-tool_measurement = วัดระยะ
+ui-renderer-annotations-tool_text = ข้อความ
 ui-renderer-annotations-tool_eraser = ยางลบ
 ui-renderer-annotations-action_undo = เลิกทำ
 ui-renderer-annotations-action_multi_select = เลือกหลายรายการ
@@ -1669,6 +1982,11 @@ ui-renderer-annotations-color = สี
 ui-renderer-annotations-custom_ink = สีกำหนดเอง
 ui-renderer-annotations-filled = เติมสี
 ui-renderer-annotations-locked = โฮสต์ล็อกคำอธิบายประกอบไว้
+ui-renderer-annotations-text = คำ
+ui-renderer-annotations-text_hint = พิมพ์ แล้วกด Enter
+ui-renderer-annotations-text_size = ขนาดข้อความ
+ui-renderer-annotations-smaller_text = ข้อความเล็กลง
+ui-renderer-annotations-larger_text = ข้อความใหญ่ขึ้น
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+คลิกที่ตัวเรือเพื่อเพิ่มจุดกระทบ
@@ -1774,6 +2092,7 @@ ui-tactics-clear_drawing = ล้างภาพวาด
 ui-tactics-scan_replays = เติมจุดยึดจากรีเพลย์
 ui-tactics-scan_replays_tooltip = อ่านรีเพลย์เพื่อดึงเลย์เอาต์จุดยึดครองของโหมดที่เล่น
 ui-tactics-scan_needs_game_data = โหลดบิลด์เกมก่อน
+ui-tactics-scan_failed = การอ่านรีเพลย์หยุดลงเนื่องจากข้อผิดพลาดภายใน: { $error }
 ui-tactics-scan_running = กำลังอ่านรีเพลย์...
 ui-tactics-scan_progress = กำลังอ่านรีเพลย์... { $read } / { $total }
 ui-tactics-scan_done = อ่านรีเพลย์ { $total } รายการ พบเลย์เอาต์ใหม่ { $added } รายการ
@@ -2215,6 +2534,18 @@ ui-mcp-status_running = เซิร์ฟเวอร์ MCP ทำงานท
 ui-mcp-status_starting = กำลังเริ่มเซิร์ฟเวอร์ MCP บน { $address }
 ui-mcp-status_failed = เริ่มเซิร์ฟเวอร์ MCP ไม่สำเร็จ คลิกเพื่อลองอีกครั้ง
 ui-mcp-status_stopped = เซิร์ฟเวอร์ MCP หยุดแล้ว คลิกเพื่อเริ่ม
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = เปิดใช้ Local API
+ui-settings-local_api-enabled_description = ให้บริการข้อมูลแมตช์ปัจจุบัน รายละเอียดเรือ คำแปลของเกม และรีเพลย์ที่จัดทำดัชนีแล้ว แก่โปรแกรมบนคอมพิวเตอร์เครื่องนี้ผ่าน HTTP และ WebSocket เมื่อเปิดไว้จะเริ่มทำงานพร้อมโปรแกรม
+ui-settings-local_api-port = พอร์ต
+ui-settings-local_api-port_description = พอร์ต TCP ที่จะรอรับการเชื่อมต่อ มีเพียงคอมพิวเตอร์เครื่องนี้ที่เข้าถึง API ได้
+ui-settings-local_api-docs = เอกสาร API
+ui-settings-local_api-docs_description = Endpoint รูปแบบข้อความ และตัวอย่าง
+
+## ui.local_api
+ui-local_api-started = Local API ทำงานที่ { $url }
+ui-local_api-start_failed = ไม่สามารถเริ่ม Local API: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = เปิดใช้ตัวเปิดเกม

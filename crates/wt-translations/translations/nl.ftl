@@ -207,6 +207,13 @@ stat-survival_rate = Overlevingspercentage
 stat-torpedoes_spotted = Ontdekte torpedo's
 stat-avg_pr = Gem. PR
 stat-avg_prefix = Gem. { $name }
+stat-net_credits = Netto credits
+stat-gross_credits = Verdiende credits
+stat-battle_cost = Gevechtskosten
+stat-base_credits = Basiscredits
+stat-ship_xp = Scheeps-XP
+stat-free_xp = Vrije XP
+stat-commander_xp = Commandant-XP
 
 ## chart
 chart-combined = Gecombineerd
@@ -279,9 +286,13 @@ ui-settings-wows-cache-repair_needed = { $count ->
 }
 
 ## ui.settings.replay
+ui-settings-replay-column_visibility_description = Kies welke spelerskolommen in de resultatentabel van de replay verschijnen. Je kunt ook met de rechtermuisknop op een kolomkop klikken.
 ui-settings-replay-show_raw_xp = Ruwe XP weergeven
 ui-settings-replay-show_entity_id = Entiteits-ID weergeven
 ui-settings-replay-show_observed_damage = Waargenomen schade weergeven
+ui-settings-replay-show_damage_dealt_bar = Balk voor toegebrachte schade tonen
+ui-settings-replay-show_damage_received_bar = Balk voor ontvangen schade tonen
+ui-settings-replay-show_nation_flags = Natievlaggen tonen
 ui-settings-replay-enable_previews = Minimapvoorbeeld tonen bij aanwijzen
 ui-settings-replay-enable_previews_tooltip = Bij het aanwijzen van een replay wordt deze op de achtergrond gelezen en afgespeeld om een doorlopend minimapvoorbeeld op te bouwen. Schakel dit uit bij trage opslag.
 ui-settings-replay-auto_export_data = Automatische gegevensexport
@@ -290,6 +301,35 @@ ui-settings-replay-export_path_missing = De map bestaat niet. Er kunnen geen geg
 ui-settings-replay-index_all_replays = Alle replays indexeren
 ui-settings-replay-show_heals = Reparaties weergeven
 ui-settings-replay-current_path = Huidig replaypad
+ui-settings-replay-hide_test_ship_stats = Statistieken van testschepen verbergen in replaylijst
+ui-settings-replay-hide_test_ship_stats_description = De replaylijst toont NDA in plaats van de cijfers uit gevechten met testschepen
+ui-settings-replay-grouping_description = De replaylijst groeperen op datum, op schip of helemaal niet
+ui-settings-replay-row_elements_description = Welke details elke rij van de replaylijst toont
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = Welke gevechten de sessiestatistieken tellen: de gevechten die je speelt en handmatig toevoegt, of elk gevecht sinds de app is geopend
+ui-settings-stats-card_sections = Onderdelen van statistiekenkaart
+ui-settings-stats-card_sections_description = Welke onderdelen de statistiekenkaart toont en de afbeelding ervan bevat
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = Waarschuwing voor software-codering niet tonen
+ui-settings-renderer-suppress_software_encode_description = Een video-export starten zonder eerst te waarschuwen dat er geen GPU-video-encoder is gevonden
+ui-settings-renderer-layers = Standaardweergave
+ui-settings-renderer-layers_description = Wat een nieuw renderervenster toont. Standaarden opslaan in de renderer schrijft deze ook weg.
+ui-settings-renderer-own_ship_ranges = Bereiken van eigen schip
+ui-settings-renderer-own_ship_ranges_description = De bereikcirkels waarmee het schip van de opnemende speler begint
+ui-settings-renderer-export_timing_description = Een geëxporteerde video in een lengte passen, of het gevecht op een snelheid afspelen
+ui-settings-renderer-codec_description = De videocodec waarmee een export wordt gecodeerd. Automatisch kiest de beste die deze computer kan gebruiken.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = Weergave huidige wedstrijd
+ui-settings-tracker-view_mode_description = Hoeveel van elke speler de spelerslijst van de huidige wedstrijd toont
+ui-settings-tracker-win_rate_mode = Cijfers huidige wedstrijd
+ui-settings-tracker-win_rate_mode_description = Of de cijfers in de spelerslijst het hele account van elke speler beslaan of alleen het schip waarin die speelt
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = Uitvoermap voor uitpakken
+ui-settings-unpacker-output_dir_description = Waar Bronnen uitpakken de uitgepakte bestanden wegschrijft
 
 ## ui.settings.session
 ui-settings-session-display_name = Weergavenaam
@@ -325,6 +365,7 @@ ui-replay-preview_unwalkable = Het gevecht van deze replay kon niet worden verwe
 ui-replay-preview_unknown_version = Deze replay meldt een onleesbare clientversie: { $value }
 ui-replay-preview_no_map = Geen kaartgegevens voor { $value }
 ui-replay-preview_render_failed = Het voorbeeld kon niet worden getekend: { $value }
+ui-replay-preview_panicked = Het voorbeeld is gestopt door een interne fout: { $value }
 ui-replay-incomplete_results = Onvolledige wedstrijdresultaten
 ui-replay-incomplete_results_tooltip = De replay heeft nog geen eindresultaten. Gegevens worden automatisch opnieuw geladen wanneer de wedstrijd eindigt en de eindresultaten aan de replay worden toegevoegd.
 ui-replay-no_chat = Er zijn geen chatberichten verzonden in deze replay
@@ -337,6 +378,28 @@ ui-replay-chat_saved = Chat opgeslagen in { $path }
 ui-replay-chat_save_failed = De chat is niet opgeslagen: { $error }
 ui-replay-team_damage = Teamschade:{" "}
 ui-replay-team_share = { $pct } van het teamtotaal ({ $team })
+ui-replay-economics-premium = Premiumaccount
+ui-replay-economics-premium_none = Geen
+ui-replay-economics-premium_wargaming = Wargaming Premium
+ui-replay-economics-premium_warships = Warships Premium
+ui-replay-economics-base_credits = Basiscredits
+ui-replay-economics-battle_credits = Met premium
+ui-replay-economics-bonuses = Bonussen
+ui-replay-economics-compensation = Compensatie
+ui-replay-economics-penalty = Straf
+ui-replay-economics-gross_credits = Verdiende credits
+ui-replay-economics-service = Onderhoud
+ui-replay-economics-resupply = Munitie en verbruiksartikelen
+ui-replay-economics-camouflage = Camouflage
+ui-replay-economics-signals = Signalen
+ui-replay-economics-economic_bonuses = Economische bonussen
+ui-replay-economics-doubloons = Uitgegeven dubloenen
+ui-replay-economics-battle_cost = Gevechtskosten
+ui-replay-economics-net_credits = Netto credits
+ui-replay-economics-base_xp = Basis XP
+ui-replay-economics-ship_xp = Scheeps-XP
+ui-replay-economics-free_xp = Vrije XP
+ui-replay-economics-commander_xp = Commandant-XP
 ui-replay-hide_my_stats = Mijn testschipstatistieken verbergen
 ui-replay-open_manually = Replaybestand handmatig openen...
 ui-replay-open_directory = Replaymap openen...
@@ -380,6 +443,7 @@ ui-replay-constants_fallback_embedded = De ingebouwde constanten worden gebruikt
 ui-replay-copy_latest_log = Nieuwste logboek naar klembord kopiëren
 ui-replay-load_alt_perspective = Perspectief van ander team laden...
 ui-replay-load_alt_perspective_failed = Samenvoegen van replay mislukt: { $error }
+ui-replay-not_enough_memory = Onvoldoende geheugen om de spelgegevens voor deze replay te laden: { $needed } is nodig en { $available } is beschikbaar. Sluit andere programma's en open de replay opnieuw.
 ui-replay-load_alt_perspective_limit = Dit gevecht wordt al gelezen via { $limit ->
     [one] { $limit } andere opname
    *[other] { $limit } andere opnamen
@@ -405,6 +469,10 @@ ui-replay-autoload_latest = Nieuwste replay automatisch laden
 ui-replay-autoload_latest_tooltip = Een wedstrijd openen zodra het spel klaar is met wegschrijven
 ui-replay-anonymize_names = Spelersnamen anonimiseren
 ui-replay-anonymize_names_tooltip = Gegenereerde namen tonen in plaats van spelersnamen en clantags. Exports behouden de echte namen.
+ui-replay-hide_test_ship_stats = Statistieken van testschepen verbergen
+ui-replay-hide_test_ship_stats_tooltip = NDA tonen in plaats van schade, eliminaties en beoordelingen voor gevechten met een testschip.
+ui-replay-show_without_game_data = Replays zonder spelgegevens tonen
+ui-replay-show_without_game_data_tooltip = Replays tonen van spelversies die niet geïnstalleerd zijn en niet in de spelgegevenscache staan. Ze kunnen pas worden geopend als de spelgegevens van die versie zijn gedownload.
 ui-replay-group_win_rate_all_modes = Alle spelmodi meetellen in het winstpercentage van groepen
 ui-replay-group_win_rate_all_modes_tooltip = Standaard tellen groepskoppen alleen willekeurige en gerangschikte gevechten. Als dit aan staat, tellen alle spelmodi mee en krijgt het winstpercentage geen kleur, omdat de kleuren zijn afgestemd op willekeurige gevechten.
 ui-replay-select_replay = Selecteer een replay
@@ -412,6 +480,7 @@ ui-replay-drop_hint = Sleep hier een replay naartoe om die te openen, of een map
 ui-replay-scanning = Replays scannen...
 ui-replay-scanning_count = Replay { $done } van { $total } lezen
 ui-replay-no_replays_in = Geen replays in { $folder }
+ui-replay-listing_failed = De replays hier konden niet worden weergegeven: { $reason }
 ui-replay-drop_folder_hint = Sleep een map naar het venster om die in een eigen tabblad te tonen
 ui-replay-new_tag = Nieuw
 ui-replay-loading_game_data = Spelgegevens laden...
@@ -501,6 +570,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = Weergeven in Verkenner
 ui-replay-context-show_replay_controls = Replaybediening weergeven
 ui-replay-context-open_in_game = Openen in spel
+ui-replay-open_in_game-game_running = Sluit het spel om een replay te bekijken.
 ui-replay-context-render_replay = Replay renderen
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = { $count ->
@@ -519,8 +589,31 @@ ui-replay-context-render_to_clipboard = { $count ->
     [one] Exporteren naar klembord
    *[other] { $count } replays exporteren naar klembord
 }
+ui-replay-context-generate_stats_card = { $count ->
+    [one] Statistiekenkaart maken
+   *[other] Statistiekenkaart maken ({ $count } replays)
+}
+ui-replay-context-share_on_shipbuilds = Replay delen op ShipBuilds
+
+## ui.replay.share
+ui-replay-share-description = De replay wordt geüpload naar ShipBuilds.com en gerenderd zodat iedereen met de link hem kan bekijken. Anonimiseren vervangt spelersnamen en clantags, maar niet de tekst van chatberichten.
+ui-replay-share-anonymize = Spelersnamen anonimiseren
+ui-replay-share-share = Delen
+ui-replay-share-uploading = Replay uploaden naar ShipBuilds...
+ui-replay-share-link_copied = Deellink gekopieerd: { $url }
+ui-replay-share-render_failed = ShipBuilds kon deze replay niet renderen. De spelversie wordt mogelijk nog niet ondersteund.
+ui-replay-share-open = Openen
+ui-replay-share-too_large = De replay is groter dan de 10 MiB die ShipBuilds accepteert.
+ui-replay-share-unreadable = ShipBuilds kon de replay niet lezen: { $reason }
+ui-replay-share-rate_limited = ShipBuilds beperkt hoe vaak replays kunnen worden gedeeld. Probeer het over een paar minuten opnieuw.
+ui-replay-share-queue_full = De renderwachtrij van ShipBuilds is vol. Probeer het over { $seconds } seconden opnieuw.
+ui-replay-share-queue_full_later = De renderwachtrij van ShipBuilds is vol. Probeer het zo meteen opnieuw.
+ui-replay-share-failed = De replay kon niet worden gedeeld: { $error }
 
 ## ui.replay.column
+ui-replay-column-visibility = Zichtbare kolommen
+ui-replay-column-reset_visibility = Standaardkolommen herstellen
+ui-replay-column-none_visible = Er zijn geen spelerskolommen zichtbaar.
 ui-replay-column-player_name = Spelersnaam
 ui-replay-column-base_xp = Basis XP
 ui-replay-column-ship_name = Scheepsnaam
@@ -604,6 +697,10 @@ ui-replay-group-none = Geen
 ## ui.replay.player
 ui-replay-player-hidden_profile = Speler heeft een verborgen profiel
 ui-replay-player-never_connected = Speler heeft nooit verbinding gemaakt met de wedstrijd
+ui-replay-player-disconnected_at = Verbinding verbroken
+ui-replay-player-reconnected_at = Opnieuw verbonden
+ui-replay-player-disconnect_duration = Duur
+ui-replay-player-reconnect_unknown = Niet vastgelegd
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = Build openen in ShipTool
@@ -770,6 +867,51 @@ finish_type-pve_failed = Missie mislukt
 finish_type-score_zero = Score uitgeput
 finish_type-score_excess = Scorelimiet overschreden
 
+# -- Oorzaken van vernietiging --
+
+## death_cause
+death_cause-unknown = Onbekend ({ $name })
+death_cause-artillery = Hoofdbatterij
+death_cause-secondaries = Secundaire batterij
+death_cause-torpedo = Torpedo's
+death_cause-dive_bomber = Bommen
+death_cause-aerial_torpedo = Luchttorpedo's
+death_cause-fire = Brand
+death_cause-ramming = Rammen
+death_cause-terrain = Terrein
+death_cause-flooding = Overstroming
+death_cause-mirror = Teruggekaatste teamschade
+death_cause-sea_mine = Zeemijn
+death_cause-special = Speciaal
+death_cause-depth_charge = Dieptebommen
+death_cause-aerial_rocket = Raketten
+death_cause-detonation = Detonatie
+death_cause-health = Gezondheidspunten op
+death_cause-ap_shell = AP-granaat
+death_cause-he_shell = HE-granaat
+death_cause-cs_shell = SAP-granaat
+death_cause-fel = Fel
+death_cause-portal = Portaal
+death_cause-skip_bombs = Skipbommen
+death_cause-sector_wave = Sectorgolf
+death_cause-acid = Zuur
+death_cause-laser = Laser
+death_cause-match = Wedstrijd
+death_cause-timer = Timer
+death_cause-aerial_depth_charge = Luchtdieptebommen
+death_cause-event_1 = Evenementwapen 1
+death_cause-event_2 = Evenementwapen 2
+death_cause-event_3 = Evenementwapen 3
+death_cause-event_4 = Evenementwapen 4
+death_cause-event_5 = Evenementwapen 5
+death_cause-event_6 = Evenementwapen 6
+death_cause-missile = Geleide raket
+
+## ui.replay.kills
+ui-replay-kills-destroyed = Vernietigde schepen
+ui-replay-kills-destroyed_by = Vernietigd door
+ui-replay-kills-destroyed_no_killer = Vernietigd
+
 # -- Statistiekentab --
 
 ## ui.stats
@@ -790,6 +932,9 @@ ui-stats-best_frags = Beste: { $ship } ({ $count ->
    *[other] { $count } eliminaties
 })
 ui-stats-max_damage = Max schade: { $ship } ({ $damage })
+ui-stats-total_free_xp = Vrije XP: { $xp }
+ui-stats-total_gross_credits = Verdiende credits: { $credits }
+ui-stats-total_net_credits = Netto credits: { $credits }
 ui-stats-copy_markdown = Kopiëren als Markdown
 ui-stats-copy_image = Kopiëren als afbeelding
 ui-stats-copy_image_done = Grafiek gekopieerd naar klembord
@@ -917,6 +1062,150 @@ ui-stats-games_left_out = { $count ->
 ui-stats-reset_filters = Filters herstellen
 ui-stats-reset_filters_tooltip = Alle spellen tonen: geen limiet, periode, divisie, modus of weggelaten schepen en spellen
 
+## ui.stats.card
+ui-stats-card-no_selection = Selecteer eerst de replays voor de kaart in de replaylijst.
+ui-stats-card-no_game_data = De replays kunnen pas worden gelezen als de spelgegevens zijn geladen.
+ui-stats-card-reading = Gevechten lezen voor de statistiekenkaart: { $done } van { $total }
+ui-stats-card-read_failed = De gevechten voor de statistiekenkaart konden niet worden gelezen: { $reason }
+ui-stats-card-dialog_title = Statistiekenkaart
+ui-stats-card-title_label = Titel
+ui-stats-card-copy = Kopiëren als afbeelding
+ui-stats-card-copy_section = Dit onderdeel kopiëren als afbeelding
+ui-stats-card-copied = Statistiekenkaart gekopieerd naar klembord
+ui-stats-card-copy_failed = De statistiekenkaart kon niet worden gekopieerd: { $reason }
+ui-stats-card-save = Opslaan als PNG
+ui-stats-card-save_title = Statistiekenkaart opslaan
+ui-stats-card-saved = Statistiekenkaart opgeslagen in { $path }
+ui-stats-card-save_failed = De statistiekenkaart kon niet worden opgeslagen: { $reason }
+ui-stats-card-close = Sluiten
+ui-stats-card-nothing_shown = Zet een onderdeel aan om het hier te tonen.
+ui-stats-card-battles = Gevechten
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+    [one] { $count } gevecht
+   *[other] { $count } gevechten
+}
+ui-stats-card-section-overview = Overzicht
+ui-stats-card-section-endings = Hoe gevechten eindigden
+ui-stats-card-section-lengths = Gevechtsduur
+ui-stats-card-section-players = Spelers
+ui-stats-card-section-trades = HP-ruil
+ui-stats-card-section-ships = Per schip
+ui-stats-card-section-tiers = Per tier
+ui-stats-card-section-classes = Per klasse
+ui-stats-card-section-nations = Per natie
+ui-stats-card-section-maps = Per kaart
+ui-stats-card-section-opponents = Tegenstandende clans
+ui-stats-card-section-battles = Gevechten
+ui-stats-card-total_battles = Gevechten
+ui-stats-card-wins_label = Overwinningen
+ui-stats-card-losses_label = Nederlagen
+ui-stats-card-draws_label = Gelijkspel
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = Gem. schade
+ui-stats-card-avg_frags = Gem. eliminaties
+ui-stats-card-avg_base_xp = Gem. basis XP
+ui-stats-card-avg_spotting = Gem. verkenningsschade
+ui-stats-card-avg_potential = Gem. potentiële schade
+ui-stats-card-survival_rate = Overleefd
+ui-stats-card-stomps = Verpletterende winst
+ui-stats-card-stomps_hint = Overwinningen die binnen { $minutes } minuten na de start van het gevecht voorbij waren.
+ui-stats-card-stomped = Verpletterend verlies
+ui-stats-card-stomped_hint = Nederlagen die binnen { $minutes } minuten na de start van het gevecht voorbij waren.
+ui-stats-card-close_wins = Nipte overwinningen
+ui-stats-card-close_losses = Nipte nederlagen
+ui-stats-card-close_hint = Beslist op de puntenlimiet of de klok met hooguit { $points } punten verschil tussen de teams, of op een andere manier beslist met hooguit { $seconds } seconden op de klok.
+ui-stats-card-ending-elimination = Team uitgeschakeld
+ui-stats-card-ending-points_limit = Puntenlimiet bereikt
+ui-stats-card-ending-timeout = Puntenvoorsprong bij tijdslimiet
+ui-stats-card-ending-points_depleted = Punten op
+ui-stats-card-ending-base_captured = Basis veroverd
+ui-stats-card-ending-other = Overig
+ui-stats-card-ending-unknown = Onbekend
+ui-stats-card-length_min = Kortste
+ui-stats-card-length_median = Mediaan
+ui-stats-card-length_mode = Meest voorkomend
+ui-stats-card-length_mode_value = { $minute }-{ $next } min
+ui-stats-card-length_mode_hint = { $count ->
+    [one] { $count } gevecht eindigde in deze minuut.
+   *[other] { $count } gevechten eindigden in deze minuut.
+}
+ui-stats-card-length_max = Langste
+ui-stats-card-tier = Tier { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = Einde
+ui-stats-card-column-wins = Overwinningen
+ui-stats-card-column-share_of_wins = Van overwinningen
+ui-stats-card-column-losses = Nederlagen
+ui-stats-card-column-share_of_losses = Van nederlagen
+ui-stats-card-column-player = Speler
+ui-stats-card-column-battles = Gevechten
+ui-stats-card-column-recorded = Opgenomen
+ui-stats-card-column-avg_damage = Gem. schade
+ui-stats-card-column-avg_spotting = Gem. verkenning
+ui-stats-card-column-avg_potential = Gem. potentieel
+ui-stats-card-column-hp_dealt = Toegebracht / eigen HP
+ui-stats-card-column-hp_received = Ontvangen / eigen HP
+ui-stats-card-column-enemies_damaged = Vijanden geraakt
+ui-stats-card-column-target_classes = Schade per doelklasse
+ui-stats-card-column-clan = Clan
+ui-stats-card-column-result = Resultaat
+ui-stats-card-column-map = Kaart
+ui-stats-card-column-ship = Schip
+ui-stats-card-column-tier = Tier
+ui-stats-card-column-class = Klasse
+ui-stats-card-column-nation = Natie
+ui-stats-card-column-length = Duur
+ui-stats-card-column-damage = Schade
+ui-stats-card-column-win_rate = Winstpercentage
+ui-stats-card-result_win = W
+ui-stats-card-result_loss = V
+ui-stats-card-result_draw = G
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = +{ $count } meer
+ui-stats-card-note_unreported = { $count ->
+    [one] { $count } gevecht komt uit een versie zonder gevechtsresultaten; de schade, eliminaties, verkenning en XP ervan worden niet meegeteld.
+   *[other] { $count } gevechten komen uit een versie zonder gevechtsresultaten; de schade, eliminaties, verkenning en XP ervan worden niet meegeteld.
+}
+ui-stats-card-note_undecided = { $count ->
+    [one] { $count } gevecht heeft geen vastgelegd resultaat.
+   *[other] { $count } gevechten hebben geen vastgelegd resultaat.
+}
+ui-stats-card-note_no_results = { $count ->
+    [one] { $count } replay heeft geen gevechtsresultaten (vroeg verlaten of niet voltooid) en wordt niet meegeteld.
+   *[other] { $count } replays hebben geen gevechtsresultaten (vroeg verlaten of niet voltooid) en worden niet meegeteld.
+}
+ui-stats-card-note_missing_build = { $count ->
+    [one] { $count } replay komt uit een spelversie waarvoor hier geen spelgegevens zijn en wordt niet meegeteld.
+   *[other] { $count } replays komen uit spelversies waarvoor hier geen spelgegevens zijn en worden niet meegeteld.
+}
+ui-stats-card-note_unreadable = { $count ->
+    [one] { $count } replay kon niet worden gelezen en wordt niet meegeteld.
+   *[other] { $count } replays konden niet worden gelezen en worden niet meegeteld.
+}
+ui-stats-card-note_merged = { $count ->
+    [one] { $count } extra opname van een vermeld gevecht is samengevoegd.
+   *[other] { $count } extra opnames van vermelde gevechten zijn samengevoegd.
+}
+ui-stats-card-note_unmeasured = { $count ->
+    [one] { $count } gevecht heeft geen vastgelegde duur.
+   *[other] { $count } gevechten hebben geen vastgelegde duur.
+}
+ui-stats-card-note_players = Elke speler die een gevecht heeft opgenomen, en diens clangenoten in hetzelfde team. Opgenomen telt de gevechten die een speler heeft opgenomen.
+ui-stats-card-note_not_reported = Een streepje geeft een waarde aan die de gevechtsresultaten niet vermeldden.
+ui-stats-card-note_trades = Toegebrachte en ontvangen schade als veelvoud van de eigen start-HP van de speler, uit de gevechtsresultaten.
+ui-stats-card-note_no_targets = Schade per doel ontbrak in de resultaten voor { $count } van { $total } spelersgevechten.
+ui-stats-card-note_unnamed_opponents = { $count ->
+    [one] { $count } gevecht had geen enkele tegenstandende clan.
+   *[other] { $count } gevechten hadden geen enkele tegenstandende clan.
+}
+
 ## ui.stats.table
 ui-stats-table-min = Min
 ui-stats-table-max = Max
@@ -940,6 +1229,11 @@ ui-player_tracker-live_no_directory = Stel de World of Warships-map in om gevech
 ui-player_tracker-live_checking = Controleren op een lopend gevecht...
 ui-player_tracker-live_none = Geen gevecht bezig
 ui-player_tracker-live_loading_build = Scheepsgegevens van deze build laden; namen en klassen worden ingevuld zodra ze binnen zijn.
+ui-player_tracker-session_matches = Sessiewedstrijden
+ui-player_tracker-session_match_none = Kies een sessiewedstrijd
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = Laatste wedstrijd - { $match_label }
+ui-player_tracker-session_matches_hint = Wedstrijden worden bewaard tot je de app sluit.
 ui-player_tracker-waiting_for_index = Wachten op de replayindex
 ui-player_tracker-loading_clans = Clans laden...
 ui-player_tracker-loading_players = Spelers laden...
@@ -953,6 +1247,15 @@ ui-player_tracker-copy_wg_id = Klik om de WG-ID te kopiëren
 ui-player_tracker-copied_wg_id = WG-ID { $id } gekopieerd
 ui-player_tracker-aliases_hover = Ook bekend als: { $names }
 ui-player_tracker-notes_hint = Notities over deze speler
+ui-player_tracker-nickname_hint = Bijnaam die in plaats van de spelnaam wordt getoond
+ui-player_tracker-real_name_hover = Naam in het spel: { $name }
+ui-player_tracker-annotation_title = Bijnaam en notitie voor { $name }
+ui-player_tracker-set_nickname = Bijnaam instellen...
+ui-player_tracker-change_nickname = Bijnaam wijzigen...
+ui-player_tracker-clear_nickname = Bijnaam wissen
+ui-player_tracker-add_note = Notitie toevoegen...
+ui-player_tracker-edit_note = Notitie bewerken...
+ui-player_tracker-save_annotation = Opslaan
 ui-player_tracker-arena_count = { $count ->
     [one] { $count } wedstrijd vastgelegd
    *[other] { $count } wedstrijden vastgelegd
@@ -979,6 +1282,8 @@ ui-player_tracker-win_rate_ship = Schip
 ui-player_tracker-view_compact = Compact
 ui-player_tracker-view_detailed = Gedetailleerd
 ui-player_tracker-ship_stats = Scheepsstatistieken
+ui-player_tracker-stats_mode_random = Statistieken uit willekeurige gevechten
+ui-player_tracker-stats_mode_random_hover = Winstpercentages, gevechten, schade en scheepscijfers komen uit de willekeurige gevechten van de spelers, niet uit gevechten van dit type.
 ui-player_tracker-stats_resolving = De spelerslijst van de wedstrijd lezen...
 ui-player_tracker-stats_fetching = Spelersstatistieken ophalen...
 ui-player_tracker-stats_unavailable = Statistieken niet beschikbaar: { $reason }
@@ -1033,6 +1338,11 @@ ui-twitch-possible_name = Mogelijke streamnaam: { $name }
 ui-twitch-seen_minutes = Gezien: { $minutes } minuten na start wedstrijd
 ui-twitch-click_to_copy = Klik om te kopiëren
 ui-twitch-copied = { $name } gekopieerd
+ui-twitch-history = In eerdere gevechten gezien in Twitch-chat als { $logins }: { $count ->
+    [one] { $count } gevecht
+   *[other] { $count } gevechten
+}
+ui-twitch-history_not_now = Niet gezien in de chat van dit gevecht.
 
 # -- Replayrenderer --
 
@@ -1116,6 +1426,9 @@ ui-renderer-settings-dead_ship_trails = Sporen vernietigde schepen
 ui-renderer-settings-buildings = Gebouwen
 ui-renderer-settings-capture_points = Innamepunten
 ui-renderer-settings-consumables = Verbruiksartikelen
+ui-renderer-settings-submarine_surveillance = Onderzeeërbewaking
+ui-renderer-settings-submarine_status = Batterij en diepte van onderzeeërs
+ui-renderer-settings-pingers = Sonarpings van onderzeeërs
 ui-renderer-settings-planes = Vliegtuigen
 ui-renderer-settings-smoke = Rook
 ui-renderer-settings-torpedoes = Torpedo's
@@ -1154,6 +1467,10 @@ ui-renderer-settings-event_timeline = Evenementtijdlijn
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = Assets.bin laden...
 ui-unpacker-load_failed = Kan niet laden: { $error }
+ui-no_game_dir-title = Spelmap niet ingesteld
+ui-no_game_dir-choose = Spelmap kiezen
+ui-no_game_dir-unpacker = Stel de World of Warships-map in om de bestanden ervan te bekijken.
+ui-no_game_dir-ships = Stel de World of Warships-map in om schepen te laden.
 ui-unpacker-no_game_data = Geen spelgegevens geladen. Stel uw World of Warships-map in bij Instellingen.
 ui-unpacker-filter_files = Bestanden filteren...
 ui-unpacker-search_in_files = Zoeken in bestanden
@@ -1287,6 +1604,7 @@ ui-armor-angle_bad = boven 45 deg
 ui-armor-trajectory_ship = Schip:
 ui-armor-trajectory_select_ship = Schip selecteren
 ui-armor-trajectory_ship_tooltip = Kies het schip dat de granaat voor de baan levert
+ui-armor-trajectory_no_ship = Voeg een schip toe in het onderdeel Schepen om schoten te berekenen
 ui-armor-trajectory_shell = Granaat:
 ui-armor-trajectory_select_shell = Granaat selecteren
 ui-armor-trajectory_shell_tooltip = Kies de granaat die voor banen wordt gebruikt
@@ -1554,6 +1872,12 @@ ui-search-field-ship = Schip
 ui-search-field-ship_index = Scheepsindex
 ui-search-field-nation = Natie
 ui-search-field-test_ship = Testschip
+ui-search-field-base_credits = Basiscredits
+ui-search-field-gross_credits = Verdiende credits
+ui-search-field-battle_cost = Gevechtskosten
+ui-search-field-net_credits = Netto credits
+ui-search-field-ship_xp = Scheeps-XP
+ui-search-field-free_xp = Vrije XP
 ui-search-field-stream_sniper = Streamsniper
 ui-search-field-sniper_login = Twitch-login van sniper
 
@@ -1666,6 +1990,7 @@ ui-settings-not_set = (niet ingesteld)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = MCP-server
+ui-settings-panel-local_api = Lokale API
 ui-settings-panel-open = Instellingen openen
 ui-settings-panel-search_placeholder = Instellingen zoeken
 ui-settings-panel-count = { $count ->
@@ -1681,6 +2006,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = Replays
 ui-settings-panel-collaboration = Samenwerking
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = Replay-renderer
 ui-settings-panel-language_description = Taal van de interface
 ui-settings-panel-data_sharing_description = Wat na gerangschikte en willekeurige gevechten naar ShipBuilds.com wordt verzonden
 ui-settings-panel-code_integrity_description = Of code die Microsoft niet heeft ondertekend in deze toepassing mag worden geladen
@@ -1699,6 +2025,9 @@ ui-settings-panel-show_raw_xp_description = Een kolom met ruwe XP aan de resulta
 ui-settings-panel-show_observed_damage_description = Een kolom met waargenomen schade aan de resultatentabel toevoegen
 ui-settings-panel-show_entity_id_description = Een kolom met entiteit-ID aan de resultatentabel toevoegen
 ui-settings-panel-show_heals_description = Een kolom met genezingen aan de resultatentabel toevoegen
+ui-settings-panel-show_damage_dealt_bar_description = De schadetypebalk onder toegebrachte schade tekenen in de spelerstabel van de replay
+ui-settings-panel-show_damage_received_bar_description = De schadetypebalk onder ontvangen schade tekenen in de spelerstabel van de replay
+ui-settings-panel-show_nation_flags_description = De natievlag van elk schip tekenen in de spelerstabel van de replay
 ui-settings-panel-auto_export_description = De gegevens van elk gevecht naar een bestand in het gekozen formaat en de gekozen map schrijven
 ui-settings-panel-display_name_description = De naam die anderen in een sessie zien
 ui-settings-panel-get_token_description = Een aanmeldpagina openen die een chattoken uitgeeft
@@ -1713,6 +2042,15 @@ ui-settings-licenses-third_party_intro = Deze toepassing bevat de onderstaande c
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (geen opgeslagen standaarden)
+ui-settings-armor-xray_highlight_description = Wanneer de markering van een aangewezen onderdeel door wat ervoor ligt heen zichtbaar is
+ui-settings-armor-display_defaults = Standaardweergave
+ui-settings-armor-display_defaults_description = Waarmee een nieuw Modelweergave-paneel opent. Wijzigingen in de Modelweergave worden hier opgeslagen.
+ui-settings-armor-opacity_defaults = Standaarddekking
+ui-settings-armor-opacity_defaults_description = De dekking van pantser en waterlijn waarmee een nieuw Modelweergave-paneel opent
+ui-settings-armor-lighting_defaults_description = Of een nieuw Modelweergave-paneel de romp belicht, en met welke voorinstelling de belichting begint
+ui-settings-armor-hull_all_visible = Hele romp tonen
+ui-settings-armor-armor_all_visible = Al het pantser tonen
+ui-settings-armor-waterline_opacity = Dekking van waterlijn
 
 ## ui.app
 ui-app-status_cache_checking = Spelgegevenscache controleren
@@ -1773,6 +2111,7 @@ ui-palette-games_i_died_in = Spellen waarin ik ben vernietigd
 ui-palette-games_i_won = Spellen die ik heb gewonnen
 ui-palette-send_all_replays = Alle replays naar ShipBuilds sturen
 ui-palette-send_all_replays_again = Alle replays naar ShipBuilds sturen (register negeren)
+ui-palette-generate_stats_card = Statistiekenkaart maken van geselecteerde replays
 ui-palette-search_players = Spelers zoeken...
 ui-palette-my_matches_in_ship = Mijn wedstrijden in schip...
 ui-palette-open_ship_in_armor_viewer = Schip openen in Modelweergave...
@@ -1801,11 +2140,15 @@ ui-replay-hover-map = Kaart
 ui-replay-hover-mode = Modus
 ui-replay-hover-blank_mode = Leeg
 ui-replay-hover-played = Gespeeld
+ui-replay-hover-stats = Statistieken
 ui-replay-hover-damage = Schade
 ui-replay-hover-kills = Eliminaties
 ui-replay-hover-result = Resultaat
 ui-replay-hover-division = Divisie
 ui-replay-hover-twitch = Twitch-chat
+ui-replay-hover-gross_credits = Verdiende credits
+ui-replay-hover-battle_cost = Gevechtskosten
+ui-replay-hover-net_credits = Netto credits
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = Renderen naar video
@@ -1835,7 +2178,9 @@ ui-replay-renderer-batch_copied = { $written ->
    *[other] { $written } replays gerenderd en op het klembord gezet
 }
 ui-replay-renderer-batch_not_copied = Gerenderd in { $dir }, maar het klembord weigerde ze: { $reason }
+ui-replay-renderer-draw_failed = Het gevecht kon niet worden getekend: { $reason }
 ui-replay-renderer-batch_progress = Renderen { $done } van { $total }: { $replay }
+ui-replay-renderer-batch_stopped = Renderen naar { $dir } is gestopt door een interne fout: { $reason }
 ui-replay-renderer-baking = Replay lezen en gevecht doorlopen...
 ui-replay-renderer-failed = Deze replay kon niet worden afgespeeld
 ui-replay-renderer-play = Afspelen
@@ -1863,6 +2208,7 @@ ui-renderer-annotations-tool_circle = Cirkel
 ui-renderer-annotations-tool_rectangle = Rechthoek
 ui-renderer-annotations-tool_triangle = Driehoek
 ui-renderer-annotations-tool_measurement = Meten
+ui-renderer-annotations-tool_text = Tekst
 ui-renderer-annotations-tool_eraser = Gum
 ui-renderer-annotations-action_undo = Ongedaan maken
 ui-renderer-annotations-action_multi_select = Meervoudige selectie
@@ -1877,6 +2223,11 @@ ui-renderer-annotations-color = Kleur
 ui-renderer-annotations-custom_ink = Aangepaste kleur
 ui-renderer-annotations-filled = Gevuld
 ui-renderer-annotations-locked = Annotaties vergrendeld door de host
+ui-renderer-annotations-text = Woorden
+ui-renderer-annotations-text_hint = Typ en druk dan op Enter
+ui-renderer-annotations-text_size = Tekstgrootte
+ui-renderer-annotations-smaller_text = Kleinere tekst
+ui-renderer-annotations-larger_text = Grotere tekst
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+klik op de romp om een inslagpunt toe te voegen
@@ -2000,6 +2351,7 @@ ui-tactics-clear_drawing = Tekening wissen
 ui-tactics-scan_replays = Innamepunten vullen vanuit replays
 ui-tactics-scan_replays_tooltip = De replays lezen voor de indeling van innamepunten van de modi waarin ze zijn gespeeld
 ui-tactics-scan_needs_game_data = Laad eerst een spelbuild
+ui-tactics-scan_failed = Het lezen van de replays is gestopt door een interne fout: { $error }
 ui-tactics-scan_running = Replays lezen...
 ui-tactics-scan_progress = Replays lezen... { $read } / { $total }
 ui-tactics-scan_done = { $total ->
@@ -2501,6 +2853,18 @@ ui-mcp-status_running = MCP-server actief op { $url }. Klik om te stoppen.
 ui-mcp-status_starting = MCP-server start op { $address }
 ui-mcp-status_failed = MCP-server kon niet starten. Klik om opnieuw te proberen.
 ui-mcp-status_stopped = MCP-server gestopt. Klik om te starten.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = Lokale API inschakelen
+ui-settings-local_api-enabled_description = Stelt de huidige wedstrijd, scheepsgegevens, spelvertalingen en geïndexeerde replays via HTTP en WebSocket beschikbaar voor programma's op deze computer. Start met het programma zolang dit aan staat.
+ui-settings-local_api-port = Poort
+ui-settings-local_api-port_description = TCP-poort om op te luisteren. Alleen deze computer kan de API bereiken.
+ui-settings-local_api-docs = API-documentatie
+ui-settings-local_api-docs_description = Endpoints, berichtformaten en voorbeelden.
+
+## ui.local_api
+ui-local_api-started = Lokale API actief op { $url }
+ui-local_api-start_failed = Kan de lokale API niet starten: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = Spellauncher inschakelen

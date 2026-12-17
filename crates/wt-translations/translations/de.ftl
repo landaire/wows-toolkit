@@ -207,6 +207,13 @@ stat-survival_rate = Überlebensrate
 stat-torpedoes_spotted = Entdeckte Torpedos
 stat-avg_pr = Durchschn. PR
 stat-avg_prefix = Durchschn. { $name }
+stat-net_credits = Netto-Credits
+stat-gross_credits = Verdiente Credits
+stat-battle_cost = Gefechtskosten
+stat-base_credits = Basis-Credits
+stat-ship_xp = Schiffs-XP
+stat-free_xp = Freie XP
+stat-commander_xp = Kommandanten-XP
 
 ## chart
 chart-combined = Kombiniert
@@ -279,9 +286,13 @@ ui-settings-wows-cache-repair_needed = { $count ->
 }
 
 ## ui.settings.replay
+ui-settings-replay-column_visibility_description = Wähle, welche Spielerspalten in der Ergebnistabelle des Replays erscheinen. Du kannst auch auf eine beliebige Spaltenüberschrift rechtsklicken.
 ui-settings-replay-show_raw_xp = Roh-XP anzeigen
 ui-settings-replay-show_entity_id = Entity-ID anzeigen
 ui-settings-replay-show_observed_damage = Beobachteten Schaden anzeigen
+ui-settings-replay-show_damage_dealt_bar = Balken für verursachten Schaden anzeigen
+ui-settings-replay-show_damage_received_bar = Balken für erhaltenen Schaden anzeigen
+ui-settings-replay-show_nation_flags = Nationalflaggen anzeigen
 ui-settings-replay-enable_previews = Minimap-Vorschau beim Überfahren anzeigen
 ui-settings-replay-enable_previews_tooltip = Beim Überfahren eines Replays wird dieses im Hintergrund gelesen und abgespielt, um eine sich wiederholende Minimap-Vorschau zu erzeugen. Auf langsamen Datenträgern besser deaktivieren.
 ui-settings-replay-auto_export_data = Daten automatisch exportieren
@@ -290,6 +301,35 @@ ui-settings-replay-export_path_missing = Das Verzeichnis existiert nicht. Es kö
 ui-settings-replay-index_all_replays = Alle Replays indexieren
 ui-settings-replay-show_heals = Heals anzeigen
 ui-settings-replay-current_path = Aktueller Replay-Pfad
+ui-settings-replay-hide_test_ship_stats = Statistiken von Testschiffen in der Replay-Liste ausblenden
+ui-settings-replay-hide_test_ship_stats_description = Die Replay-Liste zeigt NDA anstelle der Werte aus Gefechten mit Testschiffen
+ui-settings-replay-grouping_description = Die Replay-Liste nach Datum, nach Schiff oder gar nicht gruppieren
+ui-settings-replay-row_elements_description = Welche Details jede Zeile der Replay-Liste zeigt
+
+## ui.settings.stats
+ui-settings-stats-session_scope_description = Welche Gefechte die Sitzungsstatistik zählt: die, die du spielst und von Hand hinzufügst, oder jedes Gefecht seit Programmstart
+ui-settings-stats-card_sections = Abschnitte der Statistikkarte
+ui-settings-stats-card_sections_description = Welche Abschnitte die Statistikkarte zeigt und ihr Bild enthält
+
+## ui.settings.renderer
+ui-settings-renderer-suppress_software_encode = Warnung zur Software-Kodierung nicht anzeigen
+ui-settings-renderer-suppress_software_encode_description = Einen Videoexport starten, ohne vorher zu warnen, dass kein GPU-Video-Encoder gefunden wurde
+ui-settings-renderer-layers = Anzeige-Standardwerte
+ui-settings-renderer-layers_description = Was ein neues Renderer-Fenster anzeigt. „Standardwerte speichern“ im Renderer schreibt diese ebenfalls.
+ui-settings-renderer-own_ship_ranges = Reichweiten des eigenen Schiffs
+ui-settings-renderer-own_ship_ranges_description = Die Reichweitenkreise, mit denen das Schiff des aufnehmenden Spielers startet
+ui-settings-renderer-export_timing_description = Ein exportiertes Video an eine Länge anpassen oder das Gefecht mit einer Geschwindigkeit abspielen
+ui-settings-renderer-codec_description = Der Video-Codec, mit dem ein Export kodiert wird. Automatisch wählt den besten, den dieser Rechner nutzen kann.
+
+## ui.settings.tracker
+ui-settings-tracker-view_mode = Ansicht „Aktuelles Gefecht“
+ui-settings-tracker-view_mode_description = Wie viel von jedem Spieler die Aufstellung im aktuellen Gefecht zeigt
+ui-settings-tracker-win_rate_mode = Werte „Aktuelles Gefecht“
+ui-settings-tracker-win_rate_mode_description = Ob die Werte der Aufstellung das gesamte Konto jedes Spielers abdecken oder nur das Schiff, in dem er sitzt
+
+## ui.settings.unpacker
+ui-settings-unpacker-output_dir = Ausgabeverzeichnis für Extraktion
+ui-settings-unpacker-output_dir_description = Wohin der Ressourcen-Entpacker extrahierte Dateien schreibt
 
 ## ui.settings.session
 ui-settings-session-display_name = Anzeigename
@@ -325,6 +365,7 @@ ui-replay-preview_unwalkable = Das Gefecht dieses Replays konnte nicht verarbeit
 ui-replay-preview_unknown_version = Dieses Replay meldet eine unlesbare Client-Version: { $value }
 ui-replay-preview_no_map = Keine Kartendaten für { $value }
 ui-replay-preview_render_failed = Die Vorschau konnte nicht gezeichnet werden: { $value }
+ui-replay-preview_panicked = Die Vorschau wurde durch einen internen Fehler gestoppt: { $value }
 ui-replay-incomplete_results = Unvollständige Kampfergebnisse
 ui-replay-incomplete_results_tooltip = Das Replay hat noch keine Endkampfergebnisse. Die Daten werden automatisch neu geladen, wenn das Gefecht endet und die Endergebnisse dem Replay hinzugefügt werden.
 ui-replay-no_chat = In diesem Replay wurden keine Chatnachrichten gesendet
@@ -337,6 +378,28 @@ ui-replay-chat_saved = Chat gespeichert unter { $path }
 ui-replay-chat_save_failed = Der Chat wurde nicht gespeichert: { $error }
 ui-replay-team_damage = Teamschaden:{" "}
 ui-replay-team_share = { $pct } der Teamsumme ({ $team })
+ui-replay-economics-premium = Premium-Account
+ui-replay-economics-premium_none = Keiner
+ui-replay-economics-premium_wargaming = Wargaming Premium
+ui-replay-economics-premium_warships = Warships Premium
+ui-replay-economics-base_credits = Basis-Credits
+ui-replay-economics-battle_credits = Mit Premium
+ui-replay-economics-bonuses = Boni
+ui-replay-economics-compensation = Entschädigung
+ui-replay-economics-penalty = Strafe
+ui-replay-economics-gross_credits = Verdiente Credits
+ui-replay-economics-service = Wartung
+ui-replay-economics-resupply = Munition und Verbrauchsgüter
+ui-replay-economics-camouflage = Tarnung
+ui-replay-economics-signals = Signale
+ui-replay-economics-economic_bonuses = Wirtschaftsboni
+ui-replay-economics-doubloons = Ausgegebene Dublonen
+ui-replay-economics-battle_cost = Gefechtskosten
+ui-replay-economics-net_credits = Netto-Credits
+ui-replay-economics-base_xp = Basis-XP
+ui-replay-economics-ship_xp = Schiffs-XP
+ui-replay-economics-free_xp = Freie XP
+ui-replay-economics-commander_xp = Kommandanten-XP
 ui-replay-hide_my_stats = Meine Testschiff-Statistiken ausblenden
 ui-replay-open_manually = Replay-Datei manuell öffnen...
 ui-replay-open_directory = Replay-Verzeichnis öffnen...
@@ -380,6 +443,7 @@ ui-replay-constants_fallback_embedded = Die integrierten Konstanten werden verwe
 ui-replay-copy_latest_log = Neuestes Protokoll in die Zwischenablage kopieren
 ui-replay-load_alt_perspective = Perspektive des anderen Teams laden...
 ui-replay-load_alt_perspective_failed = Replay konnte nicht zusammengeführt werden: { $error }
+ui-replay-not_enough_memory = Nicht genug Arbeitsspeicher, um die Spieldaten für dieses Replay zu laden: { $needed } werden benötigt, { $available } sind verfügbar. Schließe andere Programme und öffne das Replay erneut.
 ui-replay-load_alt_perspective_limit = Dieses Gefecht wird bereits über { $limit ->
     [one] { $limit } weitere Aufzeichnung
    *[other] { $limit } weitere Aufzeichnungen
@@ -405,6 +469,10 @@ ui-replay-autoload_latest = Neuestes Replay automatisch laden
 ui-replay-autoload_latest_tooltip = Ein Gefecht öffnen, sobald das Spiel es fertig geschrieben hat
 ui-replay-anonymize_names = Spielernamen anonymisieren
 ui-replay-anonymize_names_tooltip = Erzeugte Namen statt Spielernamen und Clan-Tags anzeigen. Exporte behalten die echten Namen.
+ui-replay-hide_test_ship_stats = Statistiken von Testschiffen ausblenden
+ui-replay-hide_test_ship_stats_tooltip = NDA anstelle von Schaden, Abschüssen und Bewertungen für Gefechte mit einem Testschiff anzeigen.
+ui-replay-show_without_game_data = Replays ohne Spieldaten anzeigen
+ui-replay-show_without_game_data_tooltip = Replays von Spielversionen auflisten, die weder installiert noch im Spieldaten-Cache sind. Sie können erst geöffnet werden, wenn die Spieldaten dieser Version heruntergeladen wurden.
 ui-replay-group_win_rate_all_modes = Alle Spielmodi in die Siegrate der Gruppen einbeziehen
 ui-replay-group_win_rate_all_modes_tooltip = Standardmäßig zählen Gruppenüberschriften nur Zufalls- und Ranglistengefechte. Ist dies aktiviert, zählen alle Spielmodi und die Siegrate wird nicht eingefärbt, da die Farben auf Zufallsgefechte abgestimmt sind.
 ui-replay-select_replay = Replay auswählen
@@ -412,6 +480,7 @@ ui-replay-drop_hint = Ziehen Sie ein Replay hierher, um es zu öffnen, oder eine
 ui-replay-scanning = Replays werden durchsucht...
 ui-replay-scanning_count = Lese Replay { $done } von { $total }
 ui-replay-no_replays_in = Keine Replays in { $folder }
+ui-replay-listing_failed = Die Replays hier konnten nicht aufgelistet werden: { $reason }
 ui-replay-drop_folder_hint = Ziehen Sie einen Ordner in das Fenster, um ihn in einem eigenen Tab aufzulisten
 ui-replay-new_tag = Neu
 ui-replay-loading_game_data = Spieldaten werden geladen...
@@ -501,6 +570,7 @@ ui-replay-context-copy_paths = { $count ->
 ui-replay-context-show_in_explorer = Im Datei-Explorer anzeigen
 ui-replay-context-show_replay_controls = Replay-Steuerung anzeigen
 ui-replay-context-open_in_game = Im Spiel öffnen
+ui-replay-open_in_game-game_running = Schließe das Spiel, um ein Replay anzusehen.
 ui-replay-context-render_replay = Replay rendern
 ui-replay-render = { ui-replay-context-render_replay }
 ui-replay-context-set_session_stats = { $count ->
@@ -519,8 +589,31 @@ ui-replay-context-render_to_clipboard = { $count ->
     [one] In Zwischenablage rendern
    *[other] { $count } Replays in Zwischenablage rendern
 }
+ui-replay-context-generate_stats_card = { $count ->
+    [one] Statistikkarte erstellen
+   *[other] Statistikkarte erstellen ({ $count } Replays)
+}
+ui-replay-context-share_on_shipbuilds = Replay auf ShipBuilds teilen
+
+## ui.replay.share
+ui-replay-share-description = Das Replay wird auf ShipBuilds.com hochgeladen und für alle mit dem Link zum Ansehen gerendert. Das Anonymisieren ersetzt Spielernamen und Clan-Tags, aber nicht den Text von Chatnachrichten.
+ui-replay-share-anonymize = Spielernamen anonymisieren
+ui-replay-share-share = Teilen
+ui-replay-share-uploading = Replay wird auf ShipBuilds hochgeladen...
+ui-replay-share-link_copied = Freigabelink kopiert: { $url }
+ui-replay-share-render_failed = ShipBuilds konnte dieses Replay nicht rendern. Seine Spielversion wird möglicherweise noch nicht unterstützt.
+ui-replay-share-open = Öffnen
+ui-replay-share-too_large = Das Replay ist größer als die 10 MiB, die ShipBuilds annimmt.
+ui-replay-share-unreadable = ShipBuilds konnte das Replay nicht lesen: { $reason }
+ui-replay-share-rate_limited = ShipBuilds begrenzt, wie oft Replays geteilt werden können. Versuche es in ein paar Minuten erneut.
+ui-replay-share-queue_full = Die Render-Warteschlange von ShipBuilds ist voll. Versuche es in { $seconds } Sekunden erneut.
+ui-replay-share-queue_full_later = Die Render-Warteschlange von ShipBuilds ist voll. Versuche es gleich erneut.
+ui-replay-share-failed = Das Replay konnte nicht geteilt werden: { $error }
 
 ## ui.replay.column
+ui-replay-column-visibility = Sichtbare Spalten
+ui-replay-column-reset_visibility = Auf Standardspalten zurücksetzen
+ui-replay-column-none_visible = Keine Spielerspalten sind sichtbar.
 ui-replay-column-player_name = Spielername
 ui-replay-column-base_xp = Basis-XP
 ui-replay-column-ship_name = Schiffsname
@@ -604,6 +697,10 @@ ui-replay-group-none = Keine
 ## ui.replay.player
 ui-replay-player-hidden_profile = Spieler hat ein verstecktes Profil
 ui-replay-player-never_connected = Spieler hat sich nie mit dem Gefecht verbunden
+ui-replay-player-disconnected_at = Verbindungsabbruch
+ui-replay-player-reconnected_at = Wiederverbindung
+ui-replay-player-disconnect_duration = Dauer
+ui-replay-player-reconnect_unknown = Nicht aufgezeichnet
 
 ## ui.replay.build
 ui-replay-build-open_shiptool = Build in ShipTool öffnen
@@ -770,6 +867,51 @@ finish_type-pve_failed = Mission fehlgeschlagen
 finish_type-score_zero = Punkte aufgebraucht
 finish_type-score_excess = Punktelimit überschritten
 
+# -- Zerstörungsursachen --
+
+## death_cause
+death_cause-unknown = Unbekannt ({ $name })
+death_cause-artillery = Hauptbatterie
+death_cause-secondaries = Sekundärbatterie
+death_cause-torpedo = Torpedos
+death_cause-dive_bomber = Bomben
+death_cause-aerial_torpedo = Lufttorpedos
+death_cause-fire = Brand
+death_cause-ramming = Rammen
+death_cause-terrain = Gelände
+death_cause-flooding = Flutung
+death_cause-mirror = Reflektierter Teamschaden
+death_cause-sea_mine = Seemine
+death_cause-special = Spezial
+death_cause-depth_charge = Wasserbomben
+death_cause-aerial_rocket = Raketen
+death_cause-detonation = Detonation
+death_cause-health = Trefferpunkte aufgebraucht
+death_cause-ap_shell = AP-Granate
+death_cause-he_shell = HE-Granate
+death_cause-cs_shell = SAP-Granate
+death_cause-fel = Fel
+death_cause-portal = Portal
+death_cause-skip_bombs = Skip-Bomben
+death_cause-sector_wave = Sektorwelle
+death_cause-acid = Säure
+death_cause-laser = Laser
+death_cause-match = Gefecht
+death_cause-timer = Timer
+death_cause-aerial_depth_charge = Luft-Wasserbomben
+death_cause-event_1 = Event-Waffe 1
+death_cause-event_2 = Event-Waffe 2
+death_cause-event_3 = Event-Waffe 3
+death_cause-event_4 = Event-Waffe 4
+death_cause-event_5 = Event-Waffe 5
+death_cause-event_6 = Event-Waffe 6
+death_cause-missile = Flugkörper
+
+## ui.replay.kills
+ui-replay-kills-destroyed = Zerstörte Schiffe
+ui-replay-kills-destroyed_by = Zerstört durch
+ui-replay-kills-destroyed_no_killer = Zerstört
+
 # -- Statistik-Tab --
 
 ## ui.stats
@@ -790,6 +932,9 @@ ui-stats-best_frags = Beste: { $ship } ({ $count ->
    *[other] { $count } Abschüsse
 })
 ui-stats-max_damage = Max. Schaden: { $ship } ({ $damage })
+ui-stats-total_free_xp = Freie XP: { $xp }
+ui-stats-total_gross_credits = Verdiente Credits: { $credits }
+ui-stats-total_net_credits = Netto-Credits: { $credits }
 ui-stats-copy_markdown = Als Markdown kopieren
 ui-stats-copy_image = Als Bild kopieren
 ui-stats-copy_image_done = Diagramm in die Zwischenablage kopiert
@@ -917,6 +1062,150 @@ ui-stats-games_left_out = { $count ->
 ui-stats-reset_filters = Filter zurücksetzen
 ui-stats-reset_filters_tooltip = Alle Spiele anzeigen: kein Limit, Zeitraum, Division, Modus oder ausgeschlossene Schiffe und Spiele
 
+## ui.stats.card
+ui-stats-card-no_selection = Wähle zuerst die Replays für die Karte in der Replay-Liste aus.
+ui-stats-card-no_game_data = Die Replays können erst gelesen werden, wenn die Spieldaten geladen sind.
+ui-stats-card-reading = Gefechte für die Statistikkarte werden gelesen: { $done } von { $total }
+ui-stats-card-read_failed = Die Gefechte für die Statistikkarte konnten nicht gelesen werden: { $reason }
+ui-stats-card-dialog_title = Statistikkarte
+ui-stats-card-title_label = Titel
+ui-stats-card-copy = Als Bild kopieren
+ui-stats-card-copy_section = Diesen Abschnitt als Bild kopieren
+ui-stats-card-copied = Statistikkarte in die Zwischenablage kopiert
+ui-stats-card-copy_failed = Die Statistikkarte konnte nicht kopiert werden: { $reason }
+ui-stats-card-save = Als PNG speichern
+ui-stats-card-save_title = Statistikkarte speichern
+ui-stats-card-saved = Statistikkarte gespeichert unter { $path }
+ui-stats-card-save_failed = Die Statistikkarte konnte nicht gespeichert werden: { $reason }
+ui-stats-card-close = Schließen
+ui-stats-card-nothing_shown = Aktiviere einen Abschnitt, um ihn hier anzuzeigen.
+ui-stats-card-battles = Gefechte
+ui-stats-card-default_title = { $kind } { $dates }
+ui-stats-card-date_range = { $first } - { $last }
+ui-stats-card-battle_count = { $count ->
+    [one] { $count } Gefecht
+   *[other] { $count } Gefechte
+}
+ui-stats-card-section-overview = Übersicht
+ui-stats-card-section-endings = Wie Gefechte endeten
+ui-stats-card-section-lengths = Gefechtsdauer
+ui-stats-card-section-players = Spieler
+ui-stats-card-section-trades = HP-Abtausch
+ui-stats-card-section-ships = Nach Schiff
+ui-stats-card-section-tiers = Nach Stufe
+ui-stats-card-section-classes = Nach Klasse
+ui-stats-card-section-nations = Nach Nation
+ui-stats-card-section-maps = Nach Karte
+ui-stats-card-section-opponents = Gegnerische Clans
+ui-stats-card-section-battles = Gefechte
+ui-stats-card-total_battles = Gefechte
+ui-stats-card-wins_label = Siege
+ui-stats-card-losses_label = Niederlagen
+ui-stats-card-draws_label = Unentschieden
+ui-stats-card-count_share = { $count } ({ $share })
+ui-stats-card-avg_damage = Durchschn. Schaden
+ui-stats-card-avg_frags = Durchschn. Abschüsse
+ui-stats-card-avg_base_xp = Durchschn. Basis-XP
+ui-stats-card-avg_spotting = Durchschn. Aufklärungsschaden
+ui-stats-card-avg_potential = Durchschn. potenzieller Schaden
+ui-stats-card-survival_rate = Überlebt
+ui-stats-card-stomps = Kantersiege
+ui-stats-card-stomps_hint = Siege, die innerhalb von { $minutes } Minuten nach Gefechtsbeginn vorbei waren.
+ui-stats-card-stomped = Kanterniederlagen
+ui-stats-card-stomped_hint = Niederlagen, die innerhalb von { $minutes } Minuten nach Gefechtsbeginn vorbei waren.
+ui-stats-card-close_wins = Knappe Siege
+ui-stats-card-close_losses = Knappe Niederlagen
+ui-stats-card-close_hint = Durch das Punktelimit oder die Zeit entschieden, mit höchstens { $points } Punkten Abstand zwischen den Teams, oder anders entschieden mit höchstens { $seconds } Sekunden Restzeit.
+ui-stats-card-ending-elimination = Ein Team vernichtet
+ui-stats-card-ending-points_limit = Punktelimit erreicht
+ui-stats-card-ending-timeout = Punktevorsprung bei Zeitablauf
+ui-stats-card-ending-points_depleted = Punkte aufgebraucht
+ui-stats-card-ending-base_captured = Basis erobert
+ui-stats-card-ending-other = Andere
+ui-stats-card-ending-unknown = Unbekannt
+ui-stats-card-length_min = Kürzestes
+ui-stats-card-length_median = Median
+ui-stats-card-length_mode = Am häufigsten
+ui-stats-card-length_mode_value = { $minute }-{ $next } Min.
+ui-stats-card-length_mode_hint = { $count ->
+    [one] { $count } Gefecht endete in dieser Minute.
+   *[other] { $count } Gefechte endeten in dieser Minute.
+}
+ui-stats-card-length_max = Längstes
+ui-stats-card-tier = Stufe { $tier }
+ui-stats-card-hp_ratio = { $ratio }x
+ui-stats-card-column-ending = Ende
+ui-stats-card-column-wins = Siege
+ui-stats-card-column-share_of_wins = Anteil Siege
+ui-stats-card-column-losses = Niederlagen
+ui-stats-card-column-share_of_losses = Anteil Niederl.
+ui-stats-card-column-player = Spieler
+ui-stats-card-column-battles = Gefechte
+ui-stats-card-column-recorded = Aufgezeichnet
+ui-stats-card-column-avg_damage = Durchschn. Schaden
+ui-stats-card-column-avg_spotting = Durchschn. Aufklärung
+ui-stats-card-column-avg_potential = Durchschn. potenziell
+ui-stats-card-column-hp_dealt = Verursacht / eigene HP
+ui-stats-card-column-hp_received = Erhalten / eigene HP
+ui-stats-card-column-enemies_damaged = Getroffene Gegner
+ui-stats-card-column-target_classes = Schaden nach Zielklasse
+ui-stats-card-column-clan = Clan
+ui-stats-card-column-result = Ergebnis
+ui-stats-card-column-map = Karte
+ui-stats-card-column-ship = Schiff
+ui-stats-card-column-tier = Stufe
+ui-stats-card-column-class = Klasse
+ui-stats-card-column-nation = Nation
+ui-stats-card-column-length = Dauer
+ui-stats-card-column-damage = Schaden
+ui-stats-card-column-win_rate = Siegrate
+ui-stats-card-result_win = S
+ui-stats-card-result_loss = N
+ui-stats-card-result_draw = U
+ui-stats-card-result_unknown = ?
+ui-stats-card-class_short-carrier = CV
+ui-stats-card-class_short-battleship = BB
+ui-stats-card-class_short-cruiser = CA
+ui-stats-card-class_short-destroyer = DD
+ui-stats-card-class_short-submarine = SS
+ui-stats-card-more_rows = +{ $count } weitere
+ui-stats-card-note_unreported = { $count ->
+    [one] { $count } Gefecht stammt aus einer Version ohne Gefechtsergebnisse; Schaden, Abschüsse, Aufklärung und XP werden nicht gezählt.
+   *[other] { $count } Gefechte stammen aus einer Version ohne Gefechtsergebnisse; Schaden, Abschüsse, Aufklärung und XP werden nicht gezählt.
+}
+ui-stats-card-note_undecided = { $count ->
+    [one] { $count } Gefecht hat kein aufgezeichnetes Ergebnis.
+   *[other] { $count } Gefechte haben kein aufgezeichnetes Ergebnis.
+}
+ui-stats-card-note_no_results = { $count ->
+    [one] { $count } Replay hat keine Gefechtsergebnisse (früh verlassen oder nicht beendet) und wird nicht gezählt.
+   *[other] { $count } Replays haben keine Gefechtsergebnisse (früh verlassen oder nicht beendet) und werden nicht gezählt.
+}
+ui-stats-card-note_missing_build = { $count ->
+    [one] { $count } Replay stammt aus einer Spielversion, für die hier keine Spieldaten vorliegen, und wird nicht gezählt.
+   *[other] { $count } Replays stammen aus Spielversionen, für die hier keine Spieldaten vorliegen, und werden nicht gezählt.
+}
+ui-stats-card-note_unreadable = { $count ->
+    [one] { $count } Replay konnte nicht gelesen werden und wird nicht gezählt.
+   *[other] { $count } Replays konnten nicht gelesen werden und werden nicht gezählt.
+}
+ui-stats-card-note_merged = { $count ->
+    [one] { $count } weitere Aufnahme eines aufgeführten Gefechts wurde zusammengeführt.
+   *[other] { $count } weitere Aufnahmen aufgeführter Gefechte wurden zusammengeführt.
+}
+ui-stats-card-note_unmeasured = { $count ->
+    [one] { $count } Gefecht hat keine aufgezeichnete Dauer.
+   *[other] { $count } Gefechte haben keine aufgezeichnete Dauer.
+}
+ui-stats-card-note_players = Jeder Spieler, der ein Gefecht aufgezeichnet hat, und seine Clan-Kameraden im selben Team. „Aufgezeichnet“ zählt die Gefechte, die ein Spieler aufgezeichnet hat.
+ui-stats-card-note_not_reported = Ein Strich markiert einen Wert, den die Gefechtsergebnisse nicht enthielten.
+ui-stats-card-note_trades = Verursachter und erhaltener Schaden als Vielfaches der eigenen Start-HP des Spielers, aus den Gefechtsergebnissen.
+ui-stats-card-note_no_targets = Schaden pro Ziel fehlte in den Ergebnissen für { $count } von { $total } Spielergefechten.
+ui-stats-card-note_unnamed_opponents = { $count ->
+    [one] { $count } Gefecht hatte keinen einzelnen gegnerischen Clan.
+   *[other] { $count } Gefechte hatten keinen einzelnen gegnerischen Clan.
+}
+
 ## ui.stats.table
 ui-stats-table-min = Min
 ui-stats-table-max = Max
@@ -940,6 +1229,11 @@ ui-player_tracker-live_no_directory = Legen Sie das World of Warships Verzeichni
 ui-player_tracker-live_checking = Suche nach laufendem Gefecht...
 ui-player_tracker-live_none = Kein Gefecht im Gange
 ui-player_tracker-live_loading_build = Schiffsdaten dieses Builds werden geladen. Namen und Klassen erscheinen, sobald sie verfügbar sind.
+ui-player_tracker-session_matches = Gefechte der Sitzung
+ui-player_tracker-session_match_none = Gefecht der Sitzung wählen
+ui-player_tracker-session_match_ship = { $time } - { $ship }
+ui-player_tracker-session_match_latest = Letztes Gefecht - { $match_label }
+ui-player_tracker-session_matches_hint = Gefechte bleiben erhalten, bis du das Programm schließt.
 ui-player_tracker-waiting_for_index = Warte auf den Replay-Index
 ui-player_tracker-loading_clans = Clans werden geladen...
 ui-player_tracker-loading_players = Spieler werden geladen...
@@ -956,6 +1250,15 @@ ui-player_tracker-copy_wg_id = Klicken, um die WG-ID zu kopieren
 ui-player_tracker-copied_wg_id = WG-ID { $id } kopiert
 ui-player_tracker-aliases_hover = Auch bekannt als: { $names }
 ui-player_tracker-notes_hint = Notizen zu diesem Spieler
+ui-player_tracker-nickname_hint = Spitzname, der anstelle des Spielnamens angezeigt wird
+ui-player_tracker-real_name_hover = Name im Spiel: { $name }
+ui-player_tracker-annotation_title = Spitzname und Notiz für { $name }
+ui-player_tracker-set_nickname = Spitzname festlegen...
+ui-player_tracker-change_nickname = Spitzname ändern...
+ui-player_tracker-clear_nickname = Spitzname entfernen
+ui-player_tracker-add_note = Notiz hinzufügen...
+ui-player_tracker-edit_note = Notiz bearbeiten...
+ui-player_tracker-save_annotation = Speichern
 ui-player_tracker-arena_count = { $count ->
     [one] { $count } Gefecht aufgezeichnet
    *[other] { $count } Gefechte aufgezeichnet
@@ -982,6 +1285,8 @@ ui-player_tracker-win_rate_ship = Schiff
 ui-player_tracker-view_compact = Kompakt
 ui-player_tracker-view_detailed = Detailliert
 ui-player_tracker-ship_stats = Schiffsstatistiken
+ui-player_tracker-stats_mode_random = Statistiken aus Zufallsgefechten
+ui-player_tracker-stats_mode_random_hover = Siegraten, Gefechte, Schaden und Schiffswerte stammen aus den Zufallsgefechten der Spieler, nicht aus Gefechten dieser Art.
 ui-player_tracker-stats_resolving = Gefechtsaufstellung wird gelesen...
 ui-player_tracker-stats_fetching = Spielerstatistiken werden abgerufen...
 ui-player_tracker-stats_unavailable = Statistiken nicht verfügbar: { $reason }
@@ -1036,6 +1341,11 @@ ui-twitch-possible_name = Möglicher Stream-Name: { $name }
 ui-twitch-seen_minutes = Gesehen: { $minutes } Minuten nach Gefechtsstart
 ui-twitch-click_to_copy = Klicken zum Kopieren
 ui-twitch-copied = { $name } kopiert
+ui-twitch-history = In früheren Gefechten im Twitch-Chat als { $logins } gesehen: { $count ->
+    [one] { $count } Gefecht
+   *[other] { $count } Gefechte
+}
+ui-twitch-history_not_now = Im Chat dieses Gefechts nicht gesehen.
 
 # -- Replay-Renderer --
 
@@ -1119,6 +1429,9 @@ ui-renderer-settings-dead_ship_trails = Spuren zerstörter Schiffe
 ui-renderer-settings-buildings = Gebäude
 ui-renderer-settings-capture_points = Eroberungspunkte
 ui-renderer-settings-consumables = Verbrauchsgüter
+ui-renderer-settings-submarine_surveillance = U-Boot-Überwachung
+ui-renderer-settings-submarine_status = U-Boot-Batterie und Tauchtiefe
+ui-renderer-settings-pingers = Sonar-Pings der U-Boote
 ui-renderer-settings-planes = Flugzeuge
 ui-renderer-settings-smoke = Rauch
 ui-renderer-settings-torpedoes = Torpedos
@@ -1157,6 +1470,10 @@ ui-renderer-settings-event_timeline = Ereigniszeitleiste
 ui-unpacker-assets_bin = Assets.bin
 ui-unpacker-loading_assets = Lade assets.bin...
 ui-unpacker-load_failed = Laden fehlgeschlagen: { $error }
+ui-no_game_dir-title = Spielverzeichnis nicht festgelegt
+ui-no_game_dir-choose = Spielverzeichnis wählen
+ui-no_game_dir-unpacker = Lege das World of Warships Verzeichnis fest, um seine Dateien zu durchsuchen.
+ui-no_game_dir-ships = Lege das World of Warships Verzeichnis fest, um Schiffe zu laden.
 ui-unpacker-no_game_data = Keine Spieldaten geladen. Setzen Sie Ihr World of Warships Verzeichnis in den Einstellungen.
 ui-unpacker-filter_files = Dateien filtern...
 ui-unpacker-search_in_files = In Dateien suchen
@@ -1290,6 +1607,7 @@ ui-armor-angle_bad = über 45 Grad
 ui-armor-trajectory_ship = Schiff:
 ui-armor-trajectory_select_ship = Schiff auswählen
 ui-armor-trajectory_ship_tooltip = Das Schiff wählen, das die Granate für die Flugbahn liefert
+ui-armor-trajectory_no_ship = Füge im Abschnitt „Schiffe“ ein Schiff hinzu, um Schüsse zu berechnen
 ui-armor-trajectory_shell = Granate:
 ui-armor-trajectory_select_shell = Granate auswählen
 ui-armor-trajectory_shell_tooltip = Die Granate für Flugbahnberechnungen wählen
@@ -1557,6 +1875,12 @@ ui-search-field-ship = Schiff
 ui-search-field-ship_index = Schiffsindex
 ui-search-field-nation = Nation
 ui-search-field-test_ship = Testschiff
+ui-search-field-base_credits = Basis-Credits
+ui-search-field-gross_credits = Verdiente Credits
+ui-search-field-battle_cost = Gefechtskosten
+ui-search-field-net_credits = Netto-Credits
+ui-search-field-ship_xp = Schiffs-XP
+ui-search-field-free_xp = Freie XP
 ui-search-field-stream_sniper = Stream-Sniper
 ui-search-field-sniper_login = Twitch-Login des Snipers
 
@@ -1663,6 +1987,7 @@ ui-settings-not_set = (nicht festgelegt)
 
 ## ui.settings.panel
 ui-settings-panel-mcp = MCP-Server
+ui-settings-panel-local_api = Lokale API
 ui-settings-panel-open = Einstellungen öffnen
 ui-settings-panel-search_placeholder = Einstellungen durchsuchen
 ui-settings-panel-count = { $count ->
@@ -1678,6 +2003,7 @@ ui-settings-panel-game = World of Warships
 ui-settings-panel-replays = Replays
 ui-settings-panel-collaboration = Zusammenarbeit
 ui-settings-panel-twitch = Twitch
+ui-settings-panel-renderer = Replay-Renderer
 ui-settings-panel-language_description = Sprache der Oberfläche
 ui-settings-panel-data_sharing_description = Was nach Ranglisten- und Zufallsgefechten an ShipBuilds.com gesendet wird
 ui-settings-panel-code_integrity_description = Ob nicht von Microsoft signierter Code in diese Anwendung geladen werden darf
@@ -1696,6 +2022,9 @@ ui-settings-panel-show_raw_xp_description = Der Ergebnistabelle eine Spalte für
 ui-settings-panel-show_observed_damage_description = Der Ergebnistabelle eine Spalte für beobachteten Schaden hinzufügen
 ui-settings-panel-show_entity_id_description = Der Ergebnistabelle eine Spalte für die Entity-ID hinzufügen
 ui-settings-panel-show_heals_description = Der Ergebnistabelle eine Spalte für Heilungen hinzufügen
+ui-settings-panel-show_damage_dealt_bar_description = Den Schadensart-Balken unter dem verursachten Schaden in der Spielertabelle des Replays zeichnen
+ui-settings-panel-show_damage_received_bar_description = Den Schadensart-Balken unter dem erhaltenen Schaden in der Spielertabelle des Replays zeichnen
+ui-settings-panel-show_nation_flags_description = Die Nationalflagge jedes Schiffs in der Spielertabelle des Replays zeichnen
 ui-settings-panel-auto_export_description = Die Daten jedes Gefechts im gewählten Format in eine Datei im gewählten Verzeichnis schreiben
 ui-settings-panel-display_name_description = Der Name, den andere in einer Sitzung sehen
 ui-settings-panel-get_token_description = Eine Anmeldeseite öffnen, die ein Chat-Token ausstellt
@@ -1710,6 +2039,15 @@ ui-settings-licenses-third_party_intro = Diese Anwendung enthält die unten aufg
 
 ## ui.settings.armor
 ui-settings-armor-no_defaults = (keine gespeicherten Standardwerte)
+ui-settings-armor-xray_highlight_description = Wann die Hervorhebung eines überfahrenen Teils durch das davor Liegende hindurch sichtbar ist
+ui-settings-armor-display_defaults = Anzeige-Standardwerte
+ui-settings-armor-display_defaults_description = Womit sich ein neuer Modellansicht-Bereich öffnet. Änderungen in der Modellansicht werden hier gespeichert.
+ui-settings-armor-opacity_defaults = Standard-Deckkraft
+ui-settings-armor-opacity_defaults_description = Die Deckkraft von Panzerung und Wasserlinie, mit der sich ein neuer Modellansicht-Bereich öffnet
+ui-settings-armor-lighting_defaults_description = Ob ein neuer Modellansicht-Bereich den Rumpf beleuchtet und mit welcher Vorlage seine Beleuchtung beginnt
+ui-settings-armor-hull_all_visible = Gesamten Rumpf anzeigen
+ui-settings-armor-armor_all_visible = Gesamte Panzerung anzeigen
+ui-settings-armor-waterline_opacity = Deckkraft der Wasserlinie
 
 ## ui.app
 ui-app-status_cache_checking = Spieldaten-Cache wird geprüft
@@ -1770,6 +2108,7 @@ ui-palette-games_i_died_in = Gefechte, in denen ich versenkt wurde
 ui-palette-games_i_won = Gewonnene Gefechte
 ui-palette-send_all_replays = Alle Replays an ShipBuilds senden
 ui-palette-send_all_replays_again = Alle Replays an ShipBuilds senden (Sendeprotokoll ignorieren)
+ui-palette-generate_stats_card = Statistikkarte aus ausgewählten Replays erstellen
 ui-palette-search_players = Spieler suchen...
 ui-palette-my_matches_in_ship = Meine Gefechte mit Schiff...
 ui-palette-open_ship_in_armor_viewer = Schiff in Modellansicht öffnen...
@@ -1798,11 +2137,15 @@ ui-replay-hover-map = Karte
 ui-replay-hover-mode = Modus
 ui-replay-hover-blank_mode = Leer
 ui-replay-hover-played = Gespielt
+ui-replay-hover-stats = Statistiken
 ui-replay-hover-damage = Schaden
 ui-replay-hover-kills = Abschüsse
 ui-replay-hover-result = Ergebnis
 ui-replay-hover-division = Division
 ui-replay-hover-twitch = Twitch-Chat
+ui-replay-hover-gross_credits = Verdiente Credits
+ui-replay-hover-battle_cost = Gefechtskosten
+ui-replay-hover-net_credits = Netto-Credits
 
 ## ui.replay.renderer
 ui-replay-renderer-export_video = Als Video rendern
@@ -1829,7 +2172,9 @@ ui-replay-renderer-batch_copied = { $written ->
    *[other] { $written } Replays gerendert und in die Zwischenablage gelegt
 }
 ui-replay-renderer-batch_not_copied = In { $dir } gerendert, aber die Zwischenablage hat sie abgelehnt: { $reason }
+ui-replay-renderer-draw_failed = Das Gefecht konnte nicht gezeichnet werden: { $reason }
 ui-replay-renderer-batch_progress = Rendern { $done } von { $total }: { $replay }
+ui-replay-renderer-batch_stopped = Das Rendern nach { $dir } wurde durch einen internen Fehler gestoppt: { $reason }
 ui-replay-renderer-baking = Replay wird gelesen und Gefecht ausgewertet...
 ui-replay-renderer-failed = Dieses Replay konnte nicht abgespielt werden
 ui-replay-renderer-play = Abspielen
@@ -1857,6 +2202,7 @@ ui-renderer-annotations-tool_circle = Kreis
 ui-renderer-annotations-tool_rectangle = Rechteck
 ui-renderer-annotations-tool_triangle = Dreieck
 ui-renderer-annotations-tool_measurement = Messen
+ui-renderer-annotations-tool_text = Text
 ui-renderer-annotations-tool_eraser = Radiergummi
 ui-renderer-annotations-action_undo = Rückgängig
 ui-renderer-annotations-action_multi_select = Mehrfachauswahl
@@ -1871,6 +2217,11 @@ ui-renderer-annotations-color = Farbe
 ui-renderer-annotations-custom_ink = Eigene Farbe
 ui-renderer-annotations-filled = Gefüllt
 ui-renderer-annotations-locked = Anmerkungen vom Host gesperrt
+ui-renderer-annotations-text = Inhalt
+ui-renderer-annotations-text_hint = Tippen, dann Enter drücken
+ui-renderer-annotations-text_size = Textgröße
+ui-renderer-annotations-smaller_text = Kleinerer Text
+ui-renderer-annotations-larger_text = Größerer Text
 
 ## ui.armor.cast
 ui-armor-cast-prompt = { $key }+Klick auf den Rumpf fügt einen Einschlagpunkt hinzu
@@ -1994,6 +2345,7 @@ ui-tactics-clear_drawing = Zeichnung löschen
 ui-tactics-scan_replays = Punkte aus Replays übernehmen
 ui-tactics-scan_replays_tooltip = Replays nach den Punkteanordnungen der Modi auslesen, in denen sie gespielt wurden
 ui-tactics-scan_needs_game_data = Laden Sie zuerst einen Spiel-Build
+ui-tactics-scan_failed = Das Lesen der Replays wurde durch einen internen Fehler gestoppt: { $error }
 ui-tactics-scan_running = Replays werden gelesen...
 ui-tactics-scan_progress = Replays werden gelesen... { $read } / { $total }
 ui-tactics-scan_done = { $total ->
@@ -2492,6 +2844,18 @@ ui-mcp-status_running = MCP-Server läuft unter { $url }. Klicken zum Beenden.
 ui-mcp-status_starting = MCP-Server startet auf { $address }
 ui-mcp-status_failed = MCP-Server konnte nicht starten. Klicken zum Wiederholen.
 ui-mcp-status_stopped = MCP-Server gestoppt. Klicken zum Starten.
+
+## ui.settings.local_api
+ui-settings-local_api-enabled = Lokale API aktivieren
+ui-settings-local_api-enabled_description = Stellt das aktuelle Gefecht, Schiffsdetails, Spielübersetzungen und indexierte Replays für Programme auf diesem Computer über HTTP und WebSocket bereit. Startet mit dem Programm, solange aktiviert.
+ui-settings-local_api-port = Port
+ui-settings-local_api-port_description = TCP-Port, auf dem gelauscht wird. Nur dieser Computer kann die API erreichen.
+ui-settings-local_api-docs = API-Dokumentation
+ui-settings-local_api-docs_description = Endpunkte, Nachrichtenformate und Beispiele.
+
+## ui.local_api
+ui-local_api-started = Lokale API läuft unter { $url }
+ui-local_api-start_failed = Lokale API kann nicht gestartet werden: { $reason }
 
 ## ui.launcher.opt_in
 ui-launcher-opt_in-setting = Spiel-Launcher aktivieren
