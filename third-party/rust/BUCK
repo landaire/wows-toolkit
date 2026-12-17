@@ -32,7 +32,7 @@ git_fetch(
 )
 
 git_fetch(
-    name = "zgui-6ef2ea3dab79339b.git",
+    name = "zgui-1e94ed2c32dc78ac.git",
     repo = "https://github.com/landaire-contrib/zgui",
     rev = "de15fbb47aa6661d08463eb0156f8eb31530efd6",
     sub_targets = [
@@ -4477,31 +4477,31 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "byteorder-1.5.0.crate",
-    sha256 = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b",
-    size_bytes = 23288,
-    strip_prefix = "byteorder-1.5.0",
-    urls = ["https://static.crates.io/crates/byteorder/1.5.0/download"],
+    name = "byteorder-1.5.1.crate",
+    sha256 = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816",
+    size_bytes = 24765,
+    strip_prefix = "byteorder-1.5.1",
+    urls = ["https://static.crates.io/crates/byteorder/1.5.1/download"],
     visibility = [],
 )
 
 cargo.rust_library(
     name = "byteorder-1",
-    srcs = [":byteorder-1.5.0.crate"],
+    srcs = [":byteorder-1.5.1.crate"],
     crate = "byteorder",
-    crate_root = "byteorder-1.5.0.crate/src/lib.rs",
+    crate_root = "byteorder-1.5.1.crate/src/lib.rs",
     edition = "2021",
     env = {
         "CARGO_CRATE_NAME": "byteorder",
-        "CARGO_MANIFEST_DIR": "byteorder-1.5.0.crate",
+        "CARGO_MANIFEST_DIR": "byteorder-1.5.1.crate",
         "CARGO_PKG_AUTHORS": "Andrew Gallant <jamslam@gmail.com>",
         "CARGO_PKG_DESCRIPTION": "Library for reading/writing numbers in big-endian and little-endian.",
         "CARGO_PKG_NAME": "byteorder",
         "CARGO_PKG_REPOSITORY": "https://github.com/BurntSushi/byteorder",
-        "CARGO_PKG_VERSION": "1.5.0",
+        "CARGO_PKG_VERSION": "1.5.1",
         "CARGO_PKG_VERSION_MAJOR": "1",
         "CARGO_PKG_VERSION_MINOR": "5",
-        "CARGO_PKG_VERSION_PATCH": "0",
+        "CARGO_PKG_VERSION_PATCH": "1",
         "CARGO_PKG_VERSION_PRE": "",
     },
     features = [
@@ -11839,13 +11839,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "fontique-0.11",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "fontique",
-    crate_root = "zgui-6ef2ea3dab79339b/vendor/fontique/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/vendor/fontique/src/lib.rs",
     edition = "2021",
     env = {
         "CARGO_CRATE_NAME": "fontique",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/vendor/fontique",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/vendor/fontique",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Font enumeration and fallback.",
         "CARGO_PKG_NAME": "fontique",
@@ -13997,31 +13997,31 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "hashbrown-0.17.1.crate",
-    sha256 = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a",
-    size_bytes = 155512,
-    strip_prefix = "hashbrown-0.17.1",
-    urls = ["https://static.crates.io/crates/hashbrown/0.17.1/download"],
+    name = "hashbrown-0.17.2.crate",
+    sha256 = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc",
+    size_bytes = 156299,
+    strip_prefix = "hashbrown-0.17.2",
+    urls = ["https://static.crates.io/crates/hashbrown/0.17.2/download"],
     visibility = [],
 )
 
 cargo.rust_library(
     name = "hashbrown-0.17",
-    srcs = [":hashbrown-0.17.1.crate"],
+    srcs = [":hashbrown-0.17.2.crate"],
     crate = "hashbrown",
-    crate_root = "hashbrown-0.17.1.crate/src/lib.rs",
+    crate_root = "hashbrown-0.17.2.crate/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "hashbrown",
-        "CARGO_MANIFEST_DIR": "hashbrown-0.17.1.crate",
+        "CARGO_MANIFEST_DIR": "hashbrown-0.17.2.crate",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "A Rust port of Google's SwissTable hash map",
         "CARGO_PKG_NAME": "hashbrown",
         "CARGO_PKG_REPOSITORY": "https://github.com/rust-lang/hashbrown",
-        "CARGO_PKG_VERSION": "0.17.1",
+        "CARGO_PKG_VERSION": "0.17.2",
         "CARGO_PKG_VERSION_MAJOR": "0",
         "CARGO_PKG_VERSION_MINOR": "17",
-        "CARGO_PKG_VERSION_PATCH": "1",
+        "CARGO_PKG_VERSION_PATCH": "2",
         "CARGO_PKG_VERSION_PRE": "",
     },
     features = [
@@ -17093,31 +17093,31 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "iter-read-0.3.1.crate",
-    sha256 = "c397ca3ea05ad509c4ec451fea28b4771236a376ca1c69fd5143aae0cf8f93c4",
-    size_bytes = 8856,
-    strip_prefix = "iter-read-0.3.1",
-    urls = ["https://static.crates.io/crates/iter-read/0.3.1/download"],
+    name = "iter-read-1.1.0.crate",
+    sha256 = "071ed4cc1afd86650602c7b11aa2e1ce30762a1c27193201cb5cee9c6ebb1294",
+    size_bytes = 9173,
+    strip_prefix = "iter-read-1.1.0",
+    urls = ["https://static.crates.io/crates/iter-read/1.1.0/download"],
     visibility = [],
 )
 
 cargo.rust_library(
-    name = "iter-read-0.3",
-    srcs = [":iter-read-0.3.1.crate"],
+    name = "iter-read-1",
+    srcs = [":iter-read-1.1.0.crate"],
     crate = "iter_read",
-    crate_root = "iter-read-0.3.1.crate/src/lib.rs",
+    crate_root = "iter-read-1.1.0.crate/src/lib.rs",
     edition = "2018",
     env = {
         "CARGO_CRATE_NAME": "iter_read",
-        "CARGO_MANIFEST_DIR": "iter-read-0.3.1.crate",
+        "CARGO_MANIFEST_DIR": "iter-read-1.1.0.crate",
         "CARGO_PKG_AUTHORS": "Georg Brandl <georg@python.org>",
         "CARGO_PKG_DESCRIPTION": "A Read implementation for iterators over u8 and related types",
         "CARGO_PKG_NAME": "iter-read",
         "CARGO_PKG_REPOSITORY": "https://github.com/birkenfeld/iter-read",
-        "CARGO_PKG_VERSION": "0.3.1",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "3",
-        "CARGO_PKG_VERSION_PATCH": "1",
+        "CARGO_PKG_VERSION": "1.1.0",
+        "CARGO_PKG_VERSION_MAJOR": "1",
+        "CARGO_PKG_VERSION_MINOR": "1",
+        "CARGO_PKG_VERSION_PATCH": "0",
         "CARGO_PKG_VERSION_PRE": "",
     },
     visibility = [],
@@ -22466,6 +22466,45 @@ cargo.rust_library(
 )
 
 http_archive(
+    name = "num-bigint-0.5.1.crate",
+    sha256 = "93e7820bc0a80a0238e650327316f929ba18d5be054b647490a3a6a339f3e7c0",
+    size_bytes = 111279,
+    strip_prefix = "num-bigint-0.5.1",
+    urls = ["https://static.crates.io/crates/num-bigint/0.5.1/download"],
+    visibility = [],
+)
+
+cargo.rust_library(
+    name = "num-bigint-0.5",
+    srcs = [":num-bigint-0.5.1.crate"],
+    crate = "num_bigint",
+    crate_root = "num-bigint-0.5.1.crate/src/lib.rs",
+    edition = "2021",
+    env = {
+        "CARGO_CRATE_NAME": "num_bigint",
+        "CARGO_MANIFEST_DIR": "num-bigint-0.5.1.crate",
+        "CARGO_PKG_AUTHORS": "",
+        "CARGO_PKG_DESCRIPTION": "Big integer implementation for Rust",
+        "CARGO_PKG_NAME": "num-bigint",
+        "CARGO_PKG_REPOSITORY": "https://github.com/rust-num/num-bigint",
+        "CARGO_PKG_VERSION": "0.5.1",
+        "CARGO_PKG_VERSION_MAJOR": "0",
+        "CARGO_PKG_VERSION_MINOR": "5",
+        "CARGO_PKG_VERSION_PATCH": "1",
+        "CARGO_PKG_VERSION_PRE": "",
+    },
+    features = [
+        "default",
+        "std",
+    ],
+    visibility = [],
+    deps = [
+        ":num-integer-0.1",
+        ":num-traits-0.2",
+    ],
+)
+
+http_archive(
     name = "num-bigint-dig-0.8.6.crate",
     sha256 = "e661dda6640fad38e827a6d4a310ff4763082116fe217f279885c97f511bb0b7",
     size_bytes = 126196,
@@ -26240,39 +26279,40 @@ alias(
 )
 
 http_archive(
-    name = "pickled-2.0.0-beta.1.crate",
-    sha256 = "c72622ab3f4e3ad9baad412e1a739e53f1fa4b68f3ddbc2869566ba3c7b228be",
-    size_bytes = 359335,
-    strip_prefix = "pickled-2.0.0-beta.1",
-    urls = ["https://static.crates.io/crates/pickled/2.0.0-beta.1/download"],
+    name = "pickled-2.0.1.crate",
+    sha256 = "641406b2bbce3a5ae67d40a4976a555497419d65133c6b3296bc14066cea5b92",
+    size_bytes = 437639,
+    strip_prefix = "pickled-2.0.1",
+    urls = ["https://static.crates.io/crates/pickled/2.0.1/download"],
     visibility = [],
 )
 
 cargo.rust_library(
     name = "pickled-2",
-    srcs = [":pickled-2.0.0-beta.1.crate"],
+    srcs = [":pickled-2.0.1.crate"],
     crate = "pickled",
-    crate_root = "pickled-2.0.0-beta.1.crate/src/lib.rs",
+    crate_root = "pickled-2.0.1.crate/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "pickled",
-        "CARGO_MANIFEST_DIR": "pickled-2.0.0-beta.1.crate",
+        "CARGO_MANIFEST_DIR": "pickled-2.0.1.crate",
         "CARGO_PKG_AUTHORS": "Lander Brandt:Georg Brandl <georg@python.org>",
         "CARGO_PKG_DESCRIPTION": "A serde-based serialization library for Python's pickle format",
         "CARGO_PKG_NAME": "pickled",
         "CARGO_PKG_REPOSITORY": "https://github.com/landaire/pickled",
-        "CARGO_PKG_VERSION": "2.0.0-beta.1",
+        "CARGO_PKG_VERSION": "2.0.1",
         "CARGO_PKG_VERSION_MAJOR": "2",
         "CARGO_PKG_VERSION_MINOR": "0",
-        "CARGO_PKG_VERSION_PATCH": "0",
-        "CARGO_PKG_VERSION_PRE": "beta.1",
+        "CARGO_PKG_VERSION_PATCH": "1",
+        "CARGO_PKG_VERSION_PRE": "",
     },
     features = ["default"],
     visibility = [],
     deps = [
         ":byteorder-1",
-        ":iter-read-0.3",
-        ":num-bigint-0.4",
+        ":hashbrown-0.17",
+        ":iter-read-1",
+        ":num-bigint-0.5",
         ":num-traits-0.2",
         ":paste-1",
         ":serde-1",
@@ -33111,22 +33151,22 @@ alias(
 )
 
 http_archive(
-    name = "serde-1.0.229.crate",
-    sha256 = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
-    size_bytes = 83669,
-    strip_prefix = "serde-1.0.229",
-    urls = ["https://static.crates.io/crates/serde/1.0.229/download"],
+    name = "serde-1.0.230.crate",
+    sha256 = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+    size_bytes = 83171,
+    strip_prefix = "serde-1.0.230",
+    urls = ["https://static.crates.io/crates/serde/1.0.230/download"],
     visibility = [],
 )
 
 cargo.rust_library(
     name = "serde-1",
-    srcs = [":serde-1.0.229.crate"],
+    srcs = [":serde-1.0.230.crate"],
     crate = "serde",
-    crate_root = "serde-1.0.229.crate/src/lib.rs",
+    crate_root = "serde-1.0.230.crate/src/lib.rs",
     edition = "2021",
     env = {
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
         "OUT_DIR": "$(location :serde-1-build-script-run[out_dir])",
     },
     features = [
@@ -33147,12 +33187,12 @@ cargo.rust_library(
 
 cargo.rust_binary(
     name = "serde-1-build-script-build",
-    srcs = [":serde-1.0.229.crate"],
+    srcs = [":serde-1.0.230.crate"],
     crate = "build_script_build",
-    crate_root = "serde-1.0.229.crate/build.rs",
+    crate_root = "serde-1.0.230.crate/build.rs",
     edition = "2021",
     env = {
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
     },
     features = [
         "alloc",
@@ -33170,7 +33210,7 @@ buildscript_run(
     package_name = "serde",
     buildscript_rule = ":serde-1-build-script-build",
     env = {
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
     },
     features = [
         "alloc",
@@ -33180,7 +33220,7 @@ buildscript_run(
         "serde_derive",
         "std",
     ],
-    version = "1.0.229",
+    version = "1.0.230",
 )
 
 alias(
@@ -33267,22 +33307,22 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "serde_core-1.0.229.crate",
-    sha256 = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
-    size_bytes = 63100,
-    strip_prefix = "serde_core-1.0.229",
-    urls = ["https://static.crates.io/crates/serde_core/1.0.229/download"],
+    name = "serde_core-1.0.230.crate",
+    sha256 = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+    size_bytes = 62430,
+    strip_prefix = "serde_core-1.0.230",
+    urls = ["https://static.crates.io/crates/serde_core/1.0.230/download"],
     visibility = [],
 )
 
 cargo.rust_library(
     name = "serde_core-1",
-    srcs = [":serde_core-1.0.229.crate"],
+    srcs = [":serde_core-1.0.230.crate"],
     crate = "serde_core",
-    crate_root = "serde_core-1.0.229.crate/src/lib.rs",
+    crate_root = "serde_core-1.0.230.crate/src/lib.rs",
     edition = "2021",
     env = {
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
         "OUT_DIR": "$(location :serde_core-1-build-script-run[out_dir])",
     },
     features = [
@@ -33298,12 +33338,12 @@ cargo.rust_library(
 
 cargo.rust_binary(
     name = "serde_core-1-build-script-build",
-    srcs = [":serde_core-1.0.229.crate"],
+    srcs = [":serde_core-1.0.230.crate"],
     crate = "build_script_build",
-    crate_root = "serde_core-1.0.229.crate/build.rs",
+    crate_root = "serde_core-1.0.230.crate/build.rs",
     edition = "2021",
     env = {
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
     },
     features = [
         "alloc",
@@ -33320,7 +33360,7 @@ buildscript_run(
     package_name = "serde_core",
     buildscript_rule = ":serde_core-1-build-script-build",
     env = {
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
     },
     features = [
         "alloc",
@@ -33329,35 +33369,35 @@ buildscript_run(
         "result",
         "std",
     ],
-    version = "1.0.229",
+    version = "1.0.230",
 )
 
 http_archive(
-    name = "serde_derive-1.0.229.crate",
-    sha256 = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
-    size_bytes = 59864,
-    strip_prefix = "serde_derive-1.0.229",
-    urls = ["https://static.crates.io/crates/serde_derive/1.0.229/download"],
+    name = "serde_derive-1.0.230.crate",
+    sha256 = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
+    size_bytes = 59724,
+    strip_prefix = "serde_derive-1.0.230",
+    urls = ["https://static.crates.io/crates/serde_derive/1.0.230/download"],
     visibility = [],
 )
 
 cargo.rust_library(
     name = "serde_derive-1",
-    srcs = [":serde_derive-1.0.229.crate"],
+    srcs = [":serde_derive-1.0.230.crate"],
     crate = "serde_derive",
-    crate_root = "serde_derive-1.0.229.crate/src/lib.rs",
+    crate_root = "serde_derive-1.0.230.crate/src/lib.rs",
     edition = "2021",
     env = {
         "CARGO_CRATE_NAME": "serde_derive",
-        "CARGO_MANIFEST_DIR": "serde_derive-1.0.229.crate",
+        "CARGO_MANIFEST_DIR": "serde_derive-1.0.230.crate",
         "CARGO_PKG_AUTHORS": "Erick Tryzelaar <erick.tryzelaar@gmail.com>:David Tolnay <dtolnay@gmail.com>",
         "CARGO_PKG_DESCRIPTION": "Macros 1.1 implementation of #[derive(Serialize, Deserialize)]",
         "CARGO_PKG_NAME": "serde_derive",
         "CARGO_PKG_REPOSITORY": "https://github.com/serde-rs/serde",
-        "CARGO_PKG_VERSION": "1.0.229",
+        "CARGO_PKG_VERSION": "1.0.230",
         "CARGO_PKG_VERSION_MAJOR": "1",
         "CARGO_PKG_VERSION_MINOR": "0",
-        "CARGO_PKG_VERSION_PATCH": "229",
+        "CARGO_PKG_VERSION_PATCH": "230",
         "CARGO_PKG_VERSION_PRE": "",
     },
     features = ["default"],
@@ -46788,13 +46828,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Native Rust UI framework with fine-grained signals, CSS and a retained GPU renderer",
         "CARGO_PKG_NAME": "zgui",
@@ -46839,13 +46879,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-a11y-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_a11y",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-a11y/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-a11y/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_a11y",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-a11y",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-a11y",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Accessibility tree for zgui documents, published through AccessKit",
         "CARGO_PKG_NAME": "zgui-a11y",
@@ -46872,13 +46912,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-anim-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_anim",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-anim/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-anim/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_anim",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-anim",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-anim",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Transitions and keyframe animations for zgui",
         "CARGO_PKG_NAME": "zgui-anim",
@@ -46902,13 +46942,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-arena-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_arena",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-arena/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-arena/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_arena",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-arena",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-arena",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Arena storage with stable addresses and typed handles",
         "CARGO_PKG_NAME": "zgui-arena",
@@ -46924,13 +46964,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-atlas-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_atlas",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-atlas/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-atlas/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_atlas",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-atlas",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-atlas",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Texture atlas allocation and eviction policy for zgui renderers",
         "CARGO_PKG_NAME": "zgui-atlas",
@@ -46953,13 +46993,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-bits-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_bits",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-bits/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-bits/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_bits",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-bits",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-bits",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Invalidation primitives: dirty flags and damage sets",
         "CARGO_PKG_NAME": "zgui-bits",
@@ -46979,13 +47019,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-canvas-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_canvas",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-canvas/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-canvas/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_canvas",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-canvas",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-canvas",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Retained shape lists that applications draw into",
         "CARGO_PKG_NAME": "zgui-canvas",
@@ -47009,13 +47049,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-color-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_color",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-color/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-color/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_color",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-color",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-color",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "CSS color spaces, conversion and interpolation",
         "CARGO_PKG_NAME": "zgui-color",
@@ -47037,13 +47077,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-css-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_css",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-css/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-css/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_css",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-css",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-css",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Computed-style facade over the zgui style engine",
         "CARGO_PKG_NAME": "zgui-css",
@@ -47073,13 +47113,13 @@ cargo.rust_library(
 
 cargo.rust_binary(
     name = "zgui-css-0.1-build-script-build",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "build_script_build",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-css/build.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-css/build.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "build_script_build",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-css",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-css",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Computed-style facade over the zgui style engine",
         "CARGO_PKG_NAME": "zgui-css",
@@ -47107,19 +47147,19 @@ buildscript_run(
         "CARGO_PKG_VERSION_PRE": "",
         "DEP_SERVO_STYLE_CRATE_OUT_DIR": "$(location :stylo-0.19-build-script-run[out_dir])",
     },
-    manifest_dir = ":zgui-6ef2ea3dab79339b.git[crates/zgui-css]",
+    manifest_dir = ":zgui-1e94ed2c32dc78ac.git[crates/zgui-css]",
     version = "0.1.0",
 )
 
 cargo.rust_library(
     name = "zgui-custom-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_custom",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-custom/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-custom/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_custom",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-custom",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-custom",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Trait-based custom elements with their own layout and paint",
         "CARGO_PKG_NAME": "zgui-custom",
@@ -47145,13 +47185,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-dom-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_dom",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-dom/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-dom/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_dom",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-dom",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-dom",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "The zgui document: an arena of nodes and their records",
         "CARGO_PKG_NAME": "zgui-dom",
@@ -47187,13 +47227,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-edit-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_edit",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-edit/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-edit/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_edit",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-edit",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-edit",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Text editing: caret, selection, undo, IME composition and hit testing",
         "CARGO_PKG_NAME": "zgui-edit",
@@ -47215,13 +47255,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-elements-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_elements",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-elements/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-elements/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_elements",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-elements",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-elements",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Typed builders for the zgui element vocabulary",
         "CARGO_PKG_NAME": "zgui-elements",
@@ -47246,13 +47286,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-geom-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_geom",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-geom/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-geom/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_geom",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-geom",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-geom",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Coordinate spaces and geometry types shared by zgui crates",
         "CARGO_PKG_NAME": "zgui-geom",
@@ -47275,13 +47315,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-image-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_image",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-image/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-image/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_image",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-image",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-image",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Raster image decoding for zgui",
         "CARGO_PKG_NAME": "zgui-image",
@@ -47302,13 +47342,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-input-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_input",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-input/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-input/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_input",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-input",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-input",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Event dispatch: hit testing, interaction state and focus",
         "CARGO_PKG_NAME": "zgui-input",
@@ -47336,13 +47376,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-interned-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_interned",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-interned/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-interned/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_interned",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-interned",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-interned",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Interned strings for names that zgui compares often",
         "CARGO_PKG_NAME": "zgui-interned",
@@ -47359,13 +47399,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-layout-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_layout",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-layout/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-layout/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_layout",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-layout",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-layout",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Box layout for zgui documents: flexbox, grid, block and inline",
         "CARGO_PKG_NAME": "zgui-layout",
@@ -47398,13 +47438,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-paint-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_paint",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-paint/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-paint/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_paint",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-paint",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-paint",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Paint stage: computed style and fragments into scene primitives",
         "CARGO_PKG_NAME": "zgui-paint",
@@ -47442,13 +47482,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-platform-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_platform",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-platform/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-platform/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_platform",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-platform",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-platform",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Platform contract that windowing backends implement",
         "CARGO_PKG_NAME": "zgui-platform",
@@ -47477,13 +47517,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-platform-headless-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_platform_headless",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-platform-headless/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-platform-headless/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_platform_headless",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-platform-headless",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-platform-headless",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Headless zgui platform with a test clock and scripted input",
         "CARGO_PKG_NAME": "zgui-platform-headless",
@@ -47505,13 +47545,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-platform-wayland-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_platform_wayland",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-platform-wayland/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-platform-wayland/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_platform_wayland",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-platform-wayland",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-platform-wayland",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Native Wayland platform backend for zgui",
         "CARGO_PKG_NAME": "zgui-platform-wayland",
@@ -47545,13 +47585,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-platform-winit-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_platform_winit",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-platform-winit/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-platform-winit/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_platform_winit",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-platform-winit",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-platform-winit",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "winit platform backend for zgui on Windows, macOS and Linux",
         "CARGO_PKG_NAME": "zgui-platform-winit",
@@ -47597,13 +47637,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-profile-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_profile",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-profile/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-profile/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_profile",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-profile",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-profile",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Frame stages and work counters for zgui",
         "CARGO_PKG_NAME": "zgui-profile",
@@ -47621,13 +47661,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-reactive-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_reactive",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-reactive/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-reactive/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_reactive",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-reactive",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-reactive",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Signals, effects and the UI-thread executor for zgui",
         "CARGO_PKG_NAME": "zgui-reactive",
@@ -47653,13 +47693,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-render-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_render",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-render/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-render/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_render",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-render",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-render",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Renderer contract for drawing zgui scenes",
         "CARGO_PKG_NAME": "zgui-render",
@@ -47682,13 +47722,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-render-vector-coverage-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_render_vector_coverage",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-render-vector-coverage/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-render-vector-coverage/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_render_vector_coverage",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-render-vector-coverage",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-render-vector-coverage",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Vector rasterizer for devices without compute shaders",
         "CARGO_PKG_NAME": "zgui-render-vector-coverage",
@@ -47723,13 +47763,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-render-vector-vello-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_render_vector_vello",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-render-vector-vello/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-render-vector-vello/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_render_vector_vello",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-render-vector-vello",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-render-vector-vello",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Vector rasterizer built on Vello",
         "CARGO_PKG_NAME": "zgui-render-vector-vello",
@@ -47766,13 +47806,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-render-wgpu-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_render_wgpu",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-render-wgpu/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-render-wgpu/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_render_wgpu",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-render-wgpu",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-render-wgpu",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "wgpu renderer for zgui scenes",
         "CARGO_PKG_NAME": "zgui-render-wgpu",
@@ -47808,13 +47848,13 @@ cargo.rust_library(
 
 cargo.rust_binary(
     name = "zgui-render-wgpu-0.1-build-script-build",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "build_script_build",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-render-wgpu/build.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-render-wgpu/build.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "build_script_build",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-render-wgpu",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-render-wgpu",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "wgpu renderer for zgui scenes",
         "CARGO_PKG_NAME": "zgui-render-wgpu",
@@ -47846,19 +47886,19 @@ buildscript_run(
         "CARGO_PKG_VERSION_PATCH": "0",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    manifest_dir = ":zgui-6ef2ea3dab79339b.git[crates/zgui-render-wgpu]",
+    manifest_dir = ":zgui-1e94ed2c32dc78ac.git[crates/zgui-render-wgpu]",
     version = "0.1.0",
 )
 
 cargo.rust_library(
     name = "zgui-runtime-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_runtime",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-runtime/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-runtime/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_runtime",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-runtime",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-runtime",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "The zgui frame pipeline: style, layout, paint and draw in a window",
         "CARGO_PKG_NAME": "zgui-runtime",
@@ -47905,13 +47945,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-scene-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_scene",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-scene/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-scene/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_scene",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-scene",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-scene",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Renderer-independent display list for zgui frames",
         "CARGO_PKG_NAME": "zgui-scene",
@@ -47940,13 +47980,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-scroll-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_scroll",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-scroll/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-scroll/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_scroll",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-scroll",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-scroll",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Scroll state: offsets, chaining, overscroll and momentum",
         "CARGO_PKG_NAME": "zgui-scroll",
@@ -47971,13 +48011,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-shader-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_shader",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-shader/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-shader/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_shader",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-shader",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-shader",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Custom application shaders for zgui elements",
         "CARGO_PKG_NAME": "zgui-shader",
@@ -48002,13 +48042,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-shader-macro-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_shader_macro",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-shader-macro/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-shader-macro/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_shader_macro",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-shader-macro",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-shader-macro",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Macros to declare zgui application shaders",
         "CARGO_PKG_NAME": "zgui-shader-macro",
@@ -48033,13 +48073,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-style-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_style",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-style/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-style/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_style",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-style",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-style",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Style engine for zgui documents, built on Stylo",
         "CARGO_PKG_NAME": "zgui-style",
@@ -48078,13 +48118,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-svg-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_svg",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-svg/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-svg/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_svg",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-svg",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-svg",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "SVG documents as drawable zgui content",
         "CARGO_PKG_NAME": "zgui-svg",
@@ -48114,13 +48154,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-testkit-scene-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_testkit_scene",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-testkit-scene/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-testkit-scene/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_testkit_scene",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-testkit-scene",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-testkit-scene",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Test kit for zgui without a GPU or font files",
         "CARGO_PKG_NAME": "zgui-testkit-scene",
@@ -48149,13 +48189,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-text-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_text",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-text/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-text/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_text",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-text",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-text",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Text contracts shared by zgui crates",
         "CARGO_PKG_NAME": "zgui-text",
@@ -48183,13 +48223,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-text-parley-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_text_parley",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-text-parley/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-text-parley/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_text_parley",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-text-parley",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-text-parley",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Text engine for zgui, built on Parley",
         "CARGO_PKG_NAME": "zgui-text-parley",
@@ -48221,13 +48261,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-text-style-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_text_style",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-text-style/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-text-style/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_text_style",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-text-style",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-text-style",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Text properties resolved from the zgui cascade",
         "CARGO_PKG_NAME": "zgui-text-style",
@@ -48258,13 +48298,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-ui-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_ui",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-ui/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-ui/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_ui",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-ui",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-ui",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "shadcn-style component library for zgui",
         "CARGO_PKG_NAME": "zgui-ui",
@@ -48292,13 +48332,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-ui-icons-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_ui_icons",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-ui-icons/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-ui-icons/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_ui_icons",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-ui-icons",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-ui-icons",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Vector icon set for zgui-ui",
         "CARGO_PKG_NAME": "zgui-ui-icons",
@@ -48321,13 +48361,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-ui-primitives-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_ui_primitives",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-ui-primitives/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-ui-primitives/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_ui_primitives",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-ui-primitives",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-ui-primitives",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Headless interaction primitives for zgui-ui",
         "CARGO_PKG_NAME": "zgui-ui-primitives",
@@ -48350,13 +48390,13 @@ alias(
 
 cargo.rust_library(
     name = "zgui-ui-tokens-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_ui_tokens",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-ui-tokens/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-ui-tokens/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_ui_tokens",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-ui-tokens",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-ui-tokens",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Design tokens and themes for zgui-ui",
         "CARGO_PKG_NAME": "zgui-ui-tokens",
@@ -48373,13 +48413,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-view-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_view",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-view/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-view/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_view",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-view",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-view",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "View layer for zgui: views, components and children",
         "CARGO_PKG_NAME": "zgui-view",
@@ -48401,13 +48441,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-view-dom-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_view_dom",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-view-dom/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-view-dom/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_view_dom",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-view-dom",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-view-dom",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "zgui views over a real document",
         "CARGO_PKG_NAME": "zgui-view-dom",
@@ -48431,13 +48471,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-view-macro-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_view_macro",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-view-macro/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-view-macro/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_view_macro",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-view-macro",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-view-macro",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "The view!, #[component], css! and style! macros for zgui",
         "CARGO_PKG_NAME": "zgui-view-macro",
@@ -48459,13 +48499,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-vocab-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_vocab",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-vocab/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-vocab/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_vocab",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-vocab",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-vocab",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Shared types for the zgui view layer and document",
         "CARGO_PKG_NAME": "zgui-vocab",
@@ -48486,13 +48526,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-wgpu-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_wgpu",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-wgpu/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-wgpu/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_wgpu",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-wgpu",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-wgpu",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "Surface elements that show textures from another wgpu renderer",
         "CARGO_PKG_NAME": "zgui-wgpu",
@@ -48524,13 +48564,13 @@ cargo.rust_library(
 
 cargo.rust_library(
     name = "zgui-wgsl-0.1",
-    srcs = [":zgui-6ef2ea3dab79339b.git"],
+    srcs = [":zgui-1e94ed2c32dc78ac.git"],
     crate = "zgui_wgsl",
-    crate_root = "zgui-6ef2ea3dab79339b/crates/zgui-wgsl/src/lib.rs",
+    crate_root = "zgui-1e94ed2c32dc78ac/crates/zgui-wgsl/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "zgui_wgsl",
-        "CARGO_MANIFEST_DIR": "zgui-6ef2ea3dab79339b/crates/zgui-wgsl",
+        "CARGO_MANIFEST_DIR": "zgui-1e94ed2c32dc78ac/crates/zgui-wgsl",
         "CARGO_PKG_AUTHORS": "",
         "CARGO_PKG_DESCRIPTION": "WGSL building blocks for zgui shaders",
         "CARGO_PKG_NAME": "zgui-wgsl",
