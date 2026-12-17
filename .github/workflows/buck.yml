@@ -20,6 +20,14 @@ permissions:
   # Finding the last successful run on main.
   actions: read
 
+# A new push to a pull request cancels its run in progress. Runs on main,
+# manual runs and re-runs each get a group of their own: cancelling a run on
+# main would drop the action cache entries it uploads, and a re-run of an older
+# commit must not cancel the newest one.
+concurrency:
+  group: buck-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   select:
     name: Select affected targets
