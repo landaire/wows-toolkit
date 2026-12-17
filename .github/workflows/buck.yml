@@ -66,8 +66,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The two phases overlap instead of adding their wall clock. Each starts from
-  # a cold buck-out and reads what it can from the action cache.
+  # The phases overlap instead of adding their wall clock: the debug build, the
+  # lint and the tests each compile the app on their own. Each starts from a
+  # cold buck-out and reads what it can from the action cache.
   linux:
     name: Linux x86_64 (${{ matrix.phase }})
     needs: select
@@ -79,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [checks, release]
+        phase: [checks, lint, test, release]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -158,7 +159,7 @@ jobs:
       # the diagnostics: the prelude builds them with infallible_diagnostics,
       # so the action succeeds even when compilation does not.
       - name: Lint
-        if: matrix.phase == 'checks'
+        if: matrix.phase == 'lint'
         run: |
           lint=$(jq -r '.lint // empty' affected.json)
           if [ -z "$lint" ]; then echo "No first-party Rust target is affected."; exit 0; fi
@@ -168,7 +169,7 @@ jobs:
       # manifests. wows-toolkit's tests open a window each and take about ten
       # minutes on the runner, which is the executor's default limit.
       - name: Test
-        if: matrix.phase == 'checks'
+        if: matrix.phase == 'test'
         run: nix develop --command buck2 test $(jq -r '.tests | join(" ")' affected.json) -- --timeout 1800
 
       # Queries only: the builds and hermetic checks above cover the aliases.
