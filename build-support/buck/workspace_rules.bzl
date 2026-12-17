@@ -175,7 +175,7 @@ def workspace_library(name, crate, package, version, edition = _DEFAULT_EDITION,
         **kwargs
     )
 
-def workspace_test(name, crate, package, version, crate_root, edition = _DEFAULT_EDITION, features = [], deps = [], test_deps = [], buildscript = None, resources = [], run_env = {}, gui = False, incoming_transition = None):
+def workspace_test(name, crate, package, version, crate_root, edition = _DEFAULT_EDITION, features = [], deps = [], test_deps = [], buildscript = None, resources = [], run_env = {}, gui = False, incoming_transition = None, shards = {}):
     """The crate's own #[test] functions, as a Buck test target.
 
     test_deps are Cargo's [dev-dependencies]. A third-party one reaches
@@ -184,6 +184,12 @@ def workspace_test(name, crate, package, version, crate_root, edition = _DEFAULT
     `gui` links the test as the GUI binaries are, for tests that draw on the
     graphics device: under the Nix loader the host's Vulkan drivers cannot
     find the libraries they link against, and the device never opens.
+
+    `shards` maps a shard's name to the test-name substrings it runs. Each
+    shard is a test target of its own, `<name>_<shard>`, that runs the same
+    binary in its own process; `<name>_rest` runs every test no shard names.
+    A shard skips what an earlier one runs, so each test runs in exactly one.
+    The whole test then carries the `sharded` label, which CI excludes.
     """
     env = _cargo_env(crate, package, version)
     rustc_flags = os_select(macos = [], linux = LINUX_GUI_RUSTC_FLAGS, windows = []) if gui else []
@@ -203,6 +209,8 @@ def workspace_test(name, crate, package, version, crate_root, edition = _DEFAULT
     kwargs = {}
     if incoming_transition != None:
         kwargs["incoming_transition"] = incoming_transition
+    if shards:
+        kwargs["labels"] = [SHARDED_LABEL]
 
     native.rust_test(
         name = name,
@@ -224,6 +232,43 @@ def workspace_test(name, crate, package, version, crate_root, edition = _DEFAULT
         deps = deps + test_deps,
         **kwargs
     )
+
+    taken = []
+    for shard, filters in shards.items():
+        filtered_rust_test(name = "{}_{}".format(name, shard), test = ":" + name, filters = filters, skip = taken)
+        taken = taken + filters
+    if shards:
+        filtered_rust_test(name = name + "_rest", test = ":" + name, filters = [], skip = taken)
+
+# The label of a test that runs in shards; `buck2 test --exclude` it so its tests run once.
+SHARDED_LABEL = "sharded"
+
+def _filtered_rust_test_impl(ctx: AnalysisContext) -> list[Provider]:
+    test = ctx.attrs.test[ExternalRunnerTestInfo]
+    skips = []
+    for skipped in ctx.attrs.skip:
+        skips += ["--skip", skipped]
+    return [
+        DefaultInfo(),
+        ExternalRunnerTestInfo(
+            type = "rust",
+            command = list(test.command) + ctx.attrs.filters + skips,
+            env = test.env,
+            run_from_project_root = True,
+            use_project_relative_paths = True,
+        ),
+    ]
+
+# The tests of a rust_test whose names hold any of `filters` and none of `skip`,
+# as libtest filters them. No `filters` runs every test not skipped.
+filtered_rust_test = rule(
+    impl = _filtered_rust_test_impl,
+    attrs = {
+        "filters": attrs.list(attrs.string()),
+        "skip": attrs.list(attrs.string()),
+        "test": attrs.dep(providers = [ExternalRunnerTestInfo]),
+    },
+)
 
 def workspace_integration_tests(package, version, library, deps = [], test_deps = [], edition = _DEFAULT_EDITION, features = [], exclude = [], run_env = {}, buildscript = None, gui = False):
     """One test target per file directly under tests/, as Cargo builds them.

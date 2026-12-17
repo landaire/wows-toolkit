@@ -131,4 +131,12 @@ workspace_test(
     # Each test opens a window. One thread per core wedges the run on a machine with many of them.
     run_env = {"RUST_TEST_THREADS": "4"},
     gui = True,
+    # Windows on different threads of one process take turns, so the tests run as several
+    # processes. Each shard takes about the same time.
+    shards = {
+        "browser": ["tabs::replays::browser::"],
+        "replays": ["tabs::replays::", "tabs::search::"],
+        "armor": ["tabs::armor_viewer::", "tabs::unpacker::"],
+        "tracker": ["launcher::", "tabs::player_tracker::"],
+    },
 )

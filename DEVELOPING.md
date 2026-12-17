@@ -325,17 +325,13 @@ That sets both `--local-only` and `--no-remote-cache`. Removing the `[buck2_re_c
 
 ## Running Tests
 
-Replay parser tests run against committed fixture replays and require no external data:
+Replay parser tests run against committed fixture replays and require no external data. Buck runs the same unit and integration tests; doctests run under Cargo only.
 
 ```bash
-buck2 test root//crates/...
+buck2 test root//crates/... --exclude sharded
 ```
 
-Buck runs the same unit and integration tests. Doctests run under Cargo only.
-
-```bash
-buck2 test root//crates/...
-```
+The desktop app's tests also run as shards, `//crates/wows-toolkit:zgui_test_*`, each a process of its own: windows on different threads of one process take turns. `--exclude sharded` leaves out the whole `zgui_test`, so each test runs once.
 
 ### Game Data Tests
 
@@ -447,7 +443,7 @@ CI runs only buck2 commands (`.github/workflows/buck.yml`), after `./bootstrap.s
 - `buck2 build root//:` and `buck2 build -m release root//:`: every alias in both modes, including the `wt-web` site.
 - `buck2 run //ci:hermetic`: the hermeticity check over every alias.
 - `buck2 run //ci:lint`: clippy and rustfmt over every first-party Rust target, and clippy over `wt-web` and the crates it uses as built for `wasm32`.
-- `buck2 test root//crates/... root//ci/...`: the crates' tests, plus the checks that the Buck2 pins agree, that no publishable crate depends on an unpublished one, and that `THIRD_PARTY_NOTICES.txt` matches `Cargo.lock`.
+- `buck2 test root//crates/... root//ci/... --exclude sharded`: the crates' tests, with the app's tests in shards, plus the checks that the Buck2 pins agree, that no publishable crate depends on an unpublished one, and that `THIRD_PARTY_NOTICES.txt` matches `Cargo.lock`.
 - `buck2 run //ci:graph_tests`: the build-graph tests.
 
 On Linux the debug build, the lint, the tests and the release build are separate jobs that run side by side. A new push to a pull request cancels the run already going for it.
