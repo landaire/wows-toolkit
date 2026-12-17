@@ -1958,17 +1958,23 @@ impl ShipModelContext {
     /// source the picker reads so a `CamoSchemeId` means one thing everywhere.
     fn selected_texture_set(&self, db: &PrototypeDatabase<'_>) -> Result<TextureSet, Report> {
         let source = self.camo_texture_source_from_db(db)?;
+        let wants_masks = match &self.options.camos {
+            CamoSelection::BaseOnly => CamoMasks::Skip,
+            CamoSelection::Variants(ids) if ids.is_empty() => CamoMasks::Skip,
+            CamoSelection::Variants(_) | CamoSelection::Baked(_) => CamoMasks::Extract,
+        };
+        let BaseSurfaces { pngs, masks } = source.base_surfaces(wants_masks);
         let mut tex_set = TextureSet::empty();
         tex_set.base = source.base_albedos();
         tex_set.base_alpha = source.base_alpha();
-        tex_set.base_surface = source.base_surface_pngs();
+        tex_set.base_surface = pngs;
 
         if let CamoSelection::Baked(id) = &self.options.camos {
             let info =
                 source.scheme_info(*id).ok_or_else(|| Report::new(camo_textures::CamoDecodeError::UnknownId(*id)))?;
             let scheme = source.decode(*id)?;
             let bases = decode_png_map(&tex_set.base);
-            let composited = composite_scheme_for_export(&scheme, &info, &bases)?;
+            let composited = composite_scheme_for_export(&scheme, &info, &bases, &masks)?;
             tex_set.base.extend(composited.textures);
             tex_set.base_uv_transforms.extend(composited.uv_transforms);
             // Stems the scheme does not cover keep their base albedo, which is what
@@ -1988,7 +1994,7 @@ impl ShipModelContext {
         for (slot, id) in ids.iter().enumerate() {
             let info = infos.get(id.0).ok_or_else(|| Report::new(camo_textures::CamoDecodeError::UnknownId(*id)))?;
             let scheme = source.decode(*id)?;
-            let composited = composite_scheme_for_export(&scheme, info, &bases)?;
+            let composited = composite_scheme_for_export(&scheme, info, &bases, &masks)?;
             tex_set.camo_schemes.push((info.display_name.clone(), composited.textures));
             for (stem, xform) in composited.uv_transforms {
                 tex_set.tiled_uv_transforms.insert((slot, stem), xform);
@@ -2010,8 +2016,9 @@ fn composite_scheme_for_export(
     scheme: &camo_textures::SchemeTextures,
     info: &camo_textures::CamoSchemeInfo,
     bases: &HashMap<String, camo_composite::RgbaImageData>,
+    masks: &HashMap<String, camo_composite::CamoMask>,
 ) -> Result<CompositedCamo, Report> {
-    let applied = camo_composite::apply_scheme(scheme, &info.uv_transforms, info.use_color_scheme, bases);
+    let applied = camo_composite::apply_scheme(scheme, &info.uv_transforms, info.use_color_scheme, bases, masks);
     let mut textures = HashMap::with_capacity(applied.len());
     let mut uv_transforms = HashMap::new();
 
@@ -2580,25 +2587,50 @@ pub fn build_texture_set(mfm_infos: &[MfmInfo], vfs: &VfsPath, lod: texture::Tex
         }
     }
 
-    let base_surface = base_surface_pngs(unique_infos.iter().copied(), vfs, lod);
+    let base_surface = base_surfaces(unique_infos.iter().copied(), vfs, lod, CamoMasks::Skip).pngs;
 
     TextureSet { base, base_alpha, base_surface, ..TextureSet::empty() }
 }
 
-/// The glTF-encoded surface maps of each MFM info that names one, by stem.
-pub(crate) fn base_surface_pngs<'a>(
+/// Whether reading a ship's surface maps also keeps the camo mask each metal-gloss map carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CamoMasks {
+    Skip,
+    Extract,
+}
+
+/// A ship's base surface maps, glTF-encoded, and the camo masks read from them.
+pub struct BaseSurfaces {
+    pub pngs: HashMap<String, GltfSurfacePngs>,
+    /// By MFM stem. Empty under [`CamoMasks::Skip`].
+    pub masks: HashMap<String, camo_composite::CamoMask>,
+}
+
+/// The surface maps of each MFM info that names one the VFS holds, by stem. Each material's
+/// decoded maps are dropped once encoded: a ship's full-resolution maps together are too large
+/// to hold at once.
+pub(crate) fn base_surfaces<'a>(
     infos: impl IntoIterator<Item = &'a MfmInfo>,
     vfs: &VfsPath,
     lod: texture::TextureLod,
-) -> HashMap<String, GltfSurfacePngs> {
-    let mut out = HashMap::new();
+    masks: CamoMasks,
+) -> BaseSurfaces {
+    let mut out = BaseSurfaces { pngs: HashMap::new(), masks: HashMap::new() };
     for info in infos {
-        match info.surface_maps.load(vfs, lod).to_gltf_pngs() {
-            Ok(pngs) if !pngs.is_empty() => {
-                out.insert(info.stem.clone(), pngs);
-            }
-            Ok(_) => {
-                // Names no map the VFS holds.
+        let maps = info.surface_maps.load(vfs, lod);
+        if maps.is_empty() {
+            continue;
+        }
+        if masks == CamoMasks::Extract
+            && let Some(metal_gloss) = maps.metal_gloss.as_ref()
+        {
+            let image = metal_gloss.image();
+            let mask = camo_composite::CamoMask::from_metal_gloss(image.width(), image.height(), image.as_raw());
+            out.masks.insert(info.stem.clone(), mask);
+        }
+        match maps.to_gltf_pngs() {
+            Ok(pngs) => {
+                out.pngs.insert(info.stem.clone(), pngs);
             }
             Err(e) => eprintln!("  Warning: failed to encode surface maps for {}: {e}", info.stem),
         }
@@ -2985,11 +3017,11 @@ mod tests {
 
     #[test]
     fn composite_scheme_for_export_flattens_coverage_and_keeps_opaque_tiling() {
-        fn solid_png(rgba: [u8; 4]) -> Vec<u8> {
+        fn solid_png(rgba: [u8; 4]) -> camo_textures::SchemeTexture {
             let img = image::RgbaImage::from_pixel(2, 2, image::Rgba(rgba));
             let mut out = std::io::Cursor::new(Vec::new());
             img.write_to(&mut out, image::ImageFormat::Png).expect("encode png");
-            out.into_inner()
+            camo_textures::SchemeTexture { png: out.into_inner(), coverage: camo_textures::CamoCoverage::BaseMask }
         }
 
         let base = camo_composite::RgbaImageData {
@@ -3021,7 +3053,8 @@ mod tests {
             uv_transforms,
         };
 
-        let composited = composite_scheme_for_export(&scheme, &info, &bases).expect("composite");
+        // No masks: the base materials name no metal-gloss map.
+        let composited = composite_scheme_for_export(&scheme, &info, &bases, &HashMap::new()).expect("composite");
 
         let hull_rgba = image::load_from_memory(&composited.textures["HULL"]).expect("decode hull").to_rgba8();
         assert_eq!(hull_rgba.get_pixel(0, 0).0, [180, 40, 30, 255], "passthrough texels flatten to base");

@@ -2,8 +2,12 @@
 //! hull's base albedo into GPU-ready RGBA. Pure pixel math with no UI
 //! dependency, so this is testable with synthetic in-memory textures.
 //!
-//! Three cases, keyed off a decoded camo texture's own alpha channel and UV
-//! transform (see `build_active_camo`'s doc for the full rationale):
+//! Four cases, keyed off a decoded camo texture's coverage, its own alpha
+//! channel and UV transform (see `build_active_camo`'s doc for the full
+//! rationale):
+//! - **Masked** (a tile or color-scheme zone mask over a part whose material
+//!   carries a camo mask, and a stock base exists): paint the camo over the
+//!   base only where the mask admits it, at base resolution; UV entry removed.
 //! - **Zone-mask** (has alpha-0 coverage texels, and a stock base exists):
 //!   composite the camo over the stock base at camo resolution, alpha-0
 //!   texels pass through to the base; the UV entry is removed (the tiling is
@@ -18,6 +22,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use wowsunpack::export::camo_composite::CamoMask;
+use wowsunpack::export::camo_composite::paint_through_mask;
+use wowsunpack::export::camo_textures::CamoCoverage;
 use wowsunpack::export::camo_textures::SchemeTextures;
 use wowsunpack::export::camouflage::UvTransform;
 
@@ -167,28 +174,43 @@ impl RgbaTexture {
 /// stem, which is why the key is a plain `String` on both sides.
 pub type TexturesByPart = HashMap<String, RgbaTexture>;
 
+/// `camo_masks` holds each part's camo mask by stem; a part without one keeps
+/// the unmasked paths.
 pub fn build_active_camo(
     textures: &SchemeTextures,
     uv_transforms: &HashMap<String, UvTransform>,
     use_color_scheme: bool,
     hull_textures: &TexturesByPart,
+    camo_masks: &HashMap<String, CamoMask>,
 ) -> (TexturesByPart, HashMap<String, UvTransform>) {
     let stock_by_stem: HashMap<&str, &RgbaTexture> = hull_textures.iter().map(|(p, t)| (mfm_stem(p), t)).collect();
 
     let mut out_textures: TexturesByPart = HashMap::new();
     let mut uvs = uv_transforms.clone();
 
-    for (stem, png) in textures {
-        let Ok(img) = image::load_from_memory(png) else {
+    for (stem, texture) in textures {
+        let Ok(img) = image::load_from_memory(&texture.png) else {
             continue;
         };
         let camo = img.to_rgba8();
         let (cw, ch) = (camo.width(), camo.height());
-        let has_coverage = camo.pixels().any(|p| p.0[3] < 250);
 
         let t = uv_transforms.get(stem).cloned().unwrap_or_default();
-        let is_tiled = t.scale != [1.0, 1.0] || t.offset != [0.0, 0.0];
         let stock = stock_by_stem.get(stem.as_str()).copied();
+
+        if texture.coverage == CamoCoverage::BaseMask
+            && let Some(base_texture) = stock
+            && let Some(mask) = camo_masks.get(stem)
+        {
+            let (bw, bh) = (base_texture.width, base_texture.height);
+            let pixels = paint_through_mask(&camo, &t, &base_texture.pixels, bw, bh, mask);
+            uvs.remove(stem);
+            out_textures.insert(stem.clone(), RgbaTexture::new(bw, bh, pixels));
+            continue;
+        }
+
+        let has_coverage = camo.pixels().any(|p| p.0[3] < 250);
+        let is_tiled = t.scale != [1.0, 1.0] || t.offset != [0.0, 0.0];
 
         if has_coverage && stock.is_none() {
             // A zone-mask camo carries alpha-0 passthrough texels but there is no base albedo to
@@ -281,6 +303,9 @@ pub fn build_active_camo(
 mod tests {
     use std::collections::HashMap;
 
+    use wowsunpack::export::camo_composite::CamoMask;
+    use wowsunpack::export::camo_textures::CamoCoverage;
+    use wowsunpack::export::camo_textures::SchemeTexture;
     use wowsunpack::export::camouflage::UvTransform;
 
     use super::RgbaTexture;
@@ -290,7 +315,7 @@ mod tests {
 
     /// A single-pixel PNG (repeated as the whole image) so `image::
     /// load_from_memory` has real bytes to decode.
-    fn solid_png(pixel: [u8; 4]) -> Vec<u8> {
+    fn solid_png(pixel: [u8; 4]) -> SchemeTexture {
         let mut img = image::RgbaImage::new(2, 2);
         for p in img.pixels_mut() {
             *p = image::Rgba(pixel);
@@ -299,7 +324,7 @@ mod tests {
         image::DynamicImage::ImageRgba8(img)
             .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
             .unwrap();
-        out
+        SchemeTexture { png: out, coverage: CamoCoverage::BaseMask }
     }
 
     fn solid_rgba(pixel: [u8; 4], w: u32, h: u32) -> RgbaTexture {
@@ -346,7 +371,7 @@ mod tests {
         uv_transforms.insert("Hull_A".to_string(), UvTransform { scale: [2.0, 2.0], offset: [0.0, 0.0] });
         let hull_textures = HashMap::new();
 
-        let (out_tex, out_uv) = build_active_camo(&textures, &uv_transforms, false, &hull_textures);
+        let (out_tex, out_uv) = build_active_camo(&textures, &uv_transforms, false, &hull_textures, &HashMap::new());
 
         let rgba = &out_tex.get("Hull_A").expect("expected an output texture for Hull_A").pixels;
         assert!(rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
@@ -369,15 +394,35 @@ mod tests {
             .unwrap();
 
         let mut textures = HashMap::new();
-        textures.insert("Hull_A".to_string(), png);
+        textures.insert("Hull_A".to_string(), SchemeTexture { png, coverage: CamoCoverage::BaseMask });
         let uv_transforms = HashMap::new();
         let mut hull_textures = HashMap::new();
         hull_textures.insert("content/Hull_A.mfm".to_string(), solid_rgba([0, 255, 0, 255], 2, 2));
 
-        let (out_tex, out_uv) = build_active_camo(&textures, &uv_transforms, false, &hull_textures);
+        let (out_tex, out_uv) = build_active_camo(&textures, &uv_transforms, false, &hull_textures, &HashMap::new());
 
         let rgba = &out_tex.get("Hull_A").expect("expected an output texture for Hull_A").pixels;
         assert!(rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255), "zone-mask output must be fully opaque");
         assert!(!out_uv.contains_key("Hull_A"), "zone-mask output must have its UV baked (no tiling transform left)");
+    }
+
+    #[test]
+    fn a_masked_camo_keeps_the_stock_albedo_where_the_mask_is_black() {
+        let mut textures = HashMap::new();
+        textures.insert("Hull_A".to_string(), solid_png([200, 50, 50, 255]));
+        let mut uv_transforms = HashMap::new();
+        uv_transforms.insert("Hull_A".to_string(), UvTransform { scale: [4.0, 4.0], offset: [0.0, 0.0] });
+        let mut hull_textures = HashMap::new();
+        hull_textures.insert("content/Hull_A.mfm".to_string(), solid_rgba([120, 80, 40, 255], 2, 1));
+        // Deck (left) masked out, hull side (right) masked in.
+        let mut masks = HashMap::new();
+        masks.insert("Hull_A".to_string(), CamoMask::from_metal_gloss(2, 1, &[90, 40, 0, 255, 90, 40, 255, 255]));
+
+        let (out_tex, out_uv) = build_active_camo(&textures, &uv_transforms, true, &hull_textures, &masks);
+
+        let rgba = &out_tex.get("Hull_A").expect("expected an output texture for Hull_A").pixels;
+        assert_eq!(&rgba[0..4], &[120, 80, 40, 255], "the masked-out deck keeps its stock albedo");
+        assert_eq!(&rgba[4..8], &[200, 50, 50, 255], "the masked-in hull side takes the camo");
+        assert!(!out_uv.contains_key("Hull_A"), "the tiling is baked into the output");
     }
 }

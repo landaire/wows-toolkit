@@ -30,12 +30,14 @@ use wows_toolkit_armor::scene_load::RestPiece;
 use wows_toolkit_armor::splash;
 use wows_toolkit_armor::upload;
 use wows_toolkit_armor::upload_hull;
+use wows_toolkit_armor::upload_hull::mfm_stem;
 use wows_toolkit_armor::viewport::renderer::LAYER_OVERLAY;
 use wows_toolkit_armor::viewport::types::LightingSettings;
 use wows_toolkit_armor::visibility;
 use wows_toolkit_armor::visibility::VisibilityFilter;
 use wows_toolkit_armor::water_plane;
 use wows_toolkit_armor::waterline_grid;
+use wowsunpack::export::camo_composite::CamoMask;
 use wowsunpack::export::camo_textures::CamoSchemeId;
 use wowsunpack::export::camo_textures::CamoSchemeInfo;
 use wowsunpack::export::camo_textures::SchemeTextures;
@@ -54,6 +56,7 @@ use super::types::SceneSource;
 use super::types::ViewportChange;
 use crate::long_job::JobError;
 use crate::long_job::long_job;
+use crate::tabs::armor_viewer::panels::export::CamoSeed;
 use crate::tabs::armor_viewer::panels::export::ExportRequest;
 use crate::tabs::armor_viewer::panels::export::ShipExportSeed;
 
@@ -144,8 +147,28 @@ fn decode_active_camo(id: CamoSchemeId, cached: Option<Arc<SchemeTextures>>, arm
             (HashMap::default(), false)
         }
     };
-    let (built, uvs) = build_active_camo(&textures, &uv, use_color_scheme, &armor.hull_textures);
+    let masks = camo_masks(armor, &textures);
+    let (built, uvs) = build_active_camo(&textures, &uv, use_color_scheme, &armor.hull_textures, &masks);
     CamoDecode { decoded, textures: built, uvs }
+}
+
+/// The camo mask of each part `textures` paints, by stem, from the hull's metal-gloss maps. Empty
+/// until the surface maps land, which composites the camo unmasked until then.
+fn camo_masks(armor: &LoadedShipArmor, textures: &SchemeTextures) -> HashMap<String, CamoMask> {
+    let Some(maps) = armor.surface_maps() else { return HashMap::new() };
+
+    maps.iter()
+        .filter_map(|(path, maps)| {
+            let stem = mfm_stem(path);
+            if !textures.contains_key(stem) {
+                return None;
+            }
+            let metal_gloss = maps.metal_gloss.as_ref()?;
+            let mask = CamoMask::from_metal_gloss(metal_gloss.width, metal_gloss.height, &metal_gloss.pixels);
+
+            Some((stem.to_owned(), mask))
+        })
+        .collect()
 }
 
 impl ViewportModel {
@@ -383,6 +406,18 @@ impl ViewportModel {
         cx.notify();
     }
 
+    /// Composites the selected scheme again, for a scene whose camo masks have just landed. A
+    /// decode already running restarts once it ends, since it read no masks.
+    pub(super) fn recomposite_camo(&mut self, cx: &mut ViewCx) {
+        if self.selected_camo.is_none() {
+            return;
+        }
+        self.camo_generation = self.camo_generation.wrapping_add(1);
+        if !self.camo_decoding {
+            self.decode_selected_camo(cx);
+        }
+    }
+
     /// Decodes the selected scheme for the scene shown, off the UI thread.
     fn decode_selected_camo(&mut self, cx: &mut ViewCx) {
         let Some((id, armor)) = self.selected_camo.zip(self.current_armor.clone()) else { return };
@@ -535,9 +570,16 @@ impl ViewportModel {
     /// Live ship selections in this viewport, used to seed the export dialog.
     pub(super) fn ship_export_seed(&self) -> ShipExportSeed {
         let shown = self.shown();
-        let camo = self
-            .selected_camo
-            .and_then(|id| shown?.camo_schemes().iter().find(|info| info.id == id).map(CamoSchemeInfo::key));
+        let camo = match (shown, self.selected_camo) {
+            (None, _) => CamoSeed::ShipDefault,
+            (Some(_), None) => CamoSeed::Stock,
+            // An id the scene does not list names nothing the export can follow.
+            (Some(armor), Some(id)) => armor
+                .camo_schemes()
+                .iter()
+                .find(|info| info.id == id)
+                .map_or(CamoSeed::ShipDefault, |info| CamoSeed::Scheme(info.key())),
+        };
         ShipExportSeed {
             hull: self.selected_hull.clone().or_else(|| shown.and_then(|a| a.loaded_hull.clone())),
             module_overrides: self.selected_modules.clone(),
@@ -792,6 +834,7 @@ mod tests {
     use wowsunpack::export::model_catalog::ModelPath;
 
     use super::CamoDecode;
+    use super::CamoSeed;
     use super::ViewportModel;
     use super::reload_camo;
     use super::remap_camo_selection;
@@ -927,7 +970,7 @@ mod tests {
             seed.module_overrides.get(&wowsunpack::game_params::keys::ComponentType::Artillery).map(String::as_str),
             Some("Art_B")
         );
-        assert_eq!(seed.camo, Some(expected_key));
+        assert_eq!(seed.camo, CamoSeed::Scheme(expected_key));
     }
 
     #[test]
@@ -953,6 +996,6 @@ mod tests {
         let seed = model.ship_export_seed();
         assert_eq!(seed.hull.as_deref(), Some("Ship_B_Hull"));
         assert!(seed.module_overrides.is_empty(), "prior ship modules must not leak into pending ship");
-        assert_eq!(seed.camo, None, "prior ship camo must not leak into pending ship");
+        assert_eq!(seed.camo, CamoSeed::Stock, "the pending ship is shown without the prior ship's camo");
     }
 }

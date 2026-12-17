@@ -9,7 +9,6 @@ use crate::export::gltf_export::CamoOrigin;
 use crate::export::material_alpha::AlphaMode;
 use crate::export::ship;
 use crate::export::ship::MfmInfo;
-use crate::export::surface_maps::GltfSurfacePngs;
 use crate::export::texture;
 
 /// Stable identity of a camo scheme within a single loaded ship. It indexes the
@@ -25,10 +24,27 @@ pub enum CamoDecodeError {
     UnknownName { name: String },
 }
 
-/// Decoded textures for one scheme: mfm stem to PNG bytes. Empty is a valid,
-/// explicit result (a scheme that covers no loaded part), distinct from
-/// not-yet-decoded (absence from any cache).
-pub type SchemeTextures = HashMap<String, Vec<u8>>;
+/// Where a part's camo texture paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CamoCoverage {
+    /// Only where the part's base material takes camo (its camo mask): a repeating
+    /// tile or a color-scheme zone mask, laid over the stock albedo.
+    BaseMask,
+    /// The whole albedo: a painted texture that replaces the stock one, deck and all.
+    WholeAlbedo,
+}
+
+/// One part's decoded camo texture.
+#[derive(Debug, Clone)]
+pub struct SchemeTexture {
+    pub png: Vec<u8>,
+    pub coverage: CamoCoverage,
+}
+
+/// Decoded textures for one scheme by mfm stem. Empty is a valid, explicit result
+/// (a scheme that covers no loaded part), distinct from not-yet-decoded (absence
+/// from any cache).
+pub type SchemeTextures = HashMap<String, SchemeTexture>;
 
 /// Stable identity of a camo scheme across ship reloads and export probes.
 /// Unlike [`CamoSchemeId`], which indexes one load's list, this identifies a
@@ -80,7 +96,7 @@ pub(crate) fn decode_legacy_scheme(
         };
         match texture::dds_to_png(&dds_bytes, lod) {
             Ok(png) => {
-                out.insert(info.stem.clone(), png);
+                out.insert(info.stem.clone(), SchemeTexture { png, coverage: CamoCoverage::WholeAlbedo });
             }
             Err(e) => eprintln!("  Warning: failed to decode camo texture {}_{scheme}: {e}", info.stem),
         }
@@ -106,7 +122,7 @@ pub(crate) fn decode_mat_scheme(
     stems: &[String],
     lod: texture::TextureLod,
 ) -> SchemeTextures {
-    let mut decoded: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut decoded: HashMap<String, SchemeTexture> = HashMap::new();
     let mut out = SchemeTextures::new();
     for stem in stems {
         let cat = camouflage::classify_part_category(stem);
@@ -147,10 +163,13 @@ pub(crate) fn decode_mat_scheme(
                     }
                 }
             };
-            decoded.insert(path.clone(), png);
+            // A tile or a colorized zone mask is laid over the stock albedo; a painted
+            // non-tiled albedo replaces it outright.
+            let coverage = if bake || scheme.tiled { CamoCoverage::BaseMask } else { CamoCoverage::WholeAlbedo };
+            decoded.insert(path.clone(), SchemeTexture { png, coverage });
         }
-        if let Some(png) = decoded.get(path) {
-            out.insert(stem.clone(), png.clone());
+        if let Some(texture) = decoded.get(path) {
+            out.insert(stem.clone(), texture.clone());
         }
     }
     out
@@ -316,11 +335,10 @@ impl CamoTextureSource {
             .collect()
     }
 
-    /// The glTF-encoded surface maps of each base material that names one,
-    /// by MFM stem, as [`TextureSet::base_surface`](super::gltf_export::TextureSet)
-    /// holds them.
-    pub fn base_surface_pngs(&self) -> HashMap<String, GltfSurfacePngs> {
-        ship::base_surface_pngs(&self.unique_infos, &self.vfs, self.lod)
+    /// The surface maps of each base material that names one, by MFM stem, with their camo masks
+    /// under [`ship::CamoMasks::Extract`].
+    pub fn base_surfaces(&self, masks: ship::CamoMasks) -> ship::BaseSurfaces {
+        ship::base_surfaces(&self.unique_infos, &self.vfs, self.lod, masks)
     }
 
     /// The base albedo DDS path per stem, without reading it.

@@ -304,15 +304,16 @@ pub fn dds_to_png(dds_bytes: &[u8], lod: TextureLod) -> Result<Vec<u8>, Report<T
 
 /// Bake a color-indexed camouflage mask into RGBA using a color scheme.
 ///
-/// The mask's R/G/B zones map to color1/color2/color3. The black zone maps to color0, but its
-/// meaning depends on `black_passthrough`:
+/// The mask's R/G/B zones map to color1/color2/color3. The black zone maps to color0. A part whose
+/// material carries a camo mask takes the RGB under that mask and ignores the alpha baked here
+/// (see `camo_composite::CamoMask`); for a part without one, `black_passthrough` decides:
 /// - A per-ship painted mask (the camo maps 1:1 to the ship's UV atlas, `tiled=false`) leaves the
 ///   parts it does not paint black to mean "no camo here". Those texels pass through to the base
 ///   albedo (keeping the red anti-fouling below the waterline and the stock detail in unpainted
 ///   areas), so they are baked transparent (alpha 0) and the caller composites over the base. The
 ///   RGB is left at color0 so DXT edge blends fringe with the camo's own dark tone, not black.
 /// - A repeating tile (`tiled=true`, e.g. an ERDL/dazzle pattern) uses black as a real pattern
-///   color: the whole ship is covered, so black bakes to opaque color0 with no passthrough.
+///   color, so black bakes to opaque color0 with no passthrough.
 pub fn bake_tiled_camo_png(
     tile_dds_bytes: &[u8],
     colors: &[[f32; 4]; 4],

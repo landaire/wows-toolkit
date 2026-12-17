@@ -83,8 +83,8 @@ fn time_camo_decode() {
     let t = Instant::now();
     let textures = source.decode(info.id).expect("decode");
     let decode_elapsed = t.elapsed();
-    let png_bytes: usize = textures.values().map(|v| v.len()).sum();
-    let unique: std::collections::HashSet<&Vec<u8>> = textures.values().collect();
+    let png_bytes: usize = textures.values().map(|v| v.png.len()).sum();
+    let unique: std::collections::HashSet<&Vec<u8>> = textures.values().map(|v| &v.png).collect();
     eprintln!(
         "[decode {camo}] {decode_elapsed:?} ({} textures, {} unique images, {:.1} MiB of PNG)",
         textures.len(),
@@ -111,9 +111,9 @@ fn time_camo_decode() {
     let mut composite_total = std::time::Duration::ZERO;
     let mut composited = 0usize;
     let mut passthrough = 0usize;
-    for (stem, png) in &textures {
+    for (stem, texture) in &textures {
         let t = Instant::now();
-        let camo_img = image::load_from_memory(png).expect("camo png decode").to_rgba8();
+        let camo_img = image::load_from_memory(&texture.png).expect("camo png decode").to_rgba8();
         png_decode_total += t.elapsed();
         let (cw, ch) = (camo_img.width(), camo_img.height());
         let has_coverage = camo_img.pixels().any(|p| p.0[3] < 250);
@@ -261,8 +261,8 @@ fn verify_legacy_camo_alpha_and_blend() {
                 continue;
             }
         };
-        for (stem, png) in &textures {
-            let img = match image::load_from_memory(png) {
+        for (stem, texture) in &textures {
+            let img = match image::load_from_memory(&texture.png) {
                 Ok(i) => i.to_rgba8(),
                 Err(e) => {
                     eprintln!("  {}/{stem}: png decode failed: {e}", info.display_name);

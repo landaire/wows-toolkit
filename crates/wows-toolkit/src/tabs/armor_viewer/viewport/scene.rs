@@ -845,7 +845,11 @@ impl ViewportModel {
             RestPiece::Pick => self.hover_again(),
             // Read by the next draw of the camo picker.
             RestPiece::Camo => {}
-            RestPiece::SurfaceMaps => self.surface_maps_arrived(),
+            RestPiece::SurfaceMaps => {
+                self.surface_maps_arrived();
+                // The maps carry the camo masks.
+                self.recomposite_camo(cx);
+            }
         }
         cx.notify();
     }

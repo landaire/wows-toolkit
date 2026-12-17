@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use wowsunpack::export::camo_composite;
 use wowsunpack::export::camo_textures::CamoSchemeId;
+use wowsunpack::export::ship::CamoMasks;
 use wowsunpack::export::ship::CamoSelection;
 use wowsunpack::export::ship::ShipAssets;
 use wowsunpack::export::ship::ShipExportOptions;
@@ -101,6 +102,7 @@ fn decode_png_map(pngs: &HashMap<String, Vec<u8>>) -> HashMap<String, camo_compo
 fn first_scheme_baking_to_a_tiled_replace(
     source: &wowsunpack::export::camo_textures::CamoTextureSource,
     bases: &HashMap<String, camo_composite::RgbaImageData>,
+    masks: &HashMap<String, camo_composite::CamoMask>,
     max_examined: usize,
     examined_so_far: &mut usize,
 ) -> Option<CamoSchemeId> {
@@ -114,7 +116,7 @@ fn first_scheme_baking_to_a_tiled_replace(
         *examined_so_far += 1;
 
         let Ok(textures) = source.decode(info.id) else { continue };
-        let applied = camo_composite::apply_scheme(&textures, &info.uv_transforms, info.use_color_scheme, bases);
+        let applied = camo_composite::apply_scheme(&textures, &info.uv_transforms, info.use_color_scheme, bases, masks);
         let tiled_replace = applied.values().any(|app| {
             matches!(
                 app,
@@ -230,8 +232,9 @@ fn baking_a_tiled_camo_keeps_its_transform_on_the_default_material() {
         let probe = load_ship(name, &ShipExportOptions { textures: false, ..Default::default() });
         let source = probe.camo_texture_source().expect("source");
         let bases = decode_png_map(&source.base_albedos());
+        let masks = source.base_surfaces(CamoMasks::Extract).masks;
 
-        if let Some(id) = first_scheme_baking_to_a_tiled_replace(&source, &bases, MAX_EXAMINED, &mut examined) {
+        if let Some(id) = first_scheme_baking_to_a_tiled_replace(&source, &bases, &masks, MAX_EXAMINED, &mut examined) {
             found = Some((name, id));
             break;
         }

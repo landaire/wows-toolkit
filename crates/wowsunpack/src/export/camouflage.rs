@@ -218,14 +218,17 @@ impl CamouflageDb {
                 }
             }
 
-            // Parse all whitespace-separated colorScheme names in declaration order
-            // (primary first, then any alternates), deduplicating repeats.
+            // Each palette is its own `<colorSchemes>` element (name text plus a `<colorUI>`
+            // swatch), primary first. Older files list several names in one element.
             let mut camo_color_schemes = Vec::new();
-            if let Some(text) = child_text(&camo_node, "colorSchemes") {
-                for cs in text.split_whitespace() {
-                    if !camo_color_schemes.iter().any(|existing| existing == cs) {
-                        camo_color_schemes.push(cs.to_string());
-                    }
+            let names = camo_node
+                .children()
+                .filter(|n| n.has_tag_name("colorSchemes"))
+                .filter_map(|n| n.text())
+                .flat_map(str::split_whitespace);
+            for cs in names {
+                if !camo_color_schemes.iter().any(|existing| existing == cs) {
+                    camo_color_schemes.push(cs.to_string());
                 }
             }
 
@@ -411,10 +414,22 @@ mod tests {
                 <name>camo_permanent_1</name>
                 <tiled>false</tiled>
                 <useColorScheme>true</useColorScheme>
-                <colorSchemes>scheme_primary scheme_alt_1 scheme_primary</colorSchemes>
                 <Textures>
                     <Hull>content/gameplay/common/camouflage/textures/hull.dds</Hull>
                 </Textures>
+                <colorSchemes>
+                    scheme_primary
+                    <colorUI>0.3560 0.4000 0.4390 1.0000</colorUI>
+                </colorSchemes>
+                <colorSchemes>
+                    scheme_alt_1
+                    <colorUI>0.1520 0.1920 0.2860 1.0000</colorUI>
+                </colorSchemes>
+                <colorSchemes>scheme_primary</colorSchemes>
+            </camouflage>
+            <camouflage>
+                <name>camo_listed</name>
+                <colorSchemes>scheme_alt_1 scheme_primary</colorSchemes>
             </camouflage>
         </data>
         "#;
@@ -422,6 +437,8 @@ mod tests {
         let db = super::CamouflageDb::parse(xml).expect("parse xml");
         let entry = db.get("camo_permanent_1", None).expect("camo entry");
         assert_eq!(entry.color_schemes, vec!["scheme_primary".to_string(), "scheme_alt_1".to_string()]);
+        let listed = db.get("camo_listed", None).expect("camo entry");
+        assert_eq!(listed.color_schemes, vec!["scheme_alt_1".to_string(), "scheme_primary".to_string()]);
         assert_eq!(db.color_scheme("scheme_primary").unwrap().colors[0], [0.1, 0.2, 0.3, 1.0]);
         assert_eq!(db.color_scheme("scheme_alt_1").unwrap().colors[0], [0.9, 0.1, 0.1, 1.0]);
     }

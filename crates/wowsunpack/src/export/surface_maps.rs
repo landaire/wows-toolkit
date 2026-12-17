@@ -47,9 +47,9 @@ impl NormalMap {
     }
 }
 
-/// A metal-gloss map as stored: R is gloss, G is metalness. B is an on/off
-/// mask of unknown purpose. The files carry no color space flag (legacy DXT1
-/// headers), so the values are read as stored.
+/// A metal-gloss map as stored: R is gloss, G is metalness. B is the camo mask
+/// (see [`CamoMask`](super::camo_composite::CamoMask)). The files carry no color
+/// space flag (legacy DXT1 headers), so the values are read as stored.
 pub struct MetalGlossMap(RgbaImage);
 
 impl MetalGlossMap {

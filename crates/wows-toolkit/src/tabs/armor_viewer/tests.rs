@@ -1298,7 +1298,11 @@ fn an_export_from_a_ship_row_seeds_the_hull_and_camo_of_that_ship_only() {
 
     let seed = super::export_ship_seed(viewport, &VehicleParamIndex::new("PASB001"));
     assert_eq!(seed.hull, Some("PASB001_B_Hull".to_owned()), "the ship shown starts from its hull");
-    assert_eq!(seed.camo, Some(expected_key), "the ship shown starts from its selected camo");
+    assert_eq!(
+        seed.camo,
+        super::panels::export::CamoSeed::Scheme(expected_key),
+        "the ship shown starts from its selected camo"
+    );
 
     let other = super::export_ship_seed(viewport, &VehicleParamIndex::new("PJSB018"));
     assert_eq!(other, super::panels::export::ShipExportSeed::default(), "another ship does not");

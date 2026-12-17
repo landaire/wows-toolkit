@@ -114,9 +114,19 @@ const CSS: &str = css!(
 pub struct ShipExportSeed {
     pub hull: Option<String>,
     pub module_overrides: HashMap<ComponentType, String>,
-    /// The camo scheme currently selected in the viewport, if any. `None` falls
-    /// back to the ship's default camo.
-    pub camo: Option<CamoSchemeKey>,
+    pub camo: CamoSeed,
+}
+
+/// The camo an export starts from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum CamoSeed {
+    /// No pane shows the ship, so there is no camo to follow: the ship's default camo.
+    #[default]
+    ShipDefault,
+    /// The pane shows the ship without camo.
+    Stock,
+    /// The pane shows the ship in this scheme.
+    Scheme(CamoSchemeKey),
 }
 
 /// What an export dialog opens on.
@@ -228,7 +238,11 @@ impl ExportModel {
             size: SizeState::Loading,
             pricing: BTreeSet::new(),
             generation: 0,
-            pending_camos: seed.camo.map(|key| vec![key]),
+            pending_camos: match seed.camo {
+                CamoSeed::ShipDefault => None,
+                CamoSeed::Stock => Some(Vec::new()),
+                CamoSeed::Scheme(key) => Some(vec![key]),
+            },
             draft,
         }
     }
@@ -1156,6 +1170,7 @@ mod tests {
     use wowsunpack::export::gltf_export::CamoOrigin;
     use wowsunpack::export::ship::ExportContents;
 
+    use super::CamoSeed;
     use super::ExportModel;
     use super::ExportTarget;
     use super::ShipExportSeed;
@@ -1203,7 +1218,7 @@ mod tests {
         let default = scheme(0, "default", "Default", Some("cs_0"), false);
         let alt = scheme(1, "default", "Default (Alt)", Some("cs_alt"), true);
         let target = ExportTarget::Ship { param_index: "PASB018".to_owned(), hull_upgrades: Vec::new() };
-        let seed = ShipExportSeed { camo: Some(alt.key()), ..ShipExportSeed::default() };
+        let seed = ShipExportSeed { camo: CamoSeed::Scheme(alt.key()), ..ShipExportSeed::default() };
         let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
 
         model.adopt_meta(ShipMeta {
@@ -1214,6 +1229,18 @@ mod tests {
         });
 
         assert_eq!(model.draft.camos.iter().copied().collect::<Vec<_>>(), vec![CamoSchemeId(1)]);
+    }
+
+    #[test]
+    fn a_pane_showing_the_ship_stock_exports_it_stock() {
+        let default = scheme(0, "default", "Default", Some("cs_0"), false);
+        let target = ExportTarget::Ship { param_index: "PASB018".to_owned(), hull_upgrades: Vec::new() };
+        let seed = ShipExportSeed { camo: CamoSeed::Stock, ..ShipExportSeed::default() };
+        let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
+
+        model.adopt_meta(ShipMeta { hull_lod_count: 1, camo_schemes: vec![default], context: None, has_armor: true });
+
+        assert!(model.draft.camos.is_empty(), "the default camo is not ticked over the stock the pane shows");
     }
 
     #[test]
@@ -1242,7 +1269,7 @@ mod tests {
             param_index: "PASB018".to_owned(),
             hull_upgrades: vec![("Hull_A".to_owned(), "A".to_owned()), ("Hull_B".to_owned(), "B".to_owned())],
         };
-        let seed = ShipExportSeed { hull: None, module_overrides: overrides.clone(), camo: None };
+        let seed = ShipExportSeed { hull: None, module_overrides: overrides.clone(), camo: CamoSeed::ShipDefault };
         let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
 
         let changed = model.apply_edit(|draft| draft.hull = Some("Hull_A".to_owned()));
@@ -1258,7 +1285,11 @@ mod tests {
             param_index: "PASB018".to_owned(),
             hull_upgrades: vec![("Hull_A".to_owned(), "A".to_owned()), ("Hull_B".to_owned(), "B".to_owned())],
         };
-        let seed = ShipExportSeed { hull: Some("Hull_A".to_owned()), module_overrides: overrides, camo: None };
+        let seed = ShipExportSeed {
+            hull: Some("Hull_A".to_owned()),
+            module_overrides: overrides,
+            camo: CamoSeed::ShipDefault,
+        };
         let mut model = ExportModel::new(target, "Iowa".to_owned(), seed, ExportDefaults::default());
 
         let primary = scheme(0, "default", "Default", Some("cs_0"), false);
