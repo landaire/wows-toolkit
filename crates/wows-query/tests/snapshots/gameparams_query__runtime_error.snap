@@ -9,5 +9,5 @@ truncated: false
 failed: 1
 errors:
   - param: PASC020_Des_Moines_1948
-    error: "cannot calculate {\"Ammo_1\":{\"antiRamCoeff\":1.0,\"armorCoeff\":0.0,\"autoRepairTime\":40,\"autoRepairTimeMin\":5,\"brokenRepairHealthCoefficient\":0.5,\"brokenRepairTime\":90.0,\"buoyancyShipPercent\":0.0,\"burnNode\":\"\",\"canBeDestroyed\":true,\"coeffReloadDamaged\":1.0,\"critProb\":[0.0,0.0],\"critProbHP\":[1.0,0.0],\"da"
+    error: "cannot calculate {\"visibilityFactorInSmoke\":1e-6,\"visibilityCoeffUnderwaterDepthsByPlane\":{\"0.0\":1.0},\"friction\":0.05,\"tonnage\":20950.0,\"effectOnFloodDeath\":[\"content/animation_state_machines/gameplay/custom_death/Death_002_Default_Cruiser.ssm\"],\"numOfParts\":0,\"visibilityCoefPingerByPlane\":{\"0.0\":0."
 results: []

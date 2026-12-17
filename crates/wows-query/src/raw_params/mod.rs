@@ -124,7 +124,7 @@ impl RawParams {
     }
 
     /// [`Self::open_or_build`] with the entries `params` gives, each a name
-    /// and its JSON in GameParams dictionary order.
+    /// and its JSON in GameParams name order.
     pub fn open_or_build_from<P>(
         cache_root: &Path,
         build: u32,
@@ -198,7 +198,7 @@ impl RawParams {
     }
 
     /// Writes the store of `params`, each an entry name and its JSON in
-    /// GameParams dictionary order, for `build` with display names in
+    /// GameParams name order, for `build` with display names in
     /// `localization` into `kind_dir` and opens it. A complete store another
     /// process published meanwhile is kept and opened instead.
     pub fn build(
@@ -237,7 +237,7 @@ impl RawParams {
         Ok(store)
     }
 
-    /// Entries, in GameParams dictionary order.
+    /// Entries, in GameParams name order.
     pub fn len(&self) -> usize {
         self.tables().count(Section::Entries)
     }
@@ -246,7 +246,7 @@ impl RawParams {
         self.len() == 0
     }
 
-    /// Every entry, in GameParams dictionary order.
+    /// Every entry, in GameParams name order.
     pub fn entries(&self) -> impl ExactSizeIterator<Item = RawParamEntry<'_>> {
         (0..self.len() as u32).map(|position| self.entry_at(EntryPosition(position)))
     }

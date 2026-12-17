@@ -55,12 +55,12 @@ pub fn pickle_to_json(pickled: pickled::Value) -> Result<serde_json::Value, Game
                 .collect(),
         ),
         pickled::Value::String(v) => serde_json::Value::String(v.into_raw_or_cloned()),
-        pickled::Value::List(v) => serde_json::Value::Array(
-            v.into_raw_or_cloned().into_iter().map(pickle_to_json).collect::<Result<_, _>>()?,
-        ),
-        pickled::Value::Tuple(v) => serde_json::Value::Array(
-            v.into_raw_or_cloned().into_iter().map(pickle_to_json).collect::<Result<_, _>>()?,
-        ),
+        pickled::Value::List(v) => {
+            serde_json::Value::Array(v.into_raw_or_cloned().into_iter().map(pickle_to_json).collect::<Result<_, _>>()?)
+        }
+        pickled::Value::Tuple(v) => {
+            serde_json::Value::Array(v.into_raw_or_cloned().into_iter().map(pickle_to_json).collect::<Result<_, _>>()?)
+        }
         pickled::Value::Set(v) => serde_json::Value::Array(
             v.into_raw_or_cloned().into_iter().map(hashable_pickle_to_json).collect::<Result<_, _>>()?,
         ),
@@ -93,15 +93,18 @@ pub fn pickle_to_json(pickled: pickled::Value) -> Result<serde_json::Value, Game
 }
 
 /// Each base parameter of a decoded GameParams tree as its name and JSON, in
-/// dictionary order. A parameter is converted when the iterator reaches it, so
+/// name order. A parameter is converted when the iterator reaches it, so
 /// a caller that drops each one holds at most one converted parameter.
 pub fn base_params_json(
     root: &pickled::Value,
 ) -> Result<impl Iterator<Item = Result<(String, serde_json::Value), GameDataError>> + use<>, GameDataError> {
     let dict = super::base_params_dict(root)?;
     // Cloning shares the parameter trees; it copies no parameter data.
-    let entries: Vec<(pickled::HashableValue, pickled::Value)> =
+    let mut entries: Vec<(pickled::HashableValue, pickled::Value)> =
         dict.inner().iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+
+    // By name, the order GameParams lookups and search ties depend on, as in `params_from_data`.
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
 
     Ok(entries.into_iter().filter_map(|(key, value)| {
         let name = match key {

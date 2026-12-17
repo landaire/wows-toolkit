@@ -22,6 +22,6 @@ abilities:
     cycle_s: 51.5
     effects:
       - "-20% Maximum main battery shell dispersion"
-      - +25% Main battery HE shell armor penetration capability
       - +25% Secondary battery HE shell armor penetration capability
+      - +25% Main battery HE shell armor penetration capability
     usage: Toggled with the fire mode key (F by default) at any time except while a burst is firing; no limit per battle and no cooldown. The mode stays on until switched back.

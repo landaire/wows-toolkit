@@ -14,13 +14,13 @@ commander:
             - battleship
           points: 1
           standard:
-            - +15% AA mount survivability
             - +15% Secondary battery survivability
             - "-30% Risk of modules becoming incapacitated"
+            - +15% AA mount survivability
           improved:
-            - +20% AA mount survivability
             - +20% Secondary battery survivability
             - "-45% Risk of modules becoming incapacitated"
+            - +20% AA mount survivability
         - classes:
             - submarine
           points: 2

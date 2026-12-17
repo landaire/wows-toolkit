@@ -298,8 +298,10 @@ const SKILL_STRUCTURAL_KEYS: &[&str] = &[
     "uiTreatAsTrigger",
 ];
 
+/// Skills come out sorted by internal name, so `share_crew_skills`, which
+/// shares equal lists, does not depend on the order a crew's dict lists them in.
 fn build_crew_skills(skills: &pickled::Dict) -> Vec<CrewSkill> {
-    skills
+    let mut built: Vec<CrewSkill> = skills
         .iter()
         .filter_map(|(hashable_skill_name, skill_data)| {
             let skill_name = hashable_skill_name.string_ref().expect("hashable_skill_name is not a String").to_owned();
@@ -464,7 +466,10 @@ fn build_crew_skills(skills: &pickled::Dict) -> Vec<CrewSkill> {
                     .build(),
             )
         })
-        .collect()
+        .collect();
+    built.sort_by(|left, right| left.internal_name().cmp(right.internal_name()));
+
+    built
 }
 
 /// Extract a list-of-strings field (a list or tuple), returning empty when the
@@ -2003,6 +2008,13 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
         .map(|upgrade_name| upgrade_name.string_ref().expect("upgrade name is not a string").inner().to_owned())
         .collect();
 
+    // Walk upgrades by name, so each choice below that keeps the first hull or
+    // root it meets (innate skills, secondary mounts, stock selection) takes the
+    // lowest-named one, the same rule as `first_hull_comp_name`.
+    let upgrade_entries = upgrade_data.inner();
+    let mut upgrades_by_name: Vec<(&HashableValue, &Value)> = upgrade_entries.iter().collect();
+    upgrades_by_name.sort_by_key(|&(name, _)| name);
+
     let level = game_param_to_type!(ship_data, "level", u32);
     let group = game_param_to_type!(ship_data, "group", String);
     let origin_ship = read_string(ship_data, keys::ORIGIN_SHIP_NAME).filter(|name| !name.is_empty());
@@ -2020,12 +2032,12 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
     let mut ttx_components = crate::game_params::ttx::components::ShipTtxComponents::default();
 
     // Innate skills are hull-level and identical across hull upgrades in practice.
-    // Collected once, from the first _Hull upgrade that carries an innateSkills
-    // component; subsequent hulls are skipped.
+    // Collected once, from the lowest-named _Hull upgrade that carries an
+    // innateSkills component; subsequent hulls are skipped.
     let mut innate_skills: Vec<InnateSkill> = Vec::new();
     let mut innate_skills_set = false;
 
-    for (upgrade_name_val, upgrade_value) in upgrade_data.inner().iter() {
+    for &(upgrade_name_val, upgrade_value) in &upgrades_by_name {
         let Some(upgrade_name) = upgrade_name_val.string_ref().map(|s| s.inner().clone()) else {
             continue;
         };
@@ -2155,7 +2167,8 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
             && let Some(torp_data) = ship_data.get(&pk(&torp_comp)).and_then(|v| v.dict_or_object_dict())
         {
             let mut launchers = Vec::new();
-            for (key, val) in torp_data.inner().iter() {
+            // By hardpoint key, so mount order and duplicate-caliber labels do not depend on dict order.
+            for (key, val) in torp_data.inner().iter().sorted_by(|left, right| left.0.cmp(right.0)) {
                 let is_launcher = key.string_ref().is_some_and(|s| keys::is_torpedo_hardpoint(s.inner()));
                 if !is_launcher {
                     continue;
@@ -2219,7 +2232,8 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
         {
             let arty_data = arty_data.inner();
             let mut guns = Vec::new();
-            for (key, val) in arty_data.iter() {
+            // By hardpoint key, so mount order and duplicate-caliber labels do not depend on dict order.
+            for (key, val) in arty_data.iter().sorted_by(|left, right| left.0.cmp(right.0)) {
                 let is_gun = key.string_ref().is_some_and(|s| keys::is_main_gun_hardpoint(s.inner()));
                 if !is_gun {
                     continue;
@@ -2280,7 +2294,8 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
         {
             let atba_data = atba_data.inner();
             let mut guns = Vec::new();
-            for (key, val) in atba_data.iter() {
+            // By hardpoint key, so mount order and duplicate-caliber labels do not depend on dict order.
+            for (key, val) in atba_data.iter().sorted_by(|left, right| left.0.cmp(right.0)) {
                 let Some(hardpoint) =
                     key.string_ref().map(|s| s.inner()).filter(|name| keys::is_secondary_gun_hardpoint(name))
                 else {
@@ -2457,8 +2472,8 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
         };
         let components = components.inner();
 
-        // Innate skills are parsed from the stock hull only; all hulls carry the same
-        // innateSkills component name in practice, so we stop after the first find.
+        // All hulls carry the same innateSkills component name in practice, so
+        // only the first hull that has one is read.
         if !innate_skills_set && let Some(innate_names) = components.get(&pk(keys::COMP_INNATE_SKILLS)) {
             for innate_name in read_all_strings(innate_names) {
                 let Some(innate_comp) = ship_data.get(&pk(&innate_name)).and_then(|v| v.dict_or_object_dict()) else {
@@ -2605,10 +2620,10 @@ fn build_ship(ship_data: &pickled::Dict) -> Vehicle {
     let mut secondary_battery_ammo = HashSet::new();
     let mut max_main_battery_m: Option<Meters> = None;
     let mut max_secondary_battery_m: Option<Meters> = None;
-    // (hardpoint_key, first ammo name); populated from the first atba-bearing hull only
+    // (hardpoint_key, first ammo name); populated from the lowest-named atba-bearing hull only
     let mut secondary_guns_raw: Vec<(String, Option<String>)> = Vec::new();
 
-    for (_upgrade_name_val, upgrade_value) in upgrade_data.inner().iter() {
+    for &(_upgrade_name_val, upgrade_value) in &upgrades_by_name {
         let Some(upgrade_dict) = upgrade_value.dict_or_object_dict() else {
             continue;
         };
@@ -2974,7 +2989,8 @@ impl GameMetadataProvider {
     /// `from_vfs`: it runs `game_params_to_pickle`, unwraps the params dict
     /// across the modern/old/list/tuple root shapes, and parses each entry via
     /// `parse_single_param`. The resulting `Vec<Param>` is exactly what callers
-    /// serialize to the min CBOR consumed by downstream tools.
+    /// serialize to the min CBOR consumed by downstream tools. Params come out
+    /// in name order.
     pub fn params_from_data(game_params_data: Vec<u8>) -> Result<Vec<Param>, GameDataError> {
         let pickled_params: Value = game_params_to_pickle(game_params_data)?;
 
@@ -2994,6 +3010,11 @@ impl GameMetadataProvider {
                 .unwrap_or_default()
             })
             .collect::<Vec<Param>>();
+
+        // GameParams lists params in WG's authored order. Lookups across the
+        // toolkit take the first match and break ties by list position, so a
+        // fixed order keeps their answers stable when WG reorders the file.
+        new_params.sort_by(|left, right| left.name().cmp(right.name()));
 
         // Shared before a caller stores them, so a cache written from these holds each list once.
         share_crew_skills(&mut new_params);

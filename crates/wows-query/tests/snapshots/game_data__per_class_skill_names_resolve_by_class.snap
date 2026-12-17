@@ -1,6 +1,5 @@
 ---
 source: crates/wows-query/tests/game_data.rs
-assertion_line: 180
 expression: ifhe
 ---
 interpretations:
@@ -16,20 +15,20 @@ skills:
           - destroyer
         points: 3
         effects:
-          - +25% Main battery HE shell armor penetration capability
-          - +25% Secondary battery HE shell armor penetration capability
           - Chances of causing a fire by HE shells without modifiers applied are reduced by half.
+          - +25% Secondary battery HE shell armor penetration capability
+          - +25% Main battery HE shell armor penetration capability
       - classes:
           - cruiser
         points: 4
         effects:
-          - +25% Main battery HE shell armor penetration capability
-          - +25% Secondary battery HE shell armor penetration capability
           - Chances of causing a fire by HE shells without modifiers applied are reduced by half.
+          - +25% Secondary battery HE shell armor penetration capability
+          - +25% Main battery HE shell armor penetration capability
       - classes:
           - battleship
         points: 2
         effects:
-          - +25% Main battery HE shell armor penetration capability
-          - +25% Secondary battery HE shell armor penetration capability
           - Chances of causing a fire by HE shells without modifiers applied are reduced by half.
+          - +25% Secondary battery HE shell armor penetration capability
+          - +25% Main battery HE shell armor penetration capability

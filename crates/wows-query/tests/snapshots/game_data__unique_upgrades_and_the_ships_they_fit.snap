@@ -11,10 +11,10 @@ upgrades:
       - "T10 AL Hindenburg (cruiser, Germany, premium, replica of Hindenburg)"
       - "T10 Hindenburg (cruiser, Germany)"
     effects:
+      - +20% Repair Party consumable action time
       - "-20% Rudder shift time"
       - "-50% Fire extinguishing time"
       - "-50% Flooding recovery time"
-      - +20% Repair Party consumable action time
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -28,8 +28,8 @@ upgrades:
       - "T10 Shimakaze (destroyer, Japan)"
     effects:
       - +50% Risk of torpedo tubes becoming incapacitated
-      - "-70% Torpedo tubes traverse speed"
       - "-25% Torpedo tube reload time"
+      - "-70% Torpedo tubes traverse speed"
     replaces:
       - Main Battery Modification 3
       - Torpedo Tubes Modification 2
@@ -53,11 +53,11 @@ upgrades:
     ships:
       - "T10 Audacious (aircraft_carrier, United_Kingdom)"
     effects:
-      - "-30% Rudder shift time"
-      - "-50% Time to reach full engine power when accelerating"
-      - +20% Squadron engine boost duration
       - "-15% Ship's detectability range"
+      - "-50% Time to reach full engine power when accelerating"
       - "-15% Ship detectability for submarines when underwater"
+      - "-30% Rudder shift time"
+      - +20% Squadron engine boost duration
     replaces:
       - Flight Control Modification 2
       - Air Groups Modification 2
@@ -69,9 +69,9 @@ upgrades:
       - "T10 BA Montana (battleship, USA, premium, replica of Montana)"
       - "T10 Montana (battleship, USA)"
     effects:
-      - "-70% Steering gears repair time"
       - "-30% Rudder shift time"
       - "-10% Fire extinguishing time"
+      - "-70% Steering gears repair time"
       - "-10% Flooding recovery time"
     replaces:
       - Torpedo Lookout System
@@ -84,8 +84,8 @@ upgrades:
       - "T10 C. Colombo (battleship, Italy)"
     effects:
       - "-6% Maximum main battery shell dispersion"
-      - "-6% Main battery reload time"
       - "-2 Number of Smoke Generator consumable charges"
+      - "-6% Main battery reload time"
     replaces:
       - Main Battery Modification 3
       - Auxiliary Armaments Modification 2
@@ -96,9 +96,9 @@ upgrades:
       - "T10 Conqueror (battleship, United_Kingdom)"
       - "T10 Conqueror CLR (battleship, United_Kingdom, premium, replica of Conqueror)"
     effects:
+      - "-40% Rudder shift time"
       - +13% Main battery traverse speed
       - "-80% Steering gears repair time"
-      - "-40% Rudder shift time"
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -109,10 +109,10 @@ upgrades:
     ships:
       - "T10 Daring (destroyer, United_Kingdom)"
     effects:
-      - +12% Main battery reload time
-      - "-20% Torpedo tube reload time"
-      - +15% Torpedo speed
       - "-10% Ship's detectability range"
+      - +15% Torpedo speed
+      - "-20% Torpedo tube reload time"
+      - +12% Main battery reload time
       - "-10% Ship detectability for submarines when underwater"
     replaces:
       - Torpedo Lookout System
@@ -125,8 +125,8 @@ upgrades:
     ships:
       - "T10 Des Moines (cruiser, USA)"
     effects:
-      - "-20% Rudder shift time"
       - "-50% Time to reach full engine power when accelerating"
+      - "-20% Rudder shift time"
     replaces:
       - Main Battery Modification 3
       - Gun Fire Control System Modification 2
@@ -137,10 +137,10 @@ upgrades:
     ships:
       - "T10 Elbing (destroyer, Germany)"
     effects:
-      - "-8% Main battery firing range"
+      - +12% Maximum ship speed while the Engine Boost consumable is active
       - +100% Main battery traverse speed
       - "-6% Main battery reload time"
-      - +12% Maximum ship speed while the Engine Boost consumable is active
+      - "-8% Main battery firing range"
     replaces:
       - Main Battery Modification 3
       - Torpedo Tubes Modification 2
@@ -152,9 +152,9 @@ upgrades:
     ships:
       - "T10 G. Kurfürst (battleship, Germany, premium)"
     effects:
-      - "-8% Main battery firing range"
-      - "-10% Main battery reload time"
       - "-15% Secondary battery reload time"
+      - "-10% Main battery reload time"
+      - "-8% Main battery firing range"
     replaces:
       - Main Battery Modification 3
       - Gun Fire Control System Modification 2
@@ -165,11 +165,11 @@ upgrades:
     ships:
       - "T10 Gearing (destroyer, USA)"
     effects:
-      - +15% Main battery reload time
-      - +5% Torpedo tube reload time
-      - +5% Dispersion of shells fired by enemies attacking your ship
       - "-15% Ship's detectability range"
       - "-15% Ship detectability for submarines when underwater"
+      - +5% Torpedo tube reload time
+      - +15% Main battery reload time
+      - +5% Dispersion of shells fired by enemies attacking your ship
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -181,9 +181,9 @@ upgrades:
     ships:
       - "T10 Gouden Leeuw (cruiser, Netherlands)"
     effects:
+      - +10% HE bomb damage
       - +1 Number of Airstrike flights
       - +8% Airstrike range
-      - +10% HE bomb damage
     replaces:
       - Main Battery Modification 3
       - Gun Fire Control System Modification 2
@@ -194,10 +194,10 @@ upgrades:
     ships:
       - "T10 Grozovoi (destroyer, Russia)"
     effects:
-      - "-7% Main battery traverse speed"
-      - "-18% Main battery reload time"
       - "+5% Ship's detectability range"
       - +5% Ship detectability for submarines when underwater
+      - "-7% Main battery traverse speed"
+      - "-18% Main battery reload time"
     replaces:
       - Main Battery Modification 3
       - Torpedo Tubes Modification 2
@@ -220,8 +220,8 @@ upgrades:
     ships:
       - "T10 Halland (destroyer, Europe)"
     effects:
-      - +1 Number of ship consumable charges
       - +8% Maximum ship speed while the Engine Boost consumable is active
+      - +1 Number of ship consumable charges
       - +25% HP restoration efficiency when using the Repair Party consumable
     replaces:
       - Main Battery Modification 3
@@ -234,10 +234,10 @@ upgrades:
     ships:
       - "T10 Harugumo (destroyer, Japan)"
     effects:
-      - "-6% Main battery reload time"
-      - +1 Number of ship consumable charges
       - +30% Smoke screen dispersion time
       - +100% Consumable action time
+      - +1 Number of ship consumable charges
+      - "-6% Main battery reload time"
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -249,10 +249,10 @@ upgrades:
     ships:
       - "T10 Henri IV (cruiser, France)"
     effects:
-      - +5% Main battery firing range
-      - "-10% Main battery reload time"
       - "+10% Ship's detectability range"
       - +10% Ship detectability for submarines when underwater
+      - "-10% Main battery reload time"
+      - +5% Main battery firing range
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -265,8 +265,8 @@ upgrades:
       - "T10 Khabarovsk (destroyer, Russia, premium)"
     effects:
       - "-20% Ship consumable action time"
-      - +10% Main battery firing range
       - "-6% Main battery reload time"
+      - +10% Main battery firing range
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -279,9 +279,9 @@ upgrades:
       - "T10 Kléber (destroyer, France)"
       - "T10 Kléber CLR (destroyer, France, premium, replica of Kléber)"
     effects:
-      - +60% Main battery reload time
       - "-20% Ship's detectability range"
       - "-20% Ship detectability for submarines when underwater"
+      - +60% Main battery reload time
     replaces:
       - Main Battery Modification 3
       - Torpedo Tubes Modification 2
@@ -293,9 +293,9 @@ upgrades:
     ships:
       - "T10 Kremlin (battleship, Russia)"
     effects:
-      - "-12% Main battery firing range"
-      - "-18% Main battery reload time"
       - +1 Number of ship consumable charges
+      - "-18% Main battery reload time"
+      - "-12% Main battery firing range"
     replaces:
       - Main Battery Modification 3
       - Auxiliary Armaments Modification 2
@@ -306,8 +306,8 @@ upgrades:
       - "T10 M. Richthofen (aircraft_carrier, Germany)"
       - "T10 Süsshofen (aircraft_carrier, Germany, premium, replica of M. Richthofen)"
     effects:
-      - "-10% Torpedo Arming Distance"
       - +15% Torpedo bomber HP
+      - "-10% Torpedo Arming Distance"
       - +10% Torpedo damage
     replaces:
       - Flight Control Modification 2
@@ -319,10 +319,10 @@ upgrades:
     ships:
       - "T10 Midway (aircraft_carrier, USA)"
     effects:
-      - +10% Squadron bomb damage
-      - "-1.01% [HIDDEN]Maximum speed of bombers"
-      - "+1.42% [HIDDEN]Minimum speed of bombers"
       - +5% Bomber cruising speed
+      - "-1.01% [HIDDEN]Maximum speed of bombers"
+      - +10% Squadron bomb damage
+      - "+1.42% [HIDDEN]Minimum speed of bombers"
     replaces:
       - Flight Control Modification 2
       - Air Groups Modification 2
@@ -333,10 +333,10 @@ upgrades:
     ships:
       - "T10 Minotaur (cruiser, United_Kingdom)"
     effects:
-      - "-10% Ship consumables preparation and reload time"
+      - "-5% Ship's detectability range"
       - "-20% Smoke screen dispersion time"
       - +300% Consumable action time
-      - "-5% Ship's detectability range"
+      - "-10% Ship consumables preparation and reload time"
       - "-5% Ship detectability for submarines when underwater"
     replaces:
       - Torpedo Lookout System
@@ -350,8 +350,8 @@ upgrades:
       - "T10 Moskva (cruiser, Russia, premium)"
     effects:
       - "-7% Maximum main battery shell dispersion"
-      - +8% Main battery firing range
       - "-20% Main battery traverse speed"
+      - +8% Main battery firing range
     replaces:
       - Main Battery Modification 3
       - Gun Fire Control System Modification 2
@@ -363,9 +363,9 @@ upgrades:
       - "T10 PTRPVLSK (cruiser, Russia, premium, replica of Petropavlovsk)"
       - "T10 Petropavlovsk (cruiser, Russia)"
     effects:
-      - "-25% Ship consumable action time"
       - +7.5% Main battery AP shell damage
       - "-10% Maximum main battery shell dispersion"
+      - "-25% Ship consumable action time"
     replaces:
       - Main Battery Modification 3
       - Gun Fire Control System Modification 2
@@ -376,8 +376,8 @@ upgrades:
     ships:
       - "T10 République (battleship, France)"
     effects:
-      - "-18% Main battery reload time"
       - +15% Fire extinguishing time
+      - "-18% Main battery reload time"
       - +15% Flooding recovery time
     replaces:
       - Main Battery Modification 3
@@ -390,10 +390,10 @@ upgrades:
       - "T10 Sharqi (destroyer, Germany, premium, replica of Z-52)"
       - "T10 Z-52 (destroyer, Germany)"
     effects:
+      - "-5% Ship's detectability range"
+      - +12% Torpedo speed
       - "-15% Torpedo tube reload time"
       - +5% Dispersion of shells fired by enemies attacking your ship
-      - +12% Torpedo speed
-      - "-5% Ship's detectability range"
       - "-5% Ship detectability for submarines when underwater"
     replaces:
       - Torpedo Lookout System
@@ -419,9 +419,9 @@ upgrades:
     ships:
       - "T10 Vermont (battleship, USA)"
     effects:
+      - "-15% Airstrike armament reload time"
       - +15% Continuous AA damage
       - "-10% Main battery reload time"
-      - "-15% Airstrike armament reload time"
     replaces:
       - Torpedo Lookout System
       - Concealment System Modification 1
@@ -432,9 +432,9 @@ upgrades:
     ships:
       - "T10 Worcester (cruiser, USA)"
     effects:
-      - "-20% Ship consumables preparation and reload time"
-      - +1 Number of ship consumable charges
       - "-20% AA Defense Priority cooldown time"
+      - +1 Number of ship consumable charges
+      - "-20% Ship consumables preparation and reload time"
     replaces:
       - Main Battery Modification 3
       - Gun Fire Control System Modification 2
@@ -458,9 +458,9 @@ upgrades:
     ships:
       - "T10 Yueyang (destroyer, Pan_Asia)"
     effects:
-      - "-18% Main battery reload time"
       - +10% Ship HP
       - +20% Consumable action time
+      - "-18% Main battery reload time"
       - +20% Smoke screen dispersion time
     replaces:
       - Torpedo Lookout System

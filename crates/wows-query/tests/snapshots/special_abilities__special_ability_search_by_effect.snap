@@ -27,11 +27,11 @@ share_pct_by_class:
 by_kind:
   combat_instructions: 6
 released:
-  - "T11 Hannover (battleship, Germany): Combat Instructions \"Direct Control Over Secondary Battery Crews\" (manual, 50 s): +12% Secondary battery firing range, -20% Secondary battery reload time"
-  - "T10 Almte. Irízar (cruiser, Pan_America, premium): Combat Instructions \"Heavy Armor-Piercing Barrage\" (manual, 60 s): +45% Main battery AP shell damage, +32% Secondary battery firing range, +100% AP shell armor penetration capability"
-  - "T10 Libertad (battleship, Pan_America): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +30% Secondary battery damage, +20% Secondary battery firing range, -20% Secondary battery reload time"
-  - "T9 Los Andes (battleship, Pan_America): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +25% Secondary battery damage, +20% Secondary battery firing range, -15% Secondary battery reload time"
-  - "T8 Ipiranga (battleship, Pan_America): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +25% Secondary battery damage, +20% Secondary battery firing range, -15% Secondary battery reload time"
+  - "T11 Hannover (battleship, Germany): Combat Instructions \"Direct Control Over Secondary Battery Crews\" (manual, 50 s): -20% Secondary battery reload time, +12% Secondary battery firing range"
+  - "T10 Almte. Irízar (cruiser, Pan_America, premium): Combat Instructions \"Heavy Armor-Piercing Barrage\" (manual, 60 s): +100% AP shell armor penetration capability, +45% Main battery AP shell damage, +32% Secondary battery firing range"
+  - "T10 Libertad (battleship, Pan_America): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +30% Secondary battery damage, -20% Secondary battery reload time, +20% Secondary battery firing range"
+  - "T9 Los Andes (battleship, Pan_America): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +25% Secondary battery damage, -15% Secondary battery reload time, +20% Secondary battery firing range"
+  - "T8 Ipiranga (battleship, Pan_America): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +25% Secondary battery damage, -15% Secondary battery reload time, +20% Secondary battery firing range"
 test:
-  - "T10 Comodoro (battleship, Pan_America, test): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +30% Secondary battery damage, +20% Secondary battery firing range, -20% Secondary battery reload time"
+  - "T10 Comodoro (battleship, Pan_America, test): Combat Instructions \"Modified Secondary Munitions\" (manual, 30 s): +30% Secondary battery damage, -20% Secondary battery reload time, +20% Secondary battery firing range"
 note: "Read from GameParams of the current client for each ship's modules: Combat Instructions from the hull, alternative fire modes from the main battery. Test ships may change before release. Replicas such as BA ships are named in their original's [replicas]."

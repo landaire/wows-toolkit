@@ -22,7 +22,7 @@ abilities:
     progress_loss: "After 50 s without progress, the meter loses 5% every 1 s."
     duration_s: 50
     effects:
-      - "-60% Maximum secondary battery shell dispersion"
-      - +40% Secondary battery HE shell armor penetration capability
       - "-70% Secondary battery reload time"
+      - +40% Secondary battery HE shell armor penetration capability
+      - "-60% Maximum secondary battery shell dispersion"
     uses_per_battle: "No limit per battle and no cooldown or charges: each use empties the meter, which must fill to 100% again before the next use."

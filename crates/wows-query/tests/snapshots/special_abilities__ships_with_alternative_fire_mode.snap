@@ -30,8 +30,8 @@ by_kind:
   burst_fire: 19
 released:
   - "T11 Annapolis (cruiser, USA): Burst Fire (3 salvos 1.5 s apart, then 40 s reload)"
-  - "T11 Condé (cruiser, France): Burst Fire and Modified Shells (2 salvos 1.5 s apart, then 50 s reload): -20% Maximum main battery shell dispersion, +25% Main battery HE shell armor penetration capability, +25% Secondary battery HE shell armor penetration capability"
-  - "T11 Edgar (cruiser, United_Kingdom): Burst Fire and Modified Shells (3 salvos 1.5 s apart, then 35 s reload): +50% Main battery AP shell damage, +100% AP shell armor penetration capability"
+  - "T11 Condé (cruiser, France): Burst Fire and Modified Shells (2 salvos 1.5 s apart, then 50 s reload): -20% Maximum main battery shell dispersion, +25% Secondary battery HE shell armor penetration capability, +25% Main battery HE shell armor penetration capability"
+  - "T11 Edgar (cruiser, United_Kingdom): Burst Fire and Modified Shells (3 salvos 1.5 s apart, then 35 s reload): +100% AP shell armor penetration capability, +50% Main battery AP shell damage"
   - "T11 J. Humphreys (destroyer, USA): Burst Fire and Modified Shells (3 salvos 1.5 s apart, then 35 s reload): +50% Main battery damage"
   - "T11 Kurama (cruiser, Japan): Burst Fire and Modified Shells (2 salvos 2 s apart, then 26 s reload); shells HE 203 mm, AP 203 mm"
   - "T11 Yamagiri (destroyer, Japan): Burst Fire (3 salvos 1 s apart, then 30 s reload)"
@@ -44,7 +44,7 @@ released:
   - "T10 Álvaro de Bazán (destroyer, Spain, premium): Burst Fire and Modified Shells (3 salvos 1.2 s apart, then 21 s reload): -10% Maximum main battery shell dispersion"
   - "T9 Almte. Oquendo (cruiser, Spain, premium): Modified Shells (18 s reload): -20% Maximum main battery shell dispersion; shells HE 203 mm, AP 203 mm"
   - "T9 Andalucía (cruiser, Spain): Burst Fire (2 salvos 1.6 s apart, then 33 s reload)"
-  - "T9 Aragón (cruiser, Spain, premium): Modified Shells (28 s reload): -27% Maximum main battery shell dispersion, +60% AP shell armor penetration capability; shells HE 305 mm, AP 305 mm"
+  - "T9 Aragón (cruiser, Spain, premium): Modified Shells (28 s reload): +60% AP shell armor penetration capability, -27% Maximum main battery shell dispersion; shells HE 305 mm, AP 305 mm"
   - "T9 Johnston (destroyer, USA, premium) [replicas: GQ Johnny]: Burst Fire (3 salvos 1.4 s apart, then 9 s reload)"
   - "T9 La Spezia (cruiser, Italy, premium): Burst Fire (2 salvos 1.5 s apart, then 35 s reload)"
   - "T9 Triunfante (battleship, Spain, premium): Modified Shells (33 s reload); shells HE 406 mm, AP 406 mm"

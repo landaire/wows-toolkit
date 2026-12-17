@@ -22,6 +22,6 @@ abilities:
     duration_s: 30
     effects:
       - +30% Secondary battery damage
-      - +20% Secondary battery firing range
       - "-20% Secondary battery reload time"
+      - +20% Secondary battery firing range
     uses_per_battle: "No limit per battle and no cooldown or charges: each use empties the meter, which must fill to 100% again before the next use."

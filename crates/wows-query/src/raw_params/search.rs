@@ -262,7 +262,7 @@ fn contains_words(key: &str, query: &str) -> bool {
     })
 }
 
-/// Hits best first; equal ranks by [`kind_rank`], then in GameParams order.
+/// Hits best first; equal ranks by [`kind_rank`], then in GameParams name order.
 fn finish(best: HashMap<EntryPosition, SearchHit<'_>>) -> Vec<SearchHit<'_>> {
     let mut hits: Vec<SearchHit<'_>> = best.into_values().collect();
     hits.sort_by_key(|hit| (Reverse(hit.rank()), kind_rank(hit.entry.kind()), hit.entry.position()));

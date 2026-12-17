@@ -97,7 +97,7 @@ pub(crate) struct StringId(pub(crate) u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct NodeId(pub(crate) u32);
 
-/// Position of an entry in GameParams dictionary order.
+/// Position of an entry in GameParams name order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct EntryPosition(pub(crate) u32);

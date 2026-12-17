@@ -1,6 +1,5 @@
 ---
 source: crates/wows-query/tests/game_data.rs
-assertion_line: 389
 expression: upgrades
 ---
 ship:
@@ -19,18 +18,18 @@ slots:
         kind: regular
         cost_credits: 125000
         effects:
-          - "-20% Risk of main battery becoming incapacitated"
-          - +50% Main battery survivability
           - "-20% Main battery repair time"
           - "-20% Risk of torpedo tubes becoming incapacitated"
-          - +50% Torpedo tubes survivability
           - "-20% Torpedo tubes repair time"
+          - +50% Main battery survivability
+          - +50% Torpedo tubes survivability
+          - "-20% Risk of main battery becoming incapacitated"
       - name: Auxiliary Armaments Modification 1
         kind: regular
         cost_credits: 125000
         effects:
-          - +100% AA mount survivability
           - +100% Secondary battery survivability
+          - +100% AA mount survivability
       - name: Spotting Aircraft Modification 1
         kind: consumable_modification
         cost_credits: 1250000
@@ -64,10 +63,10 @@ slots:
         kind: regular
         cost_credits: 250000
         effects:
-          - "-20% Risk of steering gears becoming incapacitated"
-          - "-20% Steering gears repair time"
           - "-20% Risk of engine becoming incapacitated"
           - "-20% Engine repair time"
+          - "-20% Risk of steering gears becoming incapacitated"
+          - "-20% Steering gears repair time"
   - slot: 3
     options:
       - name: Main Battery Modification 2
@@ -79,8 +78,8 @@ slots:
         kind: regular
         cost_credits: 500000
         effects:
-          - "-20% Maximum secondary battery shell dispersion"
           - +20% Secondary battery firing range
+          - "-20% Maximum secondary battery shell dispersion"
       - name: AA Guns Modification 1
         kind: regular
         cost_credits: 500000
@@ -91,8 +90,8 @@ slots:
         cost_credits: 500000
         effects:
           - "-7% Maximum main battery shell dispersion"
-          - "-5% Maximum secondary battery shell dispersion"
           - +5% Secondary battery firing range
+          - "-5% Maximum secondary battery shell dispersion"
           - +20% Torpedo tubes traverse speed
   - slot: 4
     options:
@@ -116,9 +115,9 @@ slots:
         kind: regular
         cost_credits: 1000000
         effects:
-          - +25% Airstrike aircraft HP
-          - "-20% Airstrike armament reload time"
           - +15% Depth charge damage
+          - "-20% Airstrike armament reload time"
+          - +25% Airstrike aircraft HP
   - slot: 5
     options:
       - name: Torpedo Lookout System
@@ -130,22 +129,22 @@ slots:
         kind: regular
         cost_credits: 2000000
         effects:
-          - "-10% Squadron detectability range"
-          - +5% Dispersion of shells fired by enemies attacking your ship
           - "-10% Ship's detectability range"
           - "-10% Ship detectability for submarines when underwater"
+          - "-10% Squadron detectability range"
+          - +5% Dispersion of shells fired by enemies attacking your ship
       - name: Steering Gears Modification 2
         kind: regular
         cost_credits: 2000000
         effects:
-          - "-80% Steering gears repair time"
           - "-40% Rudder shift time"
+          - "-80% Steering gears repair time"
       - name: Ship Consumable Modification 1
         kind: regular
         cost_credits: 2000000
         effects:
-          - +10% Ship consumable action time
           - +2.5% Ship consumable total usage time
+          - +10% Ship consumable action time
   - slot: 6
     options:
       - name: Main Battery Modification 3
@@ -163,15 +162,15 @@ slots:
         kind: unique
         cost_credits: 5000000
         effects:
-          - "-20% Rudder shift time"
           - "-50% Time to reach full engine power when accelerating"
+          - "-20% Rudder shift time"
       - name: Auxiliary Armaments Modification 2
         kind: regular
         cost_credits: 3000000
         effects:
           - +15% Continuous AA damage
+          - "-20% Secondary battery reload time"
           - +15% Damage from AA shell explosions
           - +1 Number of Shell Explosions
-          - "-20% Secondary battery reload time"
 unique_upgrades:
   - "Enhanced Propulsion Plant (slot 6) is a unique upgrade: it fits only Des Moines and mounts in place of a regular upgrade of that slot (Main Battery Modification 3, Gun Fire Control System Modification 2, Auxiliary Armaments Modification 2). Best-fit builds take it where it improves a stat and list it as \"Enhanced Propulsion Plant (unique upgrade)\"."
