@@ -352,11 +352,7 @@ fn a_search_lists_the_nations_classes_and_ships_it_names_best_first() {
         "the whole name, then a name it starts, then a word it starts, then letters spread out"
     );
     let ships: Vec<String> = search(&data, "mo").into_iter().take_while(|line| line != "Models").collect();
-    assert_eq!(
-        ships,
-        ["U.S.A. (2)", "  Battleship (2)", "    X Montana", "    VI New Mexico"],
-        "a name it starts comes before a lower tier the letters only spread through"
-    );
+    assert_eq!(ships, ["U.S.A. (1)", "  Battleship (1)", "    X Montana"], "letters far apart in a name do not match");
 }
 
 #[test]

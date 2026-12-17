@@ -8,13 +8,22 @@
 //! A text matches when the folded query is, in order of preference:
 //! 1. a run in it (a run starting a word scores higher than one inside a
 //!    word, and one starting the text higher still),
-//! 2. letters each starting a word or following the one before ("arm op"
-//!    finds "Armor Opacity"),
-//! 3. letters in order, each word they fall in entered at its start but
-//!    letters inside a word skipped freely ("shrnhst" finds "Scharnhorst"),
-//!    scored down for every letter between them. Entering a word anywhere
-//!    but its start is left out: in a long text nearly any short query is in
-//!    order somewhere, and a list that keeps its order cannot rank that away.
+//! 2. letters each following the one before or starting the word right
+//!    after the one before ("arm op" finds "Armor Opacity", "mfs" finds
+//!    "Bow_patch_MidFrontShape"),
+//! 3. for a query of three or more letters, letters in order that skip at
+//!    most two letters inside a word or else move to the start of the next
+//!    word ("shrnhst" finds "Scharnhorst"), scored down for every letter
+//!    between them.
+//!
+//! Outside a run the first letter starts a word, and no placement skips a
+//! whole word: in a long text such as a file path nearly any short query is
+//! in order somewhere, and a list that keeps its order cannot rank that away.
+//!
+//! Text in double quotes (straight or typographic) is a phrase: its folded
+//! letters must be a run starting a word. `"Alsace" hull` keeps texts holding
+//! the word Alsace that also match "hull". A quote left open runs to the end
+//! of the query.
 //!
 //! The matched letters map back to whole characters of the original text,
 //! which is what a row draws marked. A flat list ranks its matches with
@@ -26,7 +35,10 @@ use std::ops::Range;
 /// A query as typed, folded once for scoring many texts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FilterQuery {
-    folded: Box<[u8]>,
+    /// The unquoted text, folded as one.
+    fuzzy: Box<[u8]>,
+    /// Each quoted phrase that holds a letter, folded.
+    phrases: Box<[Box<[u8]>]>,
 }
 
 /// A text folded once, to be scored against each query typed.
@@ -69,27 +81,43 @@ struct Folded {
 
 impl FilterQuery {
     pub fn new(query: &str) -> Self {
-        let mut folded = Vec::with_capacity(query.len());
-        fold(query, |byte, _word_start, _origin| folded.push(byte));
-        Self { folded: folded.into_boxed_slice() }
+        const QUOTES: [char; 3] = ['"', '\u{201c}', '\u{201d}'];
+
+        let mut fuzzy = Vec::with_capacity(query.len());
+        let mut phrases = Vec::new();
+        // Segments alternate between unquoted and quoted text.
+        for (index, segment) in query.split(QUOTES).enumerate() {
+            if index % 2 == 0 {
+                fold(segment, |byte, _word_start, _origin| fuzzy.push(byte));
+                continue;
+            }
+
+            let mut phrase = Vec::with_capacity(segment.len());
+            fold(segment, |byte, _word_start, _origin| phrase.push(byte));
+            if !phrase.is_empty() {
+                phrases.push(phrase.into_boxed_slice());
+            }
+        }
+
+        Self { fuzzy: fuzzy.into_boxed_slice(), phrases: phrases.into_boxed_slice() }
     }
 
     /// Whether the query holds a letter or a digit. Without one it keeps
     /// every text and marks nothing.
     pub fn is_active(&self) -> bool {
-        !self.folded.is_empty()
+        !self.fuzzy.is_empty() || !self.phrases.is_empty()
     }
 
     /// The score of `key`, or `None` when it does not match. An inactive
     /// query matches every key with the same score.
     pub fn score(&self, key: &FilterKey) -> Option<MatchScore> {
-        align(&self.folded, &key.letters).map(|(score, _)| score)
+        self.align(&key.letters, |_| {})
     }
 
     /// The score of row `index` of `table`, as [`Self::score`] scores a key.
     /// Panics past the table's last row.
     pub fn score_at(&self, table: &FilterKeyTable, index: usize) -> Option<MatchScore> {
-        align(&self.folded, table.letters(index)).map(|(score, _)| score)
+        self.align(table.letters(index), |_| {})
     }
 
     /// The best score among `keys`, with the position of the key that has it.
@@ -123,11 +151,14 @@ impl FilterQuery {
         }
 
         let folded = Folded::new(text);
-        let (_, alignment) = align(&self.folded, &folded.letters)?;
-        let positions: Vec<usize> = match alignment {
-            Alignment::Run { start, len } => (start..start + len).collect(),
-            Alignment::Letters(letters) => letters,
-        };
+        let mut positions: Vec<usize> = Vec::new();
+        self.align(&folded.letters, |alignment| match alignment {
+            Alignment::Run { start, len } => positions.extend(start..start + len),
+            Alignment::Letters(letters) => positions.extend(letters),
+        })?;
+        // Terms may take the same letters.
+        positions.sort_unstable();
+        positions.dedup();
 
         let mut ranges: Vec<Range<usize>> = Vec::new();
         let mut previous_position: Option<usize> = None;
@@ -158,6 +189,25 @@ impl FilterQuery {
         scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
 
         scored.into_iter().map(|(_, item)| item).collect()
+    }
+
+    /// The summed score of every term on `text`, handing `placed` each
+    /// term's placement, or `None` when a term does not match.
+    fn align(&self, text: &[Letter], mut placed: impl FnMut(Alignment)) -> Option<MatchScore> {
+        let mut total = MatchScore(0);
+        for phrase in &self.phrases {
+            let start = run_start(phrase, text, true)?;
+            total.0 = total.0.saturating_add(run_score(start, phrase.len(), text).0);
+            placed(Alignment::Run { start, len: phrase.len() });
+        }
+
+        if !self.fuzzy.is_empty() {
+            let (score, alignment) = align(&self.fuzzy, text)?;
+            total.0 = total.0.saturating_add(score.0);
+            placed(alignment);
+        }
+
+        Some(total)
     }
 }
 
@@ -271,48 +321,21 @@ fn fold(text: &str, mut emit: impl FnMut(u8, bool, Range<usize>)) {
     }
 }
 
-/// The best placement of `query` in `text`, both folded, and its score.
+/// The best placement of `query`, not empty, in `text`, both folded, and
+/// its score.
 fn align(query: &[u8], text: &[Letter]) -> Option<(MatchScore, Alignment)> {
-    const RUN: u32 = 3_000_000;
     const ANCHORED: u32 = 2_000_000;
     const SCATTERED: u32 = 1_000_000;
-
-    if query.is_empty() {
-        return Some((MatchScore(0), Alignment::Letters(Vec::new())));
-    }
+    // Letters a scattered placement may skip inside a word, plus one.
+    const SCATTERED_REACH: usize = 3;
+    const SCATTERED_MIN_QUERY: usize = 3;
 
     if query.len() > text.len() {
         return None;
     }
 
-    let runs = text
-        .windows(query.len())
-        .enumerate()
-        .filter(|(_, window)| window.iter().zip(query).all(|(letter, &byte)| letter.byte() == byte))
-        .map(|(start, _)| start);
-    let mut first_run = None;
-    let mut word_run = None;
-    for start in runs {
-        first_run.get_or_insert(start);
-        if text[start].starts_word() {
-            word_run = Some(start);
-            break;
-        }
-    }
-    if let Some(start) = word_run.or(first_run) {
-        let mut bonus = 0;
-        if start == 0 && query.len() == text.len() {
-            bonus += 400_000;
-        }
-        if start == 0 {
-            bonus += 200_000;
-        } else if text[start].starts_word() {
-            bonus += 100_000;
-        }
-        // No term for the text's length: equal matches keep the list's own
-        // order, which a curated list (completions, commands) chose.
-        let score = RUN + bonus - capped(start, 255) * 256;
-        return Some((MatchScore(score), Alignment::Run { start, len: query.len() }));
+    if let Some(start) = run_start(query, text, false) {
+        return Some((run_score(start, query.len(), text), Alignment::Run { start, len: query.len() }));
     }
 
     if !in_order(query, text) {
@@ -320,13 +343,17 @@ fn align(query: &[u8], text: &[Letter]) -> Option<(MatchScore, Alignment)> {
     }
 
     let cells = query.len() * text.len();
-    if let Some(letters) = with_fits(cells, |fits| anchored(query, text, fits)) {
+    if let Some(letters) = with_fits(cells, |fits| place(query, text, 1, fits)) {
         let runs = run_count(&letters);
         let score = ANCHORED + 500_000 - capped(runs, 99) * 2_000 - capped(letters[0], 255) * 4;
         return Some((MatchScore(score), Alignment::Letters(letters)));
     }
 
-    let letters = with_fits(cells, |fits| word_local(query, text, fits))?;
+    if query.len() < SCATTERED_MIN_QUERY {
+        return None;
+    }
+
+    let letters = with_fits(cells, |fits| place(query, text, SCATTERED_REACH, fits))?;
     let gaps = letters[letters.len() - 1] + 1 - letters[0] - query.len();
     let word_starts = letters.iter().filter(|&&position| text[position].starts_word()).count();
     let score = SCATTERED + 500_000 + capped(word_starts, 50) * 5_000
@@ -334,6 +361,45 @@ fn align(query: &[u8], text: &[Letter]) -> Option<(MatchScore, Alignment)> {
         - capped(run_count(&letters), 99) * 2_000;
 
     Some((MatchScore(score), Alignment::Letters(letters)))
+}
+
+/// Where `query`, not empty, first occurs as a run in `text`, preferring the
+/// first run that starts a word. With `word_start` only such a run counts.
+fn run_start(query: &[u8], text: &[Letter], word_start: bool) -> Option<usize> {
+    let runs = text
+        .windows(query.len())
+        .enumerate()
+        .filter(|(_, window)| window.iter().zip(query).all(|(letter, &byte)| letter.byte() == byte))
+        .map(|(start, _)| start);
+    let mut first_run = None;
+    for start in runs {
+        if text[start].starts_word() {
+            return Some(start);
+        }
+        if !word_start {
+            first_run.get_or_insert(start);
+        }
+    }
+
+    first_run
+}
+
+fn run_score(start: usize, len: usize, text: &[Letter]) -> MatchScore {
+    const RUN: u32 = 3_000_000;
+
+    let mut bonus = 0;
+    if start == 0 && len == text.len() {
+        bonus += 400_000;
+    }
+    if start == 0 {
+        bonus += 200_000;
+    } else if text[start].starts_word() {
+        bonus += 100_000;
+    }
+
+    // No term for the text's length: equal matches keep the list's own
+    // order, which a curated list (completions, commands) chose.
+    MatchScore(RUN + bonus - capped(start, 255) * 256)
 }
 
 fn capped(value: usize, cap: u32) -> u32 {
@@ -360,8 +426,8 @@ fn in_order(query: &[u8], text: &[Letter]) -> bool {
 
 /// Runs `body` on a placement table of `cells` cells, kept between calls so
 /// that scoring a long list allocates it once per thread rather than once
-/// per row. The cells hold whatever the last call left; `anchored` and
-/// `word_local` write every cell before reading it.
+/// per row. The cells hold whatever the last call left; [`place`] writes
+/// every cell before reading it.
 fn with_fits<R>(cells: usize, body: impl FnOnce(&mut [bool]) -> R) -> R {
     thread_local! {
         static FITS: std::cell::RefCell<Vec<bool>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -376,85 +442,47 @@ fn with_fits<R>(cells: usize, body: impl FnOnce(&mut [bool]) -> R) -> R {
     })
 }
 
-/// The leftmost positions in `text` that take `query` in order, each either
-/// on a word start or in the same word as the one before it. Decided
-/// backward as [`anchored`] is.
-fn word_local(query: &[u8], text: &[Letter], fits: &mut [bool]) -> Option<Vec<usize>> {
-    let width = text.len();
-    let at = |letter: usize, position: usize| letter * width + position;
-
-    for (letter, &byte) in query.iter().enumerate().rev() {
-        let next = letter + 1;
-        // Whether a place past `position` fits the next letter, on a word
-        // start, or anywhere up to the end of `position`'s word.
-        let mut start_ahead = false;
-        let mut word_ahead = false;
-        for position in (0..width).rev() {
-            let rest_fits = next == query.len() || start_ahead || word_ahead;
-            fits[at(letter, position)] = text[position].byte() == byte && rest_fits;
-            if next < query.len() {
-                let next_fits = fits[at(next, position)];
-                start_ahead |= text[position].starts_word() && next_fits;
-                // Places left of a word start are in an earlier word.
-                word_ahead = !text[position].starts_word() && (word_ahead || next_fits);
-            }
-        }
-    }
-
-    let mut picked = Vec::with_capacity(query.len());
-    let mut previous: Option<usize> = None;
-    for letter in 0..query.len() {
-        let from = previous.map_or(0, |previous| previous + 1);
-        let mut left_word = false;
-        let position = (from..width).find(|&position| {
-            left_word |= text[position].starts_word();
-            let reachable = text[position].starts_word() || (previous.is_some() && !left_word);
-            reachable && fits[at(letter, position)]
-        })?;
-        picked.push(position);
-        previous = Some(position);
-    }
-
-    Some(picked)
+/// The places in the same word within `reach` letters after `position`.
+fn in_word_after(text: &[Letter], position: usize, reach: usize) -> impl Iterator<Item = usize> {
+    (position + 1..text.len()).take(reach).take_while(|&next| !text[next].starts_word())
 }
 
-/// The leftmost positions in `text` that take `query` in order, each on a
-/// word start or right after the one before it.
+/// The leftmost positions in `text` that take `query` in order, the first on
+/// a word start and each other within `reach` letters after the one before
+/// in its word, or on the start of the next word.
 ///
 /// Decided backward over every (letter, position) pair once, rather than by
 /// trying placements forward and backing out of them, which costs time
 /// exponential in the query's length on texts of many short words.
-fn anchored(query: &[u8], text: &[Letter], fits: &mut [bool]) -> Option<Vec<usize>> {
+fn place(query: &[u8], text: &[Letter], reach: usize, fits: &mut [bool]) -> Option<Vec<usize>> {
     let width = text.len();
     let at = |letter: usize, position: usize| letter * width + position;
 
     // `fits[at(letter, position)]`: `query[letter..]` can be placed with
     // `query[letter]` at `position`.
-    // Every cell is written before it is read.
     for (letter, &byte) in query.iter().enumerate().rev() {
         let next = letter + 1;
-        // Whether a word start past `position` fits the next letter.
-        let mut start_ahead = false;
+        // The first word start past `position`.
+        let mut next_start: Option<usize> = None;
         for position in (0..width).rev() {
-            let rest_fits =
-                next == query.len() || start_ahead || (position + 1 < width && fits[at(next, position + 1)]);
+            let rest_fits = next == query.len()
+                || in_word_after(text, position, reach).any(|after| fits[at(next, after)])
+                || next_start.is_some_and(|start| fits[at(next, start)]);
             fits[at(letter, position)] = text[position].byte() == byte && rest_fits;
-            if next < query.len() {
-                start_ahead |= text[position].starts_word() && fits[at(next, position)];
+            if text[position].starts_word() {
+                next_start = Some(position);
             }
         }
     }
 
     let mut picked = Vec::with_capacity(query.len());
-    let mut previous: Option<usize> = None;
-    for letter in 0..query.len() {
-        let from = previous.map_or(0, |previous| previous + 1);
-        let position = (from..width).find(|&position| {
-            let reachable = text[position].starts_word() || previous.is_some_and(|previous| previous + 1 == position);
-            reachable && fits[at(letter, position)]
-        })?;
-        picked.push(position);
-        previous = Some(position);
+    let mut previous = (0..width).find(|&position| text[position].starts_word() && fits[at(0, position)])?;
+    picked.push(previous);
+    for letter in 1..query.len() {
+        let next_start = (previous + 1..width).find(|&position| text[position].starts_word());
+        previous =
+            in_word_after(text, previous, reach).chain(next_start).find(|&position| fits[at(letter, position)])?;
+        picked.push(previous);
     }
 
     Some(picked)
@@ -615,6 +643,62 @@ mod tests {
         // "Yamato" in Cyrillic, two bytes a letter, folds to "iamato".
         let text = "\u{42f}\u{43c}\u{430}\u{442}\u{43e}";
         assert_eq!(ranges("mato", text), Some(std::iter::once(2..10).collect()));
+    }
+
+    const ALSACE_PATH: &str = "content/gameplay/france/ship/battleship/FSB510_Alsace/FSB510_Alsace_Hull.geometry";
+
+    #[test]
+    fn letters_do_not_skip_whole_words() {
+        assert!(score("game fr sh", ALSACE_PATH).is_some());
+        assert_eq!(score("cfsa", ALSACE_PATH), None);
+        assert_eq!(score("gfba", ALSACE_PATH), None);
+        assert_eq!(score("mfs", "Bow_patch_Mid_Hull_FrontShape"), None);
+    }
+
+    #[test]
+    fn scattered_letters_skip_at_most_two_letters_in_a_word() {
+        assert!(score("scrn", "Scharnhorst").is_some());
+        assert_eq!(score("scht", "Scharnhorst"), None);
+        assert_eq!(score("sn", "Scharnhorst"), None);
+    }
+
+    #[test]
+    fn a_quoted_phrase_is_a_run_starting_a_word() {
+        assert!(score("\"Alsace\"", ALSACE_PATH).is_some());
+        assert!(score("\"alsace hull\"", ALSACE_PATH).is_some());
+        assert!(score("\"Alsace\"", "Alsace_hull").is_some());
+        assert_eq!(score("\"Alsace\"", "XAlsacex"), None);
+        assert_eq!(score("\"alsce\"", ALSACE_PATH), None);
+        assert!(score("alsce", ALSACE_PATH).is_some());
+    }
+
+    #[test]
+    fn quoted_and_unquoted_terms_must_all_match() {
+        assert!(score("\"alsace\" hull", ALSACE_PATH).is_some());
+        assert!(score("geo \"alsace\" \"france\"", ALSACE_PATH).is_some());
+        assert_eq!(score("\"alsace\" yamato", ALSACE_PATH), None);
+        assert_eq!(score("hull \"yamato\"", ALSACE_PATH), None);
+    }
+
+    #[test]
+    fn an_open_quote_runs_to_the_end() {
+        let query = FilterQuery::new("hull \"alsa");
+        assert!(query.keeps("Alsace_Hull"));
+        assert!(!query.keeps("Hull_Xalsace"));
+        assert_eq!(FilterQuery::new("\"").ranges("Roll"), Some(Vec::new()));
+    }
+
+    #[test]
+    fn typographic_quotes_mark_a_phrase() {
+        assert!(score("\u{201c}Alsace\u{201d}", ALSACE_PATH).is_some());
+        assert_eq!(score("\u{201c}Alsace\u{201d}", "XAlsacex"), None);
+    }
+
+    #[test]
+    fn every_term_is_marked() {
+        assert_eq!(ranges("\"Alsace\"", "FSB510_Alsace_Hull"), Some(std::iter::once(7..13).collect()));
+        assert_eq!(ranges("\"hull\" \"alsace\"", "FSB510_Alsace_Hull"), Some(std::iter::once(7..18).collect()));
+        assert_eq!(ranges("\"als\" fsb", "FSB510_Alsace_Hull"), Some(vec![0..3, 7..10]));
     }
 
     /// Many one-letter words and a query that almost fits them: placing
