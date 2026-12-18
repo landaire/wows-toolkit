@@ -21,7 +21,6 @@ use wows_toolkit_viewmodel::player_tracker::live::LiveIdentities;
 use wows_toolkit_viewmodel::player_tracker::live::LiveIdentity;
 use wows_toolkit_viewmodel::player_tracker::live::LiveMatch;
 use zgui::reactive::prelude::WithUntracked;
-use zgui::vocab::Role;
 
 use super::APPEARANCES;
 use super::env_path;
@@ -194,9 +193,8 @@ fn site_shots_tracker() {
         model.live.seed_stats(identities, stats);
         window.advance(Duration::from_millis(400));
 
-        let label = wt_translations::t!("ui-player_tracker-subtab_current_match").into_owned();
-        let tab = window.by_role_and_label(Role::Tab, &label).expect("the dock lists the Current Match section");
-        window.click(tab).expect("the section's tab can be pressed");
+        let tab = window.by_test_id("current-match").expect("the strip has a Current Match tab");
+        window.click(tab).expect("the tab can be pressed");
         window.advance(Duration::from_millis(400));
         press(&mut window, "tracker-view-mode-Detailed");
         for _ in 0..60 {

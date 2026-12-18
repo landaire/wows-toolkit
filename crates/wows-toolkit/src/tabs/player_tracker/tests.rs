@@ -54,7 +54,6 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::vocab::Modifiers;
 use zgui::vocab::NamedKey;
-use zgui::vocab::Role;
 
 use crate::interaction_tests::REVIEW_SIZE;
 use crate::interaction_tests::open_shell;
@@ -233,9 +232,8 @@ impl TrackerWindow {
     }
 
     fn show_current_match(&mut self) {
-        let label = wt_translations::t!("ui-player_tracker-subtab_current_match").into_owned();
-        let tab = self.window.by_role_and_label(Role::Tab, &label).expect("the dock lists the Current Match section");
-        self.window.click(tab).expect("the section's tab can be pressed");
+        let tab = self.window.by_test_id("current-match").expect("the strip has a Current Match tab");
+        self.window.click(tab).expect("the tab can be pressed");
         self.settle();
     }
 
@@ -669,6 +667,19 @@ fn team_averages_carry_the_band_of_a_player_with_the_same_figures() {
     assert!(!tracker.has("tracker-team-enemy-avg-pr"), "and no average rating");
 }
 
+/// Current Match marks the players met, so opening it first reads them as the tracker would.
+#[test]
+fn the_current_match_reads_the_players_met_without_the_tracker() {
+    let mut window = open_shell(HeadlessOptions::new(REVIEW_SIZE));
+    let tab = window.by_test_id("current-match").expect("the strip has a Current Match tab");
+    window.click(tab).expect("the tab can be pressed");
+    settle_in_real_time(&mut window);
+
+    assert!(window.by_test_id("player-tracker-tab").is_none(), "the tracker was never shown");
+    let model = built_model().expect("the Current Match tab was built");
+    assert_ne!(model.load.get_untracked(), LoadState::Idle, "the players met were read");
+}
+
 /// The view chosen is saved, and the tab opens on it.
 #[test]
 fn the_current_match_opens_on_the_saved_view() {
@@ -718,7 +729,7 @@ fn the_dock_layout_is_saved_and_put_back() {
     let _second = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
     let dock = built_dock().expect("the tab built its dock again");
     assert_eq!(dock.region_extent(FoldingRegion::Left), extent, "the saved layout is put back");
-    assert_eq!(dock.panels_untracked().len(), 3, "with every section");
+    assert_eq!(dock.panels_untracked().len(), 2, "with every section");
 }
 
 #[test]
@@ -1071,7 +1082,7 @@ fn two_views_of_one_arena_share_the_in_flight_lookup() {
     assert!(matches!(second.stats.get_untracked(), StatsState::Ready(_)));
 }
 
-/// In debug mode the Current Match section offers the replays in the watched directory, and the
+/// In debug mode the Current Match tab offers the replays in the watched directory, and the
 /// one chosen is taken as the battle in progress. Outside debug mode it is not offered.
 #[test]
 fn the_debug_replay_picker_shows_in_debug_mode_and_seeds_the_battle() {

@@ -17,6 +17,7 @@ use zgui::reactive::use_local_context;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AppTab {
     ReplayInspector,
+    CurrentMatch,
     Stats,
     PlayerTracker,
     Search,
@@ -26,12 +27,20 @@ pub enum AppTab {
 
 impl AppTab {
     /// Left to right. Settings are not a tab but the drawer the gear at the end of the strip opens.
-    pub const ALL: [Self; 6] =
-        [Self::ReplayInspector, Self::Stats, Self::PlayerTracker, Self::Search, Self::ArmorViewer, Self::Unpacker];
+    pub const ALL: [Self; 7] = [
+        Self::ReplayInspector,
+        Self::CurrentMatch,
+        Self::Stats,
+        Self::PlayerTracker,
+        Self::ArmorViewer,
+        Self::Unpacker,
+        Self::Search,
+    ];
 
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::ReplayInspector => "ui-tabs-replay_parser",
+            Self::CurrentMatch => "ui-player_tracker-subtab_current_match",
             Self::Stats => "ui-tabs-stats",
             Self::PlayerTracker => "ui-tabs-player_tracker",
             Self::Search => "ui-tabs-search",
@@ -48,6 +57,7 @@ impl AppTab {
     pub const fn glyph(self) -> Glyph {
         match self {
             Self::ReplayInspector => Glyph::ClipboardList,
+            Self::CurrentMatch => Glyph::Crosshair,
             Self::Stats => Glyph::ChartColumn,
             Self::PlayerTracker => Glyph::VenetianMask,
             Self::Search => Glyph::Search,
@@ -60,6 +70,7 @@ impl AppTab {
     pub const fn name(self) -> &'static str {
         match self {
             Self::ReplayInspector => "replay-inspector",
+            Self::CurrentMatch => "current-match",
             Self::Stats => "stats",
             Self::PlayerTracker => "player-tracker",
             Self::Search => "search",

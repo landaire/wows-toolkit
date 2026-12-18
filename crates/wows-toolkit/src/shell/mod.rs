@@ -127,6 +127,7 @@ use crate::shell::update::UpdateFlow;
 use crate::tabs::TabBodyProps;
 use crate::tabs::armor_viewer::library::ArmorLibrary;
 use crate::tabs::player_tracker::live::LiveModel;
+use crate::tabs::player_tracker::model::TrackerModel;
 use crate::tabs::tab_menu_strings;
 use crate::theme::SemanticTokensProps;
 use crate::theme::palette_choice;
@@ -168,6 +169,43 @@ const CSS: &str = css!(
         flex: 1 1 auto;
         min-width: 0;
     }
+    /* The list spans the strip, so Search can stand at its end; a narrow window scrolls it. */
+    .wt-shell__tabs .lui-tab-strip,
+    .wt-shell__tabs .lui-tab-strip__menu-area,
+    .wt-shell__tabs .lui-tab-strip__scroller {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .wt-shell__tabs .lui-tab-strip__track,
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__track .lui-tab-strip__list.zui-tabs__list {
+        flex: 1 0 auto;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--primary {
+        color: var(--lui-color-text);
+        font-weight: 500;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--primary[data-state=\"active\"] {
+        color: var(--lui-color-text-bright);
+        font-weight: 600;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--tools {
+        position: relative;
+        margin-left: 12px;
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--tools::before {
+        content: \"\";
+        position: absolute;
+        left: -7px;
+        top: 50%;
+        width: 1px;
+        height: 14px;
+        margin-top: -7px;
+        background-color: var(--lui-color-border-bright);
+    }
+    .wt-shell__tabs .lui-tab-strip .lui-tab-strip__list .lui-tab-strip__tab.wt-tab--end {
+        margin-left: auto;
+    }
+    @media (max-width: 1079px) { .wt-strip-label { display: none; } }
     .wt-tab-label {
         display: flex;
         flex-direction: row;
@@ -324,6 +362,8 @@ pub struct Shell {
     pub armor: ArmorLibrary,
     /// Session matches, watched from startup whether or not the Player Tracker is open.
     pub live: LiveModel,
+    /// The players met, which Player Tracker lists and Current Match marks in the battle.
+    pub tracker: TrackerModel,
     /// The game launcher, whichever tab is open. Its surfaces show only once the user opts in.
     #[cfg(target_os = "linux")]
     pub launcher: LauncherModel,
@@ -342,6 +382,7 @@ pub struct Shell {
 impl Shell {
     fn new(services: Services, appearance: Appearance, toasts: Toasts, clipboard: Option<Clipboards>) -> Self {
         let first = TabKey::App(AppTab::ReplayInspector);
+        let live = LiveModel::new();
         #[cfg(target_os = "linux")]
         let (launcher, launcher_events) = LauncherModel::new(services);
         Self {
@@ -366,7 +407,8 @@ impl Shell {
             tactics: TacticsHost::new(),
             collab: CollabHost::new(),
             armor: ArmorLibrary::new(),
-            live: LiveModel::new(),
+            live,
+            tracker: TrackerModel::new(services, live),
             #[cfg(target_os = "linux")]
             launcher,
             #[cfg(target_os = "linux")]
@@ -705,7 +747,9 @@ pub(crate) fn ShellHarness(theme: ThemeChoice, children: zgui::view::Children) -
 fn HarnessShell(appearance: Appearance, children: zgui::view::Children) -> impl IntoView {
     let services = Services::current();
     let toasts = Toasts::current().expect("HarnessShell is placed inside ToastHost");
-    provide_local_context(Shell::new(services, appearance, toasts, None));
+    let shell = Shell::new(services, appearance, toasts, None);
+    provide_local_context(shell);
+    crate::tabs::player_tracker::begin(shell);
 
     view! { column(style = "width: 100%; height: 100%") {{children.into_view_once()}} }
 }
@@ -728,6 +772,7 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
     shell.collab.begin(shell);
     shell.armor.begin(services);
     shell.live.follow_install(services);
+    crate::tabs::player_tracker::begin(shell);
     #[cfg(target_os = "linux")]
     if let Some(events) = shell.launcher_events.try_update_value(Option::take).flatten() {
         crate::launcher::begin(shell, shell.launcher, events);
@@ -782,10 +827,15 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
                         for tab in move || shell.tab_order(), key = |tab: &TabKey| *tab {
                             {match tab {
                                 TabKey::App(app_tab) => AnyView::new(view! {
-                                    TabStripTab(value = tab.value(), attr:data-testid = tab.value()) {
+                                    TabStripTab(
+                                        value = tab.value(),
+                                        class = tab_class(app_tab),
+                                        a11y:label = locale.text(app_tab.label_key()),
+                                        attr:data-testid = tab.value()
+                                    ) {
                                         row(class = "wt-tab-label") {
                                             AppIcon(glyph = app_tab.glyph())
-                                            text {{locale.text(app_tab.label_key())}}
+                                            text(class = label_class(app_tab)) {{locale.text(app_tab.label_key())}}
                                         }
                                     }
                                 }),
@@ -794,13 +844,17 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
                                         value = tab.value(),
                                         on_close = on_close_tab(id),
                                         close_label = Signal::derive_local(locale.text("ui-tabs-close_directory_stats")),
+                                        a11y:label = move || {
+                                            locale.track();
+                                            shell.directory_stats(id).map(|tab| tab.label()).unwrap_or_default()
+                                        },
                                         attr:data-testid = tab.value()
                                     ) {
                                         Tooltip {
                                             TooltipTrigger {
                                                 row(class = "wt-tab-label") {
                                                     AppIcon(glyph = AppTab::Stats.glyph())
-                                                    text {{move || {
+                                                    text(class = "wt-strip-label") {{move || {
                                                         locale.track();
                                                         shell.directory_stats(id).map(|tab| tab.label()).unwrap_or_default()
                                                     }}}
@@ -847,6 +901,27 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
             DialogHost(dialogs = shell.dialogs)
             CommandPalette(shell = shell)
             RememberGeometry(kind = wows_toolkit_config::WindowKind::Main, opened_with = opened_with)
+        }
+    }
+}
+
+/// The two tabs read most are drawn larger, apart from the tools; Search ends the strip.
+const fn tab_class(tab: AppTab) -> &'static str {
+    match tab {
+        AppTab::ReplayInspector | AppTab::CurrentMatch => "wt-tab--primary",
+        AppTab::Stats => "wt-tab--tools",
+        AppTab::Search => "wt-tab--end",
+        AppTab::PlayerTracker | AppTab::ArmorViewer | AppTab::Unpacker => "",
+    }
+}
+
+/// The primary tabs keep their names however narrow the window; the rest show their icons alone
+/// below the width every English name needs. A longer translation scrolls the strip instead.
+const fn label_class(tab: AppTab) -> &'static str {
+    match tab {
+        AppTab::ReplayInspector | AppTab::CurrentMatch => "",
+        AppTab::Stats | AppTab::PlayerTracker | AppTab::ArmorViewer | AppTab::Unpacker | AppTab::Search => {
+            "wt-strip-label"
         }
     }
 }

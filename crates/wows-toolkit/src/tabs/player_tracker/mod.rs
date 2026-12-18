@@ -1,12 +1,13 @@
-//! The Player Tracker tab: everyone met in indexed battles over a chosen window of time, the clans
-//! they came from, and the battle in progress.
+//! The Player Tracker tab: everyone met in indexed battles over a chosen window of time and the
+//! clans they came from; and the Current Match tab, the battle in progress, which reads the same
+//! model.
 //!
-//! The three sections are panels of one dock, so they can be split and docked; the status bar
+//! The tracker's sections are panels of one dock, so they can be split and docked; the status bar
 //! shows and hides the dock's side regions once a section has been moved into one.
 
 mod layout;
 pub(crate) mod live;
-mod model;
+pub(crate) mod model;
 mod roster;
 mod tables;
 #[cfg(test)]
@@ -220,21 +221,19 @@ const CSS: &str = css!(
     .wt-tracker-pre { white-space: pre-wrap; }"
 );
 
-/// The tracker's three sections, in order.
+/// The tracker's sections, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
     Players,
-    CurrentMatch,
     Clans,
 }
 
 impl Section {
-    const ALL: [Self; 3] = [Self::Players, Self::CurrentMatch, Self::Clans];
+    const ALL: [Self; 2] = [Self::Players, Self::Clans];
 
     const fn id(self) -> &'static str {
         match self {
             Self::Players => "players",
-            Self::CurrentMatch => "current-match",
             Self::Clans => "clans",
         }
     }
@@ -242,7 +241,6 @@ impl Section {
     const fn label_key(self) -> &'static str {
         match self {
             Self::Players => "ui-player_tracker-subtab_players",
-            Self::CurrentMatch => "ui-player_tracker-subtab_current_match",
             Self::Clans => "ui-player_tracker-subtab_clans",
         }
     }
@@ -277,20 +275,17 @@ pub fn built_dock() -> Option<DockState> {
     BUILT_DOCK.with(std::cell::Cell::get)
 }
 
-#[component]
-pub fn PlayerTrackerTab() -> impl IntoView {
-    install_stylesheet(SHEET, CSS);
+/// Starts the tracker model the first time either of its tabs is shown, rereads it as battles are
+/// indexed, and runs the stats lookup while Current Match is shown.
+pub fn begin(shell: Shell) {
     let services = Services::current();
-    let shell = Shell::current();
-    let model = TrackerModel::new(services, shell.live);
-    #[cfg(test)]
-    BUILT.with(|built| built.set(Some(model)));
+    let model = shell.tracker;
+    let shown = move |tab: AppTab| shell.selected() == Some(TabKey::App(tab));
 
-    // The index is read once the database is open and the tab has been built, which is the first
-    // time it is shown: its aggregates are too heavy to run at startup.
+    // The index's aggregates are too heavy to run at startup.
     let started = RwSignal::new_local(false);
     keep(RenderEffect::new(move |_| {
-        if started.get_untracked() {
+        if started.get_untracked() || !(shown(AppTab::PlayerTracker) || shown(AppTab::CurrentMatch)) {
             return;
         }
         // The pool is not reactive; the settings state it is opened with is.
@@ -301,7 +296,7 @@ pub fn PlayerTrackerTab() -> impl IntoView {
         }
     }));
 
-    // A battle recorded while the tab is open changes who was met; a pass's battles are read
+    // A battle recorded once the model is read changes who was met; a pass's battles are read
     // once, as it ends.
     let index = shell.replay_index;
     keep(RenderEffect::new(move |seen: Option<IndexChanges>| {
@@ -317,18 +312,25 @@ pub fn PlayerTrackerTab() -> impl IntoView {
         changes.settled(seen)
     }));
 
+    // The stats lookup's budget is small.
+    keep(RenderEffect::new(move |_| model.live.set_shown(services, shown(AppTab::CurrentMatch))));
+}
+
+#[component]
+pub fn PlayerTrackerTab() -> impl IntoView {
+    install_stylesheet(SHEET, CSS);
+    let services = Services::current();
+    let shell = Shell::current();
+    let model = shell.tracker;
+    #[cfg(test)]
+    BUILT.with(|built| built.set(Some(model)));
+
     let dock = tracker_dock(model);
     #[cfg(test)]
     BUILT_DOCK.with(|built| built.set(Some(dock)));
     layout::persist(services, dock);
     let chrome = TabChrome::current();
     dock_toggles(dock, chrome);
-
-    // The stats lookup waits until the Current Match section is on screen: its budget is small.
-    keep(RenderEffect::new(move |_| {
-        let tab_shown = shell.selected() == Some(TabKey::App(AppTab::PlayerTracker));
-        model.live.set_shown(services, tab_shown && section_visible(dock, Section::CurrentMatch));
-    }));
 
     // The clans table's inputs are whole-index scans, read once per refresh and only once the
     // table is on screen.
@@ -377,7 +379,27 @@ fn node_shows(node: &SavedNode, id: &PanelId) -> bool {
     }
 }
 
-/// The dock with the three sections in one group, the players in front.
+/// The battle in progress: who is in it and what the index knows of them.
+#[component]
+pub fn CurrentMatchTab() -> impl IntoView {
+    install_stylesheet(SHEET, CSS);
+    let model = Shell::current().tracker;
+    #[cfg(test)]
+    BUILT.with(|built| built.set(Some(model)));
+
+    let locale = Services::current().locale;
+    view! {
+        column(class = "wt-tracker", attr:data-testid = "current-match-tab") {
+            // Rebuilt with the language, so every label it holds follows it.
+            {move || {
+                locale.track();
+                view! { CurrentMatchSection(model = model) }
+            }}
+        }
+    }
+}
+
+/// The dock with the sections in one group, the players in front.
 fn tracker_dock(model: TrackerModel) -> DockState {
     let kind = PanelKind::new("tracker-section");
     let locale = Services::current().locale;
@@ -393,7 +415,6 @@ fn tracker_dock(model: TrackerModel) -> DockState {
                     locale.track();
                     match section {
                         Some(Section::Players) => AnyView::new(view! { PlayersSection(model = model) }),
-                        Some(Section::CurrentMatch) => AnyView::new(view! { CurrentMatchSection(model = model) }),
                         Some(Section::Clans) => AnyView::new(view! { ClansSection(model = model) }),
                         None => AnyView::new(()),
                     }

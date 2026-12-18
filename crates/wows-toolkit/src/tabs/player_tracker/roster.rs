@@ -163,7 +163,7 @@ impl RosterContext {
     }
 }
 
-/// The Current Match section.
+/// The Current Match tab.
 #[component]
 pub fn CurrentMatchSection(model: TrackerModel) -> impl IntoView {
     let locale = Services::current().locale;
