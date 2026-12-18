@@ -11,6 +11,7 @@ use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
 use tokio::runtime::Runtime;
 use wows_toolkit_viewmodel::settings::keys;
+use wows_toolkit_viewmodel::settings_drawer::Setting;
 use wt_translations::t;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::view;
@@ -21,6 +22,7 @@ use crate::services::Job;
 use crate::services::Progress;
 use crate::shell::AppRootProps;
 use crate::shell::Shell;
+use crate::shell::settings::row_test_id;
 use crate::shell::tabs::TabKey;
 
 const DEBUG_NOTICE: &str = "app-debug-notice";
@@ -159,6 +161,42 @@ fn the_shell_renders_in_dark_and_light() {
     };
     let mut window = open_shell(narrow);
     println!("{}", save_shot(&mut window, "shell-dark-narrow").display());
+}
+
+/// A page that reads the install says so until a game directory is set, and its button opens the
+/// settings at that setting, highlighted.
+#[test]
+fn a_page_without_a_game_directory_offers_the_setting() {
+    let mut window = open_shell(HeadlessOptions::new(REVIEW_SIZE));
+    let tab = window.by_test_id("unpacker").expect("the unpacker is on the strip");
+    window.click(tab).expect("the tab is shown");
+    settle_in_real_time(&mut window);
+
+    assert!(window.by_test_id("no-game-dir").is_some(), "the page asks for the game directory");
+    assert!(!shell().settings_drawer.is_open(), "the settings are not open yet");
+    let button = window.by_test_id("no-game-dir-choose").expect("the page offers the setting");
+    window.click(button).expect("the button can be pressed");
+    settle(&mut window);
+
+    assert!(shell().settings_drawer.is_open(), "the button opens the settings");
+    let row = window.by_test_id(&row_test_id(Setting::WowsDirectory)).expect("the drawer lists the game directory");
+    assert!(window.attribute(row, "data-attention").is_some(), "the game directory row is highlighted");
+}
+
+#[test]
+#[ignore = "draws on the graphics device; run by hand to review the empty states"]
+fn the_pages_without_a_game_directory_render() {
+    let mut window = open_shell(review_options(Appearance::Dark));
+    let open = |window: &mut HeadlessWindow, id: &str| {
+        let element = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is shown"));
+        window.click(element).expect("the element can be pressed");
+        settle_in_real_time(window);
+    };
+
+    for tab in ["current-match", "unpacker", "armor-viewer"] {
+        open(&mut window, tab);
+        println!("{}", save_shot(&mut window, &format!("no-game-dir-{tab}")).display());
+    }
 }
 
 fn settle(window: &mut HeadlessWindow) {
