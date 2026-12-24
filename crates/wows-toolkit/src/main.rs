@@ -20,7 +20,7 @@
 //! (`Services::current()`, `Shell::current()`) and move them into closures.
 //!
 //! - `Services`: `settings`, `game_data`, `jobs`, `locale`, and `on_tokio`.
-//! - `Shell`: tab selection and directory stats tabs, `request_replay`/`take_replay_requests`,
+//! - `Shell`: tab selection and replay set stats tabs, `request_replay`/`take_replay_requests`,
 //!   `dialogs`, `toasts()`, `copy_text`, `chosen_path` (a file dialog's answer), `settings_drawer`,
 //!   `palette`, `set_theme`, `set_zoom`, `set_locale`, `apply_wows_dir`, `debug_mode`, and the jobs
 //!   that outlive the drawer: `cache` (game-data cache maintenance), `replay_index`
@@ -28,7 +28,8 @@
 //!
 //! # Tabs
 //!
-//! A tab is a [`shell::tabs::TabKey`]: an [`shell::tabs::AppTab`] or an open directory stats tab.
+//! A tab is a [`shell::tabs::TabKey`]: an [`shell::tabs::AppTab`] or an open stats tab over a
+//! directory's replays or a search's.
 //! [`tabs::TabBody`] maps the key to the tab's component. The shell builds it the first time the
 //! tab is selected and keeps it built, hidden, after that, so a tab keeps its state.
 //!

@@ -28,11 +28,11 @@ use wowsunpack::data::TranslationKey;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 
-use crate::directory_stats::GameRead;
-use crate::directory_stats::for_each_path;
-use crate::directory_stats::worker_count;
 use crate::load::GameDataCache;
 use crate::load::parse_replay;
+use crate::replay_set::GameRead;
+use crate::replay_set::for_each_path;
+use crate::replay_set::worker_count;
 
 /// Reads every one of `paths`, telling `on_progress` as each read lands. Reads land in the
 /// order the workers finish them.

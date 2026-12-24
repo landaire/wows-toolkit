@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use wows_core::pseudonym::NameDisplay;
 use wows_replays::types::AccountId;
 use wows_replays::types::GameParamId;
 use wowsunpack::game_types::GameMode;
@@ -55,6 +56,17 @@ impl NameCache {
         if let Some(sources) = sources {
             self.sources = sources;
         }
+    }
+
+    /// The same names, players as `display` shows them.
+    pub fn with_display(mut self, display: NameDisplay) -> Self {
+        if display.is_pseudonym() {
+            for name in self.players.values_mut() {
+                *name = display.player_name(name).into_owned();
+            }
+        }
+
+        self
     }
 }
 
@@ -163,7 +175,7 @@ pub fn roster_segments(term: &RosterTerm, cache: &NameCache) -> Vec<PillSegment>
     field_op_value_segments(roster_field_label(term.field), term.op, &term.value, cache)
 }
 
-fn join_segments(segments: &[PillSegment]) -> String {
+pub(super) fn join_segments(segments: &[PillSegment]) -> String {
     segments.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ")
 }
 

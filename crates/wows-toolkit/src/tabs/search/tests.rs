@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use landaire_ui::Appearance;
@@ -11,6 +12,7 @@ use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
 use wows_core::game_types::ArenaId;
+use wows_core::pseudonym::NameDisplay;
 use wows_replays::types::AccountId;
 use wows_replays::types::GameParamId;
 use wows_toolkit_config::index::query;
@@ -21,11 +23,16 @@ use wows_toolkit_config::index::rows::IndexedVehicleRow;
 use wows_toolkit_config::index::rows::MatchHit;
 use wows_toolkit_config::index::rows::MatchOutcome;
 use wows_toolkit_config::index::rows::ObjectiveMatch;
+use wows_toolkit_config::index::rows::ReplayRecord;
 use wows_toolkit_config::index::rows::SourceId;
 use wows_toolkit_config::index::rows::SourceKind;
 use wows_toolkit_config::index::rows::VehicleRelation;
+use wows_toolkit_replay_data::load::LoadedGameData;
 use wows_toolkit_replay_data::recording;
 use wows_toolkit_viewmodel::query_bar::seed;
+use wowsunpack::data::Version;
+use wowsunpack::game_params::provider::GameMetadataProvider;
+use wowsunpack::game_params::types::Species;
 use zgui::geom::Device;
 use zgui::geom::DevicePx;
 use zgui::geom::Rect;
@@ -35,6 +42,7 @@ use zgui::reactive::prelude::Set;
 use zgui::vocab::Modifiers;
 use zgui::vocab::NamedKey;
 
+use crate::game_art::testing::upright_class_icon;
 use crate::interaction_tests::REVIEW_SIZE;
 use crate::interaction_tests::open_shell;
 use crate::interaction_tests::review_options;
@@ -42,6 +50,7 @@ use crate::interaction_tests::save_shot;
 use crate::interaction_tests::settle_in_real_time;
 use crate::interaction_tests::shell;
 use crate::shell::replay_index::follow_recordings_in_this_test;
+use crate::shell::tabs::TabKey;
 use crate::tabs::search::model::Search;
 use crate::tabs::search::model::Status;
 
@@ -144,6 +153,37 @@ fn enter_turns_the_typed_term_into_a_pill() {
     assert!(search.pending.get_untracked().is_empty(), "the box is empty for the next term");
     assert!(window.by_test_id("search-pill-0").is_some(), "the pill is drawn");
     assert_eq!(search.history.get_untracked().first().map(String::as_str), Some("map:ocean"));
+}
+
+/// The bar's Stats button waits for the game data, then opens the stats of the query that was run,
+/// apart from the session's.
+#[test]
+fn the_stats_button_opens_the_stats_of_the_query() {
+    let mut window = open_search(HeadlessOptions::new(REVIEW_SIZE));
+    let search = built();
+    // A battle the index holds, so a query run again as the game data loads still finds it.
+    index_named_battle(AccountId(735_001_234), GameParamId::from(4_281_000_111_u64));
+    search.set_query_text("map:north".to_owned());
+    settle_in_real_time(&mut window);
+    assert!(!search.results.get_untracked().hits.is_empty(), "the battle is found");
+    let button = window.by_test_id("search-stats").expect("the button is shown");
+    assert!(window.a11y(button).is_some_and(|state| state.disabled), "the game data is not loaded");
+
+    let provider = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("an empty provider builds");
+    let version = Version::from_client_exe("0,13,0,7654321");
+    let loaded = LoadedGameData::for_test_with_version(provider, upright_class_icon(Species::Battleship), version);
+    shell().services().game_data.set_ready_for_test(Arc::new(loaded));
+    settle_in_real_time(&mut window);
+    // The load has the published result mappings checked, whose failure is told in a toast tall
+    // enough to cover the button.
+    shell().toasts().clear();
+    settle(&mut window);
+
+    click(&mut window, "search-stats");
+    let opened = shell().selected_untracked();
+    let Some(TabKey::ReplaySetStats(id)) = opened else { panic!("a stats tab of its own is shown: {opened:?}") };
+    let source = shell().replay_set_stats(id).expect("the tab is open").source;
+    assert_eq!(source.tab_label(NameDisplay::Real), "Stats: Map contains north");
 }
 
 /// The ids a seeded query carries are looked up in the index, so a player's, a ship's and a
@@ -307,6 +347,24 @@ fn index_named_battle(account: AccountId, ship: GameParamId) -> SourceId {
             sniper_twitch_login: None,
         };
         query::upsert_vehicles(&pool, &[vehicle]).await.expect("a vehicle is recorded");
+        let record = ReplayRecord {
+            arena_id: arena,
+            source_id: source,
+            replay_path: root.join("named.wowsreplay"),
+            file_mtime: None,
+            outcome: MatchOutcome::Win,
+            self_account_id: Some(account),
+            self_ship_id: Some(ship),
+            self_survived: Some(true),
+            self_damage: None,
+            self_kills: None,
+            self_pr: None,
+            self_credits: None,
+            self_experience: None,
+            results_available: false,
+            indexed_at: now,
+        };
+        query::upsert_record(&pool, &record).await.expect("a record is written");
 
         source
     })

@@ -1,7 +1,7 @@
-//! A Stats tab over every replay in one directory.
+//! A Stats tab over a set of replays: every one in a directory, or every one a search matches.
 //!
 //! The replays are read off the UI thread by
-//! `wows_toolkit_replay_data::directory_stats::read_directory` and folded into the games
+//! `wows_toolkit_replay_data::replay_set::read_replays` and folded into the games
 //! [`StatsBody`] shows as they arrive. Closing the tab drops the reading task, which stops the read.
 
 #[cfg(test)]
@@ -17,12 +17,15 @@ use futures::channel::mpsc::UnboundedReceiver;
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
+use wows_toolkit_config::index::query;
+use wows_toolkit_config::index::query_sql::CompileCtx;
+use wows_toolkit_config::index::rows::IndexError;
 use wows_toolkit_icons::Glyph;
-use wows_toolkit_replay_data::directory_stats::DirectoryStatsUpdate;
-use wows_toolkit_replay_data::directory_stats::ReadState;
-use wows_toolkit_replay_data::directory_stats::read_directory;
 use wows_toolkit_replay_data::load::GameDataCache;
-use wows_toolkit_replay_data::paths::shown_path;
+use wows_toolkit_replay_data::replay_set::ReadState;
+use wows_toolkit_replay_data::replay_set::ReplaySetUpdate;
+use wows_toolkit_replay_data::replay_set::read_replays;
+use wows_toolkit_replay_data::replay_set::replays_beneath;
 use wows_toolkit_viewmodel::personal_rating::PersonalRatingData;
 use wows_toolkit_viewmodel::stats::PerGameStat;
 use wows_toolkit_viewmodel::stats::replay_set::ReplaySetGames;
@@ -45,6 +48,7 @@ use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::Update;
+use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::Task;
 use zgui::task::spawn_local;
@@ -62,19 +66,22 @@ use zgui_ui::SpinnerProps;
 
 use crate::http::USER_AGENT;
 use crate::icons::AppIconProps;
+use crate::long_job::JobPanicked;
 use crate::long_job::long_job;
 use crate::services::Job;
 use crate::services::Progress;
 use crate::services::Services;
+use crate::services::TokioError;
 use crate::shell::Shell;
-use crate::shell::tabs::DirectoryStatsId;
+use crate::shell::tabs::ReplaySetSource;
+use crate::shell::tabs::ReplaySetStatsId;
 use crate::tabs::stats::StatsBodyProps;
 use crate::tabs::stats::StatsScope;
 
-const SHEET: &str = "wt-directory-stats";
+const SHEET: &str = "wt-replay-set-stats";
 
 const CSS: &str = css!(
-    ".wt-directory-stats {
+    ".wt-replay-set-stats {
         display: flex;
         flex-direction: column;
         width: 100%;
@@ -82,12 +89,12 @@ const CSS: &str = css!(
         min-width: 0;
         min-height: 0;
     }
-    .wt-directory-stats__header {
+    .wt-replay-set-stats__header {
         display: flex;
         flex-direction: column;
         flex: none;
     }
-    .wt-directory-stats__bar {
+    .wt-replay-set-stats__bar {
         display: flex;
         flex-direction: row;
         flex: none;
@@ -98,38 +105,42 @@ const CSS: &str = css!(
         background-color: var(--lui-color-surface);
         border-bottom: 1px solid var(--lui-color-border);
     }
-    .wt-directory-stats__root {
+    .wt-replay-set-stats__root {
         display: flex;
         flex-direction: row;
         align-items: center;
         gap: 4px;
         min-width: 0;
     }
-    .wt-directory-stats__path {
+    .wt-replay-set-stats__title {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-    .wt-directory-stats__rule {
+    .wt-replay-set-stats__rule {
         flex: none;
         width: 1px;
         height: 16px;
         margin: 0 4px;
         background-color: var(--lui-color-border);
     }
-    .wt-directory-stats__status {
+    .wt-replay-set-stats__status {
         display: flex;
         flex-direction: row;
         align-items: center;
         gap: 8px;
         font-size: 0.85em;
     }
-    .wt-directory-stats__skipped {
+    .wt-replay-set-stats__skipped {
         font-size: 0.85em;
         color: var(--wt-color-text-dim);
     }
-    .wt-directory-stats__body {
+    .wt-replay-set-stats__failure {
+        font-size: 0.85em;
+        color: var(--wt-color-error);
+    }
+    .wt-replay-set-stats__body {
         display: flex;
         flex-direction: column;
         flex: 1 1 0;
@@ -140,14 +151,27 @@ const CSS: &str = css!(
 /// Folds of a fast read are this far apart: each one re-sorts the set and refilters every panel.
 const FOLD_INTERVAL: Duration = Duration::from_millis(250);
 
-/// How far the read of a directory has got, and what it skipped.
+/// Why the replays of a set could not be listed.
+#[derive(Debug, thiserror::Error)]
+enum ListReplaysError {
+    #[error("the replay index is not open")]
+    IndexNotOpen,
+    #[error(transparent)]
+    Index(#[from] IndexError),
+    #[error(transparent)]
+    Runtime(#[from] TokioError),
+    #[error(transparent)]
+    Panicked(#[from] JobPanicked),
+}
+
+/// How far the read of a replay set has got, and what it skipped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct DirectoryRead {
+struct ReplaySetRead {
     state: ReadState,
     skips: ReplaySetSkips,
 }
 
-impl DirectoryRead {
+impl ReplaySetRead {
     fn started() -> Self {
         Self { state: ReadState::Walking, skips: ReplaySetSkips::default() }
     }
@@ -175,7 +199,7 @@ impl DirectoryRead {
 }
 
 #[component]
-pub fn DirectoryStatsTab(id: DirectoryStatsId) -> impl IntoView {
+pub fn ReplaySetStatsTab(id: ReplaySetStatsId) -> impl IntoView {
     let services = Services::current();
     let shell = Shell::current();
     let game_data = Signal::derive_local(move || services.game_data.cache());
@@ -183,27 +207,28 @@ pub fn DirectoryStatsTab(id: DirectoryStatsId) -> impl IntoView {
     // read while building it changes, and the dock is read there, so choosing a dock tab would
     // reset it.
     let body = shell
-        .directory_stats(id)
-        .map(|tab| AnyView::new(view! { DirectoryStats(root = tab.root, game_data = game_data) }));
+        .replay_set_stats(id)
+        .map(|tab| AnyView::new(view! { ReplaySetStats(source = tab.source, game_data = game_data) }));
 
     view! {
-        box(class = "wt-directory-stats", attr:data-testid = format!("directory-stats-tab-{}", id.0)) {
+        box(class = "wt-replay-set-stats", attr:data-testid = format!("replay-set-stats-tab-{}", id.0)) {
             {body}
         }
     }
 }
 
-/// The header and the stats body over the replays in `root`, read against `game_data` once the
+/// The header and the stats body over the replays of `source`, read against `game_data` once the
 /// settings say where the install is, and again whenever another cache is adopted.
 #[component]
-fn DirectoryStats(
-    root: PathBuf,
+fn ReplaySetStats(
+    source: ReplaySetSource,
     #[prop(into)] game_data: Signal<Option<GameDataCache>, LocalStorage>,
 ) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let services = Services::current();
     let games: RwSignal<Arc<[PerGameStat]>> = RwSignal::new(Arc::from([]));
-    let read = RwSignal::new_local(DirectoryRead::started());
+    let read = RwSignal::new_local(ReplaySetRead::started());
+    let failure = RwSignal::new_local(None::<String>);
     let personal_rating: RwSignal<Option<Arc<PersonalRatingData>>> = RwSignal::new(None);
 
     load_personal_rating(services, personal_rating);
@@ -213,10 +238,10 @@ fn DirectoryStats(
     let owner = Owner::current();
     let reader = StoredValue::new_local(None::<Task>);
     let start = {
-        let root = root.clone();
+        let source = source.clone();
         UnsyncCallback::new(move |game_data: GameDataCache| {
             reader.with_value(|task| task.as_ref().map(Task::cancel));
-            let read_in = || start_read(services, root.clone(), game_data, games, read);
+            let read_in = || start_read(services, source.clone(), game_data, games, read, failure);
             let task = match &owner {
                 Some(owner) => owner.with(read_in),
                 None => read_in(),
@@ -224,7 +249,7 @@ fn DirectoryStats(
             reader.set_value(Some(task));
         })
     };
-    // A cache adopted for another install reads the directory again through it.
+    // A cache adopted for another install reads the set again through it.
     let following = RenderEffect::new(move |_| {
         if let Some(game_data) = game_data.get() {
             start.run(game_data);
@@ -241,11 +266,11 @@ fn DirectoryStats(
     });
 
     view! {
-        column(class = "wt-directory-stats") {
-            DirectoryHeader(root = root, read = read, on_reload = reload)
-            box(class = "wt-directory-stats__body") {
+        column(class = "wt-replay-set-stats") {
+            ReplaySetHeader(source = source, read = read, failure = failure, on_reload = reload)
+            box(class = "wt-replay-set-stats__body") {
                 StatsBody(
-                    scope = StatsScope::Directory,
+                    scope = StatsScope::ReplaySet,
                     games = games,
                     personal_rating = personal_rating,
                     reading = Signal::derive_local(move || read.get().state != ReadState::Finished)
@@ -255,30 +280,62 @@ fn DirectoryStats(
     }
 }
 
-/// Reads `root` off the UI thread, folding what it finds into `games` and `read`.
+/// Lists the replays of `source` as they stand: the directory is walked, or the query run, anew.
+async fn list_replays(services: Services, source: ReplaySetSource) -> Result<Vec<PathBuf>, ListReplaysError> {
+    match source {
+        ReplaySetSource::Directory(root) => Ok(long_job(move || replays_beneath(&root)).await?),
+        ReplaySetSource::Search(searched) => {
+            let pool = services.settings.pool().ok_or(ListReplaysError::IndexNotOpen)?;
+            let found = services
+                .on_tokio(
+                    async move { query::replay_paths_by_ast(&pool, &searched.expr, &CompileCtx::default()).await },
+                )
+                .await?;
+
+            Ok(found?)
+        }
+    }
+}
+
+/// Reads the replays of `source` off the UI thread, folding what it finds into `games` and `read`.
+/// `failure` says why when they could not be listed.
 fn start_read(
     services: Services,
-    root: PathBuf,
+    source: ReplaySetSource,
     game_data: GameDataCache,
     games: RwSignal<Arc<[PerGameStat]>>,
-    read: RwSignal<DirectoryRead, LocalStorage>,
+    read: RwSignal<ReplaySetRead, LocalStorage>,
+    failure: RwSignal<Option<String>, LocalStorage>,
 ) -> Task {
     games.set(Arc::from([]));
-    read.set(DirectoryRead::started());
+    read.set(ReplaySetRead::started());
+    failure.set(None);
 
-    let (tx, rx) = futures::channel::mpsc::unbounded();
-    // Detached from the task below on purpose: the reader stops at its next send once `rx` is
-    // dropped with that task.
-    let reading = long_job(move || {
-        read_directory(&root, &game_data, |update| match tx.unbounded_send(update) {
-            Ok(()) => ControlFlow::Continue(()),
-            Err(_) => ControlFlow::Break(()),
-        });
-    });
     let timers = Timers::current();
+    let task_name_key = source.reading_task_key();
 
     spawn_local(async move {
-        let job = services.jobs.start(Job { name: t!("ui-stats-directory_reading_task").into_owned(), progress: None });
+        let job = services.jobs.start(Job { name: t!(task_name_key).into_owned(), progress: None });
+        let paths = match list_replays(services, source).await {
+            Ok(paths) => paths,
+            Err(err) => {
+                tracing::warn!(%err, "replay set stats: the replays were not listed");
+                failure.set(Some(err.to_string()));
+                read.update(|read| read.state = ReadState::Finished);
+                return;
+            }
+        };
+
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        // Not cancelled with this task: the reader stops at its next send once `rx` is dropped
+        // with it.
+        let reading = long_job(move || {
+            read_replays(paths, &game_data, |update| match tx.unbounded_send(update) {
+                Ok(()) => ControlFlow::Continue(()),
+                Err(_) => ControlFlow::Break(()),
+            });
+        });
+
         // Lent to each fold's job and handed back; `None` once a fold panicked.
         let mut set = Some(ReplaySetGames::new());
         fold_updates(rx, timers, async |updates| {
@@ -286,14 +343,14 @@ fn start_read(
             let mut found = Vec::new();
             for update in updates {
                 shown.state = update.read_state();
-                if let DirectoryStatsUpdate::Read { game, skips, .. } = update {
+                if let ReplaySetUpdate::Read { game, skips, .. } = update {
                     shown.skips = skips;
                     found.extend(game.map(|game| *game));
                 }
             }
             if let Some(progress) = shown.progress() {
                 job.report(Job {
-                    name: t!("ui-stats-directory_reading_task").into_owned(),
+                    name: t!(task_name_key).into_owned(),
                     progress: Progress::new(progress.done as u64, progress.total as u64),
                 });
             }
@@ -317,13 +374,13 @@ fn start_read(
                     // Freed off the UI thread for the same reason.
                     drop(long_job(move || drop(replaced)));
                 }
-                Err(err) => tracing::warn!(%err, "directory stats: the games read from here on are not shown"),
+                Err(err) => tracing::warn!(%err, "replay set stats: the games read from here on are not shown"),
             }
         })
         .await;
         // The reader has returned once its sender is gone, or stopped on a panic.
         if let Err(err) = reading.await {
-            tracing::warn!(%err, "directory stats: the directory read stopped");
+            tracing::warn!(%err, "replay set stats: the read stopped");
         }
         read.update(|read| read.state = ReadState::Finished);
     })
@@ -332,9 +389,9 @@ fn start_read(
 /// Hands every batch of updates waiting on `rx` to `fold`, at most once per [`FOLD_INTERVAL`],
 /// until the reader drops its sender.
 async fn fold_updates(
-    mut rx: UnboundedReceiver<DirectoryStatsUpdate>,
+    mut rx: UnboundedReceiver<ReplaySetUpdate>,
     timers: Option<Timers>,
-    mut fold: impl AsyncFnMut(Vec<DirectoryStatsUpdate>),
+    mut fold: impl AsyncFnMut(Vec<ReplaySetUpdate>),
 ) {
     while let Some(first) = rx.next().await {
         let mut updates = vec![first];
@@ -361,20 +418,30 @@ fn load_personal_rating(services: Services, table: RwSignal<Option<Arc<PersonalR
     spawn_local(async move {
         match loading.await {
             Ok(loaded) => table.set(loaded.map(Arc::new)),
-            Err(error) => tracing::warn!("directory stats: the personal rating table was not loaded: {error}"),
+            Err(error) => tracing::warn!("replay set stats: the personal rating table was not loaded: {error}"),
         }
     });
 }
 
-/// The line above the stats body: the directory, how far the read has got, and what it skipped.
+/// The line above the stats body: the directory or the query, how far the read has got, why it
+/// failed, and what it skipped.
 #[component]
-fn DirectoryHeader(
-    root: PathBuf,
-    #[prop(into)] read: Signal<DirectoryRead, LocalStorage>,
+fn ReplaySetHeader(
+    source: ReplaySetSource,
+    #[prop(into)] read: Signal<ReplaySetRead, LocalStorage>,
+    #[prop(into)] failure: Signal<Option<String>, LocalStorage>,
     on_reload: UnsyncCallback<()>,
 ) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
-    let locale = Services::current().locale;
+    let services = Services::current();
+    let locale = services.locale;
+    let glyph = source.glyph();
+    let reading_task_key = source.reading_task_key();
+    let reload_tooltip_key = source.reload_tooltip_key();
+    let title = move || {
+        locale.track();
+        source.title(services.settings.name_display())
+    };
     let status = move || {
         locale.track();
         read.get().status()
@@ -382,18 +449,18 @@ fn DirectoryHeader(
     let skipped = move || read.get().skips.total() > 0;
 
     view! {
-        column(class = "wt-directory-stats__header", attr:data-testid = "directory-stats-header") {
-            row(class = "wt-directory-stats__bar") {
-                row(class = "wt-directory-stats__root") {
-                    AppIcon(glyph = Glyph::FolderOpen)
-                    text(class = "wt-directory-stats__path", attr:data-testid = "directory-stats-path") {
-                        {shown_path(&root)}
+        column(class = "wt-replay-set-stats__header", attr:data-testid = "replay-set-stats-header") {
+            row(class = "wt-replay-set-stats__bar") {
+                row(class = "wt-replay-set-stats__root") {
+                    AppIcon(glyph = glyph)
+                    text(class = "wt-replay-set-stats__title", attr:data-testid = "replay-set-stats-title") {
+                        {title}
                     }
                 }
-                box(class = "wt-directory-stats__rule")
+                box(class = "wt-replay-set-stats__rule")
                 Show(when = move || status().is_some()) {
-                    row(class = "wt-directory-stats__status", attr:data-testid = "directory-stats-status") {
-                        Spinner(label = t!("ui-stats-directory_reading_task").into_owned())
+                    row(class = "wt-replay-set-stats__status", attr:data-testid = "replay-set-stats-status") {
+                        Spinner(label = t!(reading_task_key).into_owned())
                         text {{move || status().unwrap_or_default()}}
                     }
                 }
@@ -403,7 +470,7 @@ fn DirectoryHeader(
                             Button(
                                 size = ButtonSize::Sm,
                                 variant = ButtonVariant::Outline,
-                                attr:data-testid = "directory-stats-reload",
+                                attr:data-testid = "replay-set-stats-reload",
                                 on:click = move |_| on_reload.run(())
                             ) {
                                 AppIcon(glyph = Glyph::RotateCw)
@@ -415,15 +482,23 @@ fn DirectoryHeader(
                         }
                         TooltipContent {{move || {
                             locale.track();
-                            t!("ui-stats-directory_reload_tooltip").into_owned()
+                            t!(reload_tooltip_key).into_owned()
                         }}}
                     }
                 }
+                Show(when = move || failure.with(Option::is_some)) {
+                    text(class = "wt-replay-set-stats__failure", attr:data-testid = "replay-set-stats-failure") {
+                        {move || {
+                            locale.track();
+                            failure.get().map(|reason| t!("ui-search-failed", reason = reason).into_owned())
+                        }}
+                    }
+                }
                 Show(when = skipped) {
-                    box(class = "wt-directory-stats__rule")
+                    box(class = "wt-replay-set-stats__rule")
                     Tooltip {
                         TooltipTrigger {
-                            text(class = "wt-directory-stats__skipped", attr:data-testid = "directory-stats-skipped") {
+                            text(class = "wt-replay-set-stats__skipped", attr:data-testid = "replay-set-stats-skipped") {
                                 {move || {
                                     locale.track();
                                     t!("ui-stats-directory_skipped", count = read.get().skips.total()).into_owned()
@@ -446,8 +521,8 @@ fn DirectoryHeader(
             }
             Show(when = move || read.get().progress().is_some()) {
                 Progress(
-                    attr:data-testid = "directory-stats-progress",
-                    label = t!("ui-stats-directory_reading_task").into_owned(),
+                    attr:data-testid = "replay-set-stats-progress",
+                    label = t!(reading_task_key).into_owned(),
                     value = Signal::derive_local(move || {
                         read.get().progress().map(|progress| f64::from(progress.fraction()) * 100.0)
                     })

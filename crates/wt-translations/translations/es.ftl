@@ -20,6 +20,8 @@ ui-tabs-model_viewer = Visor de modelos
 ui-tabs-stats = Estadísticas
 ui-tabs-directory_stats = Estadísticas de { $dir }
 ui-tabs-close_directory_stats = Cerrar estadísticas del directorio
+ui-tabs-search_stats = Estadísticas: { $query }
+ui-tabs-close_search_stats = Cerrar estadísticas de la búsqueda
 ui-tabs-search = Búsqueda
 ui-tabs-search_these_replays_unavailable = Estas repeticiones aún no se han indexado
 ui-tabs-zoom_in_panel = Ampliar
@@ -956,6 +958,10 @@ ui-stats-directory_reading = Leyendo { $done } de { $total ->
 }
 ui-stats-directory_reload = Recargar
 ui-stats-directory_reload_tooltip = Volver a leer las repeticiones de este directorio
+ui-stats-open_search_stats_tooltip = Abrir estadísticas de todas las repeticiones que coinciden con esta consulta
+ui-stats-search_reading_task = Leyendo repeticiones para las estadísticas de la búsqueda...
+ui-stats-search_reload_tooltip = Volver a ejecutar la consulta y leer las repeticiones que coinciden
+ui-stats-search_all_replays = Todas las repeticiones
 ui-stats-directory_skipped = { $count ->
     [one] { $count } repetición omitida
    *[other] { $count } repeticiones omitidas

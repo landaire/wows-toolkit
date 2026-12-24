@@ -6,7 +6,6 @@ pub mod browser_tree;
 pub mod cap_layout_store;
 pub mod columns;
 pub mod damage_mix;
-pub mod directory_stats;
 pub mod drawing_style;
 pub mod error;
 pub mod fire_chance;
@@ -29,6 +28,7 @@ pub mod replay_dir;
 pub mod replay_folder;
 pub mod replay_index;
 pub mod replay_render;
+pub mod replay_set;
 #[cfg(any(test, feature = "test-support"))]
 pub mod sample;
 pub mod shareable;

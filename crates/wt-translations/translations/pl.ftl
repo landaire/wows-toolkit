@@ -20,6 +20,8 @@ ui-tabs-model_viewer = Przeglądarka modeli
 ui-tabs-stats = Statystyki
 ui-tabs-directory_stats = Statystyki: { $dir }
 ui-tabs-close_directory_stats = Zamknij statystyki katalogu
+ui-tabs-search_stats = Statystyki: { $query }
+ui-tabs-close_search_stats = Zamknij statystyki wyszukiwania
 ui-tabs-search = Wyszukiwanie
 ui-tabs-search_these_replays_unavailable = Te powtórki nie zostały jeszcze zindeksowane
 ui-tabs-zoom_in_panel = Powiększ
@@ -1016,6 +1018,10 @@ ui-stats-directory_reading = Odczytywanie { $done } z { $total ->
 }
 ui-stats-directory_reload = Wczytaj ponownie
 ui-stats-directory_reload_tooltip = Odczytaj ponownie powtórki z tego katalogu
+ui-stats-open_search_stats_tooltip = Otwórz statystyki wszystkich powtórek pasujących do tego zapytania
+ui-stats-search_reading_task = Odczytywanie powtórek do statystyk wyszukiwania...
+ui-stats-search_reload_tooltip = Uruchom zapytanie ponownie i odczytaj pasujące powtórki
+ui-stats-search_all_replays = Wszystkie powtórki
 ui-stats-directory_skipped = { $count ->
     [one] Pominięto { $count } powtórkę
     [few] Pominięto { $count } powtórki

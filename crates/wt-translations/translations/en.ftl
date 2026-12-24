@@ -24,6 +24,8 @@ ui-tabs-model_viewer = Model Viewer
 ui-tabs-stats = Stats
 ui-tabs-directory_stats = { $dir } Stats
 ui-tabs-close_directory_stats = Close directory stats
+ui-tabs-search_stats = Stats: { $query }
+ui-tabs-close_search_stats = Close search stats
 ui-tabs-search = Search
 ui-tabs-search_these_replays_unavailable = These replays have not been indexed yet
 ui-tabs-zoom_in_panel = Zoom In
@@ -1213,6 +1215,10 @@ ui-stats-directory_reading = Reading { $done } of { $total ->
 }
 ui-stats-directory_reload = Reload
 ui-stats-directory_reload_tooltip = Read this directory's replays again
+ui-stats-open_search_stats_tooltip = Open stats for every replay this query matches
+ui-stats-search_reading_task = Reading replays for search stats...
+ui-stats-search_reload_tooltip = Run the query again and read the replays it matches
+ui-stats-search_all_replays = All replays
 ui-stats-directory_skipped = { $count ->
     [one] { $count } replay skipped
    *[other] { $count } replays skipped

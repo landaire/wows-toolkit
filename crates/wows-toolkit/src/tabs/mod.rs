@@ -2,8 +2,8 @@
 //! first time the tab is shown, inside the tab's [`TabChrome`](crate::shell::tabs::TabChrome).
 
 pub mod armor_viewer;
-mod directory_stats;
 pub(crate) mod player_tracker;
+mod replay_set_stats;
 pub(crate) mod replays;
 pub(crate) mod search;
 pub(crate) mod stats;
@@ -23,9 +23,9 @@ use crate::i18n::Locale;
 use crate::shell::tabs::AppTab;
 use crate::shell::tabs::TabKey;
 use crate::tabs::armor_viewer::ArmorViewerTabProps;
-use crate::tabs::directory_stats::DirectoryStatsTabProps;
 use crate::tabs::player_tracker::CurrentMatchTabProps;
 use crate::tabs::player_tracker::PlayerTrackerTabProps;
+use crate::tabs::replay_set_stats::ReplaySetStatsTabProps;
 use crate::tabs::replays::ReplaysTabProps;
 use crate::tabs::search::SearchTabProps;
 use crate::tabs::stats::StatsTabProps;
@@ -53,7 +53,7 @@ pub fn TabBody(tab: TabKey) -> impl IntoView {
         TabKey::App(AppTab::Search) => AnyView::new(view! { SearchTab() }),
         TabKey::App(AppTab::ArmorViewer) => AnyView::new(view! { ArmorViewerTab() }),
         TabKey::App(AppTab::Unpacker) => AnyView::new(view! { UnpackerTab() }),
-        TabKey::DirectoryStats(id) => AnyView::new(view! { DirectoryStatsTab(id = id) }),
+        TabKey::ReplaySetStats(id) => AnyView::new(view! { ReplaySetStatsTab(id = id) }),
     }
 }
 

@@ -45,13 +45,14 @@ use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
 use landaire_ui::WorkspaceInsetProps;
 use tokio::runtime::Runtime;
+use wows_core::pseudonym::NameDisplay;
 #[cfg(target_os = "linux")]
 use wows_toolkit_launcher::LauncherEvents;
-use wows_toolkit_replay_data::paths::shown_path;
 use wows_toolkit_viewmodel::settings::DataSharingMode;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
 use wows_toolkit_viewmodel::settings::ZoomFactor;
 use wows_toolkit_viewmodel::settings::keys;
+use wt_translations::t;
 use zgui::component;
 use zgui::css;
 use zgui::prelude::ClipboardKind;
@@ -119,8 +120,10 @@ use crate::shell::settings::SettingsDrawerProps;
 use crate::shell::settings::watch_auto_export_dir;
 use crate::shell::status_bar::ShellStatusBarProps;
 use crate::shell::tabs::AppTab;
-use crate::shell::tabs::DirectoryStatsId;
-use crate::shell::tabs::DirectoryStatsTab;
+use crate::shell::tabs::ReplaySetSource;
+use crate::shell::tabs::ReplaySetStatsId;
+use crate::shell::tabs::ReplaySetStatsTab;
+use crate::shell::tabs::SearchedQuery;
 use crate::shell::tabs::TabChrome;
 use crate::shell::tabs::TabKey;
 use crate::shell::twitch::TwitchLink;
@@ -207,6 +210,12 @@ const CSS: &str = css!(
         margin-left: auto;
     }
     @media (max-width: 1079px) { .wt-strip-label { display: none; } }
+    .wt-strip-label--replay-set {
+        max-width: 240px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
     .wt-tab-label {
         display: flex;
         flex-direction: row;
@@ -330,8 +339,8 @@ impl Appearance {
 pub struct Shell {
     /// The tab strip's value, which is a [`TabKey::value`].
     selected: RwSignal<String, LocalStorage>,
-    directory_stats: RwSignal<Vec<DirectoryStatsTab>, LocalStorage>,
-    next_directory_stats: StoredValue<u64>,
+    replay_set_stats: RwSignal<Vec<ReplaySetStatsTab>, LocalStorage>,
+    next_replay_set_stats: StoredValue<u64>,
     /// Every tab's chrome, made as the tab is first shown.
     chrome: RwSignal<HashMap<TabKey, TabChrome>, LocalStorage>,
     /// The tabs shown at least once, which stay built while hidden.
@@ -388,8 +397,8 @@ impl Shell {
         let (launcher, launcher_events) = LauncherModel::new(services);
         Self {
             selected: RwSignal::new_local(first.value()),
-            directory_stats: RwSignal::new_local(Vec::new()),
-            next_directory_stats: StoredValue::new(0),
+            replay_set_stats: RwSignal::new_local(Vec::new()),
+            next_replay_set_stats: StoredValue::new(0),
             chrome: RwSignal::new_local(HashMap::new()),
             visited: RwSignal::new_local(vec![first]),
             held: RwSignal::new_local(Modifiers::NONE),
@@ -539,50 +548,59 @@ impl Shell {
         self.selected.set(tab.value());
     }
 
-    /// Every tab, left to right, with each directory's stats beside the session's.
+    /// Every tab, left to right, with each replay set's stats beside the session's.
     pub fn tab_order(self) -> Vec<TabKey> {
-        let directories = self.directory_stats.get();
+        let replay_sets = self.replay_set_stats.get();
         let mut order = Vec::new();
         for tab in AppTab::ALL {
             order.push(TabKey::App(tab));
             if tab == AppTab::Stats {
-                order.extend(directories.iter().map(|directory| TabKey::DirectoryStats(directory.id)));
+                order.extend(replay_sets.iter().map(|set| TabKey::ReplaySetStats(set.id)));
             }
         }
 
         order
     }
 
-    /// The directory stats tab `id`, while it is open.
-    pub fn directory_stats(self, id: DirectoryStatsId) -> Option<DirectoryStatsTab> {
-        self.directory_stats.get().into_iter().find(|tab| tab.id == id)
+    /// The replay set stats tab `id`, while it is open.
+    pub fn replay_set_stats(self, id: ReplaySetStatsId) -> Option<ReplaySetStatsTab> {
+        self.replay_set_stats.get().into_iter().find(|tab| tab.id == id)
     }
 
     /// Opens a stats tab over the replays in `root`, or shows the one already open for it.
     pub fn open_directory_stats(self, root: PathBuf) {
-        let root = tabs::canonical_root(&root);
-        let open = self.directory_stats.get_untracked().into_iter().find(|tab| tab.root == root);
+        self.open_replay_set_stats(ReplaySetSource::Directory(tabs::canonical_root(&root)));
+    }
+
+    /// Opens a stats tab over every replay `query` matches, or shows the one already open for it.
+    pub fn open_search_stats(self, query: SearchedQuery) {
+        self.open_replay_set_stats(ReplaySetSource::Search(query));
+    }
+
+    fn open_replay_set_stats(self, source: ReplaySetSource) {
+        let open = self.replay_set_stats.get_untracked().into_iter().find(|tab| tab.source.is_same_set(&source));
         if let Some(open) = open {
-            self.select(TabKey::DirectoryStats(open.id));
+            self.select(TabKey::ReplaySetStats(open.id));
             return;
         }
 
-        let id = DirectoryStatsId(self.next_directory_stats.get_value());
-        self.next_directory_stats.update_value(|next| *next += 1);
-        self.directory_stats.update(|tabs| tabs.push(DirectoryStatsTab { id, root }));
-        self.select(TabKey::DirectoryStats(id));
+        let id = ReplaySetStatsId(self.next_replay_set_stats.get_value());
+        self.next_replay_set_stats.update_value(|next| *next += 1);
+        self.replay_set_stats.update(|tabs| tabs.push(ReplaySetStatsTab { id, source }));
+        self.select(TabKey::ReplaySetStats(id));
     }
 
     /// Drops the tab, which stops its read.
-    pub fn close_directory_stats(self, id: DirectoryStatsId) {
-        let key = TabKey::DirectoryStats(id);
-        self.directory_stats.update(|tabs| tabs.retain(|tab| tab.id != id));
+    pub fn close_replay_set_stats(self, id: ReplaySetStatsId) {
+        let Some(closed) = self.replay_set_stats.get_untracked().into_iter().find(|tab| tab.id == id) else { return };
+        let key = TabKey::ReplaySetStats(id);
+        self.replay_set_stats.update(|tabs| tabs.retain(|tab| tab.id != id));
         self.visited.update(|visited| visited.retain(|tab| *tab != key));
         self.chrome.update(|chrome| {
             chrome.remove(&key);
         });
         if self.selected_untracked() == Some(key) {
-            self.select(TabKey::App(AppTab::Stats));
+            self.select(TabKey::App(closed.source.tab_after_close()));
         }
     }
 
@@ -799,7 +817,15 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
     on_cleanup_local(move || drop(releasing));
 
     let locale = services.locale;
-    let on_close_tab = move |id: DirectoryStatsId| UnsyncCallback::new(move |()| shell.close_directory_stats(id));
+    let on_close_tab = move |id: ReplaySetStatsId| UnsyncCallback::new(move |()| shell.close_replay_set_stats(id));
+    // What `read` finds in the tab's replay set, read again in another language or name display.
+    let of_replay_set = move |id: ReplaySetStatsId, read: fn(&ReplaySetSource, NameDisplay) -> String| {
+        move || {
+            locale.track();
+            let display = services.settings.name_display();
+            shell.replay_set_stats(id).map(|tab| read(&tab.source, display)).unwrap_or_default()
+        }
+    };
     let chosen_tab = Binding::controlled(shell.selected, move |value: String| {
         let Some(tab) = TabKey::parse(&value) else { return };
         shell.select(tab);
@@ -840,30 +866,26 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
                                         }
                                     }
                                 }),
-                                TabKey::DirectoryStats(id) => AnyView::new(view! {
+                                TabKey::ReplaySetStats(id) => AnyView::new(view! {
                                     TabStripTab(
                                         value = tab.value(),
                                         on_close = on_close_tab(id),
-                                        close_label = Signal::derive_local(locale.text("ui-tabs-close_directory_stats")),
-                                        a11y:label = move || {
-                                            locale.track();
-                                            shell.directory_stats(id).map(|tab| tab.label()).unwrap_or_default()
-                                        },
+                                        close_label = Signal::derive_local(of_replay_set(id, |source, _| {
+                                            t!(source.close_label_key()).into_owned()
+                                        })),
+                                        a11y:label = of_replay_set(id, ReplaySetSource::tab_label),
                                         attr:data-testid = tab.value()
                                     ) {
                                         Tooltip {
                                             TooltipTrigger {
                                                 row(class = "wt-tab-label") {
                                                     AppIcon(glyph = AppTab::Stats.glyph())
-                                                    text(class = "wt-strip-label") {{move || {
-                                                        locale.track();
-                                                        shell.directory_stats(id).map(|tab| tab.label()).unwrap_or_default()
-                                                    }}}
+                                                    text(class = "wt-strip-label wt-strip-label--replay-set") {
+                                                        {of_replay_set(id, ReplaySetSource::tab_label)}
+                                                    }
                                                 }
                                             }
-                                            TooltipContent {{move || {
-                                                shell.directory_stats(id).map(|tab| shown_path(&tab.root)).unwrap_or_default()
-                                            }}}
+                                            TooltipContent {{of_replay_set(id, ReplaySetSource::title)}}
                                         }
                                     }
                                 }),

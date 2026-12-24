@@ -20,6 +20,8 @@ ui-tabs-model_viewer = Prohlížeč modelů
 ui-tabs-stats = Statistiky
 ui-tabs-directory_stats = Statistiky { $dir }
 ui-tabs-close_directory_stats = Zavřít statistiky adresáře
+ui-tabs-search_stats = Statistiky: { $query }
+ui-tabs-close_search_stats = Zavřít statistiky hledání
 ui-tabs-search = Hledání
 ui-tabs-search_these_replays_unavailable = Tyto záznamy zatím nebyly indexovány
 ui-tabs-zoom_in_panel = Přiblížit
@@ -978,6 +980,10 @@ ui-stats-directory_reading = Čtení { $done } z { $total ->
 }
 ui-stats-directory_reload = Znovu načíst
 ui-stats-directory_reload_tooltip = Znovu přečíst záznamy v tomto adresáři
+ui-stats-open_search_stats_tooltip = Otevřít statistiky všech záznamů, které odpovídají tomuto dotazu
+ui-stats-search_reading_task = Čtení záznamů pro statistiky hledání...
+ui-stats-search_reload_tooltip = Znovu spustit dotaz a přečíst odpovídající záznamy
+ui-stats-search_all_replays = Všechny záznamy
 ui-stats-directory_skipped = { $count ->
     [one] Přeskočen { $count } záznam
     [few] Přeskočeny { $count } záznamy

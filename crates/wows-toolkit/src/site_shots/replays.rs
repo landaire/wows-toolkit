@@ -197,7 +197,7 @@ fn site_shots_stats() {
         crate::interaction_tests::shell().open_directory_stats(env_path("WT_WOWS_DIR").join("replays"));
         for _ in 0..60 {
             settle_in_real_time(&mut window);
-            if window.by_test_id("directory-stats-reload").is_some() {
+            if window.by_test_id("replay-set-stats-reload").is_some() {
                 break;
             }
         }

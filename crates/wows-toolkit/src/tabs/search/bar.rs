@@ -9,6 +9,7 @@ use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
 use wows_toolkit_config::index::query_ast::MatchExpr;
 use wows_toolkit_config::index::query_ast::OperatorPreferences;
+use wows_toolkit_icons::Glyph;
 use wows_toolkit_viewmodel::query_bar::label::NameCache;
 use wows_toolkit_viewmodel::query_bar::label::SegmentRole;
 use wows_toolkit_viewmodel::query_bar::picker;
@@ -72,6 +73,10 @@ use zgui_ui_primitives::Align;
 use zgui_ui_primitives::Placement;
 use zgui_ui_primitives::Side;
 
+use crate::icons::AppIconProps;
+use crate::services::GameDataState;
+use crate::services::Services;
+use crate::shell::Shell;
 use crate::tabs::search::model::Offer;
 use crate::tabs::search::model::Search;
 
@@ -219,6 +224,20 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
         let editing = path.as_ref().map(|path| Editing { path, query: input });
         Some(pill_strip(search, &expr, &search.pill_names(), &selection, &preferences, editing))
     };
+    let shell = Shell::current();
+    let services = Services::current();
+    let locale = services.locale;
+    let game_data_ready = Signal::derive_local(move || matches!(services.game_data.state(), GameDataState::Ready(_)));
+    let no_stats =
+        Signal::derive_local(move || !game_data_ready.get() || search.results.with(|results| results.hits.is_empty()));
+    let stats_tip = move || {
+        locale.track();
+        if game_data_ready.get() {
+            t!("ui-stats-open_search_stats_tooltip").into_owned()
+        } else {
+            t!("ui-stats-directory_stats_unavailable").into_owned()
+        }
+    };
     let parse_error = move || match search.status.get() {
         crate::tabs::search::model::Status::Invalid { reason, span, text } => {
             Some(parse_error_strip(&reason, span, &text))
@@ -260,6 +279,25 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
                     attr:data-testid = "search-run"
                 ) {
                     {t!("ui-tabs-search").into_owned()}
+                }
+                Tooltip {
+                    TooltipTrigger {
+                        Button(
+                            variant = ButtonVariant::Outline,
+                            size = ButtonSize::Sm,
+                            disabled = no_stats,
+                            on:click = move |_| {
+                                if let Some(query) = search.searched_query() {
+                                    shell.open_search_stats(query);
+                                }
+                            },
+                            attr:data-testid = "search-stats"
+                        ) {
+                            AppIcon(glyph = Glyph::ChartColumn)
+                            text {{locale.text("ui-tabs-stats")}}
+                        }
+                    }
+                    TooltipContent {{stats_tip}}
                 }
             }
             Show(when = move || search.value_error.get()) {

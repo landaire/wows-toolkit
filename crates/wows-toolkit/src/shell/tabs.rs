@@ -4,7 +4,13 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use landaire_ui::PanelSide;
+use wows_core::pseudonym::NameDisplay;
+use wows_toolkit_config::index::query_ast::MatchExpr;
 use wows_toolkit_icons::Glyph;
+use wows_toolkit_replay_data::paths::shortened_path;
+use wows_toolkit_replay_data::paths::shown_path;
+use wows_toolkit_viewmodel::query_bar::label::NameCache;
+use wows_toolkit_viewmodel::query_bar::tokens::query_line;
 use wt_translations::t;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::RwSignal;
@@ -80,29 +86,117 @@ impl AppTab {
     }
 }
 
-/// Names one directory stats tab for as long as it is open. Not saved: the tabs last one run.
+/// Names one replay set's stats tab for as long as it is open. Not saved: the tabs last one run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct DirectoryStatsId(pub u64);
+pub struct ReplaySetStatsId(pub u64);
 
-/// A stats tab over every replay in one directory, shown beside the session's.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DirectoryStatsTab {
-    pub id: DirectoryStatsId,
-    /// Canonical, so two spellings of one directory share a tab.
-    pub root: PathBuf,
+/// A search as it was run, with the names its ids stand for.
+#[derive(Clone)]
+pub struct SearchedQuery {
+    pub expr: MatchExpr,
+    /// Players by their real names.
+    pub names: NameCache,
 }
 
-impl DirectoryStatsTab {
-    pub fn label(&self) -> String {
-        t!("ui-tabs-directory_stats", dir = wows_toolkit_replay_data::paths::shortened_path(&self.root)).into_owned()
+impl SearchedQuery {
+    /// The query on one line, players named as `display` shows them.
+    fn title(&self, display: NameDisplay) -> String {
+        if self.expr.is_empty_all() {
+            return t!("ui-stats-search_all_replays").into_owned();
+        }
+
+        query_line(&self.expr, &self.names.clone().with_display(display))
     }
+}
+
+/// Which replays a stats tab reads.
+#[derive(Clone)]
+pub enum ReplaySetSource {
+    /// Every replay at or below a directory. Canonical, so two spellings of one directory share a
+    /// tab.
+    Directory(PathBuf),
+    /// Every replay a search matches.
+    Search(SearchedQuery),
+}
+
+impl ReplaySetSource {
+    /// Whether `other` reads the same replays, and so shares a tab with this.
+    pub fn is_same_set(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Directory(root), Self::Directory(other)) => root == other,
+            (Self::Search(query), Self::Search(other)) => query.expr == other.expr,
+            (Self::Directory(_), Self::Search(_)) | (Self::Search(_), Self::Directory(_)) => false,
+        }
+    }
+
+    /// The set in full: the directory's path, or the query.
+    pub fn title(&self, display: NameDisplay) -> String {
+        match self {
+            Self::Directory(root) => shown_path(root),
+            Self::Search(query) => query.title(display),
+        }
+    }
+
+    /// The name of the tab over the set.
+    pub fn tab_label(&self, display: NameDisplay) -> String {
+        match self {
+            Self::Directory(root) => t!("ui-tabs-directory_stats", dir = shortened_path(root)).into_owned(),
+            Self::Search(query) => t!("ui-tabs-search_stats", query = query.title(display)).into_owned(),
+        }
+    }
+
+    pub const fn glyph(&self) -> Glyph {
+        match self {
+            Self::Directory(_) => Glyph::FolderOpen,
+            Self::Search(_) => Glyph::Search,
+        }
+    }
+
+    /// Translation key of what closes the tab.
+    pub const fn close_label_key(&self) -> &'static str {
+        match self {
+            Self::Directory(_) => "ui-tabs-close_directory_stats",
+            Self::Search(_) => "ui-tabs-close_search_stats",
+        }
+    }
+
+    /// Translation key of the background job reading the set.
+    pub const fn reading_task_key(&self) -> &'static str {
+        match self {
+            Self::Directory(_) => "ui-stats-directory_reading_task",
+            Self::Search(_) => "ui-stats-search_reading_task",
+        }
+    }
+
+    /// Translation key of what a reload does.
+    pub const fn reload_tooltip_key(&self) -> &'static str {
+        match self {
+            Self::Directory(_) => "ui-stats-directory_reload_tooltip",
+            Self::Search(_) => "ui-stats-search_reload_tooltip",
+        }
+    }
+
+    /// The tab shown once this one closes.
+    pub const fn tab_after_close(&self) -> AppTab {
+        match self {
+            Self::Directory(_) => AppTab::Stats,
+            Self::Search(_) => AppTab::Search,
+        }
+    }
+}
+
+/// A stats tab over a set of replays, shown beside the session's.
+#[derive(Clone)]
+pub struct ReplaySetStatsTab {
+    pub id: ReplaySetStatsId,
+    pub source: ReplaySetSource,
 }
 
 /// Any tab of the strip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TabKey {
     App(AppTab),
-    DirectoryStats(DirectoryStatsId),
+    ReplaySetStats(ReplaySetStatsId),
 }
 
 impl TabKey {
@@ -110,7 +204,7 @@ impl TabKey {
     pub fn value(self) -> String {
         match self {
             Self::App(tab) => tab.name().to_owned(),
-            Self::DirectoryStats(id) => format!("directory-stats-{}", id.0),
+            Self::ReplaySetStats(id) => format!("replay-set-stats-{}", id.0),
         }
     }
 
@@ -120,8 +214,8 @@ impl TabKey {
             return Some(Self::App(tab));
         }
 
-        let id = value.strip_prefix("directory-stats-")?.parse().ok()?;
-        Some(Self::DirectoryStats(DirectoryStatsId(id)))
+        let id = value.strip_prefix("replay-set-stats-")?.parse().ok()?;
+        Some(Self::ReplaySetStats(ReplaySetStatsId(id)))
     }
 }
 
@@ -265,8 +359,8 @@ mod tests {
             assert_eq!(TabKey::parse(&TabKey::App(tab).value()), Some(TabKey::App(tab)));
         }
 
-        let directory = TabKey::DirectoryStats(DirectoryStatsId(7));
-        assert_eq!(TabKey::parse(&directory.value()), Some(directory));
+        let replay_set = TabKey::ReplaySetStats(ReplaySetStatsId(7));
+        assert_eq!(TabKey::parse(&replay_set.value()), Some(replay_set));
         assert_eq!(TabKey::parse("settings"), None);
     }
 }

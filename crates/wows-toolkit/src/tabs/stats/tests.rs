@@ -219,7 +219,7 @@ fn DirectoryRoot(handles: Rc<RefCell<Option<DirectoryHandles>>>) -> impl IntoVie
             SemanticTokens(choice = ThemeChoice::System)
             ToastHost {
                 column(style:width = "100%", style:height = "100%") {
-                    StatsBody(scope = StatsScope::Directory, games = games, personal_rating = rating, reading = reading)
+                    StatsBody(scope = StatsScope::ReplaySet, games = games, personal_rating = rating, reading = reading)
                 }
             }
         }

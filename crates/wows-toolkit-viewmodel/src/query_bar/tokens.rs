@@ -66,6 +66,36 @@ pub fn tokenize(expr: &MatchExpr, cache: &NameCache) -> Vec<Token> {
     out
 }
 
+/// `expr` on one line, worded as its pills. Empty for the query that matches
+/// everything.
+pub fn query_line(expr: &MatchExpr, cache: &NameCache) -> String {
+    let mut line = String::new();
+    let mut spaced = false;
+    for token in tokenize(expr, cache) {
+        let opens = matches!(token.kind, TokenKind::GroupOpen { .. } | TokenKind::QuantOpen { .. });
+        let closes = matches!(token.kind, TokenKind::GroupClose | TokenKind::QuantClose);
+        let text = match token.kind {
+            TokenKind::Pill { segments } => label::join_segments(&segments),
+            TokenKind::Connector { is_or: true } => "or".to_string(),
+            TokenKind::Connector { is_or: false } => "and".to_string(),
+            TokenKind::NotPrefix => "not".to_string(),
+            TokenKind::GroupOpen { .. } => "(".to_string(),
+            TokenKind::GroupClose => ")".to_string(),
+            TokenKind::QuantOpen { prefix } => format!("{prefix} ["),
+            TokenKind::QuantClose => "]".to_string(),
+            TokenKind::Caret => continue,
+        };
+
+        if spaced && !closes {
+            line.push(' ');
+        }
+        line.push_str(&text);
+        spaced = !opens;
+    }
+
+    line
+}
+
 /// Puts the caret in the slot of the pill at `path`, so a term being edited as
 /// text is typed where its pill was rather than at the end of the bar.
 ///
@@ -295,6 +325,20 @@ mod tests {
         let close = toks.iter().rposition(|t| matches!(t.kind, TokenKind::GroupClose { .. })).expect("a close bracket");
         assert!(open < close);
         assert!(toks[open].depth > toks[0].depth, "the group's contents nest deeper than its siblings");
+    }
+
+    /// Brackets hug what they hold, and every other token is one space from the next.
+    #[test]
+    fn a_query_reads_on_one_line() {
+        let tier = Expr::Leaf(RosterTerm { field: RosterField::Tier, op: Op::Eq, value: Value::Int(10) });
+        let roster = Expr::Leaf(MatchTerm::Roster { quant: Quant::Count(CmpOp::Ge, 2), pred: tier });
+        let expr = Expr::All(vec![Expr::Any(vec![win(), Expr::Not(Box::new(win()))]), roster]);
+
+        assert_eq!(
+            query_line(&expr, &NameCache::default()),
+            "(Result is Win or not Result is Win) and 2 or more [Tier = 10]"
+        );
+        assert_eq!(query_line(&Expr::All(vec![]), &NameCache::default()), "");
     }
 
     #[test]

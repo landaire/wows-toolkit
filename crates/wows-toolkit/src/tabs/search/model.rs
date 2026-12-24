@@ -68,6 +68,7 @@ use crate::long_job::long_job;
 use crate::long_job::short_job;
 use crate::services::Services;
 use crate::services::TokioError;
+use crate::shell::tabs::SearchedQuery;
 
 /// How many structural edits can be stepped back through.
 const UNDO_DEPTH: usize = 64;
@@ -1018,13 +1019,14 @@ impl Search {
 
     /// The names the pills read, players as the name setting shows them. Reactive.
     pub fn pill_names(self) -> NameCache {
-        let display = self.services.settings.name_display();
-        let mut names = self.names.get();
-        for name in names.players.values_mut() {
-            *name = display.player_name(name).into_owned();
-        }
+        self.names.get().with_display(self.services.settings.name_display())
+    }
 
-        names
+    /// The query last run, for a stats tab over every replay it matches.
+    pub fn searched_query(self) -> Option<SearchedQuery> {
+        let expr = self.ran.get_untracked()?;
+
+        Some(SearchedQuery { expr, names: self.names.get_untracked() })
     }
 
     /// Looks up the names of the ids `expr` names that were not asked for yet, so their pills read

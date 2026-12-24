@@ -7,9 +7,9 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
 
-use wows_toolkit_replay_data::directory_stats::GameRead;
-use wows_toolkit_replay_data::directory_stats::read_game;
 use wows_toolkit_replay_data::load::GameDataCache;
+use wows_toolkit_replay_data::replay_set::GameRead;
+use wows_toolkit_replay_data::replay_set::read_game;
 use wows_toolkit_viewmodel::stats::PerGameStat;
 use wows_toolkit_viewmodel::stats::session::SessionScope;
 use zgui::reactive::LocalStorage;

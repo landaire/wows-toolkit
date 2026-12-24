@@ -256,8 +256,8 @@ const CSS: &str = css!(
 pub enum StatsScope {
     /// The recorded session: saved, and its games can be cleared.
     Session,
-    /// Every replay in one directory: read only, nothing saved.
-    Directory,
+    /// The replays of one directory or one search: read only, nothing saved.
+    ReplaySet,
     /// Generated games shown in the session's place in debug mode: read only, nothing saved.
     Sample,
 }
@@ -886,7 +886,7 @@ pub fn StatsBody(
                     tabs_label = Signal::derive_local(locale.text("ui-tabs-stats")),
                     attr:data-testid = match scope {
                         StatsScope::Session => "stats-dock",
-                        StatsScope::Directory => "directory-stats-dock",
+                        StatsScope::ReplaySet => "replay-set-stats-dock",
                         StatsScope::Sample => "stats-sample-dock",
                     }
                 )

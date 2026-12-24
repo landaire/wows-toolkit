@@ -39,6 +39,7 @@ use wows_toolkit_config::index::rows::RecordExperience;
 use wows_toolkit_config::index::rows::ReplayRecord;
 use wows_toolkit_config::index::rows::ResultsWrite;
 use wows_toolkit_config::index::rows::SourceId;
+use wows_toolkit_config::index::rows::SourceKind;
 use wows_toolkit_config::index::rows::VehicleRelation;
 
 async fn mem_pool() -> sqlx::SqlitePool {
@@ -358,6 +359,31 @@ async fn limit_plus_one_lets_the_caller_detect_truncation() {
     let ctx = CompileCtx::default();
     let hits = query::search_by_ast(&pool, &Expr::All(vec![]), &ctx, 3, SortSpec::default()).await.unwrap();
     assert_eq!(hits.len(), 4, "must fetch limit + 1 so the caller can detect more");
+}
+
+/// The paths name every match the query finds and no other, each match once
+/// however many records it has.
+#[tokio::test]
+async fn replay_paths_name_each_match_of_the_query_once() {
+    let pool = mem_pool().await;
+    for arena in 1..=3 {
+        let map = if arena == 3 { "Elsewhere" } else { "Ocean" };
+        seed_on_map(&pool, arena, map, vec![a_vehicle(arena, 7, VehicleRelation::SelfPlayer)]).await;
+    }
+    let now = Timestamp::from_second(1_700_000_000).unwrap();
+    let copies =
+        query::ensure_source(&pool, "Copies", SourceKind::ImportedDir, Path::new("C:/copies"), now).await.unwrap();
+    let copy = ReplayRecord {
+        replay_path: PathBuf::from("copy_of_1.wowsreplay"),
+        indexed_at: Timestamp::from_second(1_700_000_000).unwrap(),
+        ..a_record(1, copies)
+    };
+    query::upsert_record(&pool, &copy).await.unwrap();
+
+    let expr = parse_query("map:ocean").unwrap();
+    let mut paths = query::replay_paths_by_ast(&pool, &expr, &CompileCtx::default()).await.unwrap();
+    paths.sort();
+    assert_eq!(paths, vec![PathBuf::from("1.wowsreplay"), PathBuf::from("2.wowsreplay")]);
 }
 
 #[tokio::test]

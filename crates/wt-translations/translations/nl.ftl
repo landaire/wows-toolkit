@@ -24,6 +24,8 @@ ui-tabs-model_viewer = Modelweergave
 ui-tabs-stats = Statistieken
 ui-tabs-directory_stats = Statistieken { $dir }
 ui-tabs-close_directory_stats = Mapstatistieken sluiten
+ui-tabs-search_stats = Statistieken: { $query }
+ui-tabs-close_search_stats = Zoekstatistieken sluiten
 ui-tabs-search = Zoeken
 ui-tabs-search_these_replays_unavailable = Deze replays zijn nog niet geïndexeerd
 ui-tabs-zoom_in_panel = Inzoomen
@@ -990,6 +992,10 @@ ui-stats-directory_reading = { $done } van { $total ->
 }
 ui-stats-directory_reload = Opnieuw laden
 ui-stats-directory_reload_tooltip = De replays in deze map opnieuw lezen
+ui-stats-open_search_stats_tooltip = Statistieken openen voor elke replay die aan deze zoekopdracht voldoet
+ui-stats-search_reading_task = Replays lezen voor zoekstatistieken...
+ui-stats-search_reload_tooltip = De zoekopdracht opnieuw uitvoeren en de gevonden replays lezen
+ui-stats-search_all_replays = Alle replays
 ui-stats-directory_skipped = { $count ->
     [one] { $count } replay overgeslagen
    *[other] { $count } replays overgeslagen

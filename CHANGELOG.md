@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Keep the Player Tracker's Current Match visible after returning to port. Use the match picker to revisit battles from this app session
 - *(toolkit)* Label the Player Tracker's Current Match figures as Random battle statistics in every battle type other than Random battles, since those are the statistics it shows there
 - *(toolkit)* Serve the current and last battle, ship details and pictures, game translations and indexed replays to programs on your computer over a local HTTP and WebSocket API, turned on in Settings > Local API. See [docs/local-api.md](docs/local-api.md)
+- *(toolkit)* Open stats for every replay a search matches with the Stats button in the Search tab. They open in a tab of their own, apart from the session's, and Reload runs the search again
 - *(toolkit)* Generate a stats card from the replays selected in the replay list
 - *(toolkit)* Show the nicknames and notes given to players in the Replay Inspector
 - *(toolkit)* List the replays of every game version in one replays folder, and hide replays of versions that have no game data installed or cached, with a listing option to show them

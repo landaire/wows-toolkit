@@ -20,6 +20,8 @@ ui-tabs-model_viewer = Перегляд моделей
 ui-tabs-stats = Статистика
 ui-tabs-directory_stats = Статистика { $dir }
 ui-tabs-close_directory_stats = Закрити статистику каталогу
+ui-tabs-search_stats = Статистика: { $query }
+ui-tabs-close_search_stats = Закрити статистику пошуку
 ui-tabs-search = Пошук
 ui-tabs-search_these_replays_unavailable = Ці реплеї ще не проіндексовано
 ui-tabs-zoom_in_panel = Збільшити
@@ -1030,6 +1032,10 @@ ui-stats-directory_reading = Читання { $done } з { $total ->
 }
 ui-stats-directory_reload = Перезавантажити
 ui-stats-directory_reload_tooltip = Прочитати реплеї цього каталогу знову
+ui-stats-open_search_stats_tooltip = Відкрити статистику для всіх реплеїв, що відповідають цьому запиту
+ui-stats-search_reading_task = Читання реплеїв для статистики пошуку...
+ui-stats-search_reload_tooltip = Виконати запит знову та прочитати знайдені реплеї
+ui-stats-search_all_replays = Усі реплеї
 ui-stats-directory_skipped = { $count ->
     [one] Пропущено { $count } реплей
     [few] Пропущено { $count } реплеї

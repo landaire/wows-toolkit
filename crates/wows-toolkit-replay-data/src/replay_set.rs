@@ -1,5 +1,6 @@
-//! Reads every replay in one directory into the recording player's games,
-//! for a stats view over that directory rather than over the session.
+//! Reads a set of replays, such as those of one directory or those a search
+//! matched, into the recording player's games, for a stats view over that set
+//! rather than over the session.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -18,10 +19,10 @@ use wowsunpack::data::Version;
 use crate::error::ReplayLoadError;
 use crate::load::GameDataCache;
 
-/// Where the read of a directory has got.
+/// Where the read of a replay set has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadState {
-    /// Listing the directory; no replay found yet.
+    /// Listing the set; no replay found yet.
     Walking,
     /// Reading each replay's header to group them by build.
     Scanning(ReplaySetProgress),
@@ -31,8 +32,8 @@ pub enum ReadState {
 
 /// What the reader reports as it goes.
 #[derive(Debug)]
-pub enum DirectoryStatsUpdate {
-    /// One more header read while finding and grouping the replays.
+pub enum ReplaySetUpdate {
+    /// One more header read while grouping the replays.
     Scanning(ReplaySetProgress),
     /// One more replay visited by the read itself.
     Read {
@@ -43,7 +44,7 @@ pub enum DirectoryStatsUpdate {
     },
 }
 
-impl DirectoryStatsUpdate {
+impl ReplaySetUpdate {
     /// The read state this update leaves the reader in.
     pub fn read_state(&self) -> ReadState {
         match self {
@@ -92,18 +93,17 @@ struct BuildGroup {
     paths: Vec<PathBuf>,
 }
 
-/// Reads every replay listed in `root` into a game, handing each result to
+/// Reads every replay of `paths` into a game, handing each result to
 /// `on_update`. Returns early once `on_update` breaks.
 ///
-/// Replays are read one build at a time, in ascending build order, so a
-/// directory spanning many builds loads their game data one after another
-/// rather than all at once.
-pub fn read_directory(
-    root: &Path,
+/// Replays are read one build at a time, in ascending build order, so a set
+/// spanning many builds loads their game data one after another rather than all
+/// at once.
+pub fn read_replays(
+    paths: Vec<PathBuf>,
     game_data: &GameDataCache,
-    mut on_update: impl FnMut(DirectoryStatsUpdate) -> ControlFlow<()>,
+    mut on_update: impl FnMut(ReplaySetUpdate) -> ControlFlow<()>,
 ) {
-    let paths = replays_beneath(root);
     let total = paths.len();
     let workers = worker_count();
 
@@ -114,7 +114,7 @@ pub fn read_directory(
         // A header read that panicked leaves the slot empty, which counts
         // the file unreadable.
         versions[index] = version.flatten();
-        on_update(DirectoryStatsUpdate::Scanning(ReplaySetProgress { done: scanned, total }))
+        on_update(ReplaySetUpdate::Scanning(ReplaySetProgress { done: scanned, total }))
     });
     if scan.is_break() {
         return;
@@ -138,7 +138,7 @@ pub fn read_directory(
     }
 
     let mut progress = ReplaySetProgress { done: skips.unreadable, total };
-    if on_update(DirectoryStatsUpdate::Read { game: None, progress, skips }).is_break() {
+    if on_update(ReplaySetUpdate::Read { game: None, progress, skips }).is_break() {
         return;
     }
 
@@ -148,7 +148,7 @@ pub fn read_directory(
         if !game_data.can_read_build(build, Some(&group.version)) {
             skips.missing_build += group.paths.len();
             progress.done += group.paths.len();
-            if on_update(DirectoryStatsUpdate::Read { game: None, progress, skips }).is_break() {
+            if on_update(ReplaySetUpdate::Read { game: None, progress, skips }).is_break() {
                 return;
             }
             continue;
@@ -175,7 +175,7 @@ pub fn read_directory(
                         None
                     }
                 };
-                on_update(DirectoryStatsUpdate::Read { game, progress, skips })
+                on_update(ReplaySetUpdate::Read { game, progress, skips })
             },
         );
         if flow.is_break() {
@@ -187,7 +187,7 @@ pub fn read_directory(
 /// Every replay at or below `root`:
 /// symlinks are not followed, and the live recording is left out because it
 /// has no results yet.
-fn replays_beneath(root: &Path) -> Vec<PathBuf> {
+pub fn replays_beneath(root: &Path) -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(root)
         .follow_links(false)
         .into_iter()
@@ -237,7 +237,7 @@ pub(crate) fn for_each_path<T: Send>(
                     // One malformed replay must cost only itself.
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(path)));
                     if result.is_err() {
-                        tracing::warn!("directory stats: reading {} panicked", path.display());
+                        tracing::warn!("replay set: reading {} panicked", path.display());
                     }
                     if tx.send((index, result.ok())).is_err() {
                         break;
@@ -275,7 +275,7 @@ pub fn read_game(path: &Path, game_data: &GameDataCache) -> GameRead {
         Err(err) => {
             let read = GameRead::of_failure(&err);
             if matches!(read, GameRead::Unreadable) {
-                tracing::warn!("directory stats: skipping {}: {err}", path.display());
+                tracing::warn!("replay set: skipping {}: {err}", path.display());
             }
 
             read
@@ -287,9 +287,9 @@ pub fn read_game(path: &Path, game_data: &GameDataCache) -> GameRead {
 mod tests {
     use super::*;
 
-    fn read_all(root: &Path) -> Vec<DirectoryStatsUpdate> {
+    fn read_all(root: &Path) -> Vec<ReplaySetUpdate> {
         let mut updates = Vec::new();
-        read_directory(root, &GameDataCache::without_install(), |update| {
+        read_replays(replays_beneath(root), &GameDataCache::without_install(), |update| {
             updates.push(update);
             ControlFlow::Continue(())
         });
@@ -306,7 +306,7 @@ mod tests {
         std::fs::write(dir.path().join("notes.txt"), b"unrelated").expect("the file can be written");
 
         let updates = read_all(dir.path());
-        let Some(DirectoryStatsUpdate::Read { game, progress, skips }) = updates.last() else {
+        let Some(ReplaySetUpdate::Read { game, progress, skips }) = updates.last() else {
             panic!("the read ends on a read update");
         };
         assert!(game.is_none());
@@ -326,7 +326,7 @@ mod tests {
         std::fs::write(nested.join("temp.wowsreplay"), b"in progress").expect("the file can be written");
 
         let updates = read_all(dir.path());
-        let Some(DirectoryStatsUpdate::Read { progress, skips, .. }) = updates.last() else {
+        let Some(ReplaySetUpdate::Read { progress, skips, .. }) = updates.last() else {
             panic!("the read ends on a read update");
         };
         assert_eq!(*progress, ReplaySetProgress { done: 2, total: 2 });
@@ -341,7 +341,7 @@ mod tests {
             std::fs::write(dir.path().join(format!("{name}.wowsreplay")), b"x").expect("the file can be written");
         }
         let mut seen = 0;
-        read_directory(dir.path(), &GameDataCache::without_install(), |_| {
+        read_replays(replays_beneath(dir.path()), &GameDataCache::without_install(), |_| {
             seen += 1;
             ControlFlow::Break(())
         });

@@ -20,6 +20,8 @@ ui-tabs-model_viewer = Visualizador de modelos
 ui-tabs-stats = Estatísticas
 ui-tabs-directory_stats = Estatísticas de { $dir }
 ui-tabs-close_directory_stats = Fechar estatísticas do diretório
+ui-tabs-search_stats = Estatísticas: { $query }
+ui-tabs-close_search_stats = Fechar estatísticas da pesquisa
 ui-tabs-search = Pesquisa
 ui-tabs-search_these_replays_unavailable = Estes replays ainda não foram indexados
 ui-tabs-zoom_in_panel = Aumentar zoom
@@ -954,6 +956,10 @@ ui-stats-directory_reading = A ler { $done } de { $total ->
 }
 ui-stats-directory_reload = Recarregar
 ui-stats-directory_reload_tooltip = Ler novamente os replays deste diretório
+ui-stats-open_search_stats_tooltip = Abrir estatísticas de todos os replays que correspondem a esta consulta
+ui-stats-search_reading_task = A ler replays para as estatísticas da pesquisa...
+ui-stats-search_reload_tooltip = Executar novamente a consulta e ler os replays correspondentes
+ui-stats-search_all_replays = Todos os replays
 ui-stats-directory_skipped = { $count ->
     [one] { $count } replay ignorado
    *[other] { $count } replays ignorados

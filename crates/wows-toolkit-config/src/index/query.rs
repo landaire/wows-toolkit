@@ -2289,6 +2289,14 @@ pub fn sql_for_sort(column: SortColumn, direction: SortDirection) -> String {
     sql
 }
 
+/// Each match with the one record that speaks for it: of the records of an
+/// arena, one with a modification time before one without, then the newest
+/// indexed.
+const MATCH_WITH_RECORD: &str = "FROM indexed_match m \
+     JOIN replay_record r ON r.record_id = ( \
+        SELECT rr.record_id FROM replay_record rr WHERE rr.arena_id = m.arena_id \
+        ORDER BY (rr.file_mtime IS NOT NULL) DESC, rr.indexed_at DESC LIMIT 1 )";
+
 /// Run a query built from the AST. Uses the same per-arena record picker and
 /// the same row mapping as `run_match_query`.
 ///
@@ -2305,18 +2313,27 @@ pub async fn search_by_ast(
     limit: i64,
     sort: SortSpec,
 ) -> Result<Vec<MatchHit>, IndexError> {
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
-        "SELECT {MATCH_HIT_COLUMNS} \
-         FROM indexed_match m \
-         JOIN replay_record r ON r.record_id = ( \
-            SELECT rr.record_id FROM replay_record rr WHERE rr.arena_id = m.arena_id \
-            ORDER BY (rr.file_mtime IS NOT NULL) DESC, rr.indexed_at DESC LIMIT 1 ) WHERE "
-    ));
+    let mut qb: QueryBuilder<Sqlite> =
+        QueryBuilder::new(format!("SELECT {MATCH_HIT_COLUMNS} {MATCH_WITH_RECORD} WHERE "));
     push_match_expr(&mut qb, expr, ctx);
     qb.push(sql_for_sort(sort.column, sort.direction));
     qb.push(" LIMIT ").push_bind(limit + 1);
     let rows = qb.build().fetch_all(pool).await?;
     rows.iter().map(row_to_match_hit).collect()
+}
+
+/// The replay of every match `expr` finds, in no particular order: the replays
+/// [`search_by_ast`] answers with, without its limit.
+pub async fn replay_paths_by_ast(
+    pool: &SqlitePool,
+    expr: &MatchExpr,
+    ctx: &CompileCtx<'_>,
+) -> Result<Vec<PathBuf>, IndexError> {
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(format!("SELECT r.replay_path {MATCH_WITH_RECORD} WHERE "));
+    push_match_expr(&mut qb, expr, ctx);
+    let paths: Vec<String> = qb.build_query_scalar().fetch_all(pool).await?;
+
+    Ok(paths.into_iter().map(PathBuf::from).collect())
 }
 
 /// Rows whose stored PR is NULL because the expected values had not loaded when
