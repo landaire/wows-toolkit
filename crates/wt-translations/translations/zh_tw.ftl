@@ -1527,6 +1527,7 @@ ui-armor-zero_mm_plates = 0 mm 裝甲板
 ui-armor-armor_opacity = 裝甲不透明度
 ui-armor-ballistic_disclaimer = 彈道結果基於對模擬運作方式的逆向工程/估算
 ui-armor-roll = 橫搖
+ui-armor-section = 剖面
 ui-armor-reset_plates = 重置裝甲板
 ui-armor-armor_options = 裝甲
 ui-armor-no_ship_loaded = 未載入艦船

@@ -34,6 +34,7 @@ use wows_toolkit_armor::viewport::camera::ArcballCamera;
 use wows_toolkit_armor::viewport::camera::Axis;
 use wows_toolkit_armor::viewport::device::ViewportDevice;
 use wows_toolkit_armor::viewport::renderer::Viewport3D;
+use wows_toolkit_armor::viewport::section::SectionCut;
 use wows_toolkit_armor::viewport::types::MeshId;
 use wows_toolkit_armor::viewport::types::Vec2;
 use wows_toolkit_armor::viewport::types::Vec3;
@@ -425,6 +426,8 @@ pub struct ViewportModel {
     pub(super) gap_count: usize,
     /// Whether only the plates the game's own viewer hides are shown.
     pub(super) show_hidden_only: bool,
+    /// How much of the ship is cut away, kept from one ship to the next. `None` shows it whole.
+    pub(super) section_cut: Option<SectionCut>,
     /// The camera snap in flight advances on frame timestamps; this is the last one it advanced
     /// at, so the next frame steps it by the time between them.
     pub(super) last_frame: Option<zgui::vocab::Timestamp>,
@@ -524,6 +527,7 @@ impl ViewportModel {
             splash_labels: Vec::new(),
             gap_count: 0,
             show_hidden_only: false,
+            section_cut: None,
             last_frame: None,
         }
     }

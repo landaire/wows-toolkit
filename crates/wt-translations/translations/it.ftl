@@ -1667,6 +1667,7 @@ ui-armor-zero_mm_plates = Piastre 0 mm
 ui-armor-armor_opacity = Opacità corazza
 ui-armor-ballistic_disclaimer = I risultati balistici si basano su reverse engineering/stime del funzionamento della simulazione
 ui-armor-roll = Rollio
+ui-armor-section = Sezione
 ui-armor-reset_plates = Reimposta piastre
 ui-armor-armor_options = Corazza
 ui-armor-no_ship_loaded = Nessuna nave caricata

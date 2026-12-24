@@ -15,6 +15,7 @@ use wows_toolkit_armor::trajectory::ArcColor;
 use wows_toolkit_armor::trajectory::ArcId;
 use wows_toolkit_armor::upload;
 use wows_toolkit_armor::viewport::camera::ArcballCamera;
+use wows_toolkit_armor::viewport::section::SectionCut;
 use wows_toolkit_armor::viewport::types::LightingSettings;
 use wows_toolkit_viewmodel::armor::arc::ArcOutcome;
 use wows_toolkit_viewmodel::armor::arc::ComparisonVerdict;
@@ -379,6 +380,7 @@ pub struct SyncedSettings {
     pub(super) camera_rings: CameraRingSettings,
     /// Whether the camera is locked to the ship's orbit, and how it aims.
     pub(super) perspective: PerspectiveSettings,
+    pub(super) section_cut: Option<SectionCut>,
     pub(super) mesh_seed: MeshSeed,
 }
 

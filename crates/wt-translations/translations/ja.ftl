@@ -1521,6 +1521,7 @@ ui-armor-zero_mm_plates = 0 mm プレート
 ui-armor-armor_opacity = 装甲の不透明度
 ui-armor-ballistic_disclaimer = 弾道結果はシミュレーションの仕組みのリバースエンジニアリング/推定に基づいています
 ui-armor-roll = ロール
+ui-armor-section = 断面
 ui-armor-reset_plates = プレートをリセット
 ui-armor-armor_options = 装甲
 ui-armor-no_ship_loaded = 艦船が読み込まれていません

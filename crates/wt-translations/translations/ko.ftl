@@ -1515,6 +1515,7 @@ ui-armor-zero_mm_plates = 0 mm 장갑판
 ui-armor-armor_opacity = 장갑 불투명도
 ui-armor-ballistic_disclaimer = 탄도 결과는 시뮬레이션 작동 방식에 대한 역공학/추정을 기반으로 합니다
 ui-armor-roll = 횡동요
+ui-armor-section = 단면
 ui-armor-reset_plates = 판 초기화
 ui-armor-armor_options = 장갑
 ui-armor-no_ship_loaded = 로드된 함선 없음

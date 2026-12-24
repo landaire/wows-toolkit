@@ -1507,6 +1507,7 @@ ui-armor-zero_mm_plates = แผ่นเกราะ 0 มม.
 ui-armor-armor_opacity = ความทึบเกราะ
 ui-armor-ballistic_disclaimer = ผลลัพธ์กระสุนวิถีอิงจากการวิศวกรรมย้อนกลับ/การประมาณการทำงานของระบบจำลอง
 ui-armor-roll = การโคลง
+ui-armor-section = ภาพตัด
 ui-armor-reset_plates = รีเซ็ตแผ่นเกราะ
 ui-armor-armor_options = เกราะ
 ui-armor-no_ship_loaded = ยังไม่ได้โหลดเรือ

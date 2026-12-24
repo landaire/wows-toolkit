@@ -310,6 +310,9 @@ pub(crate) struct Uniforms {
     /// x = scale on every fragment's alpha; y = the distance a pulled
     /// surface is drawn nearer the eye by; zw unused.
     pub draw: [f32; 4],
+    /// The section plane in the space of the vertices: what lies further
+    /// along xyz than w is cut away.
+    pub section: [f32; 4],
 }
 
 #[cfg(test)]

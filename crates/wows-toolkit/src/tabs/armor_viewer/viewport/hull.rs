@@ -178,6 +178,7 @@ impl ViewportModel {
     pub(super) fn reupload_current_armor(&mut self, cx: &mut ViewCx) {
         let Some(scene) = self.scene() else { return };
         let Some(armor) = self.current_armor.clone() else { return };
+        self.apply_section_cut();
         let device = scene.device();
         let visibility = VisibilityFilter {
             part: &self.part_visibility,
@@ -265,7 +266,8 @@ impl ViewportModel {
             let (vertices, indices) =
                 splash::build_burst_highlight(&armor.meshes, &burst.result, burst.shell.as_ref(), self.burst_ifhe);
             if !indices.is_empty() {
-                self.viewport.add_non_pickable_mesh(device, &vertices, &indices, LAYER_OVERLAY);
+                let plates = self.viewport.add_non_pickable_mesh(device, &vertices, &indices, LAYER_OVERLAY);
+                self.viewport.follow_section(plates);
             }
         }
 
@@ -276,7 +278,8 @@ impl ViewportModel {
             let (vertices, indices, count) = gaps::build_gap_mesh(&armor, visibility, display.show_zero_mm);
             self.gap_count = count;
             if !indices.is_empty() {
-                self.viewport.add_non_pickable_mesh(device, &vertices, &indices, LAYER_OVERLAY);
+                let gaps = self.viewport.add_non_pickable_mesh(device, &vertices, &indices, LAYER_OVERLAY);
+                self.viewport.follow_section(gaps);
             }
         }
         // After the passes that read the visibility filter, which borrows this viewport while

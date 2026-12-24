@@ -1682,6 +1682,7 @@ ui-armor-zero_mm_plates = 0 mm Platten
 ui-armor-armor_opacity = Panzerungsdeckkraft
 ui-armor-ballistic_disclaimer = Ballistische Ergebnisse basieren auf Reverse Engineering/Schätzungen der Simulationsfunktionsweise
 ui-armor-roll = Krängung
+ui-armor-section = Schnitt
 ui-armor-reset_plates = Platten zurücksetzen
 ui-armor-armor_options = Panzerung
 ui-armor-no_ship_loaded = Kein Schiff geladen

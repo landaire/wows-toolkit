@@ -1768,6 +1768,7 @@ ui-armor-zero_mm_plates = Плиты 0 мм
 ui-armor-armor_opacity = Прозрачность брони
 ui-armor-ballistic_disclaimer = Баллистические результаты основаны на обратной разработке/оценке работы симуляции
 ui-armor-roll = Крен
+ui-armor-section = Разрез
 ui-armor-reset_plates = Сбросить плиты
 ui-armor-armor_options = Броня
 ui-armor-no_ship_loaded = Корабль не загружен

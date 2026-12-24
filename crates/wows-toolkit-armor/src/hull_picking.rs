@@ -22,6 +22,7 @@ use crate::load_ship::transform_normal;
 use crate::model_tree::model_sub_kind_label;
 use crate::plate_picking::HighlightOrigin;
 use crate::viewport::renderer::Viewport3D;
+use crate::viewport::section::SectionPlane;
 use crate::viewport::types::MeshId;
 use crate::viewport::types::Vec3;
 use crate::viewport::types::Vertex;
@@ -184,6 +185,21 @@ impl HullPickIndex {
         }
 
         nearest
+    }
+
+    /// [`Self::pick`] over what `section` leaves of the meshes.
+    pub fn pick_in_section(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        shown: &[bool],
+        section: SectionPlane,
+    ) -> Option<MeshHit> {
+        let kept = section.kept_along(&origin, &direction)?;
+        let hit = self.pick(origin + direction * kept.start, direction, shown)?;
+        let distance = kept.start + hit.distance.value();
+
+        (distance <= kept.end).then_some(MeshHit { distance: ShipModelDistance::new(distance), ..hit })
     }
 
     pub fn source(&self, mesh: HullMeshIndex) -> Option<&MeshSource> {
@@ -411,8 +427,10 @@ pub fn upload_hull_highlight(
     origin: HighlightOrigin,
 ) -> MeshId {
     let (vertices, indices) = highlight_geometry(meshes, names, origin.color());
+    let id = viewport.add_non_pickable_mesh(device, &vertices, &indices, origin.layer());
+    viewport.follow_section(id);
 
-    viewport.add_non_pickable_mesh(device, &vertices, &indices, origin.layer())
+    id
 }
 
 /// What the mesh tooltip says. Held untranslated and written in the reader's
@@ -529,6 +547,31 @@ mod tests {
 
         assert_eq!(hit.mesh, HullMeshIndex::new(1));
         assert!((hit.distance.value() - 8.0).abs() < 1e-5);
+    }
+
+    /// A ray that starts in the part cut away meets the first mesh past the plane, and one that
+    /// starts in the part kept meets nothing beyond it.
+    #[test]
+    fn a_ray_passes_through_what_the_section_cuts_away() {
+        // Two squares facing X, at 2 and 0, seen from starboard and then from port.
+        let facing_x = |name: &str, x: f32| {
+            let turned = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, x, 0.0, 0.0, 1.0];
+            quad(name, 0.0, Some(turned))
+        };
+        let meshes = vec![facing_x("Middle", 0.0), facing_x("Starboard", 2.0)];
+        let index = HullPickIndex::build(&meshes, sourceless(&meshes));
+        let shown = [true, true];
+        let pick = |x: f32, toward: f32, section: SectionPlane| {
+            index.pick_in_section(Vec3::new(x, 0.5, 0.25), Vec3::new(toward, 0.0, 0.0), &shown, section)
+        };
+        let middle_kept = SectionPlane::starboard_of(1.0);
+
+        let hit = pick(10.0, -1.0, middle_kept).expect("the middle square is hit");
+        assert_eq!(hit.mesh, HullMeshIndex::new(0));
+        assert!((hit.distance.value() - 10.0).abs() < 1e-5, "measured from the ray's own start");
+        assert_eq!(pick(1.5, 1.0, middle_kept), None, "the ray runs only through what is cut away");
+        assert_eq!(pick(0.5, 1.0, middle_kept), None, "the starboard square is cut away");
+        assert_eq!(pick(10.0, -1.0, SectionPlane::starboard_of(3.0)).map(|hit| hit.mesh), Some(HullMeshIndex::new(1)));
     }
 
     #[test]

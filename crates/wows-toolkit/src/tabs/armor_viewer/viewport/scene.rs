@@ -26,6 +26,7 @@ use wows_toolkit_armor::upload;
 use wows_toolkit_armor::viewport::camera::ArcballCamera;
 use wows_toolkit_armor::viewport::renderer::HighlightDepth;
 use wows_toolkit_armor::viewport::renderer::LAYER_OVERLAY;
+use wows_toolkit_armor::viewport::section::SectionCut;
 use wows_toolkit_armor::viewport::types::Vec3;
 use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 use wows_toolkit_viewmodel::armor::camera_perspective::LookMode;
@@ -271,6 +272,7 @@ impl ViewportModel {
             lighting: self.viewport.lighting.clone(),
             camera_rings: self.camera_rings.clone(),
             perspective: self.perspective,
+            section_cut: self.section_cut,
             mesh_seed: self.mesh_seed,
         }
     }
@@ -293,6 +295,8 @@ impl ViewportModel {
         let locked = settings.perspective.enabled;
         self.perspective.camera = settings.perspective.camera;
         self.switch_perspective(locked, cx);
+        self.section_cut = settings.section_cut;
+        self.apply_section_cut();
         self.reupload_current_armor(cx);
         self.viewport.mark_dirty();
         cx.notify();
@@ -537,6 +541,28 @@ impl ViewportModel {
             self.recast_arcs(cx);
         }
         cx.notify();
+    }
+
+    /// Cuts the ship open from starboard, or shows it whole.
+    pub(super) fn set_section_cut(&mut self, cut: Option<SectionCut>, cx: &mut ViewCx) {
+        if self.section_cut == cut {
+            return;
+        }
+        self.section_cut = cut;
+        self.apply_section_cut();
+        cx.emit(ViewportChange::Synced);
+        cx.notify();
+    }
+
+    /// Places the cut on the scene shown, whose beam decides where it falls.
+    pub(super) fn apply_section_cut(&mut self) {
+        let plane = self.section_cut.zip(self.current_armor.as_ref()).map(|(cut, armor)| {
+            // A ship is built around the model's own origin, which an island or a flight deck
+            // moves the middle of its bounds away from. A model on its own need not be.
+            let centerline = if armor.is_ship() { 0.0 } else { armor.center().x };
+            cut.plane(centerline, armor.bounds.1.x)
+        });
+        self.viewport.set_section(plane);
     }
 
     /// Whether everything is currently shown, which is what the next ship loaded starts from.
@@ -1033,6 +1059,14 @@ impl ArmorViewportState {
 
     pub fn set_model_roll_deg(self, degrees: f32) {
         self.update(|this, cx| this.set_model_roll_deg(degrees, cx));
+    }
+
+    pub fn section_cut(self) -> Option<SectionCut> {
+        self.read(|this| this.section_cut).flatten()
+    }
+
+    pub fn set_section_cut(self, cut: Option<SectionCut>) {
+        self.update(|this, cx| this.set_section_cut(cut, cx));
     }
 
     /// Whether everything is shown. Everything, as a new viewport starts, once the state is gone.

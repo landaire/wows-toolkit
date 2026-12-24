@@ -1463,6 +1463,7 @@ ui-armor-zero_mm_plates = 0 mm Plakalar
 ui-armor-armor_opacity = Zırh Opaklığı
 ui-armor-ballistic_disclaimer = Balistik sonuçlar, simülasyonun nasıl çalıştığına dair tersine mühendislik/tahminlere dayanmaktadır
 ui-armor-roll = Yalpa
+ui-armor-section = Kesit
 ui-armor-reset_plates = Plakaları sıfırla
 ui-armor-armor_options = Zırh
 ui-armor-no_ship_loaded = Yüklü gemi yok

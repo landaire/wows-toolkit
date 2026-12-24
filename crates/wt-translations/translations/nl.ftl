@@ -1679,6 +1679,7 @@ ui-armor-zero_mm_plates = 0 mm-platen
 ui-armor-armor_opacity = Pantserdekking
 ui-armor-ballistic_disclaimer = Ballistische resultaten zijn gebaseerd op reverse engineering/schattingen van hoe de simulatie werkt
 ui-armor-roll = Rollen
+ui-armor-section = Doorsnede
 ui-armor-reset_plates = Platen herstellen
 ui-armor-armor_options = Pantser
 ui-armor-no_ship_loaded = Geen schip geladen

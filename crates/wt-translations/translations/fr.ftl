@@ -1682,6 +1682,7 @@ ui-armor-zero_mm_plates = Plaques 0 mm
 ui-armor-armor_opacity = Opacité du blindage
 ui-armor-ballistic_disclaimer = Les résultats balistiques sont basés sur de l'ingénierie inverse et des estimations du fonctionnement de la simulation
 ui-armor-roll = Roulis
+ui-armor-section = Coupe
 ui-armor-reset_plates = Réinitialiser les plaques
 ui-armor-armor_options = Blindage
 ui-armor-no_ship_loaded = Aucun navire chargé

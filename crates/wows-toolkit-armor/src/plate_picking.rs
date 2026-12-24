@@ -176,7 +176,10 @@ fn upload_highlight_mesh(
         }
     }
 
-    viewport.add_non_pickable_mesh(device, &vertices, &indices, origin.layer())
+    let id = viewport.add_non_pickable_mesh(device, &vertices, &indices, origin.layer());
+    viewport.follow_section(id);
+
+    id
 }
 
 #[cfg(test)]

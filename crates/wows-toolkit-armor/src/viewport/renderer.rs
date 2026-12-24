@@ -11,6 +11,7 @@ use crate::viewport::camera::ArcballCamera;
 use crate::viewport::camera::mat4_mul;
 use crate::viewport::picking;
 use crate::viewport::picking::PickableMesh;
+use crate::viewport::section::SectionPlane;
 use crate::viewport::types::HitResult;
 use crate::viewport::types::LightingSettings;
 use crate::viewport::types::MeshId;
@@ -35,6 +36,8 @@ struct Uniforms {
     // x: scale on every fragment's alpha. y: the distance a pulled surface
     // is drawn nearer the eye by.
     draw: vec4<f32>,
+    // What lies further along xyz than w is cut away.
+    section: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -103,6 +106,9 @@ struct VertexOutput {
     @location(4) tangent_vs: vec4<f32>,
     // x: the near distance, y: the distance from the eye, before any pull.
     @location(5) depth_terms: vec2<f32>,
+    // How far past the section plane the point lies; negative on the side
+    // that is kept.
+    @location(6) past_section: f32,
 };
 
 @vertex
@@ -124,6 +130,7 @@ fn vs_main(in: VertexInput) -> VertexOutput {
     out.color = in.color;
     out.uv = in.uv;
     out.tangent_vs = vec4((uniforms.model_view * vec4(in.tangent.xyz, 0.0)).xyz, in.tangent.w);
+    out.past_section = dot(in.position, uniforms.section.xyz) - uniforms.section.w;
     return out;
 }
 
@@ -142,7 +149,8 @@ fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, encoded: vec2<f32>) -> vec3<f
     return normalize(t * xy.x + b * xy.y + n * z);
 }
 
-// The fragment's color. Discards a sample under the material's alpha cutoff.
+// The fragment's color. Discards a sample under the material's alpha cutoff
+// and one past the section plane.
 fn shade(in: VertexOutput, front_facing: bool) -> vec4<f32> {
     // Sample texture and multiply with vertex color.
     // Non-textured meshes bind a 1x1 white fallback, so this is a passthrough.
@@ -160,7 +168,7 @@ fn shade(in: VertexOutput, front_facing: bool) -> vec4<f32> {
     // A sample under the texture's alpha cutoff draws nothing, so the cut-out
     // parts of an alpha-tested texture neither show nor hide what lies behind
     // them.
-    if (tex_color.a < material.flags.x) {
+    if (tex_color.a < material.flags.x || in.past_section > 0.0) {
         discard;
     }
     let base_color = tex_color * in.color;
@@ -797,12 +805,14 @@ fn halve(pixels: &[u8], width: u32, height: u32) -> MipLevel {
 }
 
 /// The uniform sets one frame binds: model space with hull lighting, world
-/// space, model space unlit, and the armor's: model space unlit at the
-/// opacity armor is drawn with.
+/// space, model space unlit, model space unlit cut by the section, and the
+/// armor's: model space unlit at the opacity armor is drawn with. The section
+/// cuts the lit and armor sets too, which draw the ship itself.
 struct SceneUniforms {
     model_lit: Uniforms,
     world: Uniforms,
     model_unlit: Uniforms,
+    model_unlit_cut: Uniforms,
     armor: Uniforms,
 }
 
@@ -840,6 +850,7 @@ pub struct SceneAttachments {
     model_lit: UniformSlot,
     world: UniformSlot,
     model_unlit: UniformSlot,
+    model_unlit_cut: UniformSlot,
     armor: UniformSlot,
 }
 
@@ -867,6 +878,7 @@ impl SceneAttachments {
             model_lit: UniformSlot::new(device, pipeline, "viewport_3d_model_lit_uniforms"),
             world: UniformSlot::new(device, pipeline, "viewport_3d_world_uniforms"),
             model_unlit: UniformSlot::new(device, pipeline, "viewport_3d_model_unlit_uniforms"),
+            model_unlit_cut: UniformSlot::new(device, pipeline, "viewport_3d_model_unlit_cut_uniforms"),
             armor: UniformSlot::new(device, pipeline, "viewport_3d_armor_uniforms"),
         }
     }
@@ -973,6 +985,9 @@ struct GpuMesh {
     world_space: bool,
     /// If true, this mesh participates in hull lighting (when lighting is enabled).
     lit: bool,
+    /// Whether the section cuts this mesh though it is neither lit nor armor, both of which it
+    /// always cuts.
+    follows_section: bool,
 }
 
 /// Drops a viewport's mesh buffers from outside it, for a device that is
@@ -1014,6 +1029,8 @@ pub struct Viewport3D {
     pub lighting: LightingSettings,
     /// How [`LAYER_HIGHLIGHT`] meshes meet the geometry in front of them.
     highlight_depth: HighlightDepth,
+    /// Where the ship is cut open. `None` draws it whole.
+    section: Option<SectionPlane>,
 }
 
 impl Default for Viewport3D {
@@ -1027,6 +1044,7 @@ enum BindKind {
     World,
     ModelLit,
     ModelUnlit,
+    ModelUnlitCut,
     Armor,
 }
 
@@ -1044,6 +1062,7 @@ impl Viewport3D {
             cursor_ndc: None,
             lighting: LightingSettings::default(),
             highlight_depth: HighlightDepth::default(),
+            section: None,
         }
     }
 
@@ -1069,6 +1088,7 @@ impl Viewport3D {
         self.meshes.borrow_mut().insert(
             id,
             GpuMesh {
+                follows_section: false,
                 world_space: false,
                 lit: false,
                 vertex_buffer,
@@ -1117,6 +1137,7 @@ impl Viewport3D {
         self.meshes.borrow_mut().insert(
             id,
             GpuMesh {
+                follows_section: false,
                 world_space: false,
                 lit: false,
                 vertex_buffer,
@@ -1164,6 +1185,7 @@ impl Viewport3D {
         self.meshes.borrow_mut().insert(
             id,
             GpuMesh {
+                follows_section: false,
                 world_space: false,
                 lit: false,
                 vertex_buffer,
@@ -1207,6 +1229,7 @@ impl Viewport3D {
         self.meshes.borrow_mut().insert(
             id,
             GpuMesh {
+                follows_section: false,
                 world_space: true,
                 lit: false,
                 vertex_buffer,
@@ -1251,6 +1274,7 @@ impl Viewport3D {
         self.meshes.borrow_mut().insert(
             id,
             GpuMesh {
+                follows_section: false,
                 world_space: false,
                 lit: false,
                 vertex_buffer,
@@ -1288,6 +1312,7 @@ impl Viewport3D {
         self.meshes.borrow_mut().insert(
             id,
             GpuMesh {
+                follows_section: false,
                 world_space: false,
                 lit: false,
                 vertex_buffer,
@@ -1344,6 +1369,28 @@ impl Viewport3D {
     pub fn set_lit(&mut self, id: MeshId, lit: bool) {
         if let Some(mesh) = self.meshes.borrow_mut().get_mut(&id) {
             mesh.lit = lit;
+            self.needs_redraw = true;
+        }
+    }
+
+    /// Cuts a mesh drawn on the ship, such as a highlight over a plate, with the ship. Lit and
+    /// armor meshes are cut without being told to.
+    pub fn follow_section(&mut self, id: MeshId) {
+        if let Some(mesh) = self.meshes.borrow_mut().get_mut(&id) {
+            mesh.follows_section = true;
+            self.needs_redraw = true;
+        }
+    }
+
+    pub fn section(&self) -> Option<SectionPlane> {
+        self.section
+    }
+
+    /// Cuts the ship open at `section`, or draws it whole. What is cut away is neither drawn nor
+    /// picked from the screen; a ray cast through the model still crosses it.
+    pub fn set_section(&mut self, section: Option<SectionPlane>) {
+        if self.section != section {
+            self.section = section;
             self.needs_redraw = true;
         }
     }
@@ -1436,7 +1483,9 @@ impl Viewport3D {
         ];
 
         let draw = [1.0, ARMOR_DEPTH_PULL, 0.0, 0.0];
-        let uniforms = Uniforms { mvp, model_view, light_dir, flat_color, key_color, params, draw };
+        let section = SectionPlane::uniform(self.section);
+        let uncut = SectionPlane::uniform(None);
+        let uniforms = Uniforms { mvp, model_view, light_dir, flat_color, key_color, params, draw, section };
 
         // World-space uniforms (no model rotation) - used for waterline etc. Always unlit.
         let world_mvp = mat4_mul(proj_mat, view_mat);
@@ -1448,16 +1497,20 @@ impl Viewport3D {
             key_color,
             params,
             draw,
+            section: uncut,
         };
 
-        let model_unlit_uniforms = Uniforms { light_dir: [light_dir[0], light_dir[1], light_dir[2], 0.0], ..uniforms };
+        let model_unlit_cut_uniforms =
+            Uniforms { light_dir: [light_dir[0], light_dir[1], light_dir[2], 0.0], ..uniforms };
+        let model_unlit_uniforms = Uniforms { section: uncut, ..model_unlit_cut_uniforms };
         let armor_opacity = if self.shows_opaque_model() { ARMOR_OVER_MODEL_OPACITY } else { 1.0 };
-        let armor_uniforms = Uniforms { draw: [armor_opacity, ARMOR_DEPTH_PULL, 0.0, 0.0], ..model_unlit_uniforms };
+        let armor_uniforms = Uniforms { draw: [armor_opacity, ARMOR_DEPTH_PULL, 0.0, 0.0], ..model_unlit_cut_uniforms };
 
         SceneUniforms {
             model_lit: uniforms,
             world: world_uniforms,
             model_unlit: model_unlit_uniforms,
+            model_unlit_cut: model_unlit_cut_uniforms,
             armor: armor_uniforms,
         }
     }
@@ -1485,6 +1538,7 @@ impl Viewport3D {
         queue.write_buffer(&attachments.model_lit.buffer, 0, bytemuck::bytes_of(&uniforms.model_lit));
         queue.write_buffer(&attachments.world.buffer, 0, bytemuck::bytes_of(&uniforms.world));
         queue.write_buffer(&attachments.model_unlit.buffer, 0, bytemuck::bytes_of(&uniforms.model_unlit));
+        queue.write_buffer(&attachments.model_unlit_cut.buffer, 0, bytemuck::bytes_of(&uniforms.model_unlit_cut));
         queue.write_buffer(&attachments.armor.buffer, 0, bytemuck::bytes_of(&uniforms.armor));
 
         let mut encoder =
@@ -1506,6 +1560,7 @@ impl Viewport3D {
         let model_lit_bg = &attachments.model_lit.bind_group;
         let world_bg = &attachments.world.bind_group;
         let model_unlit_bg = &attachments.model_unlit.bind_group;
+        let model_unlit_cut_bg = &attachments.model_unlit_cut.bind_group;
         let armor_bg = &attachments.armor.bind_group;
         let clear = pipeline.color.clear_value(self.clear_color);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1550,13 +1605,15 @@ impl Viewport3D {
             }
 
             // Pick the uniform bind group: world-space (always unlit), armor,
-            // model-space lit (hull), or model-space unlit (overlays).
+            // model-space lit (hull), or model-space unlit (overlays), cut or whole.
             let desired_bg = if mesh.world_space {
                 BindKind::World
             } else if matches!(draw_pass, DrawPass::ArmorDepth | DrawPass::ArmorColor) {
                 BindKind::Armor
             } else if mesh.lit {
                 BindKind::ModelLit
+            } else if mesh.follows_section {
+                BindKind::ModelUnlitCut
             } else {
                 BindKind::ModelUnlit
             };
@@ -1565,6 +1622,7 @@ impl Viewport3D {
                     BindKind::World => world_bg,
                     BindKind::ModelLit => model_lit_bg,
                     BindKind::ModelUnlit => model_unlit_bg,
+                    BindKind::ModelUnlitCut => model_unlit_cut_bg,
                     BindKind::Armor => armor_bg,
                 };
                 pass.set_bind_group(0, bg, &[]);
@@ -1638,12 +1696,20 @@ impl Viewport3D {
             .collect()
     }
 
-    /// Perform CPU picking at a screen position within the given viewport rect.
+    /// Whether a model-space point is on the side of the section that is drawn.
+    fn is_drawn(&self, point: &Vec3) -> bool {
+        self.section.is_none_or(|section| section.keeps(point))
+    }
+
+    /// Perform CPU picking at a screen position within the given viewport rect. What the section
+    /// cuts away is passed through.
     pub fn pick(&self, screen_pos: Vec2, viewport_rect: ViewRect) -> Option<HitResult> {
         let (origin, dir) = picking::screen_to_ray(screen_pos, viewport_rect, &self.camera)?;
         let (origin, dir) = self.ray_to_model_space(origin, dir);
         let mesh_refs = self.pick_mesh_refs();
-        let mut hit = picking::pick_all_ray(origin, dir, &mesh_refs).into_iter().next()?.0;
+        let (mut hit, _) = picking::pick_all_ray(origin, dir, &mesh_refs)
+            .into_iter()
+            .find(|(hit, _)| self.is_drawn(&hit.world_position))?;
         hit.world_position = self.pos_to_world_space(hit.world_position);
         Some(hit)
     }
@@ -1661,7 +1727,7 @@ impl Viewport3D {
         Some(self.ray_to_model_space(origin, dir))
     }
 
-    /// Perform CPU picking that returns ALL hits along the ray, sorted by distance.
+    /// Perform CPU picking that returns ALL drawn hits along the ray, sorted by distance.
     /// Each hit includes the triangle normal for impact angle calculations.
     pub fn pick_all(&self, screen_pos: Vec2, viewport_rect: ViewRect) -> Vec<(HitResult, Vec3)> {
         let Some((origin, dir)) = picking::screen_to_ray(screen_pos, viewport_rect, &self.camera) else {
@@ -1671,6 +1737,7 @@ impl Viewport3D {
         let mesh_refs = self.pick_mesh_refs();
         picking::pick_all_ray(origin, dir, &mesh_refs)
             .into_iter()
+            .filter(|(hit, _)| self.is_drawn(&hit.world_position))
             .map(|(mut hit, normal)| {
                 hit.world_position = self.pos_to_world_space(hit.world_position);
                 (hit, self.normal_to_world_space(normal))
@@ -1678,7 +1745,8 @@ impl Viewport3D {
             .collect()
     }
 
-    /// Pick ALL triangles hit by an arbitrary world-space ray, sorted by distance.
+    /// Pick ALL triangles hit by an arbitrary world-space ray, sorted by distance, including those
+    /// the section cuts away.
     /// Each hit includes the triangle normal for angle calculations.
     pub fn pick_all_ray(&self, origin: Vec3, direction: Vec3) -> Vec<(HitResult, Vec3)> {
         let (origin, dir) = self.ray_to_model_space(origin, direction);

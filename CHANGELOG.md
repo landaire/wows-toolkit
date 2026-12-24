@@ -54,6 +54,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Refuse the replay renderer's drawing tools with a lock while the collab host has locked annotations
 - *(toolkit)* List a ship's splash boxes by group in the armor viewer's Layers tab, with a checkbox for each box and group, and outline the boxes of a hovered row on the hull
 - *(toolkit)* Show how to Shift+click the hull to cast a shell in the armor viewport and the Trajectory section while no arc is cast, show a crosshair while Shift is held over the hull, and say why a Shift+click cast nothing
+- *(toolkit)* Cut the starboard side of a ship away in the armor viewer with the Section slider in the Display tab, down to the centerline, to see and hover the plates inside. A shell cast at the ship still crosses the plates that are cut away
 - *(toolkit)* Group the armor viewer options into Ship, Layers, Analysis and Display tabs on the panel's edge. The search covers every tab, counts the matches on each and shows the first tab holding one, and the chosen tab and open sections are remembered. Ctrl+Tab moves between the tabs
 - *(armor)* Start the armor viewer with the water off and the grid showing. A saved choice to show the water is kept
 - *(toolkit)* Choose a placed ship's hull, Concealment Expert and range mods, and its own range circles on the tactics board when it is picked alone

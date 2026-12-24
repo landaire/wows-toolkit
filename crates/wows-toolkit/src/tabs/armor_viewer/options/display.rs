@@ -6,6 +6,7 @@ use landaire_ui::SliderFieldProps;
 use landaire_ui::SliderLabelPlacement;
 use landaire_ui::SliderRange;
 use wows_toolkit_armor::upload::DisplaySettings;
+use wows_toolkit_armor::viewport::section::SectionCut;
 use wows_toolkit_armor::viewport::types::LightingSettings;
 use wows_toolkit_viewmodel::armor::camera_perspective::CameraPerspective;
 use wows_toolkit_viewmodel::armor::camera_perspective::LookMode;
@@ -241,17 +242,29 @@ fn model_rows(cx: &SectionCx, armor: bool, ship: bool, filter: &RailFilter) -> O
         ])
         .chain(waterline_rows.into_iter().flatten())
         .chain(opacity_rows.into_iter().flatten())
-        // Heeling the hull over is what says whether a belt is still a belt at the angle the ship
-        // is fighting at.
-        .chain([labeled_slider_row(
-            t!("ui-armor-roll").into_owned(),
-            Signal::derive_local(move || f64::from(viewport.model_roll_deg())),
-            const { SliderRange::new(-ROLL_LIMIT_DEG, ROLL_LIMIT_DEG, 0.5) },
-            0.0,
-            false,
-            filter,
-            move |value| viewport.set_model_roll_deg(value as f32),
-        )])
+        .chain([
+            // Heeling the hull over is what says whether a belt is still a belt at the angle the
+            // ship is fighting at.
+            labeled_slider_row(
+                t!("ui-armor-roll").into_owned(),
+                Signal::derive_local(move || f64::from(viewport.model_roll_deg())),
+                const { SliderRange::new(-ROLL_LIMIT_DEG, ROLL_LIMIT_DEG, 0.5) },
+                0.0,
+                false,
+                filter,
+                move |value| viewport.set_model_roll_deg(value as f32),
+            ),
+            // How much of the starboard half is cut away: 0 is the whole ship, 100 the centerline.
+            labeled_slider_row(
+                t!("ui-armor-section").into_owned(),
+                Signal::derive_local(move || viewport.section_cut().map_or(0.0, |cut| f64::from(cut.percent()))),
+                const { SliderRange::new(0.0, 100.0, 1.0) },
+                0.0,
+                false,
+                filter,
+                move |value| viewport.set_section_cut(SectionCut::from_percent(value as f32)),
+            ),
+        ])
         .flatten()
         .collect();
 

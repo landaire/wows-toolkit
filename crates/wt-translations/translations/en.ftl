@@ -2142,6 +2142,7 @@ ui-armor-lighting_key_color = Key color
 ui-armor-lighting_ambient_color = Ambient color
 ui-armor-ballistic_disclaimer = Ballistic results are based on reverse engineering/estimates of how simulation works
 ui-armor-roll = Roll
+ui-armor-section = Section
 ui-armor-reset_plates = Reset plates
 ui-armor-armor_options = Armor
 ui-armor-no_ship_loaded = No ship loaded

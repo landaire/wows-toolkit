@@ -128,6 +128,7 @@ mod tests {
     use crate::viewport::renderer::MipChain;
     use crate::viewport::renderer::TextureEncoding;
     use crate::viewport::renderer::TextureImage;
+    use crate::viewport::section::SectionPlane;
     use crate::viewport::tangents::vertex_tangents;
     use crate::viewport::types::Vec3;
     use crate::viewport::types::Vertex;
@@ -435,6 +436,67 @@ mod tests {
         let [r, g, _, _] = middle_pixels(&rgba, SIDE)[0];
         // Half red over the clear color: about 179 red and the clear's 69 green.
         assert!(r > 150 && g < 90, "only the nearer plate is drawn: ({r}, {g})");
+    }
+
+    /// The section cuts armor, the lit model and an overlay told to follow
+    /// it, leaves any other overlay whole, and picking passes through what it
+    /// cut.
+    ///
+    /// Needs a real GPU adapter. Run with:
+    ///
+    /// ```text
+    /// cargo test -p wows-toolkit-armor -- --ignored --nocapture the_section_cuts_the_ship_alone
+    /// ```
+    #[test]
+    #[ignore = "needs a real GPU adapter; see the doc comment for the run command"]
+    fn the_section_cuts_the_ship_alone() {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Drawn {
+            Armor,
+            Model,
+            FollowingOverlay,
+            FreeOverlay,
+        }
+
+        const SIDE: u32 = 64;
+
+        let headless = HeadlessDevice::new(SRGB_TARGET).expect("a wgpu adapter is available");
+        // Whether the square shows left of the middle, to port, and right of it, to starboard.
+        let sides = |drawn: Drawn, section: Option<SectionPlane>| {
+            let mut viewport = Viewport3D::new();
+            viewport.lighting.enabled = false;
+            let (square, indices) = rippled_square(2.0, 0.0, 1, 0.0, [0.8, 0.0, 0.0, 1.0]);
+            let layer = match drawn {
+                Drawn::Armor => LAYER_ARMOR,
+                Drawn::Model => LAYER_DEFAULT,
+                Drawn::FollowingOverlay | Drawn::FreeOverlay => LAYER_OVERLAY,
+            };
+            let id = viewport.add_mesh(&headless.device, &square, &indices, layer);
+            viewport.set_lit(id, drawn == Drawn::Model);
+            if drawn == Drawn::FollowingOverlay {
+                viewport.follow_section(id);
+            }
+            viewport.set_section(section);
+            viewport.camera = facing_camera(2.0);
+
+            let rgba = headless.render_rgba(&viewport, TargetSize::new(SIDE, SIDE).expect("a nonzero size"));
+            let row = &rgba.as_chunks::<4>().0[(SIDE / 2 * SIDE) as usize..];
+            let view = ViewRect::new(0.0, 0.0, SIDE as f32, SIDE as f32);
+            let picks = |x: u32| {
+                let at = crate::viewport::types::Vec2::new(x as f32 + 0.5, SIDE as f32 * 0.55);
+                viewport.pick(at, view).is_some()
+            };
+            let [port, starboard] = [SIDE / 4, SIDE * 3 / 4];
+
+            [(row[port as usize][0] > 150, picks(port)), (row[starboard as usize][0] > 150, picks(starboard))]
+        };
+        let centerline = Some(SectionPlane::starboard_of(0.0));
+
+        for drawn in [Drawn::Armor, Drawn::Model, Drawn::FollowingOverlay, Drawn::FreeOverlay] {
+            assert_eq!(sides(drawn, None), [(true, true); 2], "{drawn:?} is whole without a section");
+            let starboard_drawn = drawn == Drawn::FreeOverlay;
+            assert_eq!(sides(drawn, centerline), [(true, true), (starboard_drawn, false)], "{drawn:?} is cut");
+        }
     }
 
     /// Translucent plates drawn over one another at the same depth blend as

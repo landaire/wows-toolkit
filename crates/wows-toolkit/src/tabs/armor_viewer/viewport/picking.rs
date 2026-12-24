@@ -67,11 +67,15 @@ impl ViewportModel {
         true
     }
 
-    /// The nearest shown mesh along the ray through `pointer`.
+    /// The nearest shown mesh along the ray through `pointer`, past what the section cuts away.
     fn pick_mesh(&self, armor: &LoadedShipArmor, pointer: Vec2, rect: ViewRect) -> Option<MeshHit> {
         let (origin, direction) = self.viewport.screen_to_model_ray(pointer, rect)?;
+        let index = armor.hull_pick_index()?;
 
-        armor.hull_pick_index()?.pick(origin, direction, &self.hull_shown)
+        match self.viewport.section() {
+            Some(section) => index.pick_in_section(origin, direction, &self.hull_shown, section),
+            None => index.pick(origin, direction, &self.hull_shown),
+        }
     }
 
     /// Hovers the mesh `hit` names, rebuilding the highlight only when the hovered mesh name

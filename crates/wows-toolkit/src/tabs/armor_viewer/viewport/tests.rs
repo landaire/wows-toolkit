@@ -35,6 +35,8 @@ use wows_toolkit_armor::viewport::device::ViewportDevice;
 use wows_toolkit_armor::viewport::headless::HeadlessDevice;
 use wows_toolkit_armor::viewport::headless::SRGB_TARGET;
 use wows_toolkit_armor::viewport::renderer::GpuPipeline;
+use wows_toolkit_armor::viewport::section::SectionCut;
+use wows_toolkit_armor::viewport::section::SectionPlane;
 use wows_toolkit_armor::viewport::types::TargetSize;
 use wows_toolkit_armor::viewport::types::Vec2;
 use wows_toolkit_armor::viewport::types::Vec3;
@@ -538,6 +540,30 @@ fn known_thickness_scene() -> LoadedShipArmor {
     }
 
     scene
+}
+
+/// The cut falls by the beam of the scene shown, and one chosen before a scene opens is placed on
+/// it once it does.
+#[test]
+fn a_section_cut_is_placed_by_the_beam_of_the_scene_shown() {
+    let mut model = ViewportModel::new();
+    let mut cx = ViewCx::for_test();
+    model.set_section_cut(SectionCut::from_percent(100.0), &mut cx);
+    assert_eq!(model.viewport.section(), None, "there is nothing to cut");
+
+    let scene = known_thickness_scene();
+    let middle = scene.center().x;
+    model.current_armor = Some(Arc::new(scene));
+    model.apply_section_cut();
+    assert_eq!(model.viewport.section(), Some(SectionPlane::starboard_of(middle)));
+
+    let mut other = ViewportModel::new();
+    other.current_armor = Some(Arc::new(known_thickness_scene()));
+    other.apply_synced(&model.synced_settings(), &mut cx);
+    assert_eq!(other.viewport.section(), model.viewport.section(), "a synced pane is cut alike");
+
+    model.set_section_cut(None, &mut cx);
+    assert_eq!(model.viewport.section(), None, "the scene is whole again");
 }
 
 /// Shows `scene` in `state` and runs frames until it is drawn.

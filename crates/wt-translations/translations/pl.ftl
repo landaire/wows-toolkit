@@ -1754,6 +1754,7 @@ ui-armor-zero_mm_plates = Płyty 0 mm
 ui-armor-armor_opacity = Przezroczystość pancerza
 ui-armor-ballistic_disclaimer = Wyniki balistyczne opierają się na inżynierii wstecznej/oszacowaniach działania symulacji
 ui-armor-roll = Przechył
+ui-armor-section = Przekrój
 ui-armor-reset_plates = Resetuj płyty
 ui-armor-armor_options = Pancerz
 ui-armor-no_ship_loaded = Nie wczytano okrętu

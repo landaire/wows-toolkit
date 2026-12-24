@@ -1688,6 +1688,7 @@ ui-armor-zero_mm_plates = Panely 0 mm
 ui-armor-armor_opacity = Průhlednost pancíře
 ui-armor-ballistic_disclaimer = Balistické výsledky jsou založeny na reverzním inženýrství/odhadech fungování simulace
 ui-armor-roll = Náklon
+ui-armor-section = Řez
 ui-armor-reset_plates = Obnovit panely
 ui-armor-armor_options = Pancíř
 ui-armor-no_ship_loaded = Není načtena žádná loď
