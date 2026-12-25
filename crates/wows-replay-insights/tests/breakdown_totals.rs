@@ -3,7 +3,8 @@
 //!
 //! Dealt lines are checked against the server's own `damage` total. Received
 //! lines are checked against the damage every other player's per-victim
-//! breakdown reports dealing to that player.
+//! breakdown reports dealing to that player. Anti-air damage and plane kills
+//! are checked against the server's totals.
 
 use std::path::PathBuf;
 
@@ -47,6 +48,26 @@ fn dealt_breakdown_sums_to_damage_total() {
             assert_eq!(listed, total, "{name}: {} dealt breakdown vs damage total", player["name"]);
         }
     }
+}
+
+#[test]
+fn anti_air_and_plane_kill_breakdowns_sum_to_their_totals() {
+    let mut players_with_flak = 0;
+    for (name, golden) in load_goldens() {
+        for player in golden["players"].as_array().expect("players") {
+            let server = &player["server_results"];
+            let Some(damage) = server["anti_air_damage"].as_u64() else {
+                continue;
+            };
+
+            let who = format!("{name}: {}", player["name"]);
+            assert_eq!(sum_values(&server["anti_air_damage_by_type"]), damage, "{who} anti-air breakdown");
+            let planes = sum_values(&server["planes_killed"]);
+            assert_eq!(sum_values(&server["plane_kill_sources"]), planes, "{who} plane kill sources");
+            players_with_flak += usize::from(damage > 0);
+        }
+    }
+    assert!(players_with_flak > 0, "the goldens hold no anti-air damage");
 }
 
 #[test]

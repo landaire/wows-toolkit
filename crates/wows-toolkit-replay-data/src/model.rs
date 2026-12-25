@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use wows_core::pseudonym;
 use wows_core::pseudonym::NameDisplay;
+use wows_replay_insights::battle_report::ANTI_AIR_DAMAGE_DESCRIPTIONS;
 use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConnectionNote;
 use wows_replay_insights::battle_report::ConsumableResult;
@@ -25,6 +26,7 @@ use wows_replay_insights::battle_report::Hits;
 use wows_replay_insights::battle_report::Kill;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
+use wows_replay_insights::battle_report::PlaneKillSources;
 use wows_replay_insights::battle_report::PotentialDamage;
 use wows_replay_insights::battle_report::RECEIVED_DAMAGE_DESCRIPTIONS;
 use wows_replay_insights::battle_report::ReceivedSupports;
@@ -154,6 +156,22 @@ pub struct PlayerRow {
     pub received_damage_text: Option<String>,
     pub received_damage_by_type: Option<Vec<DamageLine>>,
     pub received_damage_report: Option<Damage>,
+
+    /// Damage the ship's own anti-air dealt to aircraft.
+    pub anti_air_damage: Option<u64>,
+    pub anti_air_damage_text: Option<String>,
+    /// By aircraft kind. `None` when nothing was dealt or the results do not split it.
+    pub anti_air_damage_breakdown: Option<Vec<BreakdownRow>>,
+
+    /// Aircraft shot down by the ship or by the player's own aircraft.
+    pub planes_killed: Option<u64>,
+    /// `None` when none was shot down.
+    pub planes_killed_by_kind: Option<Vec<BreakdownRow>>,
+    /// What shot them down. `None` when the ship's anti-air shot down every one.
+    pub planes_killed_by_source: Option<Vec<BreakdownRow>>,
+
+    /// What passed between this player and each other one: damage dealt and
+    /// taken, spotting, and aircraft hit and shot down.
     pub damage_interactions: Option<HashMap<AccountId, DamageInteraction>>,
 
     pub fires: Option<u64>,
@@ -874,6 +892,26 @@ impl PlayerRow {
             np.potential_damage_breakdown().map(|split| breakdown::damage_rows(&split, None));
         let potential_damage_report = server.map(|sr| sr.potential_damage_details.clone());
 
+        let anti_air_damage = server.and_then(|sr| sr.anti_air_damage);
+        let anti_air_damage_text = anti_air_damage.map(separate_number);
+        let anti_air_damage_breakdown = server
+            .map(|sr| {
+                breakdown_rows(&ANTI_AIR_DAMAGE_DESCRIPTIONS, |key| {
+                    sr.anti_air_damage_by_type.get(key).copied().unwrap_or(0)
+                })
+            })
+            .filter(|lines| !lines.is_empty());
+
+        let planes = server.and_then(|sr| sr.planes_killed);
+        let planes_killed = planes.map(|planes| planes.total());
+        let planes_killed_by_kind =
+            planes.map(|planes| breakdown::counted_rows(&planes.by_kind(), None)).filter(|lines| !lines.is_empty());
+        let planes_killed_by_source =
+            server.and_then(|sr| sr.plane_kill_sources).filter(|sources| sources.aircraft > 0).map(|sources| {
+                let PlaneKillSources { anti_air, aircraft } = sources;
+                breakdown::counted_rows(&[("Anti-Air", anti_air), ("Own Aircraft", aircraft)], None)
+            });
+
         let time_lived_secs = np.time_lived_secs;
         let time_lived_text = time_lived_secs.map(|secs| format!("{}:{:02}", secs / 60, secs % 60));
 
@@ -955,6 +993,12 @@ impl PlayerRow {
             received_damage_text,
             received_damage_by_type,
             received_damage_report,
+            anti_air_damage,
+            anti_air_damage_text,
+            anti_air_damage_breakdown,
+            planes_killed,
+            planes_killed_by_kind,
+            planes_killed_by_source,
             damage_interactions,
             fires,
             floods,

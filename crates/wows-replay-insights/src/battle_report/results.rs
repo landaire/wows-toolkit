@@ -234,6 +234,28 @@ pub static RECEIVED_DAMAGE_DESCRIPTIONS: [(&str, &str); 34] = [
 pub static POTENTIAL_DAMAGE_DESCRIPTIONS: [(&str, &str); 4] =
     [("agro_art", "Artillery"), ("agro_tpd", "Torpedo"), ("agro_air", "Planes"), ("agro_dbomb", "Depth Charge")];
 
+/// The key [`ANTI_AIR_DAMAGE_DESCRIPTIONS`] lists damage to aircraft the results name no kind for
+/// under. Not a results key.
+pub const ANTI_AIR_DAMAGE_OTHER: &str = "damage_other_planes";
+
+/// A ship's anti-air damage by the kind of aircraft hit, continuous damage apart from flak. The
+/// results carry these per enemy only, and their sum with `ANTI_AIR_DAMAGE_OTHER` is
+/// `damage_airdefense`. The `_alt_` keys beside them are left out: they repeat the part dealt to
+/// tactical squadrons. Consumable fighters and scouts have no key of their own.
+pub static ANTI_AIR_DAMAGE_DESCRIPTIONS: [(&str, &str); 11] = [
+    ("damage_fighters_const", "Attack Aircraft"),
+    ("damage_fighters_bubble", "Attack Aircraft (Flak)"),
+    ("damage_bombers_const", "Bombers"),
+    ("damage_bombers_bubble", "Bombers (Flak)"),
+    ("damage_tbombers_const", "Torpedo Bombers"),
+    ("damage_tbombers_bubble", "Torpedo Bombers (Flak)"),
+    ("damage_skipbombers_const", "Skip Bombers"),
+    ("damage_skipbombers_bubble", "Skip Bombers (Flak)"),
+    ("damage_abilityplanes_const", "Consumable Planes"),
+    ("damage_abilityplanes_bubble", "Consumable Planes (Flak)"),
+    (ANTI_AIR_DAMAGE_OTHER, "Other Aircraft"),
+];
+
 /// Weapon group for the recording player's controller damage stats. The
 /// controller reports one entry per weapon variant; these fold the variants
 /// into the groups the results tables also distinguish. Declaration order is
@@ -486,6 +508,12 @@ pub struct DamageInteraction {
     /// Share of this player's total spotting damage. `None` when the results
     /// carry no nonzero total to divide by.
     pub spotting_damage_percentage: Option<f64>,
+    /// Damage this player's ship dealt this enemy's aircraft (`damage_airdefense`). `None` on
+    /// builds whose results do not report it.
+    pub anti_air_damage: Option<u64>,
+    /// This enemy's aircraft the player shot down. `None` on builds whose results do not report
+    /// it.
+    pub planes_killed: Option<u64>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -513,7 +541,7 @@ pub struct ObjectivePoints {
 /// Aircraft a player shot down, by kind, from the server's
 /// `planes_killed_*` keys. Counts every kill credited to the player, by the
 /// ship's own anti-air or by its fighters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlanesKilled {
     /// Carrier attack aircraft, which the server calls `fighters`.
     pub rocket_planes: u64,
@@ -525,6 +553,36 @@ pub struct PlanesKilled {
     /// server's `sfighters`.
     pub consumable_fighters: u64,
     pub scouts: u64,
+}
+
+impl PlanesKilled {
+    pub fn total(&self) -> u64 {
+        self.by_kind().iter().map(|(_, count)| count).sum()
+    }
+
+    /// Each kind's label and count, in the style of the results description tables.
+    pub fn by_kind(&self) -> [(&'static str, u64); 6] {
+        let Self { rocket_planes, bombers, torpedo_bombers, skip_bombers, consumable_fighters, scouts } = *self;
+
+        [
+            ("Attack Aircraft", rocket_planes),
+            ("Bombers", bombers),
+            ("Torpedo Bombers", torpedo_bombers),
+            ("Skip Bombers", skip_bombers),
+            ("Consumable Fighters", consumable_fighters),
+            ("Scouts", scouts),
+        ]
+    }
+}
+
+/// Aircraft a player shot down, by what shot them down. The two add up to
+/// [`PlanesKilled::total`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PlaneKillSources {
+    /// The ship's own anti-air (`planes_killed_by_ship`).
+    pub anti_air: u64,
+    /// The player's own aircraft (`planes_killed_by_plane`).
+    pub aircraft: u64,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -581,6 +639,11 @@ pub struct ServerResults {
     pub objective_points: Option<ObjectivePoints>,
     /// `None` on builds whose results carry no per-kind plane kills.
     pub planes_killed: Option<PlanesKilled>,
-    /// Damage dealt to aircraft (`damage_airdefense`).
+    /// `None` on builds whose results do not say what shot the planes down.
+    pub plane_kill_sources: Option<PlaneKillSources>,
+    /// Damage the ship's anti-air dealt to aircraft (`damage_airdefense`).
     pub anti_air_damage: Option<u64>,
+    /// `anti_air_damage` keyed by the `ANTI_AIR_DAMAGE_DESCRIPTIONS` key, only entries > 0.
+    /// Empty when the resolved object omits the `interactions` key.
+    pub anti_air_damage_by_type: BTreeMap<String, u64>,
 }

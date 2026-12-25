@@ -18,6 +18,7 @@ use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_replays::types::Relation;
 use wows_replays::types::TeamId;
+use wows_toolkit_viewmodel::breakdown;
 use wowsunpack::game_params::skill_grid_data::SkillGridRow;
 use wowsunpack::game_params::skill_grid_data::SkillGridSkill;
 use wowsunpack::game_params::types::CrewSkillName;
@@ -92,6 +93,12 @@ fn base_row(db_id: i64, team_id: i64, relation: Relation, is_self: bool) -> Play
         received_damage_text: None,
         received_damage_by_type: None,
         received_damage_report: None,
+        anti_air_damage: None,
+        anti_air_damage_text: None,
+        anti_air_damage_breakdown: None,
+        planes_killed: None,
+        planes_killed_by_kind: None,
+        planes_killed_by_source: None,
         damage_interactions: None,
         fires: None,
         floods: None,
@@ -341,6 +348,8 @@ fn sample_damage_interactions() -> HashMap<AccountId, DamageInteraction> {
                 damage_dealt_percentage: 56.4,
                 damage_received: 12_000,
                 damage_received_percentage: 38.1,
+                anti_air_damage: Some(12_600),
+                planes_killed: Some(7),
                 ..Default::default()
             },
         ),
@@ -375,6 +384,14 @@ pub fn sample_model() -> ReplayReportModel {
             floods: Some(0),
             citadels: Some(1),
             crits: Some(3),
+            anti_air_damage: Some(12_600),
+            anti_air_damage_text: Some(separate(12_600)),
+            anti_air_damage_breakdown: Some(breakdown::counted_rows(
+                &[("Bombers", 8_200), ("Bombers (Flak)", 3_100), ("Other Aircraft", 1_300)],
+                None,
+            )),
+            planes_killed: Some(7),
+            planes_killed_by_kind: Some(breakdown::counted_rows(&[("Bombers", 5), ("Consumable Fighters", 2)], None)),
             damage_interactions: Some(sample_damage_interactions()),
             ..stat_row(
                 1,

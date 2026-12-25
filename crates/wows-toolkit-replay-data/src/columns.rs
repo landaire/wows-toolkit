@@ -35,10 +35,13 @@ pub enum ReplayColumn {
     Heals,
     DistanceTraveled,
     TimeLived,
+    // Column widths are saved by position, so a new column goes last.
+    PlanesKilled,
+    AntiAirDamage,
 }
 
 impl ReplayColumn {
-    pub const ALL: [ReplayColumn; 17] = [
+    pub const ALL: [ReplayColumn; 19] = [
         ReplayColumn::Name,
         ReplayColumn::ShipName,
         ReplayColumn::Skills,
@@ -56,6 +59,8 @@ impl ReplayColumn {
         ReplayColumn::Heals,
         ReplayColumn::DistanceTraveled,
         ReplayColumn::TimeLived,
+        ReplayColumn::PlanesKilled,
+        ReplayColumn::AntiAirDamage,
     ];
 
     pub fn is_visible(self, settings: &ReplaySettings) -> bool {
@@ -107,6 +112,8 @@ impl ReplayColumn {
             ReplayColumn::Heals => "heals",
             ReplayColumn::DistanceTraveled => "distance_traveled",
             ReplayColumn::TimeLived => "time_lived",
+            ReplayColumn::PlanesKilled => "planes_killed",
+            ReplayColumn::AntiAirDamage => "anti_air_damage",
         }
     }
 
@@ -134,6 +141,8 @@ impl ReplayColumn {
             ReplayColumn::Heals => "ui-replay-column-heals",
             ReplayColumn::DistanceTraveled => "ui-replay-column-distance_traveled",
             ReplayColumn::TimeLived => "ui-replay-column-time_lived",
+            ReplayColumn::PlanesKilled => "stat-planes_shot_down",
+            ReplayColumn::AntiAirDamage => "stat-anti_air_damage",
         }
     }
 
@@ -171,6 +180,8 @@ impl ReplayColumn {
             ReplayColumn::Hits => Some(SortColumn::Hits),
             ReplayColumn::Heals => Some(SortColumn::Heals),
             ReplayColumn::DistanceTraveled => Some(SortColumn::DistanceTraveled),
+            ReplayColumn::PlanesKilled => Some(SortColumn::PlanesKilled),
+            ReplayColumn::AntiAirDamage => Some(SortColumn::AntiAirDamage),
         }
     }
 }
@@ -620,6 +631,33 @@ pub fn cell_value(row: &PlayerRow, col: ReplayColumn, debug: bool) -> CellValue 
             Some(text) => CellValue::plain(text.clone()),
             None => CellValue::plain(DASH),
         },
+        // Not hidden with a row's other stats, as its kills are not.
+        ReplayColumn::PlanesKilled => match row.planes_killed {
+            Some(count) => {
+                let by_source = row.planes_killed_by_source.as_deref().map(breakdown::padded_text);
+                let listed: Vec<String> = row
+                    .planes_killed_by_kind
+                    .as_deref()
+                    .map(breakdown::padded_text)
+                    .into_iter()
+                    .chain(by_source)
+                    .collect();
+                let cell = CellValue::plain(count.to_string());
+                if listed.is_empty() { cell } else { cell.with_hover(listed.join("\n\n")) }
+            }
+            None => CellValue::plain(DASH),
+        },
+        ReplayColumn::AntiAirDamage => match row.anti_air_damage_text.as_ref() {
+            Some(_) if nda_active => CellValue::plain(NDA),
+            Some(text) => {
+                let mut cell = CellValue::plain(text.clone());
+                if let Some(hover) = row.anti_air_damage_breakdown.as_ref() {
+                    cell = cell.with_hover(breakdown::padded_text(hover));
+                }
+                cell
+            }
+            None => CellValue::plain(DASH),
+        },
     }
 }
 
@@ -671,6 +709,7 @@ fn markdown_cell(text: &str) -> String {
 mod tests {
     use wows_replay_insights::personal_rating::PersonalRatingResult;
     use wows_replays::types::Relation;
+    use wows_toolkit_viewmodel::breakdown::BreakdownRow;
     use wowsunpack::rating_scope::RatingScope;
 
     use super::*;
@@ -816,6 +855,38 @@ mod tests {
         assert_eq!(debug_visible.text, "50,000");
     }
 
+    /// Plane kills list their kinds, then what made them. A hidden row keeps its anti-air damage
+    /// back but not its plane kills, and results without either figure read as a dash.
+    #[test]
+    fn plane_kills_and_anti_air_damage_list_their_parts() {
+        let line = |label: &str, value: &str| BreakdownRow { label: label.to_owned(), value: value.to_owned() };
+        let row = PlayerRow {
+            is_test_ship: true,
+            planes_killed: Some(12),
+            planes_killed_by_kind: Some(vec![line("Torpedo Bombers", "2"), line("Consumable Fighters", "10")]),
+            planes_killed_by_source: Some(vec![line("Anti-Air", "6"), line("Own Aircraft", "6")]),
+            anti_air_damage: Some(16_611),
+            anti_air_damage_text: Some("16,611".to_owned()),
+            anti_air_damage_breakdown: Some(vec![line("Torpedo Bombers", "7,574"), line("Other Aircraft", "9,037")]),
+            ..base_row(1, Relation::new(2), false)
+        };
+        let shown = |row: &PlayerRow, col, debug| {
+            let cell = cell_value(row, col, debug);
+            (cell.text, cell.hover)
+        };
+
+        let planes = "Torpedo Bombers     : 2\nConsumable Fighters : 10\n\nAnti-Air     : 6\nOwn Aircraft : 6";
+        assert_eq!(shown(&row, ReplayColumn::PlanesKilled, false), ("12".to_owned(), Some(planes.to_owned())));
+        assert_eq!(shown(&row, ReplayColumn::AntiAirDamage, false), ("NDA".to_owned(), None));
+        let damage = "Torpedo Bombers : 7,574\nOther Aircraft  : 9,037";
+        assert_eq!(shown(&row, ReplayColumn::AntiAirDamage, true), ("16,611".to_owned(), Some(damage.to_owned())));
+
+        let old = base_row(1, Relation::new(1), false);
+        for col in [ReplayColumn::PlanesKilled, ReplayColumn::AntiAirDamage] {
+            assert_eq!(shown(&old, col, false), ("-".to_owned(), None));
+        }
+    }
+
     #[test]
     fn cell_value_actual_damage_missing_is_a_dash_regardless_of_nda() {
         let row = base_row(1, Relation::new(1), false);
@@ -917,6 +988,8 @@ mod tests {
                     ReplayColumn::BaseXp,
                     ReplayColumn::RawXp,
                     ReplayColumn::TimeLived,
+                    ReplayColumn::PlanesKilled,
+                    ReplayColumn::AntiAirDamage,
                 ],
             }
         );

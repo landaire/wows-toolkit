@@ -455,6 +455,9 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 2949,
+        "anti_air_damage_by_type": {
+          "damage_bombers_const": 2949
+        },
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 3201,
@@ -475,6 +478,7 @@
         },
         "damage_interactions": {
           "1001584611": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -507,10 +511,12 @@
             },
             "damage_received_inverse_percentage": 2.8429069356795185,
             "damage_received_percentage": 7.642773110978101,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 2079,
             "damage_dealt_by_type": {
               "ap": null,
@@ -544,10 +550,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -580,10 +588,12 @@
             },
             "damage_received_inverse_percentage": 13.864696734059098,
             "damage_received_percentage": 25.760046232275908,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -616,10 +626,12 @@
             },
             "damage_received_inverse_percentage": 3.863462325210586,
             "damage_received_percentage": 15.202988586406885,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1025031331": {
+            "anti_air_damage": 2949,
             "damage_dealt": 1122,
             "damage_dealt_by_type": {
               "ap": null,
@@ -655,10 +667,12 @@
             },
             "damage_received_inverse_percentage": 18.976961826592593,
             "damage_received_percentage": 51.39419207033911,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -689,6 +703,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 3386,
             "spotting_damage_percentage": 100.0
           }
@@ -720,6 +735,10 @@
           "capture": 1800.0,
           "drop": 0.0,
           "hold": 2400.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -1261,6 +1280,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 130254,
@@ -1281,6 +1301,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 0,
             "damage_dealt": 3703,
             "damage_dealt_by_type": {
               "ap": null,
@@ -1313,10 +1334,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1016956546": {
+            "anti_air_damage": 0,
             "damage_dealt": 2001,
             "damage_dealt_by_type": {
               "ap": null,
@@ -1349,10 +1372,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 23132,
             "damage_dealt_by_type": {
               "ap": null,
@@ -1386,10 +1411,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 710,
             "spotting_damage_percentage": 4.268622617687729
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 84266,
             "damage_dealt_by_type": {
               "ap": null,
@@ -1425,10 +1452,12 @@
             },
             "damage_received_inverse_percentage": 30.436195096595338,
             "damage_received_percentage": 100.0,
+            "planes_killed": 0,
             "spotting_damage": 15923,
             "spotting_damage_percentage": 95.73137738231226
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 17152,
             "damage_dealt_by_type": {
               "ap": null,
@@ -1462,6 +1491,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -1492,6 +1522,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -2005,6 +2039,9 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 940,
+        "anti_air_damage_by_type": {
+          "damage_bombers_const": 940
+        },
         "citadels_dealt": 0,
         "crits_dealt": 2,
         "damage": 12774,
@@ -2026,6 +2063,7 @@
         },
         "damage_interactions": {
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2056,10 +2094,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 2572,
             "damage_dealt_by_type": {
               "ap": 2572,
@@ -2095,10 +2135,12 @@
             },
             "damage_received_inverse_percentage": 28.550230819960433,
             "damage_received_percentage": 53.416276798108065,
+            "planes_killed": 0,
             "spotting_damage": 2079,
             "spotting_damage_percentage": 5.919703872437357
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2129,10 +2171,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1025031331": {
+            "anti_air_damage": 940,
             "damage_dealt": 10202,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2168,10 +2212,12 @@
             },
             "damage_received_inverse_percentage": 2.1491117766752783,
             "damage_received_percentage": 14.49796925607938,
+            "planes_killed": 1,
             "spotting_damage": 26909,
             "spotting_damage_percentage": 76.62015945330296
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2204,10 +2250,12 @@
             },
             "damage_received_inverse_percentage": 0.5924114010529635,
             "damage_received_percentage": 3.1874967867975936,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2241,10 +2289,12 @@
             },
             "damage_received_inverse_percentage": 13.412073490813647,
             "damage_received_percentage": 28.89825715901496,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1075357120": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2275,6 +2325,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 6132,
             "spotting_damage_percentage": 17.46013667425968
           }
@@ -2306,6 +2357,10 @@
           "capture": 2700.0,
           "drop": 0.0,
           "hold": 2400.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 1
         },
         "planes_killed": {
           "bombers": 1,
@@ -2842,6 +2897,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 2,
         "damage": 24883,
@@ -2862,6 +2918,7 @@
         },
         "damage_interactions": {
           "1019877248": {
+            "anti_air_damage": 0,
             "damage_dealt": 4591,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2897,10 +2954,12 @@
             },
             "damage_received_inverse_percentage": 3.238755587993796,
             "damage_received_percentage": 4.700119157950483,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2931,10 +2990,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 12489,
             "spotting_damage_percentage": 44.692957343257945
           },
           "1021211697": {
+            "anti_air_damage": 0,
             "damage_dealt": 8010,
             "damage_dealt_by_type": {
               "ap": null,
@@ -2971,10 +3032,12 @@
             },
             "damage_received_inverse_percentage": 23.75869644818748,
             "damage_received_percentage": 85.90626241228651,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1032805417": {
+            "anti_air_damage": 0,
             "damage_dealt": 4398,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3009,10 +3072,12 @@
             },
             "damage_received_inverse_percentage": 4.40286698315182,
             "damage_received_percentage": 9.393618429763007,
+            "planes_killed": 0,
             "spotting_damage": 967,
             "spotting_damage_percentage": 3.4604924133982253
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 5706,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3046,10 +3111,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 198,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3082,10 +3149,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 1260,
             "spotting_damage_percentage": 4.509018036072145
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 1980,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3118,6 +3187,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 13228,
             "spotting_damage_percentage": 47.337532207271686
           }
@@ -3148,6 +3218,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -3650,6 +3724,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 2,
         "damage": 36392,
@@ -3671,6 +3746,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3704,10 +3780,12 @@
             },
             "damage_received_inverse_percentage": 64.94845360824742,
             "damage_received_percentage": 11.423076923076923,
+            "planes_killed": 0,
             "spotting_damage": 19847,
             "spotting_damage_percentage": 17.08165144721101
           },
           "1001810134": {
+            "anti_air_damage": 0,
             "damage_dealt": 10390,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3743,10 +3821,12 @@
             },
             "damage_received_inverse_percentage": 20.134648504775324,
             "damage_received_percentage": 14.131868131868131,
+            "planes_killed": 0,
             "spotting_damage": 3440,
             "spotting_damage_percentage": 2.9606933530712887
           },
           "1019877248": {
+            "anti_air_damage": 0,
             "damage_dealt": 9028,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3781,10 +3861,12 @@
             },
             "damage_received_inverse_percentage": 47.258461819177086,
             "damage_received_percentage": 56.92307692307692,
+            "planes_killed": 0,
             "spotting_damage": 2838,
             "spotting_damage_percentage": 2.442572016283813
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3815,10 +3897,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3849,10 +3933,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 40923,
             "spotting_damage_percentage": 35.221062234807086
           },
           "1021211697": {
+            "anti_air_damage": 0,
             "damage_dealt": 15043,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3885,10 +3971,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3921,10 +4009,12 @@
             },
             "damage_received_inverse_percentage": 3.4533916659447286,
             "damage_received_percentage": 17.521978021978022,
+            "planes_killed": 0,
             "spotting_damage": 4455,
             "spotting_damage_percentage": 3.8342700255618
           },
           "1041386601": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3955,10 +4045,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 44488,
             "spotting_damage_percentage": 38.28933892192893
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 1931,
             "damage_dealt_by_type": {
               "ap": null,
@@ -3991,6 +4083,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 198,
             "spotting_damage_percentage": 0.17041200113608002
           }
@@ -4022,6 +4115,10 @@
           "capture": 2400.0,
           "drop": 2100.0,
           "hold": 28200.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -4530,6 +4627,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 1,
         "damage": 4967,
@@ -4549,6 +4647,7 @@
         },
         "damage_interactions": {
           "1019877248": {
+            "anti_air_damage": 0,
             "damage_dealt": 1419,
             "damage_dealt_by_type": {
               "ap": null,
@@ -4583,10 +4682,12 @@
             },
             "damage_received_inverse_percentage": 28.072256181005383,
             "damage_received_percentage": 34.37988826815642,
+            "planes_killed": 0,
             "spotting_damage": 3696,
             "spotting_damage_percentage": 100.0
           },
           "1021211697": {
+            "anti_air_damage": 0,
             "damage_dealt": 3548,
             "damage_dealt_by_type": {
               "ap": null,
@@ -4621,10 +4722,12 @@
             },
             "damage_received_inverse_percentage": 11.470157451482974,
             "damage_received_percentage": 35.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -4657,10 +4760,12 @@
             },
             "damage_received_inverse_percentage": 12.542908142249074,
             "damage_received_percentage": 30.620111731843576,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -4691,6 +4796,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -4721,6 +4827,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -5269,6 +5379,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 32908,
@@ -5292,6 +5403,7 @@
         },
         "damage_interactions": {
           "1001584611": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -5324,10 +5436,12 @@
             },
             "damage_received_inverse_percentage": 1.5362292136901747,
             "damage_received_percentage": 3.959240205777602,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -5360,10 +5474,12 @@
             },
             "damage_received_inverse_percentage": 4.99333481448567,
             "damage_received_percentage": 8.893945389790266,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 8585,
             "damage_dealt_by_type": {
               "ap": 7809,
@@ -5399,10 +5515,12 @@
             },
             "damage_received_inverse_percentage": 14.555381887987915,
             "damage_received_percentage": 54.908982983775225,
+            "planes_killed": 0,
             "spotting_damage": 2129,
             "spotting_damage_percentage": 100.0
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 13211,
             "damage_dealt_by_type": {
               "ap": null,
@@ -5438,10 +5556,12 @@
             },
             "damage_received_inverse_percentage": 15.567998318316024,
             "damage_received_percentage": 32.2378314206569,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1041363498": {
+            "anti_air_damage": 0,
             "damage_dealt": 11112,
             "damage_dealt_by_type": {
               "ap": null,
@@ -5475,6 +5595,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -5507,6 +5628,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -6034,6 +6159,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 3,
         "damage": 21922,
@@ -6054,6 +6180,7 @@
         },
         "damage_interactions": {
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 710,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6089,10 +6216,12 @@
             },
             "damage_received_inverse_percentage": 18.450347626893862,
             "damage_received_percentage": 24.420212765957448,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 10360,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6127,10 +6256,12 @@
             },
             "damage_received_inverse_percentage": 24.80765003297428,
             "damage_received_percentage": 48.02127659574468,
+            "planes_killed": 0,
             "spotting_damage": 3189,
             "spotting_damage_percentage": 5.550720601545638
           },
           "1015328880": {
+            "anti_air_damage": 0,
             "damage_dealt": 6154,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6165,10 +6296,12 @@
             },
             "damage_received_inverse_percentage": 28.56855244614455,
             "damage_received_percentage": 7.547872340425532,
+            "planes_killed": 0,
             "spotting_damage": 5148,
             "spotting_damage_percentage": 8.960523567499825
           },
           "1022126193": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6201,10 +6334,12 @@
             },
             "damage_received_inverse_percentage": 2.343452788556646,
             "damage_received_percentage": 4.914893617021276,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6235,10 +6370,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 34049,
             "spotting_damage_percentage": 59.26512567012463
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 3902,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6273,10 +6410,12 @@
             },
             "damage_received_inverse_percentage": 6.771653543307086,
             "damage_received_percentage": 15.095744680851064,
+            "planes_killed": 0,
             "spotting_damage": 6090,
             "spotting_damage_percentage": 10.600153171343035
           },
           "1075357120": {
+            "anti_air_damage": 0,
             "damage_dealt": 796,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6309,6 +6448,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 8976,
             "spotting_damage_percentage": 15.623476989486877
           }
@@ -6339,6 +6479,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -6857,6 +7001,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 2,
         "damage": 146088,
@@ -6876,6 +7021,7 @@
         },
         "damage_interactions": {
           "1022126193": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -6908,10 +7054,12 @@
             },
             "damage_received_inverse_percentage": 3.053589997210175,
             "damage_received_percentage": 0.9885138630038013,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 37313,
             "damage_dealt_by_type": {
               "ap": 37313,
@@ -6946,10 +7094,12 @@
             },
             "damage_received_inverse_percentage": 41.59961816446202,
             "damage_received_percentage": 65.11794021297383,
+            "planes_killed": 0,
             "spotting_damage": 4125,
             "spotting_damage_percentage": 100.0
           },
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 35742,
             "damage_dealt_by_type": {
               "ap": 35742,
@@ -6984,10 +7134,12 @@
             },
             "damage_received_inverse_percentage": 15.401967732839495,
             "damage_received_percentage": 16.592911271849523,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 11355,
             "damage_dealt_by_type": {
               "ap": 11355,
@@ -7024,10 +7176,12 @@
             },
             "damage_received_inverse_percentage": 15.861337512063217,
             "damage_received_percentage": 13.629011732444438,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 12363,
             "damage_dealt_by_type": {
               "ap": 12363,
@@ -7062,10 +7216,12 @@
             },
             "damage_received_inverse_percentage": 10.670484371271773,
             "damage_received_percentage": 3.671622919728405,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1075357120": {
+            "anti_air_damage": 0,
             "damage_dealt": 49315,
             "damage_dealt_by_type": {
               "ap": 49315,
@@ -7098,6 +7254,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -7128,6 +7285,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -7630,6 +7791,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 34246,
@@ -7649,6 +7811,7 @@
         },
         "damage_interactions": {
           "1001584611": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -7682,10 +7845,12 @@
             },
             "damage_received_inverse_percentage": 17.75914751178467,
             "damage_received_percentage": 25.222435450104676,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 14616,
             "damage_dealt_by_type": {
               "ap": 14616,
@@ -7720,10 +7885,12 @@
             },
             "damage_received_inverse_percentage": 30.05665407687181,
             "damage_received_percentage": 29.50213712491277,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 19630,
             "damage_dealt_by_type": {
               "ap": 19630,
@@ -7758,10 +7925,12 @@
             },
             "damage_received_inverse_percentage": 12.102822855584344,
             "damage_received_percentage": 25.16028436845778,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -7794,10 +7963,12 @@
             },
             "damage_received_inverse_percentage": 9.241180639703698,
             "damage_received_percentage": 13.22182484298674,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -7830,10 +8001,12 @@
             },
             "damage_received_inverse_percentage": 5.362278681789082,
             "damage_received_percentage": 6.119155617585485,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -7866,6 +8039,7 @@
             },
             "damage_received_inverse_percentage": 1.6941064185158672,
             "damage_received_percentage": 0.7741625959525471,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -7896,6 +8070,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -8382,6 +8560,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 2,
         "damage": 54620,
@@ -8404,6 +8583,7 @@
         },
         "damage_interactions": {
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 12977,
             "damage_dealt_by_type": {
               "ap": null,
@@ -8440,10 +8620,12 @@
             },
             "damage_received_inverse_percentage": 32.190652252541895,
             "damage_received_percentage": 30.111649937972256,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -8476,10 +8658,12 @@
             },
             "damage_received_inverse_percentage": 41.33600791382722,
             "damage_received_percentage": 56.550505620089474,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1015328880": {
+            "anti_air_damage": 0,
             "damage_dealt": 6265,
             "damage_dealt_by_type": {
               "ap": null,
@@ -8514,10 +8698,12 @@
             },
             "damage_received_inverse_percentage": 71.43144755385545,
             "damage_received_percentage": 13.337844441938273,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022126193": {
+            "anti_air_damage": 0,
             "damage_dealt": 12771,
             "damage_dealt_by_type": {
               "ap": null,
@@ -8551,10 +8737,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 22607,
             "damage_dealt_by_type": {
               "ap": 16275,
@@ -8588,10 +8776,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1075357120": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -8622,6 +8812,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 13818,
             "spotting_damage_percentage": 100.0
           }
@@ -8654,6 +8845,10 @@
           "capture": 3900.0,
           "drop": 300.0,
           "hold": 38400.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -9162,6 +9357,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 90020,
@@ -9182,6 +9378,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 0,
             "damage_dealt": 12481,
             "damage_dealt_by_type": {
               "ap": 12481,
@@ -9214,10 +9411,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1016956546": {
+            "anti_air_damage": 0,
             "damage_dealt": 4495,
             "damage_dealt_by_type": {
               "ap": 4495,
@@ -9250,10 +9449,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 27057,
             "damage_dealt_by_type": {
               "ap": 27057,
@@ -9288,10 +9489,12 @@
             },
             "damage_received_inverse_percentage": 42.67943701454185,
             "damage_received_percentage": 84.627410109432,
+            "planes_killed": 0,
             "spotting_damage": 3761,
             "spotting_damage_percentage": 6.3797665897679465
           },
           "1032805417": {
+            "anti_air_damage": 0,
             "damage_dealt": 1188,
             "damage_dealt_by_type": {
               "ap": null,
@@ -9324,10 +9527,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 967,
             "spotting_damage_percentage": 1.6403175464784912
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 15230,
             "damage_dealt_by_type": {
               "ap": 15230,
@@ -9360,10 +9565,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 27282,
             "spotting_damage_percentage": 46.27832813136111
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 29569,
             "damage_dealt_by_type": {
               "ap": 29569,
@@ -9398,6 +9605,7 @@
             },
             "damage_received_inverse_percentage": 3.7892303081336434,
             "damage_received_percentage": 15.372589890568003,
+            "planes_killed": 0,
             "spotting_damage": 26942,
             "spotting_damage_percentage": 45.701587732392454
           }
@@ -9429,6 +9637,10 @@
           "capture": 3600.0,
           "drop": 0.0,
           "hold": 19200.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -9918,6 +10130,9 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 2366,
+        "anti_air_damage_by_type": {
+          "damage_bombers_const": 2366
+        },
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 39429,
@@ -9940,6 +10155,7 @@
         },
         "damage_interactions": {
           "1019877248": {
+            "anti_air_damage": 0,
             "damage_dealt": 924,
             "damage_dealt_by_type": {
               "ap": null,
@@ -9972,10 +10188,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 1204,
             "damage_dealt_by_type": {
               "ap": null,
@@ -10008,10 +10226,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021211697": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -10045,10 +10265,12 @@
             },
             "damage_received_inverse_percentage": 23.381545221530576,
             "damage_received_percentage": 23.531904700484603,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -10081,10 +10303,12 @@
             },
             "damage_received_inverse_percentage": 22.002512345144243,
             "damage_received_percentage": 37.43804241676033,
+            "planes_killed": 0,
             "spotting_damage": 1824,
             "spotting_damage_percentage": 4.665796945744762
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -10115,10 +10339,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 1260,
             "spotting_damage_percentage": 3.223083416468422
           },
           "1056416878": {
+            "anti_air_damage": 2366,
             "damage_dealt": 37301,
             "damage_dealt_by_type": {
               "ap": 29508,
@@ -10157,6 +10383,7 @@
             },
             "damage_received_inverse_percentage": 30.23106455249975,
             "damage_received_percentage": 39.030052882755065,
+            "planes_killed": 1,
             "spotting_damage": 36009,
             "spotting_damage_percentage": 92.11111963778681
           }
@@ -10189,6 +10416,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 1
         },
         "planes_killed": {
           "bombers": 1,
@@ -10681,6 +10912,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 4,
         "crits_dealt": 1,
         "damage": 190658,
@@ -10700,6 +10932,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 0,
             "damage_dealt": 7366,
             "damage_dealt_by_type": {
               "ap": 7366,
@@ -10732,10 +10965,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1016956546": {
+            "anti_air_damage": 0,
             "damage_dealt": 27751,
             "damage_dealt_by_type": {
               "ap": 27751,
@@ -10771,10 +11006,12 @@
             },
             "damage_received_inverse_percentage": 26.087881366233134,
             "damage_received_percentage": 9.97861310644629,
+            "planes_killed": 0,
             "spotting_damage": 6496,
             "spotting_damage_percentage": 11.13873694679264
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 79313,
             "damage_dealt_by_type": {
               "ap": 79313,
@@ -10809,10 +11046,12 @@
             },
             "damage_received_inverse_percentage": 25.541454465801433,
             "damage_received_percentage": 43.37006299834949,
+            "planes_killed": 0,
             "spotting_damage": 9189,
             "spotting_damage_percentage": 15.756443011711449
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 23075,
             "damage_dealt_by_type": {
               "ap": 23075,
@@ -10847,10 +11086,12 @@
             },
             "damage_received_inverse_percentage": 57.32056298545815,
             "damage_received_percentage": 22.81656089453007,
+            "planes_killed": 0,
             "spotting_damage": 20032,
             "spotting_damage_percentage": 34.349011471390114
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 34425,
             "damage_dealt_by_type": {
               "ap": 34425,
@@ -10887,10 +11128,12 @@
             },
             "damage_received_inverse_percentage": 6.285194490167201,
             "damage_received_percentage": 6.746170118790245,
+            "planes_killed": 0,
             "spotting_damage": 9192,
             "spotting_damage_percentage": 15.761587132838354
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 4455,
             "damage_dealt_by_type": {
               "ap": 4455,
@@ -10923,10 +11166,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 1260,
             "spotting_damage_percentage": 2.1605308733002966
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 14273,
             "damage_dealt_by_type": {
               "ap": 14273,
@@ -10962,6 +11207,7 @@
             },
             "damage_received_inverse_percentage": 20.98277363095323,
             "damage_received_percentage": 17.08859288188391,
+            "planes_killed": 0,
             "spotting_damage": 12150,
             "spotting_damage_percentage": 20.833690563967146
           }
@@ -10992,6 +11238,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -11523,6 +11773,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 2,
         "crits_dealt": 0,
         "damage": 131217,
@@ -11545,6 +11796,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 0,
             "damage_dealt": 24901,
             "damage_dealt_by_type": {
               "ap": 24406,
@@ -11580,10 +11832,12 @@
             },
             "damage_received_inverse_percentage": 35.051546391752574,
             "damage_received_percentage": 1.354107580347337,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1001810134": {
+            "anti_air_damage": 0,
             "damage_dealt": 2820,
             "damage_dealt_by_type": {
               "ap": 2820,
@@ -11619,10 +11873,12 @@
             },
             "damage_received_inverse_percentage": 79.86535149522467,
             "damage_received_percentage": 12.312482651250921,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 20210,
             "damage_dealt_by_type": {
               "ap": 20210,
@@ -11657,10 +11913,12 @@
             },
             "damage_received_inverse_percentage": 24.4660752423197,
             "damage_received_percentage": 43.13592971192025,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 12126,
             "damage_dealt_by_type": {
               "ap": 12126,
@@ -11693,10 +11951,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 17415,
             "spotting_damage_percentage": 77.37936550253266
           },
           "1032805417": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -11730,10 +11990,12 @@
             },
             "damage_received_inverse_percentage": 79.80700611250737,
             "damage_received_percentage": 31.041890440386684,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 31876,
             "damage_dealt_by_type": {
               "ap": 25298,
@@ -11770,10 +12032,12 @@
             },
             "damage_received_inverse_percentage": 1.833362210863727,
             "damage_received_percentage": 2.043230065533014,
+            "planes_killed": 0,
             "spotting_damage": 4596,
             "spotting_damage_percentage": 20.421221007731273
           },
           "1041386601": {
+            "anti_air_damage": 0,
             "damage_dealt": 19435,
             "damage_dealt_by_type": {
               "ap": 19435,
@@ -11806,10 +12070,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 14296,
             "damage_dealt_by_type": {
               "ap": 13108,
@@ -11845,10 +12111,12 @@
             },
             "damage_received_inverse_percentage": 19.174790608265823,
             "damage_received_percentage": 10.112359550561797,
+            "planes_killed": 0,
             "spotting_damage": 495,
             "spotting_damage_percentage": 2.1994134897360706
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 5553,
             "damage_dealt_by_type": {
               "ap": 5553,
@@ -11881,6 +12149,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -11913,6 +12182,10 @@
           "capture": 0.0,
           "drop": 300.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -12410,6 +12683,9 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 266,
+        "anti_air_damage_by_type": {
+          "damage_other_planes": 266
+        },
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 32229,
@@ -12431,6 +12707,7 @@
         },
         "damage_interactions": {
           "1001584611": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12461,10 +12738,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 11175,
             "spotting_damage_percentage": 33.26288843909989
           },
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 1419,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12499,10 +12778,12 @@
             },
             "damage_received_inverse_percentage": 17.67471767873649,
             "damage_received_percentage": 23.392372746130523,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12533,10 +12814,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 4967,
             "spotting_damage_percentage": 14.784498154542208
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12569,10 +12852,12 @@
             },
             "damage_received_inverse_percentage": 1.3197067318373694,
             "damage_received_percentage": 6.318812829104835,
+            "planes_killed": 0,
             "spotting_damage": 1260,
             "spotting_damage_percentage": 3.7504464817240146
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12603,10 +12888,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 6287,
             "spotting_damage_percentage": 18.713537325872128
           },
           "1025031331": {
+            "anti_air_damage": 266,
             "damage_dealt": 25721,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12640,10 +12927,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 6029,
             "spotting_damage_percentage": 17.945588760566732
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12678,10 +12967,12 @@
             },
             "damage_received_inverse_percentage": 6.951278939774692,
             "damage_received_percentage": 38.694750279240466,
+            "planes_killed": 0,
             "spotting_damage": 3878,
             "spotting_damage_percentage": 11.543040838195024
           },
           "1041363498": {
+            "anti_air_damage": 0,
             "damage_dealt": 5089,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12716,10 +13007,12 @@
             },
             "damage_received_inverse_percentage": 100.0,
             "damage_received_percentage": 31.594064145524175,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -12750,6 +13043,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -12781,6 +13075,10 @@
           "capture": 3600.0,
           "drop": 1200.0,
           "hold": 7500.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -13281,6 +13579,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 5,
         "crits_dealt": 1,
         "damage": 104657,
@@ -13303,6 +13602,7 @@
         },
         "damage_interactions": {
           "1001810134": {
+            "anti_air_damage": 0,
             "damage_dealt": 620,
             "damage_dealt_by_type": {
               "ap": 620,
@@ -13335,10 +13635,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1016956546": {
+            "anti_air_damage": 0,
             "damage_dealt": 16293,
             "damage_dealt_by_type": {
               "ap": 16293,
@@ -13374,10 +13676,12 @@
             },
             "damage_received_inverse_percentage": 40.14525343381548,
             "damage_received_percentage": 17.373522178824583,
+            "planes_killed": 0,
             "spotting_damage": 6496,
             "spotting_damage_percentage": 10.649180327868853
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 16600,
             "damage_dealt_by_type": {
               "ap": null,
@@ -13414,10 +13718,12 @@
             },
             "damage_received_inverse_percentage": 7.772712337769017,
             "damage_received_percentage": 14.93273365684302,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 5612,
             "damage_dealt_by_type": {
               "ap": null,
@@ -13450,10 +13756,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 21577,
             "spotting_damage_percentage": 35.37213114754098
           },
           "1032805417": {
+            "anti_air_damage": 0,
             "damage_dealt": 7275,
             "damage_dealt_by_type": {
               "ap": 3717,
@@ -13488,10 +13796,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 10453,
             "damage_dealt_by_type": {
               "ap": 7153,
@@ -13527,10 +13837,12 @@
             },
             "damage_received_inverse_percentage": 35.98934419128476,
             "damage_received_percentage": 43.705369471732354,
+            "planes_killed": 0,
             "spotting_damage": 11557,
             "spotting_damage_percentage": 18.94590163934426
           },
           "1041386601": {
+            "anti_air_damage": 0,
             "damage_dealt": 24343,
             "damage_dealt_by_type": {
               "ap": 21868,
@@ -13564,10 +13876,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 23461,
             "damage_dealt_by_type": {
               "ap": 17930,
@@ -13605,6 +13919,7 @@
             },
             "damage_received_inverse_percentage": 26.033653503075627,
             "damage_received_percentage": 23.988374692600047,
+            "planes_killed": 0,
             "spotting_damage": 21370,
             "spotting_damage_percentage": 35.032786885245905
           }
@@ -13637,6 +13952,10 @@
           "capture": 0.0,
           "drop": 300.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -14132,6 +14451,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 3,
         "crits_dealt": 0,
         "damage": 92344,
@@ -14153,6 +14473,7 @@
         },
         "damage_interactions": {
           "1001584611": {
+            "anti_air_damage": 0,
             "damage_dealt": 28106,
             "damage_dealt_by_type": {
               "ap": 28106,
@@ -14188,10 +14509,12 @@
             },
             "damage_received_inverse_percentage": 64.69359866107759,
             "damage_received_percentage": 46.31119611334608,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -14225,10 +14548,12 @@
             },
             "damage_received_inverse_percentage": 22.93131857091187,
             "damage_received_percentage": 3.1359229703884455,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 3189,
             "damage_dealt_by_type": {
               "ap": 3189,
@@ -14261,10 +14586,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -14297,10 +14624,12 @@
             },
             "damage_received_inverse_percentage": 16.918462563874694,
             "damage_received_percentage": 8.37015542218998,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022126193": {
+            "anti_air_damage": 0,
             "damage_dealt": 20318,
             "damage_dealt_by_type": {
               "ap": 20318,
@@ -14333,10 +14662,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 5804,
             "damage_dealt_by_type": {
               "ap": 3386,
@@ -14373,10 +14704,12 @@
             },
             "damage_received_inverse_percentage": 18.055890652372312,
             "damage_received_percentage": 18.91940908791136,
+            "planes_killed": 0,
             "spotting_damage": 6188,
             "spotting_damage_percentage": 61.474269819193324
           },
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 1693,
             "damage_dealt_by_type": {
               "ap": 1693,
@@ -14413,10 +14746,12 @@
             },
             "damage_received_inverse_percentage": 24.29258404017772,
             "damage_received_percentage": 17.518520961111477,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 33234,
             "damage_dealt_by_type": {
               "ap": 33234,
@@ -14452,6 +14787,7 @@
             },
             "damage_received_inverse_percentage": 9.987865121301013,
             "damage_received_percentage": 5.74479544505265,
+            "planes_killed": 0,
             "spotting_damage": 3878,
             "spotting_damage_percentage": 38.525730180806676
           }
@@ -14483,6 +14819,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -14957,6 +15297,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 5940,
@@ -14976,6 +15317,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15006,10 +15348,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 3703,
             "spotting_damage_percentage": 100.0
           },
           "1016956546": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15043,10 +15387,12 @@
             },
             "damage_received_inverse_percentage": 33.76686519995138,
             "damage_received_percentage": 68.58835874328744,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1032805417": {
+            "anti_air_damage": 0,
             "damage_dealt": 5940,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15081,10 +15427,12 @@
             },
             "damage_received_inverse_percentage": 15.790126904340813,
             "damage_received_percentage": 31.411641256712546,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15115,6 +15463,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -15145,6 +15494,10 @@
           "capture": 0.0,
           "drop": 1800.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -15679,6 +16032,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 0,
@@ -15696,6 +16050,7 @@
         },
         "damage_interactions": {
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15728,10 +16083,12 @@
             },
             "damage_received_inverse_percentage": 14.811343042441147,
             "damage_received_percentage": 43.68593778097464,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15765,10 +16122,12 @@
             },
             "damage_received_inverse_percentage": 23.25979150940692,
             "damage_received_percentage": 54.718126236288434,
+            "planes_killed": 0,
             "spotting_damage": 3386,
             "spotting_damage_percentage": 100.0
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -15801,6 +16160,7 @@
             },
             "damage_received_inverse_percentage": 1.6941064185158672,
             "damage_received_percentage": 1.595935982736918,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -15829,6 +16189,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -16356,6 +16720,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 1,
         "damage": 43698,
@@ -16376,6 +16741,7 @@
         },
         "damage_interactions": {
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -16408,10 +16774,12 @@
             },
             "damage_received_inverse_percentage": 0.7957239882650806,
             "damage_received_percentage": 0.2074667057849681,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1011195825": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -16444,10 +16812,12 @@
             },
             "damage_received_inverse_percentage": 5.306111233238074,
             "damage_received_percentage": 2.0233242872261283,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1015328880": {
+            "anti_air_damage": 0,
             "damage_dealt": 5481,
             "damage_dealt_by_type": {
               "ap": 5481,
@@ -16480,10 +16850,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 5148,
             "spotting_damage_percentage": 12.012880944602603
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -16516,10 +16888,12 @@
             },
             "damage_received_inverse_percentage": 2.336644672659946,
             "damage_received_percentage": 4.668000880161783,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 8379,
             "damage_dealt_by_type": {
               "ap": 8379,
@@ -16555,10 +16929,12 @@
             },
             "damage_received_inverse_percentage": 10.89492977281907,
             "damage_received_percentage": 14.979515282332848,
+            "planes_killed": 0,
             "spotting_damage": 4907,
             "spotting_damage_percentage": 11.450506370467167
           },
           "1058780873": {
+            "anti_air_damage": 0,
             "damage_dealt": 9640,
             "damage_dealt_by_type": {
               "ap": 9409,
@@ -16595,10 +16971,12 @@
             },
             "damage_received_inverse_percentage": 65.75757575757576,
             "damage_received_percentage": 28.876641134989573,
+            "planes_killed": 0,
             "spotting_damage": 24736,
             "spotting_damage_percentage": 57.721566248191536
           },
           "1075357120": {
+            "anti_air_damage": 0,
             "damage_dealt": 20198,
             "damage_dealt_by_type": {
               "ap": 20198,
@@ -16633,6 +17011,7 @@
             },
             "damage_received_inverse_percentage": 100.0,
             "damage_received_percentage": 49.2450517095047,
+            "planes_killed": 0,
             "spotting_damage": 8063,
             "spotting_damage_percentage": 18.815046436738694
           }
@@ -16664,6 +17043,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -17167,6 +17550,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 0,
         "crits_dealt": 0,
         "damage": 70067,
@@ -17187,6 +17571,7 @@
         },
         "damage_interactions": {
           "1001584611": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -17220,10 +17605,12 @@
             },
             "damage_received_inverse_percentage": 13.168117677768054,
             "damage_received_percentage": 13.266403174283969,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1010384123": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -17256,10 +17643,12 @@
             },
             "damage_received_inverse_percentage": 7.957239882650806,
             "damage_received_percentage": 1.531452791807501,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021904849": {
+            "anti_air_damage": 0,
             "damage_dealt": 2655,
             "damage_dealt_by_type": {
               "ap": null,
@@ -17294,10 +17683,12 @@
             },
             "damage_received_inverse_percentage": 32.84714507887136,
             "damage_received_percentage": 22.870468485331312,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1022126193": {
+            "anti_air_damage": 0,
             "damage_dealt": 21182,
             "damage_dealt_by_type": {
               "ap": 4257,
@@ -17336,10 +17727,12 @@
             },
             "damage_received_inverse_percentage": 94.60295721423317,
             "damage_received_percentage": 28.850868983440197,
+            "planes_killed": 0,
             "spotting_damage": 20318,
             "spotting_damage_percentage": 95.69517709118311
           },
           "1022594435": {
+            "anti_air_damage": 0,
             "damage_dealt": 14702,
             "damage_dealt_by_type": {
               "ap": 8514,
@@ -17375,10 +17768,12 @@
             },
             "damage_received_inverse_percentage": 7.486179441722876,
             "damage_received_percentage": 11.039608938115384,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1025031331": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -17411,10 +17806,12 @@
             },
             "damage_received_inverse_percentage": 4.2319211687510006,
             "damage_received_percentage": 4.295028966114673,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1035753883": {
+            "anti_air_damage": 0,
             "damage_dealt": 18241,
             "damage_dealt_by_type": {
               "ap": null,
@@ -17452,10 +17849,12 @@
             },
             "damage_received_inverse_percentage": 22.417038516296092,
             "damage_received_percentage": 18.146168660906962,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1075357120": {
+            "anti_air_damage": 0,
             "damage_dealt": 13287,
             "damage_dealt_by_type": {
               "ap": 13287,
@@ -17488,6 +17887,7 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 914,
             "spotting_damage_percentage": 4.30482290881688
           }
@@ -17519,6 +17919,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,
@@ -18015,6 +18419,9 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 489,
+        "anti_air_damage_by_type": {
+          "damage_other_planes": 489
+        },
         "citadels_dealt": 0,
         "crits_dealt": 1,
         "damage": 41910,
@@ -18035,6 +18442,7 @@
         },
         "damage_interactions": {
           "1000110292": {
+            "anti_air_damage": 489,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18065,10 +18473,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 3,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1001810134": {
+            "anti_air_damage": 0,
             "damage_dealt": 5621,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18102,10 +18512,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 594,
             "spotting_damage_percentage": 2.1099744245524295
           },
           "1016956546": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18136,10 +18548,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 6496,
             "spotting_damage_percentage": 23.074737141233303
           },
           "1019877248": {
+            "anti_air_damage": 0,
             "damage_dealt": 2838,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18174,10 +18588,12 @@
             },
             "damage_received_inverse_percentage": 17.799470851199708,
             "damage_received_percentage": 8.043370712401057,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 4472,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18212,10 +18628,12 @@
             },
             "damage_received_inverse_percentage": 8.46270740923279,
             "damage_received_percentage": 25.48441622691293,
+            "planes_killed": 0,
             "spotting_damage": 9189,
             "spotting_damage_percentage": 32.64066496163683
           },
           "1021043409": {
+            "anti_air_damage": 0,
             "damage_dealt": 710,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18248,10 +18666,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 5960,
             "spotting_damage_percentage": 21.170787155441886
           },
           "1021211697": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18285,10 +18705,12 @@
             },
             "damage_received_inverse_percentage": 41.38960087879898,
             "damage_received_percentage": 46.60084102902375,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1037908366": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18319,10 +18741,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 4455,
             "spotting_damage_percentage": 15.82480818414322
           },
           "1041386601": {
+            "anti_air_damage": 0,
             "damage_dealt": 710,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18355,10 +18779,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 27559,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18395,6 +18821,7 @@
             },
             "damage_received_inverse_percentage": 22.06050620165683,
             "damage_received_percentage": 19.87137203166227,
+            "planes_killed": 0,
             "spotting_damage": 1458,
             "spotting_damage_percentage": 5.179028132992328
           }
@@ -18426,6 +18853,10 @@
           "capture": 2400.0,
           "drop": 0.0,
           "hold": 28200.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 3
         },
         "planes_killed": {
           "bombers": 0,
@@ -18903,6 +19334,7 @@
       "ribbons": [],
       "server_results": {
         "anti_air_damage": 0,
+        "anti_air_damage_by_type": {},
         "citadels_dealt": 3,
         "crits_dealt": 0,
         "damage": 46998,
@@ -18922,6 +19354,7 @@
         },
         "damage_interactions": {
           "1019877248": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18954,10 +19387,12 @@
             },
             "damage_received_inverse_percentage": 3.631055560624031,
             "damage_received_percentage": 0.952198669792813,
+            "planes_killed": 0,
             "spotting_damage": 1716,
             "spotting_damage_percentage": 24.186046511627907
           },
           "1020584259": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -18990,10 +19425,12 @@
             },
             "damage_received_inverse_percentage": 33.75705054487706,
             "damage_received_percentage": 58.99205703622182,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1021211697": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -19024,10 +19461,12 @@
             "damage_received_by_type_full": {},
             "damage_received_inverse_percentage": 0.0,
             "damage_received_percentage": 0.0,
+            "planes_killed": 0,
             "spotting_damage": 5379,
             "spotting_damage_percentage": 75.81395348837209
           },
           "1047365996": {
+            "anti_air_damage": 0,
             "damage_dealt": 46998,
             "damage_dealt_by_type": {
               "ap": 46998,
@@ -19062,10 +19501,12 @@
             },
             "damage_received_inverse_percentage": 46.22179504782827,
             "damage_received_percentage": 24.161443131250298,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           },
           "1056416878": {
+            "anti_air_damage": 0,
             "damage_dealt": 0,
             "damage_dealt_by_type": {
               "ap": null,
@@ -19098,6 +19539,7 @@
             },
             "damage_received_inverse_percentage": 18.96327800533775,
             "damage_received_percentage": 15.894301162735058,
+            "planes_killed": 0,
             "spotting_damage": 0,
             "spotting_damage_percentage": null
           }
@@ -19128,6 +19570,10 @@
           "capture": 0.0,
           "drop": 0.0,
           "hold": 0.0
+        },
+        "plane_kill_sources": {
+          "aircraft": 0,
+          "anti_air": 0
         },
         "planes_killed": {
           "bombers": 0,

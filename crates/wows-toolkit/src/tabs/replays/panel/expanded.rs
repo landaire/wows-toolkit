@@ -316,6 +316,8 @@ pub fn has_column_detail(
             row.spotting_damage_breakdown.is_some() || !spotting_target_rows(row, rows).is_empty()
         }
         ReplayColumn::Kills => !row.frags.is_empty(),
+        ReplayColumn::AntiAirDamage => hidden || !anti_air_parts(row, rows).is_empty(),
+        ReplayColumn::PlanesKilled => !plane_kill_parts(row, rows).is_empty(),
         _ => false,
     }
 }
@@ -369,6 +371,9 @@ pub fn ColumnDetail(
             ReplayColumn::Hits => row.hits_breakdown.as_deref().map(breakdown_grid),
             ReplayColumn::SpottingDamage => spotting_section(&row, &rows),
             ReplayColumn::Kills => kills_section(&row, &rows),
+            ReplayColumn::AntiAirDamage if hidden => Some(nda_text()),
+            ReplayColumn::AntiAirDamage => breakdown_section(&anti_air_parts(&row, &rows)),
+            ReplayColumn::PlanesKilled => breakdown_section(&plane_kill_parts(&row, &rows)),
             _ => None,
         }
         .map(|content| {
@@ -1389,6 +1394,68 @@ fn spotting_target_rows(row: &PlayerRow, rows: &[PlayerRow]) -> Vec<BreakdownRow
             Some(BreakdownRow { label: other.ship_name.clone(), value })
         })
         .collect()
+}
+
+/// AntiAirDamage: the damage by aircraft kind, then by the ship the aircraft came from. Empty
+/// parts are left out. The caller applies the NDA gate.
+fn anti_air_parts(row: &PlayerRow, rows: &[PlayerRow]) -> Vec<Vec<BreakdownRow>> {
+    let by_kind = row.anti_air_damage_breakdown.clone();
+    let by_ship = aircraft_owner_rows(row, rows, row.anti_air_damage, |interaction| interaction.anti_air_damage);
+
+    by_kind.into_iter().chain([by_ship]).filter(|part| !part.is_empty()).collect()
+}
+
+/// PlanesKilled: the aircraft by kind, by what shot them down, then by the ship they came from.
+/// Empty parts are left out.
+fn plane_kill_parts(row: &PlayerRow, rows: &[PlayerRow]) -> Vec<Vec<BreakdownRow>> {
+    let by_kind = row.planes_killed_by_kind.clone();
+    let by_source = row.planes_killed_by_source.clone();
+    let by_ship = aircraft_owner_rows(row, rows, row.planes_killed, |interaction| interaction.planes_killed);
+
+    by_kind.into_iter().chain(by_source).chain([by_ship]).filter(|part| !part.is_empty()).collect()
+}
+
+/// One line per ship whose aircraft `amount` counts something for, largest first, with its share
+/// of `total`. Players `rows` does not name are skipped.
+fn aircraft_owner_rows(
+    row: &PlayerRow,
+    rows: &[PlayerRow],
+    total: Option<u64>,
+    amount: impl Fn(&DamageInteraction) -> Option<u64>,
+) -> Vec<BreakdownRow> {
+    let (Some(interactions), Some(total)) = (row.damage_interactions.as_ref(), total.filter(|total| *total > 0)) else {
+        return Vec::new();
+    };
+    let mut owners: Vec<(&PlayerRow, u64)> = interactions
+        .iter()
+        .filter_map(|(account_id, interaction)| {
+            let amount = amount(interaction).filter(|amount| *amount > 0)?;
+            Some((rows.iter().find(|other| other.db_id == *account_id)?, amount))
+        })
+        .collect();
+    // The map has no order of its own, so the account settles equal amounts.
+    owners.sort_by_key(|(owner, amount)| (std::cmp::Reverse(*amount), owner.db_id));
+
+    owners
+        .into_iter()
+        .map(|(owner, amount)| {
+            let share = amount as f64 * 100.0 / total as f64;
+            BreakdownRow { label: owner.ship_name.clone(), value: format!("{} ({share:.0}%)", separate_number(amount)) }
+        })
+        .collect()
+}
+
+/// The parts one under another with a rule between them. `None` when there is none.
+fn breakdown_section(parts: &[Vec<BreakdownRow>]) -> Option<AnyView> {
+    let mut drawn = Vec::new();
+    for part in parts {
+        if !drawn.is_empty() {
+            drawn.push(separator());
+        }
+        drawn.push(breakdown_grid(part));
+    }
+
+    (!drawn.is_empty()).then(|| AnyView::new(view! { column(class = "wt-xr-col") {{drawn}} }))
 }
 
 /// Kills: one line per ship the row destroyed, in kill order, with the armament and the time.

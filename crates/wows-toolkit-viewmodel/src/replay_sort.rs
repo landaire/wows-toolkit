@@ -29,6 +29,8 @@ pub enum SortColumn {
     DistanceTraveled,
     PersonalRating,
     MatchContribution,
+    PlanesKilled,
+    AntiAirDamage,
 }
 
 /// Sort order (ascending or descending) with the column being sorted.

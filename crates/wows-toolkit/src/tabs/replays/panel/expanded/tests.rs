@@ -35,12 +35,14 @@ use zgui_image::ImageBytes;
 use super::ColumnDetailProps;
 use super::DamageDirection;
 use super::ShareRows;
+use super::anti_air_parts;
 use super::damage_event_rows;
 use super::damage_interactions;
 use super::group_ribbons;
 use super::has_column_detail;
 use super::interaction_amount;
 use super::interaction_percentage;
+use super::plane_kill_parts;
 use super::reorder_bulge_after_main_caliber;
 use super::share_text;
 use super::shows_damage_shares;
@@ -254,6 +256,49 @@ fn spotting_lines_list_named_victims_by_amount() {
         spotting_target_rows(&row, &[named(3, "High")]),
         vec![BreakdownRow { label: "High".to_string(), value: "4,000".to_string() }]
     );
+}
+
+/// Each figure is split by its own parts, then by the ship the aircraft came from, largest first.
+/// An enemy no row names gets no line, and neither does one whose aircraft were not hit.
+#[test]
+fn anti_air_damage_and_plane_kills_list_the_ships_the_aircraft_came_from() {
+    let hit = |anti_air_damage: u64, planes_killed: u64| DamageInteraction {
+        anti_air_damage: Some(anti_air_damage),
+        planes_killed: Some(planes_killed),
+        ..Default::default()
+    };
+    let line = |label: &str, value: &str| BreakdownRow { label: label.to_owned(), value: value.to_owned() };
+    let mut row = base_row(1, Relation::new(0), true);
+    row.anti_air_damage = Some(8_000);
+    row.anti_air_damage_breakdown = Some(vec![line("Bombers", "8,000")]);
+    row.planes_killed = Some(5);
+    row.planes_killed_by_kind = Some(vec![line("Bombers", "5")]);
+    row.damage_interactions = Some(
+        [
+            (AccountId(2), hit(2_000, 0)),
+            (AccountId(3), hit(6_000, 5)),
+            (AccountId(4), hit(0, 0)),
+            (AccountId(9), hit(1, 1)),
+        ]
+        .into_iter()
+        .collect(),
+    );
+    let named =
+        |id: i64, ship: &str| PlayerRow { ship_name: ship.to_string(), ..base_row(id, Relation::new(2), false) };
+    let rows = [named(2, "Midway"), named(3, "Hakuryu"), named(4, "Yamato")];
+
+    assert_eq!(
+        anti_air_parts(&row, &rows),
+        vec![vec![line("Bombers", "8,000")], vec![line("Hakuryu", "6,000 (75%)"), line("Midway", "2,000 (25%)")]]
+    );
+    assert_eq!(plane_kill_parts(&row, &rows), vec![vec![line("Bombers", "5")], vec![line("Hakuryu", "5 (100%)")]]);
+
+    let idle = PlayerRow { anti_air_damage: Some(0), planes_killed: Some(0), ..base_row(5, Relation::new(1), false) };
+    let detail = |row: &PlayerRow, col| has_column_detail(col, row, &rows, false, Perspectives::Own);
+    for col in [ReplayColumn::AntiAirDamage, ReplayColumn::PlanesKilled] {
+        assert!(detail(&row, col), "{col:?} has parts to show");
+        assert!(!detail(&idle, col), "{col:?} has nothing to split");
+    }
 }
 
 fn open_detail(

@@ -148,6 +148,12 @@ pub fn base_row(db_id: i64, relation: Relation, is_self: bool) -> PlayerRow {
         received_damage_text: None,
         received_damage_by_type: None,
         received_damage_report: None,
+        anti_air_damage: None,
+        anti_air_damage_text: None,
+        anti_air_damage_breakdown: None,
+        planes_killed: None,
+        planes_killed_by_kind: None,
+        planes_killed_by_source: None,
         damage_interactions: None,
         fires: None,
         floods: None,
@@ -272,6 +278,8 @@ pub fn fixture_normalized_battle_report() -> NormalizedBattleReport {
             objective_points: None,
             planes_killed: None,
             anti_air_damage: None,
+            anti_air_damage_by_type: BTreeMap::new(),
+            plane_kill_sources: None,
         }),
         ..base_normalized_player(1, Relation::new(0), true)
     };

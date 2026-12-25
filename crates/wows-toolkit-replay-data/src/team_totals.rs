@@ -104,6 +104,7 @@ pub fn bar_figure(row: &PlayerRow, col: ReplayColumn, debug: bool) -> Option<u64
         ReplayColumn::ActualDamage if !hidden => row.actual_damage,
         ReplayColumn::ReceivedDamage if !hidden => row.received_damage,
         ReplayColumn::PotentialDamage if !hidden => row.potential_damage,
+        ReplayColumn::AntiAirDamage if !hidden => row.anti_air_damage,
         // Shown on every row: it is damage allies dealt on this player's spotting.
         ReplayColumn::SpottingDamage => row.spotting_damage,
         _ => None,

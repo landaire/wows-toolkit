@@ -196,14 +196,7 @@ impl BattleDetails {
             capture_points: results.and_then(|results| results.objective_points).map(|points| {
                 (points.capture + points.hold + points.block + points.drop + points.battle_end).round() as u64
             }),
-            planes_killed: results.and_then(|results| results.planes_killed).map(|planes| {
-                planes.rocket_planes
-                    + planes.bombers
-                    + planes.torpedo_bombers
-                    + planes.skip_bombers
-                    + planes.consumable_fighters
-                    + planes.scouts
-            }),
+            planes_killed: results.and_then(|results| results.planes_killed).map(|planes| planes.total()),
             anti_air_damage: results.and_then(|results| results.anti_air_damage),
             time_lived: player.time_lived_secs.map(Duration::from_secs),
             survived: player.survived,

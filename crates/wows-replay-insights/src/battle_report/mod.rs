@@ -758,6 +758,18 @@ fn extract_planes_killed(pr: &Value) -> Option<PlanesKilled> {
     })
 }
 
+/// Plane kills by what made them. `None` when the results carry neither key.
+fn extract_plane_kill_sources(pr: &Value) -> Option<PlaneKillSources> {
+    let anti_air = get_u64_or_f64(pr, "planes_killed_by_ship");
+    let aircraft = get_u64_or_f64(pr, "planes_killed_by_plane");
+    if anti_air.is_none() && aircraft.is_none() {
+        return None;
+    }
+
+    // As above, a source the build does not report shot nothing down.
+    Some(PlaneKillSources { anti_air: anti_air.unwrap_or(0), aircraft: aircraft.unwrap_or(0) })
+}
+
 /// Purely-JSON per-player numeric extraction. Built for any resolved player
 /// object; individual fields carry their own `Option`-ness (e.g. `damage` is
 /// `None` when the key is absent). `is_air_carrier` selects the relevant-hits
@@ -848,6 +860,10 @@ fn extract_server_results(pr: &Value, is_air_carrier: bool) -> ServerResults {
 
     let spotting_damage = get_u64_or_f64(pr, "scouting_damage");
 
+    let anti_air_damage = get_u64_or_f64(pr, "damage_airdefense");
+    let planes_killed = extract_planes_killed(pr);
+    let mut anti_air_damage_by_type: BTreeMap<String, u64> = BTreeMap::new();
+
     let mut damage_interactions: HashMap<AccountId, DamageInteraction> = HashMap::new();
     let mut fires_dealt = None;
     let mut floods_dealt = None;
@@ -889,7 +905,26 @@ fn extract_server_results(pr: &Value, is_air_carrier: bool) -> ServerResults {
                 .filter(|total| *total > 0 && interaction.spotting_damage > 0)
                 .map(|total| (interaction.spotting_damage as f64 / total as f64) * 100.0);
 
+            // An absent key is zero only on a build whose results report the figure at all.
+            interaction.anti_air_damage =
+                get_u64_or_f64(victim_data, "damage_airdefense").or(anti_air_damage.map(|_| 0));
+            interaction.planes_killed = get_u64_or_f64(victim_data, "planes_killed").or(planes_killed.map(|_| 0));
+            for (key, _) in ANTI_AIR_DAMAGE_DESCRIPTIONS {
+                if let Some(num) = get_u64_or_f64(victim_data, key)
+                    && num > 0
+                {
+                    *anti_air_damage_by_type.entry(key.to_string()).or_default() += num;
+                }
+            }
+
             damage_interactions.insert(victim_id, interaction);
+        }
+
+        let listed: u64 = anti_air_damage_by_type.values().sum();
+        if let Some(rest) = anti_air_damage.and_then(|total| total.checked_sub(listed))
+            && rest > 0
+        {
+            anti_air_damage_by_type.insert(ANTI_AIR_DAMAGE_OTHER.to_string(), rest);
         }
 
         fires_dealt = Some(fires);
@@ -924,8 +959,10 @@ fn extract_server_results(pr: &Value, is_air_carrier: bool) -> ServerResults {
         max_health: get_u64_or_f64(pr, "max_health"),
         torpedoes_spotted: get_u64_or_f64(pr, "tpds_spotted"),
         objective_points: extract_objective_points(pr),
-        planes_killed: extract_planes_killed(pr),
-        anti_air_damage: get_u64_or_f64(pr, "damage_airdefense"),
+        planes_killed,
+        plane_kill_sources: extract_plane_kill_sources(pr),
+        anti_air_damage,
+        anti_air_damage_by_type,
     }
 }
 
@@ -1338,9 +1375,15 @@ fn attribute_received_damage(players: &mut [NormalizedPlayer]) {
         // Sum from per-interaction attacker data so all damage types are
         // counted consistently in both numerator and denominator.
         let total_received: u64 = received_map.values().map(|(dmg, _, _)| *dmg).sum();
+        // An attacker this player did nothing to has no entry in the player's own results.
+        let not_acted_on = DamageInteraction {
+            anti_air_damage: sr.anti_air_damage.map(|_| 0),
+            planes_killed: sr.planes_killed.map(|_| 0),
+            ..DamageInteraction::default()
+        };
 
         for (attacker_id, (received_damage, by_type, by_type_full)) in received_map {
-            let interaction = sr.damage_interactions.entry(attacker_id).or_default();
+            let interaction = sr.damage_interactions.entry(attacker_id).or_insert_with(|| not_acted_on.clone());
             interaction.damage_received = received_damage;
             interaction.damage_received_by_type = by_type;
             interaction.damage_received_by_type_full = by_type_full;
@@ -1471,6 +1514,54 @@ mod tests {
         assert_eq!(spotted_only.damage_dealt, 0);
         assert_eq!(spotted_only.spotting_damage, 2000);
         assert!((spotted_only.spotting_damage_percentage.expect("total present") - 25.0).abs() < 1e-9);
+    }
+
+    /// The kinds add up over the enemies, damage no key accounts for is listed as other, and the
+    /// `_alt_` keys, which repeat part of the others, are not counted again.
+    #[test]
+    fn anti_air_damage_and_plane_kills_are_split_up() {
+        let pr = json!({
+            "damage_airdefense": 16_000u64,
+            "planes_killed_fighters": 3u64,
+            "planes_killed_sfighters": 9u64,
+            "planes_killed_by_ship": 10u64,
+            "planes_killed_by_plane": 2u64,
+            "interactions": {
+                "111": {
+                    "damage_airdefense": 12_000u64,
+                    "damage_fighters_const": 6_000u64,
+                    "damage_fighters_alt_const": 6_000u64,
+                    "damage_bombers_bubble": 1_500u64,
+                    "planes_killed": 12u64
+                },
+                "112": { "damage_airdefense": 4_000u64, "damage_fighters_const": 4_000u64 }
+            }
+        });
+
+        let sr = extract_server_results(&pr, false);
+
+        assert_eq!(sr.anti_air_damage, Some(16_000));
+        assert_eq!(
+            sr.anti_air_damage_by_type,
+            BTreeMap::from([
+                ("damage_fighters_const".to_string(), 10_000),
+                ("damage_bombers_bubble".to_string(), 1_500),
+                (ANTI_AIR_DAMAGE_OTHER.to_string(), 4_500),
+            ])
+        );
+        assert_eq!(sr.planes_killed.map(|planes| planes.total()), Some(12));
+        assert_eq!(sr.plane_kill_sources, Some(PlaneKillSources { anti_air: 10, aircraft: 2 }));
+        let per_enemy = |id: i64| {
+            let interaction = &sr.damage_interactions[&AccountId(id)];
+            (interaction.anti_air_damage, interaction.planes_killed)
+        };
+        assert_eq!((per_enemy(111), per_enemy(112)), ((Some(12_000), Some(12)), (Some(4_000), Some(0))));
+
+        let old = extract_server_results(&json!({ "interactions": { "111": { "fires": 1 } } }), false);
+        assert_eq!((old.anti_air_damage, old.plane_kill_sources), (None, None), "an old build reports neither");
+        assert!(old.anti_air_damage_by_type.is_empty());
+        let interaction = &old.damage_interactions[&AccountId(111)];
+        assert_eq!((interaction.anti_air_damage, interaction.planes_killed), (None, None));
     }
 
     #[test]

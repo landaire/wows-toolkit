@@ -68,6 +68,8 @@ fn sort_key(row: &PlayerRow, column: SortColumn, debug: bool) -> SortKey {
         SortColumn::Heals => SortKey::U64(row.heal_count.map(|c| c as u64)),
         SortColumn::PersonalRating => SortKey::F64(row.personal_rating.as_ref().map(|pr| pr.pr)),
         SortColumn::MatchContribution => SortKey::F64(row.match_contribution.as_ref().map(|mc| mc.mc)),
+        SortColumn::PlanesKilled => SortKey::U64(row.planes_killed),
+        SortColumn::AntiAirDamage => SortKey::U64(if hidden { None } else { row.anti_air_damage }),
     }
 }
 

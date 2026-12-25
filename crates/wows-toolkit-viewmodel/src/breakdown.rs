@@ -28,6 +28,15 @@ pub fn rows<F: Fn(&str) -> u64>(descriptions: &[(&str, &str)], locale: Option<&s
         .collect()
 }
 
+/// The lines of counts already labelled, without the zeroes.
+pub fn counted_rows(counts: &[(&str, u64)], locale: Option<&str>) -> Vec<BreakdownRow> {
+    counts
+        .iter()
+        .filter(|(_, count)| *count > 0)
+        .map(|(label, count)| BreakdownRow { label: (*label).to_owned(), value: separate_number(*count, locale) })
+        .collect()
+}
+
 /// The lines of a per-type damage split, in its own order.
 pub fn damage_rows(split: &DamageBreakdown<'_>, locale: Option<&str>) -> Vec<BreakdownRow> {
     split
