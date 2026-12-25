@@ -67,6 +67,14 @@ use zgui_ui_icons::set::chevron::CHEVRON_RIGHT;
 use crate::icons::AppIconProps;
 use crate::player_name::HoverBody;
 use crate::player_name::PlayerNameProps;
+use crate::shell::tabs::ModifierKey;
+use crate::tabs::replays::panel::expanded::DamageDirection;
+use crate::tabs::replays::panel::expanded::Party;
+use crate::tabs::replays::panel::expanded::SHARE_MODE;
+use crate::tabs::replays::panel::expanded::damage_interactions;
+use crate::tabs::replays::panel::expanded::has_damage_interactions;
+use crate::tabs::replays::panel::expanded::has_spotting_targets;
+use crate::tabs::replays::panel::expanded::spotting_lines;
 use crate::tabs::replays::rating_hover::RatedFigure;
 use crate::tabs::replays::rating_hover::with_rating_hover;
 use crate::tabs::replays::table::RowId;
@@ -85,7 +93,9 @@ pub(super) fn cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
     match col {
         ReplayColumn::Name => name_cell(row, cx),
         ReplayColumn::Skills => skills_cell(row, cx),
-        ReplayColumn::ActualDamage | ReplayColumn::ReceivedDamage => damage_cell(col, row, cx),
+        ReplayColumn::ActualDamage => damage_cell(col, DamageDirection::Dealt, row, cx),
+        ReplayColumn::ReceivedDamage => damage_cell(col, DamageDirection::Received, row, cx),
+        ReplayColumn::SpottingDamage => spotting_cell(row, cx),
         ReplayColumn::PersonalRating | ReplayColumn::MatchContribution => rating_cell(col, row, cx),
         ReplayColumn::Kills => kills_cell(row, cx),
         _ => number_cell(col, row, cx),
@@ -234,11 +244,7 @@ pub(super) fn with_hover(content: AnyView, hover: Option<String>) -> AnyView {
     let Some(hover) = hover else { return content };
 
     let hover = StoredValue::new_local(hover);
-    let lines = move || {
-        hover.with_value(|hover| {
-            hover.lines().map(|line| AnyView::new(view! { text {{line.to_owned()}} })).collect::<Vec<_>>()
-        })
-    };
+    let lines = move || hover.with_value(|hover| text_lines(hover));
     AnyView::new(view! {
         Tooltip {
             TooltipTrigger(class = "wt-pt-trigger") {{content}}
@@ -247,6 +253,10 @@ pub(super) fn with_hover(content: AnyView, hover: Option<String>) -> AnyView {
             }
         }
     })
+}
+
+fn text_lines(text: &str) -> Vec<AnyView> {
+    text.lines().map(|line| AnyView::new(view! { text {{line.to_owned()}} })).collect()
 }
 
 /// The read-only text of a cell: selectable and copyable, cut off with an ellipsis, and a rating
@@ -272,20 +282,27 @@ fn cell_text(cell: &CellValue) -> AnyView {
     })
 }
 
-/// A figure over a faint bar of the row's share of its team's total, where the column has one.
-fn number_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
+/// `col`'s value for `row`, its hover ending in the row's share of its team's total where the
+/// column has one.
+fn shared_value(col: ReplayColumn, row: &TableRow) -> CellValue {
     let mut cell = cell_value(&row.row, col, row.debug, row.perspectives);
-    let share = row.share(col);
-    if let Some(share) = share {
+    if let Some(share) = row.share(col) {
         let line = share.text();
         cell.hover = Some(match cell.hover.take() {
             Some(hover) => format!("{hover}\n{line}"),
             None => line,
         });
     }
-    let hover = cell.hover.clone();
 
-    with_hover(figure_cell(col, row, cx, &cell, None), hover)
+    cell
+}
+
+/// A figure over a faint bar of the row's share of its team's total, where the column has one.
+fn number_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
+    let cell = shared_value(col, row);
+    let content = figure_cell(col, row, cx, &cell, None);
+
+    with_hover(content, cell.hover)
 }
 
 /// The cell box: its colour, the share bar under it, its text and, for a damage figure, the
@@ -334,32 +351,36 @@ fn figure_cell(
     })
 }
 
-/// A damage figure over its team-share bar, with the player's damage split by type under it and
-/// listed with its colour key on hover. The plain figure when there is no split to show.
-fn damage_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
-    let Some(lines) = wows_toolkit_replay_data::damage_mix::shown_lines(&row.row, col, row.debug) else {
+/// A damage figure over its team-share bar, with the player's damage split by type under it. The
+/// hover lists the split with its colour key, then each ship the damage went to or came from. The
+/// plain figure when there is neither to show.
+fn damage_cell(col: ReplayColumn, direction: DamageDirection, row: &TableRow, cx: TableCx) -> AnyView {
+    let split = wows_toolkit_replay_data::damage_mix::shown_lines(&row.row, col, row.debug)
+        .and_then(|lines| Some((DamageMix::of(lines)?, lines.to_vec())));
+    let hidden = row.row.should_hide_stats() && !row.debug;
+    let has_ships = !hidden && has_damage_interactions(&row.row, direction);
+    if split.is_none() && !has_ships {
         return number_cell(col, row, cx);
-    };
-    let Some(mix) = DamageMix::of(lines) else {
-        return number_cell(col, row, cx);
-    };
+    }
 
     let cell = cell_value(&row.row, col, row.debug, row.perspectives);
     let scale = row.scale(col).unwrap_or(TeamScale::FULL);
-    let bar_mix = mix.clone();
-    let bar = AnyView::new(move || cx.shows_damage_bar(col).then(|| damage_mix::stacked_bar(&bar_mix, scale)));
-    let content = figure_cell(col, row, cx, &cell, Some(bar));
-    let shown = StoredValue::new_local((mix, lines.to_vec(), row.share(col).map(|share| share.text())));
+    let bar = split.as_ref().map(|(mix, _)| {
+        let mix = mix.clone();
+        AnyView::new(move || cx.shows_damage_bar(col).then(|| damage_mix::stacked_bar(&mix, scale)))
+    });
+    let content = figure_cell(col, row, cx, &cell, bar);
+    let shown = StoredValue::new_local((
+        has_ships.then(|| Arc::clone(&row.row)),
+        split,
+        row.share(col).map(|share| share.text()),
+    ));
     let explained = move || {
-        shown.with_value(|(mix, lines, share)| {
-            let listing = damage_mix::listing(mix, lines);
-            let share = share.clone();
-            AnyView::new(view! {
-                box(class = "wt-pt-hover") {
-                    {listing}
-                    {share}
-                }
-            })
+        shown.with_value(|(player, split, share)| {
+            let mut summary: Vec<AnyView> = split.iter().map(|(mix, lines)| damage_mix::listing(mix, lines)).collect();
+            summary.extend(share.as_deref().into_iter().flat_map(text_lines));
+            let ships = player.as_ref().and_then(|player| damage_ships(player, direction, cx));
+            ships_hover("damage-hover", summary, ships)
         })
     };
 
@@ -368,6 +389,122 @@ fn damage_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
             TooltipTrigger(class = "wt-pt-trigger") {{content}}
             TooltipContent {{explained()}}
         }
+    })
+}
+
+/// The Spotting Damage figure over its team-share bar, with each ship allies damaged on the
+/// player's spotting listed on hover below the split by type. The plain figure when the results
+/// name no such ship.
+fn spotting_cell(row: &TableRow, cx: TableCx) -> AnyView {
+    let col = ReplayColumn::SpottingDamage;
+    if !has_spotting_targets(&row.row) {
+        return number_cell(col, row, cx);
+    }
+
+    let cell = shared_value(col, row);
+    let content = figure_cell(col, row, cx, &cell, None);
+    let shown = StoredValue::new_local((Arc::clone(&row.row), cell.hover));
+    let explained = move || {
+        shown.with_value(|(player, hover)| {
+            let summary = hover.as_deref().map(text_lines).unwrap_or_default();
+            ships_hover("spotting-hover", summary, spotting_ships(player, cx))
+        })
+    };
+
+    AnyView::new(view! {
+        Tooltip {
+            TooltipTrigger(class = "wt-pt-trigger") {{content}}
+            TooltipContent {{explained()}}
+        }
+    })
+}
+
+/// A figure's `summary`, with the ships behind the figure under a rule.
+fn ships_hover(test_id: &'static str, summary: Vec<AnyView>, ships: Option<AnyView>) -> AnyView {
+    let ruled = (!summary.is_empty()).then(String::new);
+    let ships =
+        ships.map(|ships| AnyView::new(view! { box(class = "wt-pt-ships", attr:data-ruled = ruled) {{ships}} }));
+
+    AnyView::new(view! {
+        box(class = "wt-pt-hover", attr:data-testid = test_id) {
+            {summary}
+            {ships}
+        }
+    })
+}
+
+/// The ships `player` dealt damage to or took it from, with the shares Alt selects and a line that
+/// says how to invert them, or what they are of while inverted. `None` when the table names none.
+fn damage_ships(player: &PlayerRow, direction: DamageDirection, cx: TableCx) -> Option<AnyView> {
+    let lines = cx.rows.with_untracked(|rows| damage_interactions(player, rows, direction));
+    if lines.is_empty() {
+        return None;
+    }
+
+    let inverted = cx.shares_inverted;
+    let columns = ship_columns(lines.iter().map(|line| (&line.other, line.amount)));
+    let shares: Vec<AnyView> = lines
+        .into_iter()
+        .map(|line| AnyView::new(view! { text {{move || format!("{:.0}%", line.shown_share(inverted.get()))}} }))
+        .collect();
+    let hint = move || {
+        if inverted.get() {
+            t!(SHARE_MODE.name_key).into_owned()
+        } else {
+            t!("ui-replay-damage_share-hold", key = ModifierKey::Alt.label()).into_owned()
+        }
+    };
+
+    Some(AnyView::new(view! {
+        box(class = "wt-pt-listing", attr:data-testid = "hover-ships") {
+            {columns}
+            box(class = "wt-pt-listing__column", attr:data-figures = String::new()) {{shares}}
+        }
+        text(class = "wt-pt-ships__hint") {{hint}}
+    }))
+}
+
+/// The ships allies damaged while `player` spotted them, with no share where the results carry no
+/// total to divide by. `None` when the table names none.
+fn spotting_ships(player: &PlayerRow, cx: TableCx) -> Option<AnyView> {
+    let lines = cx.rows.with_untracked(|rows| spotting_lines(player, rows));
+    if lines.is_empty() {
+        return None;
+    }
+
+    let columns = ship_columns(lines.iter().map(|line| (&line.other, line.amount)));
+    let shares: Vec<AnyView> = lines
+        .iter()
+        .map(|line| {
+            let share = line.share.map_or_else(|| "-".to_owned(), |share| format!("{share:.0}%"));
+            AnyView::new(view! { text {{share}} })
+        })
+        .collect();
+
+    Some(AnyView::new(view! {
+        box(class = "wt-pt-listing", attr:data-testid = "hover-ships") {
+            {columns}
+            box(class = "wt-pt-listing__column", attr:data-figures = String::new()) {{shares}}
+        }
+    }))
+}
+
+/// The ship, player and amount columns of a listing of ships. The player tells apart two of the
+/// same ship.
+fn ship_columns<'a>(lines: impl Iterator<Item = (&'a Party, u64)>) -> AnyView {
+    let mut ships = Vec::new();
+    let mut players = Vec::new();
+    let mut amounts = Vec::new();
+    for (party, amount) in lines {
+        ships.push(AnyView::new(view! { text {{party.ship.clone()}} }));
+        players.push(AnyView::new(view! { text(class = "wt-pt-ships__player") {{party.player.clone()}} }));
+        amounts.push(AnyView::new(view! { text {{separate_number(amount)}} }));
+    }
+
+    AnyView::new(view! {
+        box(class = "wt-pt-listing__column") {{ships}}
+        box(class = "wt-pt-listing__column") {{players}}
+        box(class = "wt-pt-listing__column", attr:data-figures = String::new()) {{amounts}}
     })
 }
 

@@ -98,6 +98,27 @@ pub fn transcript(messages: &[ChatMessage]) -> String {
     messages.iter().map(copy_text).collect::<Vec<_>>().join("\n")
 }
 
+/// The log with its senders named as `names` shows them.
+pub fn shown_messages(messages: &Rc<[ChatMessage]>, names: NameDisplay) -> Rc<[ChatMessage]> {
+    match names {
+        NameDisplay::Real => Rc::clone(messages),
+        NameDisplay::Pseudonym => messages
+            .iter()
+            .cloned()
+            .map(|mut message| {
+                message.anonymize();
+                message
+            })
+            .collect(),
+    }
+}
+
+/// Copies the whole log and says so.
+pub fn copy_log(shell: Shell, messages: &[ChatMessage]) {
+    shell.copy_text(transcript(messages));
+    shell.toasts().ok(t!("ui-replay-chat_copied").into_owned());
+}
+
 /// The chat's caption, which folds the chat away to itself and back. The fold is a stored replay
 /// setting, and the folded caption counts the messages it hides.
 #[component]
@@ -131,17 +152,7 @@ pub fn ChatPanel(messages: Rc<[ChatMessage]>, names: NameDisplay, title: String)
     let theme = Signal::derive_local(move || {
         palette_choice(appearance.map_or(ThemeChoice::System, |appearance| appearance.shown_theme()))
     });
-    let shown: Rc<[ChatMessage]> = match names {
-        NameDisplay::Real => Rc::clone(&messages),
-        NameDisplay::Pseudonym => messages
-            .iter()
-            .cloned()
-            .map(|mut message| {
-                message.anonymize();
-                message
-            })
-            .collect(),
-    };
+    let shown = shown_messages(&messages, names);
     let rows: Vec<AnyView> = shown.iter().map(|message| message_row(message, shell, theme)).collect();
     let all = shown;
     let saved = Rc::clone(&messages);
@@ -155,10 +166,7 @@ pub fn ChatPanel(messages: Rc<[ChatMessage]>, names: NameDisplay, title: String)
                     variant = ButtonVariant::Outline,
                     size = ButtonSize::Sm,
                     attr:data-testid = "chat-copy-all",
-                    on:click = move |_| {
-                        shell.copy_text(transcript(&all));
-                        shell.toasts().ok(t!("ui-replay-chat_copied").into_owned());
-                    }
+                    on:click = move |_| copy_log(shell, &all)
                 ) {
                     AppIcon(glyph = wows_toolkit_icons::Glyph::Copy)
                     text {{t!("ui-replay-chat_copy_all").into_owned()}}
@@ -167,7 +175,9 @@ pub fn ChatPanel(messages: Rc<[ChatMessage]>, names: NameDisplay, title: String)
                     variant = ButtonVariant::Outline,
                     size = ButtonSize::Sm,
                     attr:data-testid = "chat-save",
-                    on:click = move |_| save_to_file(shell, transcript(&saved), &title)
+                    on:click = move |_| {
+                        spawn_local(save_to_file(shell, transcript(&saved), &title));
+                    }
                 ) {
                     {t!("ui-replay-chat_save_to_file").into_owned()}
                 }
@@ -230,14 +240,14 @@ fn message_row(message: &ChatMessage, shell: Shell, theme: Signal<landaire_ui::T
     })
 }
 
-/// Asks where to write the log and writes it there.
-fn save_to_file(shell: Shell, transcript: String, title: &str) {
+/// Asks where to write the log, writes it there and says how it went. The dialog opens at once.
+pub fn save_to_file(shell: Shell, transcript: String, title: &str) -> impl Future<Output = ()> + use<> {
     let asked = wows_toolkit_services::dialog::save_file(
         Some(t!("ui-replay-chat_save_title").as_ref()),
         &format!("{title} - Game Chat.txt"),
         None,
     );
-    spawn_local(async move {
+    async move {
         let path = match asked.await {
             Ok(Some(path)) => path,
             Ok(None) => return,
@@ -256,7 +266,7 @@ fn save_to_file(shell: Shell, transcript: String, title: &str) {
                 shell.toasts().failed(t!("ui-replay-chat_save_failed", error = err).into_owned());
             }
         }
-    });
+    }
 }
 
 #[cfg(test)]

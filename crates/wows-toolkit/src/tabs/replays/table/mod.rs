@@ -88,6 +88,7 @@ use crate::services::PlayerAnnotations;
 use crate::services::Services;
 use crate::shell::Appearance;
 use crate::shell::Shell;
+use crate::shell::tabs::ModifierKey;
 use crate::tabs::replays::table::arrangement::Columns;
 use crate::tabs::replays::table::arrangement::column_id;
 use crate::theme::palette_choice;
@@ -279,6 +280,8 @@ struct TableCx {
     annotations: PlayerAnnotations,
     /// How names are shown. Under pseudonyms the nicknames and notes stay hidden as well.
     names: Memo<NameDisplay>,
+    /// Whether the key that inverts the damage shares is down. Never in another window.
+    shares_inverted: Signal<bool, LocalStorage>,
     /// The main window's shell, which hosts the nickname and note dialog. `None` in another
     /// window, which then offers no editing.
     main_shell: Option<Shell>,
@@ -426,6 +429,7 @@ pub fn PlayerTable(
     let theme = Signal::derive_local(move || {
         palette_choice(shell.map_or(ThemeChoice::System, |appearance| appearance.shown_theme()))
     });
+    let main_shell = use_local_context::<Shell>();
     let cx = TableCx {
         expanded,
         noted: NotedCell::new(),
@@ -446,7 +450,10 @@ pub fn PlayerTable(
         expandable: detail.is_some(),
         annotations: services.annotations,
         names: Memo::new(move |_| services.settings.name_display()),
-        main_shell: use_local_context::<Shell>(),
+        shares_inverted: Signal::derive_local(move || {
+            main_shell.is_some_and(|shell| ModifierKey::Alt.is_down(shell.held_modifiers()))
+        }),
+        main_shell,
     };
 
     let layout =

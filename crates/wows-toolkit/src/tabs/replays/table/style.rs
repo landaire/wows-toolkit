@@ -71,6 +71,13 @@ pub const CSS: &str = css!(
     .wt-pt-listing__column[data-figures] { align-items: flex-end; font-variant-numeric: tabular-nums; }
     .wt-pt-listing__key { display: flex; flex-direction: row; align-items: center; gap: 4px; }
     .wt-pt-swatch { width: 8px; height: 8px; flex: none; }
+    .wt-pt-ships { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+    .wt-pt-ships[data-ruled] {
+        margin-top: 4px;
+        padding-top: 4px;
+        border-top: 1px solid var(--lui-color-border);
+    }
+    .wt-pt-ships__player, .wt-pt-ships__hint { color: var(--lui-color-text-dim); }
     .wt-pt-hover {
         display: flex;
         flex-direction: column;

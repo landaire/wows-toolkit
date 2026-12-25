@@ -83,7 +83,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* List disconnect times, reconnect times, and durations in columns on a replay player's connection tooltip
 - *(renderer)* Draw the camera direction as a translucent wedge that tapers from the ship icon's center to a point one icon length out, beneath every ship icon
 - *(toolkit)* Generate a build's game constants from the installed client when GitHub has none for it, with the status bar and a notice saying when it runs and how it went
-- *(toolkit)* Add an "Anonymize player names" listing option that shows generated names and clan tags everywhere the app displays players, while exports keep the real ones
+- *(toolkit)* Add an "Anonymize player names" listing option that shows generated names and clan tags everywhere the app displays players and in exported videos. Result exports keep the real ones
 - *(wows-query)* Add searchable computed quantities for ballistics, torpedoes, underwater weapons, and comparison factors
 - *(wows-query)* Expand battle impact with fixed-range accuracy, ammo, overmatch, secondaries, maneuverability, consumables, funny buttons, and commander talents
 - *(wows-query)* Calculate dispersion with a captain skill from another game-data build
@@ -120,6 +120,8 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Collapse the Replay Inspector's chat to give the table the full width
 - *(toolkit)* Select search pills with the mouse, with Ctrl and Shift for several, and group, negate or delete them from a row of buttons. Click an and or an or to change it, and a bracket to change or dissolve its group
 - *(toolkit)* Pick a search pill's date from a calendar and its ship, player, map or replay group by name, and change its field, relation, operator or class from its menus
+- *(toolkit)* List each ship behind a player's dealt, received and spotting damage on the figure's hover in the Replay Inspector. Hold Alt to see dealt and received damage as a share of the other ship's total
+- *(toolkit)* Save or copy the chat from the Replay Inspector's Actions menu
 - *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
 
 ### Bug Fixes

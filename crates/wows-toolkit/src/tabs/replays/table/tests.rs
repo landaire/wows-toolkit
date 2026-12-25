@@ -15,6 +15,7 @@ use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
 use wows_replay_insights::battle_report::ConnectionEvent;
 use wows_replay_insights::battle_report::ConnectionNote;
+use wows_replay_insights::battle_report::DamageInteraction;
 use wows_replay_insights::battle_report::Kill;
 use wows_replay_insights::match_contribution::FactorScore;
 use wows_replay_insights::match_contribution::MatchContributionComponents;
@@ -64,6 +65,7 @@ use zgui_image::ImageBytes;
 
 use super::*;
 use crate::services::saved_for_test;
+use crate::tabs::replays::panel::expanded::SHARE_MODE;
 use crate::theme::SemanticTokensProps;
 
 /// Rows tall enough to hold the sample's players in one view.
@@ -1343,6 +1345,139 @@ fn a_player_without_kills_keeps_the_plain_kills_hover() {
 
     assert!(window.by_test_id("kills-hover").is_none());
     assert!(window.texts_by_class("wt-pt-hover").is_empty(), "the Kills cell has no hover of its own");
+}
+
+/// Wide enough that every column of the table is on screen.
+const WIDE: WindowSize = WindowSize { width: 2400.0, height: 720.0 };
+
+fn open_wide(model: ReplayReportModel) -> HeadlessWindow {
+    let model = Rc::new(model);
+    let options = HeadlessOptions { desktop: Some(Appearance::Dark), ..HeadlessOptions::new(WIDE) };
+    let mut window = HeadlessWindow::open(options, move || {
+        view! { Harness(scheme = Scheme::Dark, model = Rc::clone(&model), with_detail = false) }
+    })
+    .expect("the table opens headlessly");
+    window.advance(Duration::from_millis(300));
+
+    window
+}
+
+/// The sample battle with the self row's damage split by type, `interactions` as the ships it
+/// traded damage with.
+fn interacting_model(interactions: impl IntoIterator<Item = (i64, DamageInteraction)>) -> ReplayReportModel {
+    let mut model = split_damage(sample_model());
+    let row = model.rows.iter_mut().find(|row| row.is_self).expect("the sample has a self row");
+    row.damage_interactions = Some(interactions.into_iter().map(|(id, other)| (AccountId(id), other)).collect());
+
+    model
+}
+
+#[test]
+fn the_damage_hovers_list_each_ship_by_amount_under_the_split_by_type() {
+    let gearing = DamageInteraction {
+        damage_dealt: 18_000,
+        damage_dealt_percentage: 24.2,
+        damage_received: 12_000,
+        damage_received_percentage: 38.1,
+        ..Default::default()
+    };
+    let yamato = DamageInteraction {
+        damage_dealt: 42_000,
+        damage_dealt_percentage: 56.4,
+        damage_received: 6_500,
+        damage_received_percentage: 20.6,
+        ..Default::default()
+    };
+    let mut window = open_wide(interacting_model([(6, gearing), (5, yamato)]));
+
+    let dealt = plain_hover(&mut window, ReplayColumn::ActualDamage).concat();
+    let ships =
+        ["Fire", "Yamato", "Gearing", "Enemy_Delta", "Enemy_Echo", "42,000", "18,000", "56%", "24%", "Hold Alt"];
+    assert!(reads_in_order(&dealt, &ships), "{dealt}");
+
+    let received = plain_hover(&mut window, ReplayColumn::ReceivedDamage).concat();
+    let ships = ["Fire", "Gearing", "Yamato", "Enemy_Echo", "Enemy_Delta", "12,000", "6,500", "38%", "21%", "Hold Alt"];
+    assert!(reads_in_order(&received, &ships), "{received}");
+}
+
+#[test]
+fn the_spotting_hover_lists_each_spotted_ship_by_amount() {
+    let spotted = |spotting_damage, share| DamageInteraction {
+        spotting_damage,
+        spotting_damage_percentage: Some(share),
+        ..Default::default()
+    };
+    let mut window = open_wide(interacting_model([(6, spotted(3_000, 25.0)), (5, spotted(9_000, 75.0))]));
+
+    let hover = plain_hover(&mut window, ReplayColumn::SpottingDamage).concat();
+    let ships = ["Yamato", "Gearing", "Enemy_Delta", "Enemy_Echo", "9,000", "3,000", "75%", "25%"];
+    assert!(reads_in_order(&hover, &ships), "{hover}");
+    assert!(!hover.contains("Hold Alt"), "a spotting share has no inverse: {hover}");
+}
+
+#[test]
+fn a_hidden_rows_damage_hover_names_no_ship() {
+    let dealt = DamageInteraction { damage_dealt: 42_000, ..Default::default() };
+    let mut model = interacting_model([(5, dealt)]);
+    let row = model.rows.iter_mut().find(|row| row.is_self).expect("the sample has a self row");
+    row.manual_stat_hide_toggle = true;
+    let mut window = open_wide(model);
+
+    plain_hover(&mut window, ReplayColumn::ActualDamage);
+    assert!(window.by_test_id("hover-ships").is_none(), "the ships would show the hidden figure");
+}
+
+#[test]
+fn a_damage_hover_over_a_full_enemy_team_fits_the_window() {
+    let ids = 20..32;
+    let mut model = interacting_model(
+        ids.clone().map(|id| (id, DamageInteraction { damage_dealt: 1_000 * id as u64, ..Default::default() })),
+    );
+    let enemy = model.rows.iter().find(|row| row.db_id.raw() == 5).cloned().expect("the sample has the enemy");
+    model.rows.retain(|row| !row.relation.is_enemy());
+    model.rows.extend(ids.map(|id| PlayerRow {
+        db_id: AccountId(id),
+        display_name: format!("Enemy_With_A_Long_Name_{id}"),
+        ..enemy.clone()
+    }));
+    let mut window = open_wide(model);
+
+    let hover = plain_hover(&mut window, ReplayColumn::ActualDamage).concat();
+    assert_eq!(hover.matches("Enemy_With_A_Long_Name_").count(), 12, "every ship has its line: {hover}");
+    let listed = window.by_test_id("damage-hover").expect("the hover is shown");
+    let listed = window.bounds(listed).expect("the hover has a box");
+    assert!(listed.origin.y.0 >= 0.0 && listed.origin.y.0 + listed.size.height.0 <= WIDE.height, "{listed:?}");
+}
+
+/// Holding Alt over an open damage hover turns each share into the other ship's, until released.
+#[test]
+fn alt_inverts_the_shares_of_an_open_damage_hover() {
+    let yamato = DamageInteraction {
+        damage_dealt: 42_000,
+        damage_dealt_percentage: 56.4,
+        damage_dealt_inverse_percentage: 71.2,
+        ..Default::default()
+    };
+    let mut window = crate::interaction_tests::open_shell(HeadlessOptions::new(WIDE));
+    crate::tabs::replays::panel::tests::seed_next_panel(interacting_model([(5, yamato)]));
+    let request = crate::shell::ReplayRequest::OpenReplay(PathBuf::from("battle.wowsreplay"));
+    crate::interaction_tests::shell().request_replay(request);
+    crate::interaction_tests::settle_in_real_time(&mut window);
+    let ships = |window: &HeadlessWindow| window.texts_by_class("wt-pt-ships").concat();
+
+    plain_hover(&mut window, ReplayColumn::ActualDamage);
+    let own = ships(&window);
+    assert!(own.contains("56%") && !own.contains("71%"), "the share is of the row's own damage: {own}");
+
+    window.hold_key(NamedKey::Alt, Modifiers::ALT);
+    window.advance(Duration::from_millis(100));
+    let inverse = ships(&window);
+    assert!(inverse.contains("71%") && !inverse.contains("56%"), "the share is of the Yamato's: {inverse}");
+    assert!(inverse.contains(&*t!(SHARE_MODE.name_key)), "the hover says what the share is of: {inverse}");
+
+    window.release_key(NamedKey::Alt, Modifiers::NONE);
+    window.advance(Duration::from_millis(100));
+    assert!(ships(&window).contains("56%"), "releasing Alt brings the row's own share back");
 }
 
 /// The hover over `id`'s name, as one text, or `None` when it shows no death.

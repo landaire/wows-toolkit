@@ -6,6 +6,8 @@
 //! Game icons are drawn from the build's files once read, and as their names until then or where
 //! the build has none.
 
+use std::borrow::Borrow;
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,6 +23,7 @@ use wows_replay_insights::battle_report::ReceivedSupports;
 use wows_replay_insights::battle_report::RibbonResult;
 use wows_replay_insights::battle_report::TranslatedModule;
 use wows_replay_insights::fire_chance::analysis::PerShipFireChance;
+use wows_replays::types::AccountId;
 use wows_toolkit_replay_data::columns::NDA;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::damage_mix::DamageLine;
@@ -217,9 +220,20 @@ const CSS: &str = css!(
 
 /// Whether a damage line is damage this row dealt, or damage it received.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DamageDirection {
+pub enum DamageDirection {
     Dealt,
     Received,
+}
+
+impl DamageDirection {
+    /// What `column`'s figure counts, for the columns whose ships' shares Alt inverts.
+    fn of(column: ReplayColumn) -> Option<Self> {
+        match column {
+            ReplayColumn::ActualDamage => Some(Self::Dealt),
+            ReplayColumn::ReceivedDamage => Some(Self::Received),
+            _ => None,
+        }
+    }
 }
 
 /// The rows a table shows, shared by every row's detail.
@@ -236,18 +250,11 @@ pub fn shows_damage_shares(row: &PlayerRow, rows: &[PlayerRow], columns: &[Repla
         return false;
     }
 
-    columns
-        .iter()
-        .filter_map(|column| match column {
-            ReplayColumn::ActualDamage => Some(DamageDirection::Dealt),
-            ReplayColumn::ReceivedDamage => Some(DamageDirection::Received),
-            _ => None,
+    columns.iter().filter_map(|column| DamageDirection::of(*column)).any(|direction| {
+        interactions.iter().any(|(account_id, interaction)| {
+            interaction_amount(interaction, direction) > 0 && rows.iter().any(|other| other.db_id == *account_id)
         })
-        .any(|direction| {
-            interactions.iter().any(|(account_id, interaction)| {
-                interaction_amount(interaction, direction) > 0 && rows.iter().any(|other| other.db_id == *account_id)
-            })
-        })
+    })
 }
 
 /// The damage columns of one panel's open rows whose part lists damage shares.
@@ -1162,12 +1169,16 @@ fn copy_breakdown_button(copied: String, shell: Option<Shell>) -> AnyView {
 /// A player as a share tooltip names them: by player and ship, as two rows can be in the same
 /// ship.
 #[derive(Clone, Debug, PartialEq)]
-struct Party {
-    player: String,
-    ship: String,
+pub struct Party {
+    pub player: String,
+    pub ship: String,
 }
 
 impl Party {
+    fn of(row: &PlayerRow) -> Self {
+        Self { player: row.display_name.clone(), ship: row.ship_name.clone() }
+    }
+
     fn named(&self) -> String {
         format!("{} ({})", self.player, self.ship)
     }
@@ -1175,9 +1186,9 @@ impl Party {
 
 /// One ship this row dealt damage to or took it from.
 #[derive(Clone, Debug, PartialEq)]
-struct InteractionLine {
-    other: Party,
-    amount: u64,
+pub struct InteractionLine {
+    pub other: Party,
+    pub amount: u64,
     /// Percent of this row's total.
     share: f64,
     /// Percent of the other player's total.
@@ -1187,7 +1198,8 @@ struct InteractionLine {
 }
 
 impl InteractionLine {
-    fn shown_share(&self, inverted: bool) -> f64 {
+    /// The share in percent: normally of this row's total, `inverted` of the other player's.
+    pub fn shown_share(&self, inverted: bool) -> f64 {
         if inverted { self.inverse_share } else { self.share }
     }
 
@@ -1214,14 +1226,33 @@ fn interaction_percentage(interaction: &DamageInteraction, direction: DamageDire
     }
 }
 
+fn row_of<R>(rows: &[R], account: AccountId) -> Option<&PlayerRow>
+where
+    R: Borrow<PlayerRow>,
+{
+    rows.iter().map(Borrow::borrow).find(|row| row.db_id == account)
+}
+
+/// Whether `row` dealt any ship damage, or took any from one.
+pub fn has_damage_interactions(row: &PlayerRow, direction: DamageDirection) -> bool {
+    row.damage_interactions
+        .as_ref()
+        .is_some_and(|interactions| interactions.values().any(|other| interaction_amount(other, direction) > 0))
+}
+
 /// One line per ship this row dealt damage to or took it from, largest first, skipping zero
 /// amounts and players `rows` does not name.
-fn damage_interactions(row: &PlayerRow, rows: &[PlayerRow], direction: DamageDirection) -> Vec<InteractionLine> {
+pub fn damage_interactions<R>(row: &PlayerRow, rows: &[R], direction: DamageDirection) -> Vec<InteractionLine>
+where
+    R: Borrow<PlayerRow>,
+{
     let Some(interactions) = row.damage_interactions.as_ref() else {
         return Vec::new();
     };
     let mut entries: Vec<_> = interactions.iter().collect();
-    entries.sort_by_key(|(_, interaction)| std::cmp::Reverse(interaction_amount(interaction, direction)));
+    // The map has no order of its own, so the account settles equal amounts.
+    entries
+        .sort_by_key(|(account_id, interaction)| (Reverse(interaction_amount(interaction, direction)), **account_id));
     entries
         .into_iter()
         .filter_map(|(account_id, interaction)| {
@@ -1229,7 +1260,7 @@ fn damage_interactions(row: &PlayerRow, rows: &[PlayerRow], direction: DamageDir
             if amount == 0 {
                 return None;
             }
-            let other = rows.iter().find(|r| r.db_id == *account_id)?;
+            let other = row_of(rows, *account_id)?;
             let by_type_full = match direction {
                 DamageDirection::Dealt => &interaction.damage_dealt_by_type_full,
                 DamageDirection::Received => &interaction.damage_received_by_type_full,
@@ -1239,7 +1270,7 @@ fn damage_interactions(row: &PlayerRow, rows: &[PlayerRow], direction: DamageDir
             let by_type =
                 DamageLine::from_results(&DAMAGE_DESCRIPTIONS, |key| by_type_full.get(key).copied().unwrap_or(0));
             Some(InteractionLine {
-                other: Party { player: other.display_name.clone(), ship: other.ship_name.clone() },
+                other: Party::of(other),
                 amount,
                 share: interaction_percentage(interaction, direction, false),
                 inverse_share: interaction_percentage(interaction, direction, true),
@@ -1299,7 +1330,7 @@ fn damage_section(
         }
     }
     if has_interactions {
-        let this = Party { player: row.display_name.clone(), ship: row.ship_name.clone() };
+        let this = Party::of(row);
         parts.push(interaction_grid(damage_interactions(row, rows, direction), direction, this, alt_held));
     }
     Some(AnyView::new(view! { column(class = "wt-xr-col") {{parts}} }))
@@ -1374,24 +1405,55 @@ fn spotting_section(row: &PlayerRow, rows: &[PlayerRow]) -> Option<AnyView> {
     Some(AnyView::new(view! { column(class = "wt-xr-col") {{parts}} }))
 }
 
-/// One line per spotted victim, largest first. The share is left off when the results carry no
-/// spotting total to divide by.
-fn spotting_target_rows(row: &PlayerRow, rows: &[PlayerRow]) -> Vec<BreakdownRow> {
+/// One ship allies damaged while this row spotted it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpottingLine {
+    pub other: Party,
+    pub amount: u64,
+    /// Percent of this row's spotting damage. `None` when the results carry no total to divide by.
+    pub share: Option<f64>,
+}
+
+/// Whether allies damaged any ship while `row` spotted it.
+pub fn has_spotting_targets(row: &PlayerRow) -> bool {
+    row.damage_interactions
+        .as_ref()
+        .is_some_and(|interactions| interactions.values().any(|other| other.spotting_damage > 0))
+}
+
+/// One line per spotted victim `rows` names, largest first.
+pub fn spotting_lines<R>(row: &PlayerRow, rows: &[R]) -> Vec<SpottingLine>
+where
+    R: Borrow<PlayerRow>,
+{
     let Some(interactions) = row.damage_interactions.as_ref() else {
         return Vec::new();
     };
     let mut entries: Vec<_> = interactions.iter().filter(|(_, interaction)| interaction.spotting_damage > 0).collect();
-    entries.sort_by_key(|(_, interaction)| std::cmp::Reverse(interaction.spotting_damage));
+    entries.sort_by_key(|(account_id, interaction)| (Reverse(interaction.spotting_damage), **account_id));
     entries
         .into_iter()
         .filter_map(|(account_id, interaction)| {
-            let other = rows.iter().find(|r| r.db_id == *account_id)?;
-            let amount = separate_number(interaction.spotting_damage);
-            let value = match interaction.spotting_damage_percentage {
-                Some(pct) => format!("{amount} ({pct:.0}%)"),
+            Some(SpottingLine {
+                other: Party::of(row_of(rows, *account_id)?),
+                amount: interaction.spotting_damage,
+                share: interaction.spotting_damage_percentage,
+            })
+        })
+        .collect()
+}
+
+/// The spotted victims as the detail lists them, the share left off where there is none.
+fn spotting_target_rows(row: &PlayerRow, rows: &[PlayerRow]) -> Vec<BreakdownRow> {
+    spotting_lines(row, rows)
+        .into_iter()
+        .map(|line| {
+            let amount = separate_number(line.amount);
+            let value = match line.share {
+                Some(share) => format!("{amount} ({share:.0}%)"),
                 None => amount,
             };
-            Some(BreakdownRow { label: other.ship_name.clone(), value })
+            BreakdownRow { label: line.other.ship, value }
         })
         .collect()
 }
@@ -1434,7 +1496,7 @@ fn aircraft_owner_rows(
         })
         .collect();
     // The map has no order of its own, so the account settles equal amounts.
-    owners.sort_by_key(|(owner, amount)| (std::cmp::Reverse(*amount), owner.db_id));
+    owners.sort_by_key(|(owner, amount)| (Reverse(*amount), owner.db_id));
 
     owners
         .into_iter()

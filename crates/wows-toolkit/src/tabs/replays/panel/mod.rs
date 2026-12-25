@@ -1678,8 +1678,21 @@ fn ActionsMenu(header: HeaderCx) -> impl IntoView {
             })
             .collect::<Vec<_>>()
     };
+    let no_chat =
+        Signal::derive_local(move || loaded.with(|loaded| loaded.as_ref().is_none_or(|loaded| loaded.chat.is_none())));
+    let save_chat = UnsyncCallback::new(move |()| {
+        let Some(loaded) = loaded.get_untracked() else { return };
+        let Some(messages) = loaded.chat.as_deref() else { return };
+        let ExportCx { owner, shell } = export.get_value();
+        spawn_in(owner, chat::save_to_file(shell, chat::transcript(messages), &loaded.title));
+    });
+    let Services { game_data, settings, .. } = Services::current();
+    let copy_chat = UnsyncCallback::new(move |()| {
+        let Some(loaded) = loaded.get_untracked() else { return };
+        let Some(messages) = loaded.chat.as_ref() else { return };
+        chat::copy_log(shell, &chat::shown_messages(messages, settings.name_display_untracked()));
+    });
     let load_alt = UnsyncCallback::new(move |()| add_alt());
-    let game_data = Services::current().game_data;
     let open_timeline = UnsyncCallback::new(move |()| side.set(SidePanel::Timeline));
     let no_timeline = Signal::derive_local(move || loaded.with(Option::is_none) || game_data.cache().is_none());
     let in_game_blocked = Signal::derive_local(move || files::in_game_block(shell));
@@ -1758,6 +1771,12 @@ fn ActionsMenu(header: HeaderCx) -> impl IntoView {
                 }
                 MenuSeparator()
                 MenuLabel(class = "wt-rp-menu-heading") {{t!("ui-replay-section_export").into_owned()}}
+                MenuItem(attr:data-testid = "replay-save-chat", disabled = no_chat, on_select = save_chat) {
+                    {t!("ui-replay-export_chat_save").into_owned()}
+                }
+                MenuItem(attr:data-testid = "replay-copy-chat", disabled = no_chat, on_select = copy_chat) {
+                    {t!("ui-replay-export_chat_copy").into_owned()}
+                }
                 {exports}
                 {debug_items}
             }

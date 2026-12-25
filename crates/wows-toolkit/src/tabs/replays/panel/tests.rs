@@ -1258,6 +1258,56 @@ fn open_actions_menu(window: &mut HeadlessWindow) {
     window.advance(Duration::from_millis(300));
 }
 
+/// The Actions menu saves the whole chat to the file picked and copies it, saying so each time.
+#[test]
+fn the_actions_menu_saves_and_copies_the_chat() {
+    let mut model = model_at_expected_values();
+    model.chat = vec![chat_message(), ChatMessage { message: "gg".to_string(), ..chat_message() }];
+    let log = "Ally (Team): push B\nAlly (Team): gg";
+    let seed = loaded(model, true);
+    let file_name = format!("{} - Game Chat.txt", seed.title);
+    let Opened { mut window } = open(Opening { seed: Some(seed), ..Opening::default() });
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let path = dir.path().join("chat.txt");
+
+    open_actions_menu(&mut window);
+    let save = window.by_test_id("replay-save-chat").expect("the menu offers to save the chat");
+    wows_toolkit_services::dialog::take_asked();
+    wows_toolkit_services::dialog::pick_next(path.clone());
+    window.click(save).expect("clickable");
+    crate::interaction_tests::settle_in_real_time(&mut window);
+    assert_eq!(
+        wows_toolkit_services::dialog::take_asked(),
+        [wows_toolkit_services::dialog::Asked::Save { file_name }],
+        "the dialog suggests the battle's name"
+    );
+    assert_eq!(std::fs::read_to_string(&path).expect("the chat is written"), log);
+    let toasts = window.texts_by_class("lui-toasts").concat();
+    let saved = t!("ui-replay-chat_saved", path = path.display().to_string()).into_owned();
+    assert!(toasts.contains(&saved), "{toasts:?}");
+
+    open_actions_menu(&mut window);
+    let copy = window.by_test_id("replay-copy-chat").expect("the menu offers to copy the chat");
+    window.click(copy).expect("clickable");
+    window.advance(Duration::from_millis(300));
+    assert_eq!(window.clipboard_text().as_deref(), Some(log));
+    let toasts = window.texts_by_class("lui-toasts").concat();
+    assert!(toasts.contains(&t!("ui-replay-chat_copied").into_owned()), "{toasts:?}");
+}
+
+/// A replay without chat offers both chat entries turned off.
+#[test]
+fn the_actions_menu_turns_off_its_chat_entries_without_chat() {
+    let Opened { mut window } =
+        open(Opening { seed: Some(loaded(model_at_expected_values(), true)), ..Opening::default() });
+    open_actions_menu(&mut window);
+
+    for id in ["replay-save-chat", "replay-copy-chat"] {
+        let item = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is listed"));
+        assert!(window.a11y(item).is_some_and(|state| state.disabled), "{id} has nothing to act on");
+    }
+}
+
 /// Without a game install the menu offers Open in Game turned off, and says why.
 #[test]
 fn open_in_game_says_why_it_is_off_without_an_install() {
