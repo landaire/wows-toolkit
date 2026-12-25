@@ -452,6 +452,34 @@ impl ReplayWorkspace {
         showing.iter().find(|path| Some(*path) == current.as_ref()).cloned().or_else(|| showing.into_iter().next())
     }
 
+    /// Plays back `path`, carrying the alt perspectives merged in its open inspector tab when one
+    /// is open and preserving any perspectives already baked into an open viewport.
+    pub fn render_path(self, path: PathBuf) {
+        let alts =
+            self.replays.with_untracked(|replays| replays.get(&path).map(|control| control.alts())).unwrap_or_default();
+        if !alts.is_empty() {
+            self.render(RenderRequest { path, alts });
+            return;
+        }
+        let docked = Docked::Renderer(path.clone());
+        if self.renderers.with_untracked(|renderers| renderers.get(&path).is_some_and(|session| session.is_open())) {
+            self.touched.set_value(true);
+            if let Err(err) = self.dock.activate(&docked.panel_id()) {
+                tracing::warn!("replays: the open viewport could not be shown: {err}");
+            }
+            return;
+        }
+        let popped = self.popped.with_value(|popped| {
+            popped.iter().copied().find(|session| session.is_open() && session.path().is_some_and(|p| p == path))
+        });
+        if let Some(session) = popped {
+            self.touched.set_value(true);
+            session.raise();
+            return;
+        }
+        self.render(RenderRequest { path, alts });
+    }
+
     /// Opens a playback viewport on `request`, or brings forward the one already open on its
     /// replay, baked again when the recordings it reads differ.
     pub fn render(self, request: RenderRequest) {

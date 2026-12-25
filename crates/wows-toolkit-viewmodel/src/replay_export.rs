@@ -20,6 +20,7 @@ use wows_replay_insights::battle_report::PlanesKilled;
 use wows_replay_insights::battle_report::PotentialDamage;
 use wows_replay_insights::battle_report::SkillInfo;
 use wows_replay_insights::battle_report::TranslatedBuild;
+use wows_replay_insights::personal_rating::PersonalRatingResult;
 use wows_replays::Rc as ReplayRc;
 use wows_replays::analyzer::battle_controller::BattleResult;
 use wows_replays::analyzer::battle_controller::ChatChannel;
@@ -107,6 +108,19 @@ impl Match {
         };
 
         if is_debug_mode { match_data } else { match_data.stripped() }
+    }
+
+    /// Fills any missing personal ratings from `ratings`. Bots can share an
+    /// account, but no battle type with bots is rated.
+    pub fn populate_personal_ratings(&mut self, ratings: &HashMap<AccountId, &PersonalRatingResult>) {
+        for vehicle in &mut self.vehicles {
+            if vehicle.personal_rating.is_none()
+                && let Some(pr) = ratings.get(&vehicle.player.db_id)
+            {
+                vehicle.personal_rating = Some(pr.pr);
+                vehicle.personal_rating_category = Some(pr.category.name().to_string());
+            }
+        }
     }
 
     /// The same match with everything an ordinary export leaves out: enemy
@@ -885,6 +899,26 @@ mod tests {
             display_order.iter().map(|entity_id| players_by_entity_id[entity_id].ship).collect();
 
         assert_eq!(exported_ships, ["Hindenburg", "Nueva Esparta"]);
+    }
+
+    #[test]
+    fn populate_personal_ratings_fills_missing_ratings_without_overwriting_existing() {
+        let mut rated = vehicle(false, false, true);
+        rated.personal_rating = Some(1200.0);
+        rated.personal_rating_category = Some("Good".to_owned());
+        let mut unrated = vehicle(true, false, false);
+        unrated.player.db_id = AccountId(2);
+        let mut match_data = document(vec![rated, unrated]);
+
+        let late_first = PersonalRatingResult::new(2500.0);
+        let late_second = PersonalRatingResult::new(1800.0);
+        let late = HashMap::from([(AccountId(2), &late_second), (AccountId(1), &late_first)]);
+        match_data.populate_personal_ratings(&late);
+
+        assert_eq!(match_data.vehicles[0].personal_rating, Some(1200.0));
+        assert_eq!(match_data.vehicles[0].personal_rating_category.as_deref(), Some("Good"));
+        assert_eq!(match_data.vehicles[1].personal_rating, Some(1800.0));
+        assert_eq!(match_data.vehicles[1].personal_rating_category.as_deref(), Some(late_second.category.name()));
     }
 
     #[test]

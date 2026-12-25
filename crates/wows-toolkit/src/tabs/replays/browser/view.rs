@@ -304,8 +304,7 @@ pub fn ListingView(listing: Listing, events: BrowserEvents) -> impl IntoView {
         Shown::Scan => AnyView::new(view! { ScanLoading(listing = listing) }),
         Shown::NoInstall => AnyView::new(view! {
             box(class = "wt-listing__state", attr:data-testid = "replay-listing-no-install") {
-                // Not in the catalog, so it is English in every locale.
-                text(class = "wt-listing__state-hint") {"World of Warships directory is not set"}
+                text(class = "wt-listing__state-hint") {{t!("ui-messages-wows_dir_not_set").into_owned()}}
             }
         }),
         Shown::Empty(dir) => AnyView::new(view! {

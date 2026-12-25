@@ -623,13 +623,9 @@ impl ReplayReportModel {
 
     /// Rates any row the parse left unrated, unless the battle is unrated.
     ///
-    /// The parse rates the report itself, which is where these rows and the
-    /// export both take their ratings from; this covers only the case where
-    /// the expected values arrived while a replay was already parsing. It
-    /// reaches the rows, not the export, which was written during that parse
-    /// -- so an export from such a tab carries no ratings until it is
-    /// reopened. Startup loads the table before any replay can be opened, so
-    /// that window is not one a user meets.
+    /// Covers the case where the expected values arrive while a replay is
+    /// already parsing or after it opens; callers writing an export merge
+    /// these ratings into the exported vehicles.
     pub fn populate_personal_ratings(&mut self, pr_data: &PersonalRatingData) {
         let is_win = matches!(self.battle_result, Some(BattleResult::Win(_)));
 

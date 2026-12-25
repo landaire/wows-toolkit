@@ -121,7 +121,6 @@ pub enum Setting {
     ReplayIndex,
     CurrentReplayPath,
     ReplayColumns,
-    ShowEntityId,
     ShowDamageDealtBar,
     ShowDamageReceivedBar,
     ShowNationFlags,
@@ -174,7 +173,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order the drawer lists them.
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 66] = [
         Self::Language,
         Self::DataSharing,
         Self::CodeIntegrity,
@@ -197,7 +196,6 @@ impl Setting {
         Self::ReplayIndex,
         Self::CurrentReplayPath,
         Self::ReplayColumns,
-        Self::ShowEntityId,
         Self::ShowDamageDealtBar,
         Self::ShowDamageReceivedBar,
         Self::ShowNationFlags,
@@ -265,7 +263,6 @@ impl Setting {
             Self::ReplayIndex => SettingsSection::ReplayIndex,
             Self::CurrentReplayPath
             | Self::ReplayColumns
-            | Self::ShowEntityId
             | Self::ShowDamageDealtBar
             | Self::ShowDamageReceivedBar
             | Self::ShowNationFlags
@@ -327,7 +324,6 @@ impl Setting {
             Self::ReplayIndex => t!("ui-settings-index-build"),
             Self::CurrentReplayPath => t!("ui-settings-replay-current_path"),
             Self::ReplayColumns => t!("ui-replay-column-visibility"),
-            Self::ShowEntityId => t!("ui-settings-replay-show_entity_id"),
             Self::ShowDamageDealtBar => t!("ui-settings-replay-show_damage_dealt_bar"),
             Self::ShowDamageReceivedBar => t!("ui-settings-replay-show_damage_received_bar"),
             Self::ShowNationFlags => t!("ui-settings-replay-show_nation_flags"),
@@ -400,7 +396,6 @@ impl Setting {
             Self::ReplayIndex => t!("ui-settings-index-description"),
             Self::CurrentReplayPath => t!("ui-settings-panel-current_path_description"),
             Self::ReplayColumns => t!("ui-settings-replay-column_visibility_description"),
-            Self::ShowEntityId => t!("ui-settings-panel-show_entity_id_description"),
             Self::ShowDamageDealtBar => t!("ui-settings-panel-show_damage_dealt_bar_description"),
             Self::ShowDamageReceivedBar => t!("ui-settings-panel-show_damage_received_bar_description"),
             Self::ShowNationFlags => t!("ui-settings-panel-show_nation_flags_description"),
@@ -565,7 +560,7 @@ mod tests {
 
     #[test]
     fn a_query_reads_descriptions_in_any_case() {
-        assert_eq!(kept("results table"), [Setting::ReplayColumns, Setting::ShowEntityId]);
+        assert_eq!(kept("results table"), [Setting::ReplayColumns]);
         assert_eq!(kept("  VISIBLE COLUMNS "), [Setting::ReplayColumns]);
         assert!(kept("zzz").is_empty());
     }

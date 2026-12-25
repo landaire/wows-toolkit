@@ -23,6 +23,7 @@ mod raw_json;
 pub(crate) mod tests;
 pub mod timeline;
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -203,7 +204,6 @@ const CSS: &str = css!(
         font-weight: 700;
         color: var(--wt-color-warn);
     }
-    .wt-rp-status { font-size: 12px; color: var(--wt-color-text-dim); }
     .wt-rp-chat-toggle[data-selected] { background-color: var(--lui-color-selection); }
     .zui-menu__label.wt-rp-menu-heading { color: var(--wt-color-text-dim); font-weight: 400; }
     .wt-rp-context {
@@ -527,6 +527,11 @@ impl PanelControl {
         })
     }
 
+    /// The other recordings merged into this tab's battle. Untracked.
+    pub fn alts(self) -> Vec<PathBuf> {
+        self.alts.get_untracked()
+    }
+
     /// The held-key mode the panel's open rows offer. Reactive.
     pub fn mode(self) -> Option<ModeHint> {
         self.share_rows.any().then_some(SHARE_MODE)
@@ -597,6 +602,8 @@ pub struct PanelTable {
     pub detail: PlayerDetail,
     /// Shows a row's raw metadata JSON in the side panel.
     pub on_view_raw_json: UnsyncCallback<String>,
+    /// Whose recordings the battle was read from.
+    pub perspectives: Perspectives,
     /// The build the battle was read through.
     pub battle_build: Option<Arc<LoadedGameData>>,
 }
@@ -737,7 +744,6 @@ pub fn ReplayPanel(
     let underway: StoredValue<Option<Underway>> = StoredValue::new(None);
     // Work started from a menu or an effect runs under the panel, so it outlives them.
     let owner = StoredValue::new_local(Owner::current());
-    let export_status: RwSignal<Option<String>, LocalStorage> = RwSignal::new_local(None);
     let debug = Signal::derive_local(move || shell.debug_mode.get());
     let settings = services.settings;
     let names = Memo::new(move |_| settings.name_display());
@@ -935,7 +941,6 @@ pub fn ReplayPanel(
                 side,
                 debug,
                 parsing,
-                export_status,
                 alts,
                 path,
                 events,
@@ -978,7 +983,7 @@ pub fn ReplayPanel(
                     }))
                 });
                 let battle_build = loaded.battle_build.clone();
-                let table_cx = PanelTable { model, debug, detail, on_view_raw_json, battle_build };
+                let table_cx = PanelTable { model, debug, detail, on_view_raw_json, perspectives, battle_build };
                 Some(table.with_value(|table| table(table_cx)))
             };
             let timeline = TimelineSlot { state: control.timeline, path, alts };
@@ -1220,7 +1225,6 @@ struct HeaderCx {
     side: RwSignal<SidePanel, LocalStorage>,
     debug: Signal<bool, LocalStorage>,
     parsing: RwSignal<bool, LocalStorage>,
-    export_status: RwSignal<Option<String>, LocalStorage>,
     alts: RwSignal<Vec<PathBuf>, LocalStorage>,
     path: StoredValue<PathBuf>,
     events: StoredValue<PanelEvents, LocalStorage>,
@@ -1310,7 +1314,7 @@ fn self_is_test_ship(rows: &[PlayerRow]) -> bool {
 /// The outcome on the left; the status, render button, Actions menu and chat toggle on the right.
 #[component]
 fn HeaderRow(header: HeaderCx) -> impl IntoView {
-    let HeaderCx { loaded, side, parsing, export_status, path, alts, events, .. } = header.clone();
+    let HeaderCx { loaded, side, parsing, path, alts, events, .. } = header.clone();
     let on_render = events.with_value(|events| events.on_render);
     let has_results = move || loaded.with(|loaded| loaded.as_ref().is_some_and(|loaded| loaded.raw_results.is_some()));
     let has_chat = move || loaded.with(|loaded| loaded.as_ref().is_some_and(|loaded| loaded.chat.is_some()));
@@ -1340,7 +1344,6 @@ fn HeaderRow(header: HeaderCx) -> impl IntoView {
                 Show(when = move || parsing.get()) {
                     LoadingLine(label = t!("ui-replay-loading").into_owned())
                 }
-                {move || export_status.get().map(|status| AnyView::new(view! { text(class = "wt-rp-status", attr:data-testid = "replay-export-status") {{status}} }))}
                 {on_render.map(|on_render| AnyView::new(view! {
                     Button(
                         variant = ButtonVariant::Outline,
@@ -1379,14 +1382,14 @@ fn HeaderRow(header: HeaderCx) -> impl IntoView {
 #[component]
 fn OutcomeBadge(result: BattleResult) -> impl IntoView {
     let (glyph, label) = match result {
-        BattleResult::Win(_) => (wows_toolkit_icons::Glyph::Trophy, "Victory"),
-        BattleResult::Loss(_) => (wows_toolkit_icons::Glyph::FaceSlightlyFrowning, "Defeat"),
-        BattleResult::Draw => (wows_toolkit_icons::Glyph::Equal, "Draw"),
+        BattleResult::Win(_) => (wows_toolkit_icons::Glyph::Trophy, t!("ui-replay-results-victory")),
+        BattleResult::Loss(_) => (wows_toolkit_icons::Glyph::FaceSlightlyFrowning, t!("ui-replay-results-defeat")),
+        BattleResult::Draw => (wows_toolkit_icons::Glyph::Equal, t!("ui-replay-results-draw")),
     };
     view! {
         row(class = "wt-rp-outcome", attr:data-result = result_name(Some(result)).map(str::to_owned), attr:data-testid = "replay-outcome") {
             AppIcon(glyph = glyph)
-            text {{label}}
+            text {{label.into_owned()}}
         }
     }
 }
@@ -1585,16 +1588,21 @@ pub fn write_export(match_data: &ExportedMatch, path: &Path, format: ReplayExpor
     }
 }
 
-/// Asks where to write the match and writes it. The match is held in its debug form, so an
-/// ordinary export strips a copy.
-fn export_match(
-    loaded: &Loaded,
-    format: ReplayExportFormat,
-    debug: bool,
-    status: RwSignal<Option<String>, LocalStorage>,
-    cx: ExportCx,
-) {
-    let export = if debug { loaded.export.clone() } else { loaded.export.clone().stripped() };
+/// Builds the match to write, merging ratings that arrived after the parse and stripping
+/// debug-only fields outside debug mode.
+fn export_for_write(loaded: &Loaded, debug: bool) -> ExportedMatch {
+    let mut export = loaded.export.clone();
+    loaded.model.with_untracked(|model| {
+        let ratings: HashMap<_, _> =
+            model.rows.iter().filter_map(|row| Some((row.db_id, row.personal_rating.as_ref()?))).collect();
+        export.populate_personal_ratings(&ratings);
+    });
+    if debug { export } else { export.stripped() }
+}
+
+/// Asks where to write the match and writes it.
+fn export_match(loaded: &Loaded, format: ReplayExportFormat, debug: bool, cx: ExportCx) {
+    let export = export_for_write(loaded, debug);
     let asked = wows_toolkit_services::dialog::save_file(
         Some(&t!("ui-replay-export_results_title")),
         &format!("{}.{}", loaded.export_stem, export_extension(format)),
@@ -1610,21 +1618,22 @@ fn export_match(
                 return;
             }
         };
-        let written = short_job(move || write_export(&export, &path, format)).flattened().await;
-        status.set(Some(match written {
-            Ok(()) => t!("ui-replay-results_exported").into_owned(),
+        match short_job(move || write_export(&export, &path, format)).flattened().await {
+            Ok(()) => {
+                shell.toasts().ok(t!("ui-replay-results_exported").into_owned());
+            }
             Err(err) => {
                 tracing::warn!("replay export failed: {err}");
-                err.to_string()
+                shell.toasts().failed(err.to_string());
             }
-        }));
+        }
     });
 }
 
 /// Everything that is not flipped back and forth, in sections.
 #[component]
 fn ActionsMenu(header: HeaderCx) -> impl IntoView {
-    let HeaderCx { loaded, side, debug, export_status, alts, add_alt, export, path, .. } = header;
+    let HeaderCx { loaded, side, debug, alts, add_alt, export, path, .. } = header;
     let shell = export.shell;
     let export = StoredValue::new_local(export);
     let is_test_ship = move || {
@@ -1661,7 +1670,7 @@ fn ActionsMenu(header: HeaderCx) -> impl IntoView {
                         attr:data-testid = format!("replay-export-{}", export_extension(format)),
                         on_select = UnsyncCallback::new(move |()| {
                             if let Some(loaded) = loaded.get_untracked() {
-                                export_match(&loaded, format, debug.get_untracked(), export_status, export.get_value());
+                                export_match(&loaded, format, debug.get_untracked(), export.get_value());
                             }
                         })
                     ) {{export_label(format)}}

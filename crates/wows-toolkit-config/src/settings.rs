@@ -60,7 +60,6 @@ impl AsRef<str> for ReplayExportFormat {
 /// Settings specific to replay parsing and display
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ReplaySettings {
-    pub show_entity_id: bool,
     pub show_observed_damage: bool,
     #[serde(default)]
     pub show_raw_xp: bool,
@@ -131,7 +130,6 @@ pub struct ReplaySettings {
 impl Default for ReplaySettings {
     fn default() -> Self {
         Self {
-            show_entity_id: false,
             show_observed_damage: false,
             show_raw_xp: false,
             show_heals: true,

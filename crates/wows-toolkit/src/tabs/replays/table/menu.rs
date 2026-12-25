@@ -15,6 +15,7 @@ use wows_toolkit_replay_data::columns::name_color_kind;
 use wows_toolkit_replay_data::columns::reset_column_visibility;
 use wows_toolkit_replay_data::columns::row_text;
 use wows_toolkit_replay_data::columns::table_text;
+use wows_toolkit_replay_data::load::Perspectives;
 use wows_toolkit_replay_data::model::PlayerRow;
 use wows_toolkit_viewmodel::player_tracker::annotations::PlayerIdentity;
 use wt_translations::t;
@@ -105,7 +106,8 @@ fn row_menu_items(row: Arc<PlayerRow>, id: RowId, cx: TableCx) -> AnyView {
     let debug = cx.debug.get_untracked();
     let mut items: Vec<AnyView> = vec![heading(&row, cx), AnyView::new(view! { MenuSeparator() })];
 
-    let show_ship_config = (!row.relation.is_enemy() || debug) && row.has_vehicle_entity;
+    let show_ship_config =
+        (!row.relation.is_enemy() || debug || cx.perspectives == Perspectives::Merged) && row.has_vehicle_entity;
     let mut wrote_links = false;
     if show_ship_config {
         let mut added_any = false;
@@ -155,33 +157,48 @@ fn row_menu_items(row: Arc<PlayerRow>, id: RowId, cx: TableCx) -> AnyView {
     if let Some((_, col)) = cx.noted.current().filter(|(noted, _)| *noted == id) {
         let row = Arc::clone(&row);
         items.push(copy_item(t!("ui-replay-context-copy_cell").into_owned(), cx, move || {
-            Some((cell_value(&row, col, cx.debug.get_untracked()).text, copied()))
+            Some((cell_value(&row, col, cx.debug.get_untracked(), cx.perspectives).text, copied()))
         }));
     }
     {
         let row = Arc::clone(&row);
         items.push(copy_item(t!("ui-replay-context-copy_row").into_owned(), cx, move || {
-            Some((row_text(&row, &cx.drawn_columns(), cx.debug.get_untracked()), copied()))
+            Some((row_text(&row, &cx.drawn_columns(), cx.debug.get_untracked(), cx.perspectives), copied()))
         }));
     }
     items.push(copy_item(t!("ui-replay-context-copy_table").into_owned(), cx, move || {
         let text = cx.rows.with_untracked(|rows| {
-            table_text(rows.iter().map(|row| row.row.as_ref()), &cx.drawn_columns(), cx.debug.get_untracked())
+            table_text(
+                rows.iter().map(|row| row.row.as_ref()),
+                &cx.drawn_columns(),
+                cx.debug.get_untracked(),
+                cx.perspectives,
+            )
         });
         Some((text, copied()))
     }));
     {
         let row = Arc::clone(&row);
-        items.push(copy_item("Copy row as Markdown".to_owned(), cx, move || {
+        items.push(copy_item(t!("ui-replay-context-copy_row_markdown").into_owned(), cx, move || {
             Some((
-                markdown_table(std::iter::once(row.as_ref()), &cx.drawn_columns(), cx.debug.get_untracked()),
+                markdown_table(
+                    std::iter::once(row.as_ref()),
+                    &cx.drawn_columns(),
+                    cx.debug.get_untracked(),
+                    cx.perspectives,
+                ),
                 copied(),
             ))
         }));
     }
-    items.push(copy_item("Copy table as Markdown".to_owned(), cx, move || {
+    items.push(copy_item(t!("ui-replay-context-copy_table_markdown").into_owned(), cx, move || {
         let text = cx.rows.with_untracked(|rows| {
-            markdown_table(rows.iter().map(|row| row.row.as_ref()), &cx.drawn_columns(), cx.debug.get_untracked())
+            markdown_table(
+                rows.iter().map(|row| row.row.as_ref()),
+                &cx.drawn_columns(),
+                cx.debug.get_untracked(),
+                cx.perspectives,
+            )
         });
         Some((text, copied()))
     }));

@@ -234,6 +234,13 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Sort the Search tab's Mode column by the mode shown
 - *(toolkit)* Record a search run with the Search button in the history, undo a recalled one with Ctrl+Z, and delete a pill from its menu without selecting it first
 - *(toolkit)* Offer the operator a field was last given when completing a search
+- *(toolkit)* Render a replay from the list with the recordings merged in its open tab, and keep those of a renderer that is already open
+- *(toolkit)* Show enemy captain skills and build links in the replay player table when recordings are merged
+- *(toolkit)* Write a personal rating that arrived after a replay was opened to its export
+- *(toolkit)* Share column changes between open replay tables, and keep the replay list's width between runs
+- *(toolkit)* Report replay and Unpacker exports in a message rather than leaving their text beside the buttons
+- *(toolkit)* Remove the Show Entity ID setting, which did nothing
+- *(toolkit)* Translate more strings that stayed in English
 
 ### Performance
 

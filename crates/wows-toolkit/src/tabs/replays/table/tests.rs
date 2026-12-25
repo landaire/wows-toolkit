@@ -34,6 +34,7 @@ use wows_replays::types::AccountId;
 use wows_replays::types::EntityId;
 use wows_toolkit_config::index::rows::TwitchHistory;
 use wows_toolkit_config::index::rows::TwitchLogin;
+use wows_toolkit_replay_data::columns::StoredArrangement;
 use wows_toolkit_replay_data::damage_mix::DamageKind;
 use wows_toolkit_replay_data::damage_mix::DamageLine;
 use wows_toolkit_replay_data::sample::sample_model;
@@ -658,6 +659,113 @@ fn a_column_filter_or_a_language_change_keeps_the_scroll_and_the_selection() {
     window.press_key(NamedKey::ArrowDown, Modifiers::NONE);
     window.advance(Duration::from_millis(300));
     assert_eq!(selected_rows(selection), only(next), "the keyboard moves on from the row it was on");
+}
+
+#[test]
+fn two_open_tables_share_column_changes_live() {
+    let model = Rc::new(sample_model());
+    let options =
+        HeadlessOptions { drawing: Drawing::Recorded, desktop: Some(Appearance::Dark), ..HeadlessOptions::new(SIZE) };
+    let mut window = HeadlessWindow::open(options, move || {
+        let services = Services::provide(None);
+        provide_local_context(SharedColumns::new(services));
+        provide_local_context(crate::shell::Appearance {
+            theme: RwSignal::new_local(ThemeChoice::Dark),
+            theme_preview: RwSignal::new_local(None),
+            zoom: RwSignal::new_local(ZoomFactor::DEFAULT),
+            motion: RwSignal::new_local(MotionPreference::Full),
+        });
+        let first = Signal::stored_local(Rc::clone(&model));
+        let second = Signal::stored_local(Rc::clone(&model));
+        let debug = Signal::stored_local(false);
+        view! {
+            ThemeRoot(choice = Signal::stored_local(landaire_ui::ThemeChoice::Fixed(Scheme::Dark))) {
+                SemanticTokens(choice = Signal::stored_local(ThemeChoice::Dark))
+                ToastHost {
+                    column(style = "display: flex; flex-direction: column; height: 700px") {
+                        box(style = "display: flex; flex-direction: column; height: 340px") {
+                            PlayerTable(model = first, debug = debug, battle_build = None)
+                        }
+                        box(style = "display: flex; flex-direction: column; height: 340px") {
+                            PlayerTable(model = second, debug = debug, battle_build = None)
+                        }
+                    }
+                }
+            }
+        }
+    })
+    .expect("both tables open");
+    window.advance(Duration::from_millis(300));
+
+    let kills = ReplayColumn::Kills.label();
+    let kills_headers = |window: &mut HeadlessWindow| -> Vec<Element> {
+        window
+            .by_role(Role::ColumnHeader)
+            .into_iter()
+            .filter(|el| window.a11y(*el).and_then(|state| state.label).as_deref() == Some(kills.as_str()))
+            .collect()
+    };
+    let headers = kills_headers(&mut window);
+    assert_eq!(headers.len(), 2, "both tables draw a Kills header");
+    let before_second_x = window.bounds(headers[1]).expect("the second header has a box").origin.x.0;
+
+    window.right_click(headers[0]).expect("the first header takes a right click");
+    window.advance(Duration::from_millis(300));
+    let pin = t!("ui-replay-context-pin_column").into_owned();
+    let item = window.by_role_and_label(Role::MenuItem, &pin).expect("the header menu offers to pin");
+    window.click(item).expect("the item takes a click");
+    window.advance(Duration::from_millis(300));
+
+    let headers = kills_headers(&mut window);
+    let after_second_x = window.bounds(headers[1]).expect("the second header has a box").origin.x.0;
+    assert!(after_second_x < before_second_x, "pinning in the first table moved Kills left in the second");
+}
+
+#[test]
+fn merged_perspectives_show_enemy_skills_and_build_links() {
+    let mut model = sample_model();
+    let enemy = model.rows.iter_mut().find(|row| row.relation.is_enemy()).expect("the sample has an enemy");
+    let enemy_id = enemy.db_id.raw();
+    enemy.has_vehicle_entity = true;
+    enemy.skill_points = 21;
+    enemy.skill_label_text = "21pts (7 skills)".to_owned();
+    enemy.shiptool_url = Some("https://shiptool.st/example".to_owned());
+    let model = Rc::new(model);
+
+    let options =
+        HeadlessOptions { drawing: Drawing::Recorded, desktop: Some(Appearance::Dark), ..HeadlessOptions::new(SIZE) };
+    let mut window = HeadlessWindow::open(options, move || {
+        let _services = Services::provide(None);
+        provide_local_context(crate::shell::Appearance {
+            theme: RwSignal::new_local(ThemeChoice::Dark),
+            theme_preview: RwSignal::new_local(None),
+            zoom: RwSignal::new_local(ZoomFactor::DEFAULT),
+            motion: RwSignal::new_local(MotionPreference::Full),
+        });
+        let model = Signal::stored_local(Rc::clone(&model));
+        let debug = Signal::stored_local(false);
+        view! {
+            ThemeRoot(choice = Signal::stored_local(landaire_ui::ThemeChoice::Fixed(Scheme::Dark))) {
+                SemanticTokens(choice = Signal::stored_local(ThemeChoice::Dark))
+                ToastHost {
+                    PlayerTable(model = model, debug = debug, perspectives = Perspectives::Merged, battle_build = None)
+                }
+            }
+        }
+    })
+    .expect("the merged table opens");
+    window.advance(Duration::from_millis(300));
+
+    assert!(window.texts_by_class("wt-pt-text").iter().any(|text| text == "21pts (7 skills)"));
+
+    let name = window.by_test_id(&format!("player-name-{enemy_id}")).expect("the enemy row is drawn");
+    window.right_click(name).expect("the enemy row takes a right click");
+    window.advance(Duration::from_millis(300));
+    let shiptool = t!("ui-replay-build-open_shiptool").into_owned();
+    assert!(
+        window.by_role_and_label(Role::MenuItem, &shiptool).is_some(),
+        "merged perspectives offer enemy build links"
+    );
 }
 
 #[test]

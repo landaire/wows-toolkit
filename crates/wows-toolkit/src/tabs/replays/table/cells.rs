@@ -29,6 +29,7 @@ use wows_toolkit_replay_data::damage_mix::DamageMix;
 use wows_toolkit_replay_data::kills::KillLine;
 use wows_toolkit_replay_data::kills::death_line;
 use wows_toolkit_replay_data::kills::frag_lines;
+use wows_toolkit_replay_data::load::Perspectives;
 use wows_toolkit_replay_data::model::PlayerRow;
 use wows_toolkit_replay_data::model::SkillWarning;
 use wows_toolkit_replay_data::model::separate_number;
@@ -273,7 +274,7 @@ fn cell_text(cell: &CellValue) -> AnyView {
 
 /// A figure over a faint bar of the row's share of its team's total, where the column has one.
 fn number_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
-    let mut cell = cell_value(&row.row, col, row.debug);
+    let mut cell = cell_value(&row.row, col, row.debug, row.perspectives);
     let share = row.share(col);
     if let Some(share) = share {
         let line = share.text();
@@ -343,7 +344,7 @@ fn damage_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
         return number_cell(col, row, cx);
     };
 
-    let cell = cell_value(&row.row, col, row.debug);
+    let cell = cell_value(&row.row, col, row.debug, row.perspectives);
     let scale = row.scale(col).unwrap_or(TeamScale::FULL);
     let bar_mix = mix.clone();
     let bar = AnyView::new(move || cx.shows_damage_bar(col).then(|| damage_mix::stacked_bar(&bar_mix, scale)));
@@ -382,7 +383,7 @@ fn rating_cell(col: ReplayColumn, row: &TableRow, cx: TableCx) -> AnyView {
         }
         _ => row.row.personal_rating.clone().filter(|rating| rating.breakdown.is_some()).map(RatedFigure::Personal),
     };
-    let cell = cell_value(&row.row, col, row.debug);
+    let cell = cell_value(&row.row, col, row.debug, row.perspectives);
 
     match figure.filter(|_| !hidden) {
         Some(figure) => with_rating_hover(figure_cell(col, row, cx, &cell, None), figure, "wt-pt-trigger"),
@@ -404,7 +405,7 @@ fn kills_cell(row: &TableRow, cx: TableCx) -> AnyView {
         return number_cell(col, row, cx);
     }
 
-    let cell = cell_value(&row.row, col, row.debug);
+    let cell = cell_value(&row.row, col, row.debug, row.perspectives);
     let content = figure_cell(col, row, cx, &cell, None);
     let shown = StoredValue::new_local((Arc::clone(&row.row), row.share(col).map(|share| share.text())));
     let explained = move || {
@@ -491,8 +492,9 @@ fn kill_grid(lines: &[KillLine]) -> AnyView {
 /// Alert and build warning markers.
 fn skills_cell(row: &TableRow, cx: TableCx) -> AnyView {
     let player = &row.row;
-    let cell = cell_value(player, ReplayColumn::Skills, row.debug);
-    let shows_real_label = player.has_vehicle_entity && (!player.relation.is_enemy() || row.debug);
+    let cell = cell_value(player, ReplayColumn::Skills, row.debug, row.perspectives);
+    let shows_real_label = player.has_vehicle_entity
+        && (!player.relation.is_enemy() || row.debug || row.perspectives == Perspectives::Merged);
     if !shows_real_label {
         let hover = cell.hover.clone();
         return with_hover(figure_cell(ReplayColumn::Skills, row, cx, &cell, None), hover);

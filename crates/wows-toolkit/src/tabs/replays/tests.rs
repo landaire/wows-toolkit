@@ -572,6 +572,31 @@ fn the_listing_is_adjustable_in_width() {
     assert!(after > before, "the listing widened with the drag, from {before} to {after}");
 }
 
+/// Dragging the listing edge saves its width once the drag settles rather than on each move step.
+#[test]
+fn dragging_the_listing_saves_its_width_once_settled() {
+    let (mut window, workspace) = open();
+    let saved_widths = |since: usize| -> Vec<f32> {
+        crate::services::saved_for_test()
+            .into_iter()
+            .skip(since)
+            .filter(|(key, _)| *key == super::layout::LISTING_WIDTH_KEY)
+            .filter_map(|(_, json)| serde_json::from_str::<f32>(&json).ok())
+            .collect()
+    };
+    let since = crate::services::saved_for_test().len();
+
+    let (_before, after) = drag_listing_edge(&mut window);
+    assert!(saved_widths(since).is_empty(), "the drag does not write on every pixel step");
+
+    window.advance(super::layout::LISTING_WIDTH_SAVE_DELAY + Duration::from_millis(50));
+    let widths = saved_widths(since);
+    assert_eq!(widths.len(), 1, "the settled width is saved once: {widths:?}");
+    let zoom = workspace.shell.appearance.zoom.get_untracked().get();
+    let drawn = widths[0] * zoom;
+    assert!((drawn - after).abs() < 1.5, "saved {} for width {after} at zoom {zoom}", widths[0]);
+}
+
 /// The listing keeps its place, and its drag, once a replay is open beside it.
 #[test]
 fn the_listing_survives_a_replay_being_opened_beside_it() {
@@ -942,6 +967,7 @@ fn the_listing_options_open_on_click() {
 fn inspector_column_visibility_keeps_the_header_menu_open_and_preserves_layout() {
     use super::table::COLUMN_ARRANGEMENT_KEY;
     use super::table::COLUMN_WIDTHS_KEY;
+    use super::table::SharedColumns;
 
     const KILLS_WIDTH_CSS: f32 = 64.0;
 
@@ -963,6 +989,12 @@ fn inspector_column_visibility_keeps_the_header_menu_open_and_preserves_layout()
     });
     let settings = runtime.block_on(StartupSettings::load(&pool));
     services.settings.adopt(settings, pool.clone());
+    // The tab read its columns from the shell's own database as it was made.
+    workspace.under_tab(|| {
+        zgui::reactive::use_local_context::<SharedColumns>()
+            .expect("the tab shares its columns")
+            .adopt_for_test(&stored, &widths);
+    });
     super::panel::tests::seed_next_panel(sample_model());
     workspace.open(PathBuf::from("column-visibility.wowsreplay"), OpenTarget::ShowingTab);
     settle_in_real_time(&mut window);

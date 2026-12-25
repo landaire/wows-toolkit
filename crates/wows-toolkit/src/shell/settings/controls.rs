@@ -365,13 +365,6 @@ pub fn SettingControl(shell: Shell, setting: Setting, query: Signal<FilterQuery,
             })
         }
         Setting::ReplayColumns => replay_columns(shell, query),
-        Setting::ShowEntityId => replay_switch(
-            shell,
-            setting,
-            "show-entity-id",
-            |replay| replay.show_entity_id,
-            |replay, on| replay.show_entity_id = on,
-        ),
         Setting::ShowDamageDealtBar => replay_switch(
             shell,
             setting,

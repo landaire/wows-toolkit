@@ -212,13 +212,10 @@ fn the_search_filters_every_section_and_counts_what_it_kept() {
     assert_eq!(window.a11y(search).map(|state| state.focused), Some(true), "the search is ready for typing");
     assert!(window.by_test_id("settings-count").is_none(), "nothing is counted before a search");
 
-    // Shared by the column visibility and entity ID descriptions.
     window.type_text("results table");
     settle(&mut window);
-    assert_eq!(label(&mut window, "settings-count").as_deref(), Some("2 settings"));
-    for kept in [Setting::ReplayColumns, Setting::ShowEntityId] {
-        assert!(window.by_test_id(&row_test_id(kept)).is_some(), "{kept:?} is kept");
-    }
+    assert_eq!(label(&mut window, "settings-count").as_deref(), Some("1 setting"));
+    assert!(window.by_test_id(&row_test_id(Setting::ReplayColumns)).is_some(), "ReplayColumns is kept");
     assert!(window.by_test_id(&row_test_id(Setting::Language)).is_none(), "the rest are not");
     assert!(window.by_test_id(&section_test_id(SettingsSection::General)).is_none());
     assert!(window.by_test_id(&section_test_id(SettingsSection::Replays)).is_some());

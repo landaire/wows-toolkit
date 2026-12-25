@@ -31,10 +31,10 @@ use landaire_ui::SortDirection;
 use landaire_ui::Toasts;
 use wows_core::pseudonym::NameDisplay;
 use wows_toolkit_replay_data::columns::ReplayColumn;
-use wows_toolkit_replay_data::columns::StoredArrangement;
 use wows_toolkit_replay_data::columns::cell_value;
 use wows_toolkit_replay_data::columns::reset_column_visibility;
 use wows_toolkit_replay_data::load::LoadedGameData;
+use wows_toolkit_replay_data::load::Perspectives;
 use wows_toolkit_replay_data::model::PlayerRow;
 use wows_toolkit_replay_data::model::ReplayReportModel;
 use wows_toolkit_replay_data::sort::sort_rows;
@@ -72,8 +72,6 @@ use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::reactive::use_local_context;
-use zgui::task::Task;
-use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::EventCx;
 use zgui::view::IntoView;
@@ -96,6 +94,7 @@ use crate::theme::palette_choice;
 
 pub(super) use crate::tabs::replays::table::arrangement::COLUMN_ARRANGEMENT_KEY;
 pub(super) use crate::tabs::replays::table::arrangement::COLUMN_WIDTHS_KEY;
+pub use crate::tabs::replays::table::arrangement::SharedColumns;
 
 /// Builds one column's part of an expanded row; `None` for a column with nothing to show.
 pub type PlayerDetail = Rc<dyn Fn(PlayerDetailCx) -> Option<AnyView>>;
@@ -137,6 +136,7 @@ struct TableRow {
     /// The heading over the row's team, while the order keeps each team's rows together.
     team: Option<TeamHeading>,
     debug: bool,
+    perspectives: Perspectives,
     /// Why the battle has no match contribution for anyone.
     match_contribution_withheld: Option<MatchContributionWithheld>,
 }
@@ -150,6 +150,7 @@ impl PartialEq for TableRow {
             && self.side == other.side
             && self.team == other.team
             && self.debug == other.debug
+            && self.perspectives == other.perspectives
             && self.match_contribution_withheld == other.match_contribution_withheld
     }
 }
@@ -264,6 +265,7 @@ struct TableCx {
     show_damage_received_bar: Memo<bool>,
     show_nation_flags: Memo<bool>,
     debug: Signal<bool, LocalStorage>,
+    perspectives: Perspectives,
     clipboard: StoredValue<Option<Clipboards>, LocalStorage>,
     toasts: Option<Toasts>,
     on_view_raw_json: Option<UnsyncCallback<String>>,
@@ -334,6 +336,9 @@ pub fn PlayerTable(
     /// Told a row's raw metadata JSON when the reader asks to view it. Offered only in debug mode.
     #[prop(optional)]
     on_view_raw_json: Option<UnsyncCallback<String>>,
+    /// Whose recordings the battle was read from.
+    #[prop(default = Perspectives::Own)]
+    perspectives: Perspectives,
     /// The build the battle was read through, `None` when it was not read from a replay. Its
     /// pictures come before the newest build's.
     battle_build: Option<Arc<LoadedGameData>>,
@@ -361,48 +366,12 @@ pub fn PlayerTable(
         let order = sort.get();
         let debug = debug.get();
         let self_team = model.with(|model| model.self_team);
-        model_rows.with(|rows| table_rows(rows, self_team, order, debug))
+        model_rows.with(|rows| table_rows(rows, self_team, order, debug, perspectives))
     });
     let shown = Memo::new(move |_| model.with(|model| model.columns.clone()));
 
-    let columns = RwSignal::new_local(arrangement::known().unwrap_or_default());
-    let changed = StoredValue::new_local(false);
-    let reading: StoredValue<Option<Task>, LocalStorage> = StoredValue::new_local(None);
-    let read_columns = RenderEffect::new(move |_| {
-        if services.settings.read(|_| ()).is_none() || reading.with_value(Option::is_some) {
-            return;
-        }
-        if let Some(known) = arrangement::known() {
-            if !changed.get_value() {
-                columns.set(known);
-            }
-            return;
-        }
-        let Some(pool) = services.settings.pool() else { return };
-
-        let read = services.on_tokio(async move {
-            let widths = wows_toolkit_config::queries::get_setting::<Vec<Option<f32>>>(&pool, COLUMN_WIDTHS_KEY).await;
-            let arrangement =
-                wows_toolkit_config::queries::get_setting::<StoredArrangement>(&pool, COLUMN_ARRANGEMENT_KEY).await;
-            (widths, arrangement)
-        });
-        let task = spawn_local(async move {
-            let Ok((widths, stored)) = read.await else { return };
-
-            // Another table may have read or changed them meanwhile, which is newer than this read.
-            let read = arrangement::known().unwrap_or_else(|| {
-                let read = Columns::from_stored(stored.as_ref(), widths.as_deref());
-                arrangement::remember(&read);
-                read
-            });
-            // A change this table made meanwhile is newer and stays.
-            if !changed.get_value() {
-                columns.set(read);
-            }
-        });
-        reading.set_value(Some(task));
-    });
-    on_cleanup_local(move || drop(read_columns));
+    let shared = use_local_context::<SharedColumns>().unwrap_or_else(|| SharedColumns::new(services));
+    let columns = shared.columns();
 
     let grid_sort = Signal::derive_local(move || {
         let order = sort.get();
@@ -467,6 +436,7 @@ pub fn PlayerTable(
         show_damage_received_bar,
         show_nation_flags,
         debug,
+        perspectives,
         clipboard: StoredValue::new_local(try_use_clipboard()),
         toasts: Toasts::current(),
         on_view_raw_json,
@@ -510,7 +480,7 @@ pub fn PlayerTable(
             return;
         }
 
-        changed.set_value(true);
+        shared.mark_changed();
         arrangement::remember(&next);
         if next.arrangement != previous.arrangement {
             services.settings.save(COLUMN_ARRANGEMENT_KEY, &next.arrangement.to_stored());
@@ -615,6 +585,7 @@ fn table_rows(
     self_team: wows_replays::types::TeamId,
     order: SortOrder,
     debug: bool,
+    perspectives: Perspectives,
 ) -> Vec<TableRow> {
     let totals = TeamTotals::of(&rows.all, self_team, debug);
     let damage = totals.column(ReplayColumn::ActualDamage);
@@ -630,6 +601,7 @@ fn table_rows(
             side: TeamSide::of(row, self_team),
             team: None,
             debug,
+            perspectives,
             match_contribution_withheld: rows.match_contribution_withheld,
             row: Arc::clone(row),
         })
@@ -649,6 +621,6 @@ fn table_rows(
 /// The grid's column for `col`.
 fn grid_column(col: ReplayColumn, cx: TableCx) -> GridColumn<TableRow> {
     GridColumn::new(column_id(col), col.label(), move |row: &TableRow| cells::cell(col, row, cx))
-        .text(move |row: &TableRow| cell_value(&row.row, col, row.debug).text)
+        .text(move |row: &TableRow| cell_value(&row.row, col, row.debug, row.perspectives).text)
         .sortable(col.sort_column().is_some())
 }

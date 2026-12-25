@@ -54,6 +54,7 @@ use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::Track;
+use zgui::reactive::provide_local_context;
 use zgui::task::spawn_local;
 use zgui::view;
 use zgui::view::AnyView;
@@ -81,10 +82,10 @@ use crate::tabs::replays::panel::ReparseCause;
 use crate::tabs::replays::panel::TableSlot;
 use crate::tabs::replays::session_stats::SessionReads;
 use crate::tabs::replays::table::PlayerTableProps;
+use crate::tabs::replays::table::SharedColumns;
 use crate::tabs::replays::workspace::OpenTarget;
 use crate::tabs::replays::workspace::ReplayWorkspace;
 use crate::tabs::tab_menu_strings;
-use crate::windows::renderer::session::RenderRequest;
 
 const SHEET: &str = "wt-replays-tab";
 
@@ -177,6 +178,7 @@ pub fn ReplaysTab() -> impl IntoView {
             .read(|settings| default_columns(&settings.replay))
             .unwrap_or_else(|| default_columns(&ReplaySettings::default()))
     });
+    provide_local_context(SharedColumns::new(services));
     let control = BrowserControl::new();
     let workspace = ReplayWorkspace::new(Signal::derive_local(move || columns.get()), control);
     #[cfg(test)]
@@ -206,6 +208,7 @@ pub fn ReplaysTab() -> impl IntoView {
 
     let listing_open = RwSignal::new_local(true);
     let listing_width = RwSignal::new_local(LISTING_WIDTH);
+    layout::persist_listing_width(services, listing_width, LISTING_RANGE);
     publish_toggles(workspace.dock, listing_open);
     publish_mode(workspace);
 
@@ -258,13 +261,14 @@ pub fn ReplaysTab() -> impl IntoView {
 /// The slot a [`ReplayPanel`](panel::ReplayPanel) draws its battle's [`PlayerTable`](table::PlayerTable) in.
 pub fn player_table_slot() -> TableSlot {
     Rc::new(|table: PanelTable| {
-        let PanelTable { model, debug, detail, on_view_raw_json, battle_build } = table;
+        let PanelTable { model, debug, detail, on_view_raw_json, perspectives, battle_build } = table;
         AnyView::new(view! {
             PlayerTable(
                 model = model,
                 debug = debug,
                 detail = detail,
                 on_view_raw_json = on_view_raw_json,
+                perspectives = perspectives,
                 battle_build = battle_build
             )
         })
@@ -280,7 +284,7 @@ fn carry_out(workspace: ReplayWorkspace, control: BrowserControl, request: Repla
         ReplayRequest::ListReplays(paths) => control.open_dropped(paths),
         ReplayRequest::OpenFolder(root) => control.open_folder(root),
         ReplayRequest::OpenRecentFolder(root) => control.open_recent_folder(root),
-        ReplayRequest::RenderReplay(path) => workspace.render(RenderRequest { path, alts: Vec::new() }),
+        ReplayRequest::RenderReplay(path) => workspace.render_path(path),
         ReplayRequest::RenderToClipboard(path) => batch::render_many(workspace, vec![path], BatchTarget::Clipboard),
         ReplayRequest::ReparseOpen => workspace.reparse_all(ReparseCause::GameDataArrived),
     }
@@ -291,7 +295,7 @@ fn on_browser_event(workspace: ReplayWorkspace, arrivals: Arrivals, offer: GameD
     match event {
         ReplayBrowserEvent::Open(path) => workspace.open_listed(path, OpenTarget::ShowingTab),
         ReplayBrowserEvent::OpenInNewTab(path) => workspace.open_listed(path, OpenTarget::NewTab),
-        ReplayBrowserEvent::RenderReplay(path) => workspace.render(RenderRequest { path, alts: Vec::new() }),
+        ReplayBrowserEvent::RenderReplay(path) => workspace.render_path(path),
         ReplayBrowserEvent::RenderManyToVideo(paths) => batch::render_many(workspace, paths, BatchTarget::Directory),
         ReplayBrowserEvent::RenderManyToClipboard(paths) => {
             batch::render_many(workspace, paths, BatchTarget::Clipboard);

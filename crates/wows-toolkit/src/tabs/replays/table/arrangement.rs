@@ -11,6 +11,19 @@ use wows_toolkit_replay_data::columns::Placement;
 use wows_toolkit_replay_data::columns::ReplayColumn;
 use wows_toolkit_replay_data::columns::Section;
 use wows_toolkit_replay_data::columns::StoredArrangement;
+use zgui::reactive::LocalStorage;
+use zgui::reactive::RenderEffect;
+use zgui::reactive::RwSignal;
+use zgui::reactive::StoredValue;
+use zgui::reactive::on_cleanup_local;
+use zgui::reactive::prelude::GetValue;
+use zgui::reactive::prelude::Set;
+use zgui::reactive::prelude::SetValue;
+use zgui::reactive::prelude::WithValue;
+use zgui::task::Task;
+use zgui::task::spawn_local;
+
+use crate::services::Services;
 
 /// The settings row the resized widths are kept in, one entry per column in `ReplayColumn::ALL`
 /// order.
@@ -113,6 +126,74 @@ pub fn known() -> Option<Columns> {
 
 pub fn remember(columns: &Columns) {
     KNOWN.with(|known| *known.borrow_mut() = Some(columns.clone()));
+}
+
+/// Column arrangement and widths shared live across every open player table.
+#[derive(Clone, Copy)]
+pub struct SharedColumns {
+    columns: RwSignal<Columns, LocalStorage>,
+    changed: StoredValue<bool, LocalStorage>,
+}
+
+impl SharedColumns {
+    /// Creates a shared column layout in the current component scope and loads any saved
+    /// arrangement and widths from `services` once settings are ready.
+    pub fn new(services: Services) -> Self {
+        let columns = RwSignal::new_local(known().unwrap_or_default());
+        let changed = StoredValue::new_local(false);
+        let reading: StoredValue<Option<Task>, LocalStorage> = StoredValue::new_local(None);
+        let read_columns = RenderEffect::new(move |_| {
+            if services.settings.read(|_| ()).is_none() || reading.with_value(Option::is_some) {
+                return;
+            }
+            if let Some(known) = known() {
+                if !changed.get_value() {
+                    columns.set(known);
+                }
+                return;
+            }
+            let Some(pool) = services.settings.pool() else { return };
+
+            let read = services.on_tokio(async move {
+                let widths =
+                    wows_toolkit_config::queries::get_setting::<Vec<Option<f32>>>(&pool, COLUMN_WIDTHS_KEY).await;
+                let arrangement =
+                    wows_toolkit_config::queries::get_setting::<StoredArrangement>(&pool, COLUMN_ARRANGEMENT_KEY).await;
+                (widths, arrangement)
+            });
+            let task = spawn_local(async move {
+                let Ok((widths, stored)) = read.await else { return };
+
+                // Another table may have read or changed them meanwhile, which is newer than this read.
+                let read = known().unwrap_or_else(|| {
+                    let read = Columns::from_stored(stored.as_ref(), widths.as_deref());
+                    remember(&read);
+                    read
+                });
+                // A change made meanwhile is newer and stays.
+                if !changed.get_value() {
+                    columns.set(read);
+                }
+            });
+            reading.set_value(Some(task));
+        });
+        on_cleanup_local(move || drop(read_columns));
+
+        Self { columns, changed }
+    }
+
+    pub fn columns(self) -> RwSignal<Columns, LocalStorage> {
+        self.columns
+    }
+
+    pub fn mark_changed(self) {
+        self.changed.set_value(true);
+    }
+
+    #[cfg(test)]
+    pub(in crate::tabs::replays) fn adopt_for_test(self, arrangement: &StoredArrangement, widths: &[Option<f32>]) {
+        self.columns.set(Columns::from_stored(Some(arrangement), Some(widths)));
+    }
 }
 
 #[cfg(test)]

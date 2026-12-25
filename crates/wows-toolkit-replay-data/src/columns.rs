@@ -10,6 +10,7 @@ use wows_toolkit_viewmodel::breakdown;
 use wows_toolkit_viewmodel::replay_sort::SortColumn;
 use wt_translations::t;
 
+use crate::load::Perspectives;
 use crate::model::PlayerRow;
 
 /// All displayable columns in the replay player list, in declaration order.
@@ -501,9 +502,11 @@ fn captain_points_tier(row: &PlayerRow) -> CaptainPointsTier {
 
 /// Cell text/color/hover for one column of one row. `debug` mirrors the
 /// app's debug-mode flag, which lifts NDA hiding and the enemy-only Skills
-/// gate, alongside `should_hide_stats()`. Values only: icons, menus, and
-/// multi-segment name coloring are applied by the render layer.
-pub fn cell_value(row: &PlayerRow, col: ReplayColumn, debug: bool) -> CellValue {
+/// gate, alongside `should_hide_stats()`. `perspectives` lifts the enemy-only
+/// Skills gate when another recording of the battle is merged in. Values only:
+/// icons, menus, and multi-segment name coloring are applied by the render
+/// layer.
+pub fn cell_value(row: &PlayerRow, col: ReplayColumn, debug: bool, perspectives: Perspectives) -> CellValue {
     let nda_active = row.should_hide_stats() && !debug;
 
     match col {
@@ -526,7 +529,7 @@ pub fn cell_value(row: &PlayerRow, col: ReplayColumn, debug: bool) -> CellValue 
         }
         ReplayColumn::ShipName => CellValue::plain(row.ship_name.clone()),
         ReplayColumn::Skills => {
-            if row.relation.is_enemy() && !debug {
+            if row.relation.is_enemy() && !debug && perspectives == Perspectives::Own {
                 CellValue::plain(DASH)
             } else if !row.has_vehicle_entity {
                 CellValue::colored(DASH, ColorRole::CaptainPoints(CaptainPointsTier::Bad))
@@ -663,27 +666,37 @@ pub fn cell_value(row: &PlayerRow, col: ReplayColumn, debug: bool) -> CellValue 
 
 /// One row's cells in `columns`, tab separated, which is what a spreadsheet
 /// reads back as columns.
-pub fn row_text(row: &PlayerRow, columns: &[ReplayColumn], debug: bool) -> String {
-    columns.iter().map(|col| cell_value(row, *col, debug).text).collect::<Vec<_>>().join("\t")
+pub fn row_text(row: &PlayerRow, columns: &[ReplayColumn], debug: bool, perspectives: Perspectives) -> String {
+    columns.iter().map(|col| cell_value(row, *col, debug, perspectives).text).collect::<Vec<_>>().join("\t")
 }
 
 /// The column headings, then every row in the order given.
-pub fn table_text<'a>(rows: impl Iterator<Item = &'a PlayerRow>, columns: &[ReplayColumn], debug: bool) -> String {
+pub fn table_text<'a>(
+    rows: impl Iterator<Item = &'a PlayerRow>,
+    columns: &[ReplayColumn],
+    debug: bool,
+    perspectives: Perspectives,
+) -> String {
     let mut lines = vec![columns.iter().map(|col| col.label()).collect::<Vec<_>>().join("\t")];
-    lines.extend(rows.map(|row| row_text(row, columns, debug)));
+    lines.extend(rows.map(|row| row_text(row, columns, debug, perspectives)));
     lines.join("\n")
 }
 
 /// `rows` as a Markdown table under the column headings.
-pub fn markdown_table<'a>(rows: impl Iterator<Item = &'a PlayerRow>, columns: &[ReplayColumn], debug: bool) -> String {
+pub fn markdown_table<'a>(
+    rows: impl Iterator<Item = &'a PlayerRow>,
+    columns: &[ReplayColumn],
+    debug: bool,
+    perspectives: Perspectives,
+) -> String {
     let line = |cells: Vec<String>| format!("| {} |", cells.join(" | "));
     let mut lines = vec![
         line(columns.iter().map(|col| markdown_cell(&col.label())).collect()),
         line(columns.iter().map(|_| "---".to_owned()).collect()),
     ];
-    lines.extend(
-        rows.map(|row| line(columns.iter().map(|col| markdown_cell(&cell_value(row, *col, debug).text)).collect())),
-    );
+    lines.extend(rows.map(|row| {
+        line(columns.iter().map(|col| markdown_cell(&cell_value(row, *col, debug, perspectives).text)).collect())
+    }));
     lines.join("\n")
 }
 
@@ -720,12 +733,12 @@ mod tests {
         let rows = [base_row(1, Relation::new(0), true), base_row(2, Relation::new(2), false)];
         let columns = ReplayColumn::ALL;
 
-        let row = row_text(&rows[0], &columns, false);
+        let row = row_text(&rows[0], &columns, false, Perspectives::Own);
         assert_eq!(row.split('\t').count(), columns.len(), "one field per visible column");
-        let ship = cell_value(&rows[0], ReplayColumn::ShipName, false).text;
+        let ship = cell_value(&rows[0], ReplayColumn::ShipName, false, Perspectives::Own).text;
         assert!(row.split('\t').any(|field| field == ship), "the cell's text is one of the row's fields");
 
-        let whole = table_text(rows.iter(), &columns, false);
+        let whole = table_text(rows.iter(), &columns, false, Perspectives::Own);
         let lines: Vec<&str> = whole.lines().collect();
         assert_eq!(lines.len(), rows.len() + 1, "a heading line and one line per row");
         assert_eq!(lines[0].split('\t').count(), columns.len(), "the heading names every column");
@@ -737,7 +750,7 @@ mod tests {
         assert_eq!(markdown_cell("a|b_c\nd<e>"), "a\\|b\\_c<br>d&lt;e&gt;");
 
         let rows = [base_row(1, Relation::new(0), true)];
-        let table = markdown_table(rows.iter(), &[ReplayColumn::Kills], false);
+        let table = markdown_table(rows.iter(), &[ReplayColumn::Kills], false, Perspectives::Own);
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines.len(), 3, "the heading, its rule and the row");
         assert_eq!(lines[1], "| --- |");
@@ -820,7 +833,7 @@ mod tests {
             ..base_row(1, Relation::new(1), false)
         };
 
-        let cell = cell_value(&row, ReplayColumn::Name, false);
+        let cell = cell_value(&row, ReplayColumn::Name, false, Perspectives::Own);
 
         assert_eq!(cell.text, "(A) [ABC] Steve");
         assert_eq!(cell.color, None, "the stripe and class icon say the team");
@@ -835,7 +848,7 @@ mod tests {
             ..base_row(1, Relation::new(1), false)
         };
 
-        let cell = cell_value(&row, ReplayColumn::Name, false);
+        let cell = cell_value(&row, ReplayColumn::Name, false, Perspectives::Own);
 
         assert_eq!(cell.color, Some(ColorRole::Player(PlayerColorKind::Abuser)));
     }
@@ -848,11 +861,24 @@ mod tests {
             ..base_row(1, Relation::new(2), false)
         };
 
-        let hidden = cell_value(&row, ReplayColumn::ActualDamage, false);
+        let hidden = cell_value(&row, ReplayColumn::ActualDamage, false, Perspectives::Own);
         assert_eq!(hidden.text, "NDA");
 
-        let debug_visible = cell_value(&row, ReplayColumn::ActualDamage, true);
+        let debug_visible = cell_value(&row, ReplayColumn::ActualDamage, true, Perspectives::Own);
         assert_eq!(debug_visible.text, "50,000");
+    }
+
+    #[test]
+    fn cell_value_skills_shows_enemy_skills_when_merged() {
+        let row = PlayerRow {
+            has_vehicle_entity: true,
+            skill_points: 21,
+            skill_label_text: "21pts (7 skills)".to_string(),
+            ..base_row(2, Relation::new(2), false)
+        };
+
+        assert_eq!(cell_value(&row, ReplayColumn::Skills, false, Perspectives::Own).text, "-");
+        assert_eq!(cell_value(&row, ReplayColumn::Skills, false, Perspectives::Merged).text, "21pts (7 skills)");
     }
 
     /// Plane kills list their kinds, then what made them. A hidden row keeps its anti-air damage
@@ -871,7 +897,7 @@ mod tests {
             ..base_row(1, Relation::new(2), false)
         };
         let shown = |row: &PlayerRow, col, debug| {
-            let cell = cell_value(row, col, debug);
+            let cell = cell_value(row, col, debug, Perspectives::Own);
             (cell.text, cell.hover)
         };
 
@@ -890,7 +916,7 @@ mod tests {
     #[test]
     fn cell_value_actual_damage_missing_is_a_dash_regardless_of_nda() {
         let row = base_row(1, Relation::new(1), false);
-        let cell = cell_value(&row, ReplayColumn::ActualDamage, false);
+        let cell = cell_value(&row, ReplayColumn::ActualDamage, false, Perspectives::Own);
         assert_eq!(cell.text, "-");
     }
 
@@ -898,7 +924,7 @@ mod tests {
     fn cell_value_observed_damage_is_uncolored_unlike_actual_damage() {
         let row = PlayerRow { observed_damage_text: "12,345".to_string(), ..base_row(1, Relation::new(1), false) };
 
-        let cell = cell_value(&row, ReplayColumn::ObservedDamage, false);
+        let cell = cell_value(&row, ReplayColumn::ObservedDamage, false, Perspectives::Own);
 
         assert_eq!(cell.text, "12,345");
         assert_eq!(cell.color, None, "ObservedDamage renders as a bare label in the egui original, never colored");
@@ -912,10 +938,10 @@ mod tests {
             ..base_row(1, Relation::new(2), false)
         };
 
-        let hidden = cell_value(&row, ReplayColumn::ObservedDamage, false);
+        let hidden = cell_value(&row, ReplayColumn::ObservedDamage, false, Perspectives::Own);
         assert_eq!(hidden.text, "NDA");
 
-        let debug_visible = cell_value(&row, ReplayColumn::ObservedDamage, true);
+        let debug_visible = cell_value(&row, ReplayColumn::ObservedDamage, true, Perspectives::Own);
         assert_eq!(debug_visible.text, "12,345");
     }
 
@@ -932,7 +958,7 @@ mod tests {
             ..base_row(1, Relation::new(0), true)
         };
 
-        let cell = cell_value(&row, ReplayColumn::PersonalRating, false);
+        let cell = cell_value(&row, ReplayColumn::PersonalRating, false, Perspectives::Own);
 
         assert_eq!(cell.text, "1600");
         assert_eq!(cell.color, Some(ColorRole::PrTier(PersonalRatingCategory::VeryGood)));
@@ -942,7 +968,7 @@ mod tests {
     #[test]
     fn cell_value_personal_rating_missing_is_a_dash() {
         let row = base_row(1, Relation::new(0), true);
-        let cell = cell_value(&row, ReplayColumn::PersonalRating, false);
+        let cell = cell_value(&row, ReplayColumn::PersonalRating, false, Perspectives::Own);
         assert_eq!(cell.text, "-");
         assert_eq!(cell.color, None);
         assert_eq!(cell.hover, None);
@@ -951,7 +977,7 @@ mod tests {
     #[test]
     fn cell_value_personal_rating_in_an_unrated_battle_explains_the_dash() {
         let row = PlayerRow { rating_scope: RatingScope::Unrated, ..base_row(1, Relation::new(0), true) };
-        let cell = cell_value(&row, ReplayColumn::PersonalRating, false);
+        let cell = cell_value(&row, ReplayColumn::PersonalRating, false, Perspectives::Own);
         assert_eq!(cell.text, "-");
         assert_eq!(cell.color, None);
         assert_eq!(cell.hover.as_deref(), Some("Personal rating applies only to Random and Ranked battles."));
