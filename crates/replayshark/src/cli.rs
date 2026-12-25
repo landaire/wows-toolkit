@@ -475,7 +475,7 @@ fn run_query(command: QueryCommand, ctx: &dyn GameDataContext) -> Result<(), Rep
             Ok(())
         }),
         QueryCommand::Roster { replays, has_class, exclude_own, json } => for_each_file(&replays, |path| {
-            if path.extension().is_none_or(|e| e != "wowsreplay") {
+            if !wows_replays::has_replay_extension(path) {
                 return Ok(());
             }
 

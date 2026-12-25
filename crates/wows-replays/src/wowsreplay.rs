@@ -8,10 +8,17 @@ use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Read;
+use std::path::Path;
 use winnow::Parser;
 use winnow::binary::le_u32;
 use winnow::combinator::repeat;
 use winnow::token::take;
+
+/// Whether `path` is named as a replay. The case is ignored: a file copied through another system
+/// may have come back with its extension in capitals.
+pub fn has_replay_extension(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("wowsreplay"))
+}
 
 #[allow(non_snake_case)]
 #[derive(Clone, Debug, Deserialize, Serialize)]

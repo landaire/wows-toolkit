@@ -90,7 +90,7 @@ fn random_battle(cache: &GameDataCache) -> LiveMatch {
         .unwrap_or_else(|err| panic!("{} lists: {err}", dir.display()))
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "wowsreplay"))
+        .filter(|path| wows_replays::has_replay_extension(path))
         .filter_map(|path| Some((std::fs::metadata(&path).ok()?.modified().ok()?, path)))
         .collect();
     replays.sort();

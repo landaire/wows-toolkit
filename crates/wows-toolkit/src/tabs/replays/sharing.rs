@@ -16,6 +16,7 @@ use wows_toolkit_config::upload_skips::StableUploadSkips;
 use wows_toolkit_replay_data::error::ReplayLoadError;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::parse_replay;
+use wows_toolkit_replay_data::replay_dir::is_finished_replay;
 use wows_toolkit_replay_data::replay_folder::ReplayFolder;
 use wows_toolkit_services::upload;
 use wows_toolkit_services::upload::Candidate;
@@ -429,14 +430,8 @@ pub fn battles_in(dir: &Path) -> Vec<PathBuf> {
             return Vec::new();
         }
     };
-    let mut battles: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "wowsreplay")
-                && path.file_name().is_some_and(|name| name != "temp.wowsreplay")
-        })
-        .collect();
+    let mut battles: Vec<PathBuf> =
+        entries.flatten().map(|entry| entry.path()).filter(|path| is_finished_replay(path)).collect();
     battles.sort();
     battles
 }

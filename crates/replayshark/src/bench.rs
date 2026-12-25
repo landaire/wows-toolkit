@@ -112,7 +112,7 @@ pub fn collect_replay_paths(roots: &[PathBuf], limit: Option<usize>) -> Result<V
             if !entry.path().is_file() {
                 continue;
             }
-            if entry.path().extension().and_then(|e| e.to_str()) != Some("wowsreplay") {
+            if !wows_replays::has_replay_extension(entry.path()) {
                 continue;
             }
             paths.push(entry.path().to_path_buf());

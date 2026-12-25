@@ -443,9 +443,10 @@ enum WatchHandle {
     },
 }
 
-pub(crate) fn is_finished_replay(path: &Path) -> bool {
-    path.extension().and_then(|ext| ext.to_str()) == Some("wowsreplay")
-        && path.file_name().is_some_and(|name| name != "temp.wowsreplay")
+/// Whether `path` is named as a replay other than the battle in progress.
+pub fn is_finished_replay(path: &Path) -> bool {
+    wows_replays::has_replay_extension(path)
+        && path.file_name().is_some_and(|name| !name.eq_ignore_ascii_case("temp.wowsreplay"))
 }
 
 /// The replay a directory entry names, when the listing shows it. The scan
@@ -693,6 +694,7 @@ mod tests {
     #[test]
     fn the_watcher_ignores_everything_but_a_finished_replay() {
         assert!(is_finished_replay(Path::new("replays/20260818_132652_PWSD610-Smaland.wowsreplay")));
+        assert!(is_finished_replay(Path::new("replays/20260818_132652_PWSD610-Smaland.WOWSREPLAY")));
         // The match in progress, which has no metadata until it ends.
         assert!(!is_finished_replay(Path::new("replays/temp.wowsreplay")));
         assert!(!is_finished_replay(Path::new("replays/tempArenaInfo.json")));

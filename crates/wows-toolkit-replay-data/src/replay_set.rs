@@ -18,6 +18,7 @@ use wowsunpack::data::Version;
 
 use crate::error::ReplayLoadError;
 use crate::load::GameDataCache;
+use crate::replay_dir::is_finished_replay;
 
 /// Where the read of a replay set has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,10 +195,7 @@ pub fn replays_beneath(root: &Path) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file())
         .map(walkdir::DirEntry::into_path)
-        .filter(|path| {
-            path.extension().is_some_and(|extension| extension == "wowsreplay")
-                && path.file_name().is_some_and(|name| name != "temp.wowsreplay")
-        })
+        .filter(|path| is_finished_replay(path))
         .collect();
     paths.sort();
     paths

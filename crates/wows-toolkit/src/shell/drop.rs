@@ -131,7 +131,7 @@ impl DropIntent {
 }
 
 fn is_replay(path: &Path) -> bool {
-    path.extension().and_then(|ext| ext.to_str()) == Some("wowsreplay")
+    wows_replays::has_replay_extension(path)
 }
 
 /// Classifies `paths`, looking at the filesystem off the UI thread only when their names do not

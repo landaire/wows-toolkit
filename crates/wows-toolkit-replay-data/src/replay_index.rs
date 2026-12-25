@@ -41,10 +41,8 @@ use crate::load::IndexableBattle;
 use crate::load::ParsedReplay;
 use crate::load::parse_replay;
 use crate::recording;
+use crate::replay_dir::is_finished_replay;
 use crate::replay_folder::ReplayFolder;
-
-/// The extension the game records replays under.
-const REPLAY_EXTENSION: &str = "wowsreplay";
 
 /// The index source a listed replay is written under.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -186,13 +184,10 @@ pub fn replays_under(root: &Path) -> Vec<PathBuf> {
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some(REPLAY_EXTENSION) {
-                return None;
-            }
-            // The live recording, which grows for as long as the battle runs: it
-            // has no results yet and is rewritten as the next battle's, so it
-            // is not counted as a failure.
-            if path.file_name().is_some_and(|name| name == LIVE_REPLAY) {
+            // The live recording grows for as long as the battle runs: it has no
+            // results yet and is rewritten as the next battle's, so it is not
+            // counted as a failure.
+            if !is_finished_replay(&path) {
                 return None;
             }
             // A file whose time cannot be read still indexes; it simply sorts
@@ -205,9 +200,6 @@ pub fn replays_under(root: &Path) -> Vec<PathBuf> {
     found.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
     found.into_iter().map(|(_, path)| path).collect()
 }
-
-/// The file the game writes the battle in progress into.
-const LIVE_REPLAY: &str = "temp.wowsreplay";
 
 /// How much of the directory a pass re-reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
