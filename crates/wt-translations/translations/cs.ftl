@@ -209,7 +209,7 @@ chart-rolling_average_suffix = (Klouzavý průměr)
 ## confirm
 confirm-open_in_game = Tím se spustí World of Warships. Pokračovat?
 confirm-clear_all_session_stats = Tím se vymažou všechny statistiky relace. Pokračovat?
-confirm-clear_player_tracker = Tím se smažou všichni sledovaní hráči včetně všech zaznamenaných setkání, dřívějších jmen, přezdívek a poznámek. Tuto akci nelze vrátit zpět.
+confirm-clear_player_tracker = Tím se smažou všichni sledovaní hráči včetně všech zaznamenaných setkání, dřívějších jmen, přezdívek a poznámek. Tuto akci nelze vrátit zpět. Hráči z indexovaných záznamů zůstanou v seznamu.
 confirm-set_as_session_stats = Tím se nahradí vaše aktuální statistiky relace. Pokračovat?
 
 ## error

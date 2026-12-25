@@ -224,7 +224,7 @@ chart-rolling_average_suffix = (Voortschrijdend gemiddelde)
 ## confirm
 confirm-open_in_game = Dit start World of Warships. Doorgaan?
 confirm-clear_all_session_stats = Dit wist alle sessiestatistieken. Doorgaan?
-confirm-clear_player_tracker = Dit verwijdert alle gevolgde spelers, inclusief alle vastgelegde ontmoetingen, eerdere namen, bijnamen en notities. Dit kan niet ongedaan worden gemaakt.
+confirm-clear_player_tracker = Dit verwijdert alle gevolgde spelers, inclusief alle vastgelegde ontmoetingen, eerdere namen, bijnamen en notities. Dit kan niet ongedaan worden gemaakt. Spelers uit geïndexeerde replays blijven in de lijst staan.
 confirm-set_as_session_stats = Dit vervangt uw huidige sessiestatistieken. Doorgaan?
 
 # -- Foutmeldingen --

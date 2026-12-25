@@ -224,7 +224,7 @@ chart-rolling_average_suffix = (Media mobile)
 ## confirm
 confirm-open_in_game = Questo avvierà World of Warships. Continuare?
 confirm-clear_all_session_stats = Questo cancellerà tutte le statistiche di sessione. Continuare?
-confirm-clear_player_tracker = Questa operazione eliminerà tutti i giocatori tracciati, compresi gli incontri registrati, gli alias, i soprannomi e le note. L'operazione non può essere annullata.
+confirm-clear_player_tracker = Questa operazione eliminerà tutti i giocatori tracciati, compresi gli incontri registrati, gli alias, i soprannomi e le note. L'operazione non può essere annullata. I giocatori dei replay indicizzati restano nell'elenco.
 confirm-set_as_session_stats = Questo sostituirà le tue statistiche di sessione attuali. Continuare?
 
 # -- Messaggi di errore --

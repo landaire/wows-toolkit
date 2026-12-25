@@ -224,7 +224,7 @@ chart-rolling_average_suffix = (Moyenne glissante)
 ## confirm
 confirm-open_in_game = Cela va lancer World of Warships. Continuer ?
 confirm-clear_all_session_stats = Cela va effacer toutes les statistiques de session. Continuer ?
-confirm-clear_player_tracker = Cela supprimera tous les joueurs suivis, y compris toutes les rencontres enregistrées, les anciens noms, les surnoms et les notes. Cette action est irréversible.
+confirm-clear_player_tracker = Cela supprimera tous les joueurs suivis, y compris toutes les rencontres enregistrées, les anciens noms, les surnoms et les notes. Cette action est irréversible. Les joueurs des replays indexés restent dans la liste.
 confirm-set_as_session_stats = Cela va remplacer vos statistiques de session actuelles. Continuer ?
 
 # -- Messages d'erreur --

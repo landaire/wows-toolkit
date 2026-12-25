@@ -224,7 +224,7 @@ chart-rolling_average_suffix = (Rolling Average)
 ## confirm
 confirm-open_in_game = This will launch World of Warships. Continue?
 confirm-clear_all_session_stats = This will clear all session stats. Continue?
-confirm-clear_player_tracker = This will delete every tracked player, including all recorded encounters, aliases, nicknames, and notes. This cannot be undone.
+confirm-clear_player_tracker = This will delete every tracked player, including all recorded encounters, aliases, nicknames, and notes. This cannot be undone. Players from indexed replays stay in the list.
 confirm-set_as_session_stats = This will replace your current session stats. Continue?
 
 # -- Error messages --

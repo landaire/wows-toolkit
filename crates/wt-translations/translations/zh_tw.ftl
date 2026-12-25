@@ -209,7 +209,7 @@ chart-rolling_average_suffix = (移動平均)
 ## confirm
 confirm-open_in_game = 這將啟動 World of Warships。是否繼續？
 confirm-clear_all_session_stats = 這將清除所有工作階段統計。是否繼續？
-confirm-clear_player_tracker = 這將刪除所有已追蹤的玩家，包括全部相遇紀錄、曾用名、暱稱和備註。此操作無法復原。
+confirm-clear_player_tracker = 這將刪除所有已追蹤的玩家，包括全部相遇紀錄、曾用名、暱稱和備註。此操作無法復原。已索引重播中的玩家仍會保留在清單中。
 confirm-set_as_session_stats = 這將取代您目前的工作階段統計。是否繼續？
 
 # -- 錯誤訊息 --

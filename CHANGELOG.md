@@ -118,6 +118,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Show the replay renderer's drawing tools in a bar above the map, which can be unpinned into the playback popover, and add a Select button to the tactics board toolbar
 - *(toolkit)* List the support consumables each player sent, with their recipients, and those each player received in the Replay Inspector
 - *(toolkit)* Collapse the Replay Inspector's chat to give the table the full width
+- *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
 
 ### Bug Fixes
 
@@ -252,6 +253,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window
+- *(toolkit)* Say that players from indexed replays stay in the Player Tracker's list after Clear Stats
 - *(toolkit)* Remove the Refresh Persisted Replay Data command, which did what Force Re-index Replays: All and the Settings rebuild do
 
 ### Performance

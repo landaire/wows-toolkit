@@ -35,6 +35,7 @@ use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::UnsyncCallback;
+use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::SetValue;
@@ -52,6 +53,7 @@ use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
 use zgui_ui::InputProps;
+use zgui_ui::TextareaProps;
 use zgui_ui::VirtualListProps;
 use zgui_ui::virtualize::MeasuredRows;
 use zgui_ui_icons::IconProps;
@@ -456,8 +458,8 @@ fn PlayerDetail(model: TrackerModel, shell: Shell, account: AccountId) -> impl I
     }
 }
 
-/// The note field, saved on Enter or when it is left, so a half-typed note never reaches the
-/// database.
+/// The note field, saved when it is left, so a half-typed note never reaches the database. Enter
+/// starts a new line.
 #[component]
 fn NoteEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
     let opened = model.note_for(account);
@@ -465,21 +467,22 @@ fn NoteEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
     let value = RwSignal::new_local(opened.clone().unwrap_or_default());
     let written = StoredValue::new(AnnotationEdit::Note(opened));
     let commit = move || commit_edit(model, account, written, value.with_untracked(|text| AnnotationEdit::note(text)));
+    // The row can go while the field has the caret, as when it scrolls away, and says nothing then.
+    on_cleanup_local(move || {
+        if let Some(edit) = value.try_with_untracked(|text| AnnotationEdit::note(text)) {
+            commit_edit(model, account, written, edit);
+        }
+    });
     let annotations = model.services.annotations;
 
     view! {
         column(class = "wt-tracker-note") {
-            Input(
+            Textarea(
                 value = value,
                 placeholder = t!("ui-player_tracker-notes_hint").into_owned(),
                 label = t!("ui-player_tracker-notes_hint").into_owned(),
                 class = "wt-tracker-note__field",
                 attr:data-testid = "tracker-note-input",
-                on:key_down = move |ev| {
-                    if ev.key == Key::Named(NamedKey::Enter) {
-                        commit();
-                    }
-                },
                 on:focus_out = move |_| commit()
             )
             box(class = "wt-tracker-note__status") {
@@ -493,7 +496,7 @@ fn NoteEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
     }
 }
 
-/// The nickname field, saved as the note field is. Blank text clears the nickname.
+/// The nickname field, saved on Enter or when it is left. Blank text clears the nickname.
 #[component]
 fn NicknameEditor(model: TrackerModel, account: AccountId) -> impl IntoView {
     let opened = model.nickname_for(account);

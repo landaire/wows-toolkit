@@ -189,7 +189,7 @@ chart-rolling_average_suffix = (Hareketli Ortalama)
 ## confirm
 confirm-open_in_game = Bu işlem World of Warships'i başlatacak. Devam edilsin mi?
 confirm-clear_all_session_stats = Bu işlem tüm oturum istatistiklerini temizleyecek. Devam edilsin mi?
-confirm-clear_player_tracker = Bu işlem, kaydedilen tüm karşılaşmalar, eski adlar, takma adlar ve notlar dahil olmak üzere izlenen tüm oyuncuları silecek. Bu işlem geri alınamaz.
+confirm-clear_player_tracker = Bu işlem, kaydedilen tüm karşılaşmalar, eski adlar, takma adlar ve notlar dahil olmak üzere izlenen tüm oyuncuları silecek. Bu işlem geri alınamaz. Dizine eklenmiş tekrarlardaki oyuncular listede kalır.
 confirm-set_as_session_stats = Bu işlem mevcut oturum istatistiklerinizi değiştirecek. Devam edilsin mi?
 
 ## error

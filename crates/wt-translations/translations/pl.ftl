@@ -214,7 +214,7 @@ chart-rolling_average_suffix = (Średnia krocząca)
 ## confirm
 confirm-open_in_game = Spowoduje to uruchomienie World of Warships. Kontynuować?
 confirm-clear_all_session_stats = Spowoduje to wyczyszczenie wszystkich statystyk sesji. Kontynuować?
-confirm-clear_player_tracker = Spowoduje to usunięcie wszystkich śledzonych graczy wraz z zapisanymi spotkaniami, dawnymi nazwami, pseudonimami i notatkami. Tej operacji nie można cofnąć.
+confirm-clear_player_tracker = Spowoduje to usunięcie wszystkich śledzonych graczy wraz z zapisanymi spotkaniami, dawnymi nazwami, pseudonimami i notatkami. Tej operacji nie można cofnąć. Gracze z zaindeksowanych powtórek pozostaną na liście.
 confirm-set_as_session_stats = Spowoduje to zastąpienie bieżących statystyk sesji. Kontynuować?
 
 ## error

@@ -506,9 +506,32 @@ fn an_opened_players_row_keeps_the_note_typed_into_it() {
     tracker.press("tracker-note-input");
     tracker.window.type_text("camps the cap");
     tracker.window.press_key(NamedKey::Enter, Modifiers::NONE);
+    tracker.window.type_text("never pushes");
+    tracker.press("tracker-nickname-input");
     tracker.settle();
-    assert_eq!(tracker.model.note_for(AccountId(8)).as_deref(), Some("camps the cap"), "Enter keeps the note");
+    assert_eq!(
+        tracker.model.note_for(AccountId(8)).as_deref(),
+        Some("camps the cap\nnever pushes"),
+        "leaving the field keeps every line of the note"
+    );
     assert!(tracker.has("tracker-name-8-note"), "the note is marked beside the name");
+}
+
+#[test]
+fn a_note_being_typed_is_kept_when_its_row_goes() {
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    // The note is written to a database of this test's own, so no other finds it.
+    tracker.model.services.settings.use_private_database_for_test();
+    tracker.seed_two_players();
+    tracker.press("tracker-player-expand-8");
+    tracker.press("tracker-note-input");
+    tracker.window.type_text("camps the cap");
+
+    tracker.model.toggle_player_expanded(AccountId(8));
+    tracker.settle();
+
+    assert!(!tracker.has("tracker-player-detail-8"), "the row has closed under the field");
+    assert_eq!(tracker.model.note_for(AccountId(8)).as_deref(), Some("camps the cap"));
 }
 
 #[test]

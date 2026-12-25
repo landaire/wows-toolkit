@@ -66,6 +66,7 @@ const CSS: &str = css!(
     .wt-player-name__real { color: var(--wt-color-text-dim); }
     .wt-player-name__note { display: flex; flex: none; }
     .wt-player-name__hover { display: flex; flex-direction: column; gap: 4px; }
+    .wt-player-name__note-text { white-space: pre-wrap; }
     .wt-player-name__item-icon { display: flex; flex: none; }"
 );
 
@@ -254,7 +255,9 @@ fn drawn_name(look: &NameLook, annotation: Option<PlayerAnnotation>) -> AnyView 
                 TooltipTrigger(class = "wt-player-name__note") {
                     AppIcon(glyph = Glyph::NotebookPen, label = note.get_value(), attr:data-testid = test_id)
                 }
-                TooltipContent {{note.get_value()}}
+                TooltipContent {
+                    text(class = "wt-player-name__note-text") {{note.get_value()}}
+                }
             }
         })
     });

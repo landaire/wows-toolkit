@@ -160,9 +160,15 @@ fn a_right_click_opens_the_menu_and_its_note_item_writes_a_note() {
     press(&mut window, "player-menu-note");
     assert!(window.by_test_id("player-annotation-dialog").is_some(), "the note item opens the dialog");
     window.type_text("tilts early");
+    window.press_key(NamedKey::Enter, Modifiers::NONE);
+    window.type_text("rushes B");
+    assert!(window.by_test_id("player-annotation-dialog").is_some(), "Enter starts a new line of the note");
     press(&mut window, "player-annotation-save");
 
-    assert_eq!(annotations.annotation(HARVEY).and_then(|annotation| annotation.note).as_deref(), Some("tilts early"));
+    assert_eq!(
+        annotations.annotation(HARVEY).and_then(|annotation| annotation.note).as_deref(),
+        Some("tilts early\nrushes B")
+    );
     assert!(window.by_test_id("name-note").is_some(), "the saved note is marked");
 }
 

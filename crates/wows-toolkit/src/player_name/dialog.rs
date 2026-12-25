@@ -27,6 +27,7 @@ use zgui_ui::DialogFooterProps;
 use zgui_ui::DialogHeaderProps;
 use zgui_ui::DialogTitleProps;
 use zgui_ui::InputProps;
+use zgui_ui::TextareaProps;
 
 use crate::services::PlayerAnnotations;
 use crate::shell::DialogHandle;
@@ -116,13 +117,19 @@ fn AnnotationDialog(
                         attr:data-testid = "player-annotation-nickname",
                         on:key_down = save_on_enter
                     )
-                    Input(
+                    Textarea(
                         value = note,
                         node_ref = note_node,
                         placeholder = t!("ui-player_tracker-notes_hint").into_owned(),
                         label = t!("ui-player_tracker-notes_hint").into_owned(),
                         attr:data-testid = "player-annotation-note",
-                        on:key_down = save_on_enter
+                        on:key_down = move |ev: &mut EventCx<'_, events::KeyDown>| {
+                            // Enter alone starts a new line.
+                            if ev.key == Key::Named(NamedKey::Enter) && ev.modifiers.primary() {
+                                ev.prevent_default();
+                                save();
+                            }
+                        }
                     )
                 }
                 DialogFooter {

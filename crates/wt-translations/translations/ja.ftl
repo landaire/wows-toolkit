@@ -209,7 +209,7 @@ chart-rolling_average_suffix = (移動平均)
 ## confirm
 confirm-open_in_game = World of Warships を起動します。続行しますか？
 confirm-clear_all_session_stats = 全てのセッション統計がクリアされます。続行しますか？
-confirm-clear_player_tracker = 記録されたすべてのプレイヤーが、遭遇記録、過去の名前、ニックネーム、メモを含めて削除されます。この操作は元に戻せません。
+confirm-clear_player_tracker = 記録されたすべてのプレイヤーが、遭遇記録、過去の名前、ニックネーム、メモを含めて削除されます。この操作は元に戻せません。インデックス済みのリプレイのプレイヤーは一覧に残ります。
 confirm-set_as_session_stats = 現在のセッション統計が置き換えられます。続行しますか？
 
 # -- エラーメッセージ --
