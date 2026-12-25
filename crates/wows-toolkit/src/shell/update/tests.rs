@@ -102,6 +102,8 @@ fn open() -> (HeadlessWindow, Rc<FakeReleases>) {
 }
 
 fn settle(window: &mut HeadlessWindow) {
+    // The checks here are started by the test, which no frame follows as one follows a press.
+    window.request_frame();
     window.advance(Duration::from_millis(200));
 }
 

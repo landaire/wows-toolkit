@@ -489,7 +489,8 @@ mod tests {
         super::run_on_defaults(services, "the database is locked".to_owned(), Some("de-DE".to_owned()), move || {
             Some(found)
         });
-        window.advance(Duration::from_millis(400));
+        // The install is looked for on another thread.
+        crate::interaction_tests::settle_in_real_time(&mut window);
 
         let failed = services.settings.with_state(|state| matches!(state, SettingsState::Failed(_)));
         assert!(failed, "the drawer reports the failure");

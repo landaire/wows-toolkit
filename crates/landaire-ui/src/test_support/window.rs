@@ -234,7 +234,8 @@ impl HeadlessWindow {
         let mut pending = self.roots();
         pending.reverse();
         while let Some(node) = pending.pop() {
-            if dom.attribute(node, attribute).as_deref() == Some(value) {
+            // An overlay is reached both as a root and as a child of what opened it.
+            if dom.attribute(node, attribute).as_deref() == Some(value) && !found.contains(&Element(node)) {
                 found.push(Element(node));
             }
             pending.extend(dom.children(node).into_iter().rev());
@@ -908,10 +909,14 @@ impl HeadlessWindow {
     /// thread's reactive wakes: a signal its view depends on, written between frames, then wakes
     /// no loop or some other window's.
     fn wake_if_unrouted(&self) {
-        if self.exclusive.receives_wakes() {
-            return;
+        if !self.exclusive.receives_wakes() {
+            self.request_frame();
         }
+    }
 
+    /// Asks for a frame, for a test that starts work itself: a task spawned between frames asks for
+    /// none, where one spawned by a listener is run by the frame its event brings.
+    pub fn request_frame(&self) {
         let platform = self.harness.platform();
         let surfaces = platform.offscreens().iter().map(|surface| Surface::id(surface.as_ref())).collect();
         platform.waker().wake(WakeReason::ReactiveWork { surfaces });
