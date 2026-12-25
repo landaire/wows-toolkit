@@ -152,21 +152,6 @@ pub fn append_top_level(expr: &mut MatchExpr, node: MatchExpr) {
     }
 }
 
-/// The path of the node `append_top_level` last added, read after
-/// `canonicalise` has run over the tree.
-///
-/// `append_top_level` always leaves an `All` root and pushes onto its end, and
-/// canonicalising a conjunction only drops children that collapsed away and
-/// replaces a one-child node with that child. So the appended node is either the
-/// whole tree, when it was the only survivor, or still the last child of the
-/// root.
-pub fn last_appended_path(expr: &MatchExpr) -> NodePath {
-    match expr {
-        Expr::All(cs) | Expr::Any(cs) if !cs.is_empty() => vec![cs.len() - 1],
-        _ => Vec::new(),
-    }
-}
-
 /// A fresh term for `field`, ready to be appended: the operator `prefs`
 /// remembers for the field or its leading allowed one, and an in-kind
 /// placeholder value, under `scope` when the field is a roster one. `None` for

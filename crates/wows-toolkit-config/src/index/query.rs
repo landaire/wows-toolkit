@@ -2193,7 +2193,7 @@ impl SortColumn {
         match self {
             SortColumn::Date => "m.timestamp",
             SortColumn::Map => "m.map",
-            SortColumn::Mode => "m.game_type",
+            SortColumn::Mode => "m.game_mode",
             // `outcome` stores a word, so ordering the column itself would run
             // draw, loss, unknown, win. Ranking it makes descending read
             // best-first, the direction damage and PR already read in.

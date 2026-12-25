@@ -1149,6 +1149,31 @@ async fn reversing_the_direction_reverses_the_order() {
 }
 
 #[tokio::test]
+async fn sorting_by_mode_orders_by_game_mode() {
+    let pool = mem_pool().await;
+    let now = Timestamp::from_second(1_700_000_000).unwrap();
+    let source = query::ensure_default_source(&pool, Path::new("/replays"), now).await.unwrap();
+    // Choose game_type and game_mode in opposite alphabetical orders so ordering by game_type
+    // would invert the result.
+    for (arena, game_mode, game_type) in
+        [(1, "Standard", "CooperativeBattle"), (2, "Arms Race", "RandomBattle"), (3, "Domination", "RankedBattle")]
+    {
+        let mut objective = sample_match(arena);
+        objective.timestamp = Timestamp::from_second(1_700_000_000 + arena).unwrap();
+        objective.game_mode = game_mode.to_owned();
+        objective.game_type = game_type.to_owned();
+        query::upsert_match(&pool, &objective).await.unwrap();
+        let record = sample_record(arena, source, &format!("/replays/{arena}.wowsreplay"));
+        query::upsert_record(&pool, &record).await.unwrap();
+    }
+
+    let asc = search_sorted(&pool, SortColumn::Mode, SortDirection::Ascending).await;
+    assert_eq!(asc.iter().map(|h| h.arena).collect::<Vec<_>>(), vec![2, 3, 1]);
+    let desc = search_sorted(&pool, SortColumn::Mode, SortDirection::Descending).await;
+    assert_eq!(desc.iter().map(|h| h.arena).collect::<Vec<_>>(), vec![1, 3, 2]);
+}
+
+#[tokio::test]
 async fn a_null_sorts_last_in_both_directions() {
     // PR and damage are nullable. A NULL must not masquerade as the best or
     // the worst result depending on which way the user sorted.

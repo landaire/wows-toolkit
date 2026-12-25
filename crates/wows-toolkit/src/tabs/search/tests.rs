@@ -423,6 +423,30 @@ fn the_arrows_walk_the_history() {
     assert_eq!(search.full_query(), "", "the walk ends on the text it started from");
 }
 
+/// Clicking the Search button records the query in history, and recalling from history can be
+/// undone.
+#[test]
+fn search_button_records_history_and_history_recall_undoes() {
+    let mut window = open_search(HeadlessOptions::new(REVIEW_SIZE));
+    let search = built();
+    click(&mut window, "search-query");
+    window.type_text("map:ocean");
+    settle(&mut window);
+    click(&mut window, "search-run");
+    assert_eq!(search.history.get_untracked().first().map(String::as_str), Some("map:ocean"));
+
+    search.set_query_text("outcome=win".to_owned());
+    settle(&mut window);
+    click(&mut window, "search-query");
+    window.press_key(NamedKey::ArrowUp, Modifiers::NONE);
+    settle(&mut window);
+    assert_eq!(search.full_query(), "map:ocean");
+
+    window.press_character('z', Modifiers::PRIMARY);
+    settle(&mut window);
+    assert_eq!(search.full_query(), "outcome=win", "undo restores the query from before the recall");
+}
+
 /// Typing offers completions; the arrows walk them and Enter takes the highlighted one into the
 /// bar rather than running the query.
 #[test]

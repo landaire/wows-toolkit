@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -383,7 +384,8 @@ impl Search {
         if self.completion_source.with_untracked(|source| source == text) {
             return;
         }
-        self.completions.set(picker::completions(text));
+        let completions = self.operator_preferences.with_untracked(|prefs| picker::completions(text, prefs));
+        self.completions.set(completions);
         self.completion_source.set(text.to_string());
         self.cursor.set(None);
         self.completions_open.set(focused);
@@ -605,6 +607,7 @@ impl Search {
         let Some(previous) = self.undo.try_update_value(Vec::pop).flatten() else { return };
         let current = self.full_query();
         self.redo.update_value(|redo| redo.push(current));
+        self.history_walk.set_value(None);
         self.clear_pill_selection();
         self.set_query_text(previous);
     }
@@ -614,6 +617,7 @@ impl Search {
         let Some(next) = self.redo.try_update_value(Vec::pop).flatten() else { return };
         let current = self.full_query();
         self.undo.update_value(|undo| undo.push(current));
+        self.history_walk.set_value(None);
         self.clear_pill_selection();
         self.set_query_text(next);
     }
@@ -756,6 +760,7 @@ impl Search {
             }
         };
 
+        self.remember_for_undo();
         self.committed.set(text.clone());
         self.set_bar_text("", Offer::Nothing);
         self.reading.set(query_text::parse_query(&text).ok());
@@ -886,7 +891,17 @@ impl Search {
                 Ok(Ok(mut hits)) => {
                     results.truncated = hits.len() as i64 > RESULT_LIMIT;
                     hits.truncate(RESULT_LIMIT as usize);
-                    results.on_disk = Rc::new(hits.iter().map(|hit| hit.replay_path.is_file()).collect());
+                    let paths: Vec<PathBuf> = hits.iter().map(|hit| hit.replay_path.clone()).collect();
+                    let on_disk = short_job(move || paths.into_iter().map(|path| path.is_file()).collect::<Vec<_>>())
+                        .await
+                        .unwrap_or_else(|err| {
+                            tracing::warn!(%err, "search: the result files could not be checked");
+                            vec![false; hits.len()]
+                        });
+                    if self.generation.get_value() != generation {
+                        return;
+                    }
+                    results.on_disk = Rc::new(on_disk);
                     results.hits = Rc::new(hits);
                     self.status.set(Status::Done);
                 }

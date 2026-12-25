@@ -1595,6 +1595,11 @@ ui-search-pill_ungroup = Ungroup
 ui-search-pill_negate = Negate
 ui-search-pill_flip_connector = Flip and/or
 ui-search-pill_delete = Delete
+ui-search-invalid_value = Invalid filter value. Correct the value or press Escape to cancel.
+ui-search-bar-context_value = Value
+ui-search-bar-context_preset = Preset
+ui-search-bar-context_match = Match
+ui-search-bar-context_roster = Roster
 
 ui-search-match_count_truncated = { $count }+ matches
 ui-search-outcome_win = Win

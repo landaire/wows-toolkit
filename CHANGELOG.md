@@ -231,6 +231,9 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Hide the Twitch login of a player seen in chat in Current Match while player names are anonymized
 - *(toolkit)* Stop watching Twitch chat and say so when the token expires, and try a channel lookup that failed again rather than watching your own channel
 - *(toolkit)* Draw the Personal Rating and Win Rate line charts saved by the egui app rather than leaving them empty
+- *(toolkit)* Sort the Search tab's Mode column by the mode shown
+- *(toolkit)* Record a search run with the Search button in the history, undo a recalled one with Ctrl+Z, and delete a pill from its menu without selecting it first
+- *(toolkit)* Offer the operator a field was last given when completing a search
 
 ### Performance
 

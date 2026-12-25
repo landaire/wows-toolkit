@@ -275,7 +275,7 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
                 Button(
                     variant = ButtonVariant::Outline,
                     size = ButtonSize::Sm,
-                    on:click = move |_| search.commit_typed(),
+                    on:click = move |_| search.press_enter(),
                     attr:data-testid = "search-run"
                 ) {
                     {t!("ui-tabs-search").into_owned()}
@@ -302,7 +302,7 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
             }
             Show(when = move || search.value_error.get()) {
                 text(class = "wt-search-value-error") {
-                    "Invalid filter value. Correct the value or press Escape to cancel."
+                    {t!("ui-search-invalid_value").into_owned()}
                 }
             }
             {parse_error}
@@ -542,7 +542,7 @@ fn pill_menu_items(search: Search, path: &NodePath, menu: PillMenuState) -> Vec<
         item(t!("ui-search-pill_negate").into_owned(), StructuralEdit::Negate, true),
         item(t!("ui-search-pill_flip_connector").into_owned(), StructuralEdit::FlipConnector, true),
         separator(),
-        item(t!("ui-search-pill_delete").into_owned(), StructuralEdit::Delete, menu.can_delete),
+        item(t!("ui-search-pill_delete").into_owned(), StructuralEdit::Delete, true),
     ]
 }
 

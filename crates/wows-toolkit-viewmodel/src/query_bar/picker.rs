@@ -13,6 +13,7 @@ use wows_toolkit_config::index::query_ast::MatchField;
 use wows_toolkit_config::index::query_ast::Op;
 use wows_toolkit_config::index::query_ast::OperatorPreferences;
 use wows_toolkit_config::index::query_text;
+use wt_translations::t;
 
 use crate::query_bar::label;
 use crate::query_bar::label::SegmentRole;
@@ -243,7 +244,6 @@ pub struct PillMenuState {
     pub selected: bool,
     pub can_group: bool,
     pub can_ungroup: bool,
-    pub can_delete: bool,
 }
 
 impl PillMenuState {
@@ -252,7 +252,6 @@ impl PillMenuState {
             selected: selection.contains(path),
             can_group: select::can_group(expr, selection) && !selection.is_empty(),
             can_ungroup: path.len() > 1,
-            can_delete: !selection.is_empty(),
         }
     }
 }
@@ -275,13 +274,10 @@ pub struct Completion {
 /// `query` is the whole bar text; the fragment is the part after the last boundary, which is what
 /// [`suggest::active_fragment`] decides. An empty fragment offers everything, which is how the bar
 /// opens its dropdown on a fresh query.
-pub fn completions(query: &str) -> Vec<Completion> {
+pub fn completions(query: &str, operator_preferences: &OperatorPreferences) -> Vec<Completion> {
     let fragment = suggest::active_fragment(query);
     let typed = FilterQuery::new(fragment);
     let all = suggest::static_suggestions();
-    // The bar keeps no record of which operator a field was last given, so a field is offered with
-    // the leading one it allows.
-    let prefs = OperatorPreferences::default();
 
     suggest::rank(fragment, &all)
         .into_iter()
@@ -291,9 +287,9 @@ pub fn completions(query: &str) -> Vec<Completion> {
             // A suggestion is read as a phrase and written as grammar: the label says "Enemy
             // ship", the query takes `enemy.ship:`.
             let taken = match &suggestion.kind {
-                SuggestionKind::MatchField(field) => suggest::match_field_prefix(*field, &prefs)?,
+                SuggestionKind::MatchField(field) => suggest::match_field_prefix(*field, operator_preferences)?,
                 SuggestionKind::RosterField { field, scope } => {
-                    suggest::roster_field_prefix(*field, scope.unwrap_or(suggest::Scope::Anyone), &prefs)?
+                    suggest::roster_field_prefix(*field, scope.unwrap_or(suggest::Scope::Anyone), operator_preferences)?
                 }
                 SuggestionKind::Preset(key) => {
                     let preset = suggest::PRESETS.iter().find(|preset| preset.key == *key)?;
@@ -319,11 +315,12 @@ pub fn value_completions(text: &str, request: Option<&ValueRequest>, options: &[
         Some(ValueRequest::Sources | ValueRequest::Maps) | None => FilterQuery::default(),
     };
 
+    let context = t!("ui-search-bar-context_value").into_owned();
     options
         .iter()
         .map(|option| Completion {
             label: option.label.clone(),
-            context: "value".to_string(),
+            context: context.clone(),
             replacement: suggest::replace_active_value(text, &option.token),
             marks: label_marks(&typed, &option.label),
         })
@@ -342,14 +339,17 @@ fn label_marks(typed: &FilterQuery, label: &str) -> Vec<Range<usize>> {
 /// the screen unnamed.
 fn category_label(category: suggest::SuggestionCategory) -> String {
     match category {
-        suggest::SuggestionCategory::Preset => "preset".to_string(),
-        suggest::SuggestionCategory::Match => "match".to_string(),
-        suggest::SuggestionCategory::Roster => "player".to_string(),
+        suggest::SuggestionCategory::Preset => t!("ui-search-bar-context_preset"),
+        suggest::SuggestionCategory::Match => t!("ui-search-bar-context_match"),
+        suggest::SuggestionCategory::Roster => t!("ui-search-bar-context_roster"),
     }
+    .into_owned()
 }
 
 #[cfg(test)]
 mod tests {
+    use wows_toolkit_config::index::query_ast::Op;
+    use wows_toolkit_config::index::query_ast::OperatorPreferences;
     use wows_toolkit_config::index::query_text;
 
     use super::EditablePart;
@@ -380,7 +380,7 @@ mod tests {
         let first = suggest::static_suggestions().first().expect("there are suggestions").label.clone();
         let needle: String = first.chars().take(3).collect();
 
-        let offered = completions(&format!("map:ocean {needle}"));
+        let offered = completions(&format!("map:ocean {needle}"), &OperatorPreferences::default());
 
         assert!(!offered.is_empty(), "a fragment of a real label offers it back: {needle:?}");
         for completion in &offered {
@@ -391,7 +391,20 @@ mod tests {
 
     #[test]
     fn no_more_than_the_dropdown_can_show_are_offered() {
-        assert!(completions("").len() <= super::MAX_SUGGESTIONS);
+        assert!(completions("", &OperatorPreferences::default()).len() <= super::MAX_SUGGESTIONS);
+    }
+
+    #[test]
+    fn completions_use_recorded_operator_preferences() {
+        let mut prefs = OperatorPreferences::default();
+        prefs.record("damage", Op::Le);
+
+        let offered = completions("damage", &prefs);
+        let damage = offered
+            .iter()
+            .find(|c| c.replacement.contains(".damage") && !c.replacement.contains("aa-damage"))
+            .expect("a damage field is offered");
+        assert!(damage.replacement.ends_with("<="), "expected recorded <= operator, got {:?}", damage.replacement);
     }
 
     /// The operator picker offers what the term accepts, and taking one rewrites only that
@@ -479,14 +492,15 @@ mod tests {
     /// marks nothing.
     #[test]
     fn a_completion_marks_what_the_fragment_matched() {
-        let offered = completions("tier>5 dam");
+        let prefs = OperatorPreferences::default();
+        let offered = completions("tier>5 dam", &prefs);
         assert!(!offered.is_empty(), "damage fields are offered");
         for completion in &offered {
             let marked: String = completion.marks.iter().map(|range| &completion.label[range.clone()]).collect();
             assert_eq!(marked.to_lowercase(), "dam", "{}", completion.label);
         }
 
-        assert!(completions("").iter().all(|completion| completion.marks.is_empty()));
+        assert!(completions("", &prefs).iter().all(|completion| completion.marks.is_empty()));
     }
 
     /// A player value marks what its typed value matched, accents folded; a map catalogue is
