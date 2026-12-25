@@ -3,7 +3,8 @@
 //!
 //! A selection always loads into the active pane, captured as the load starts, so a pane switch
 //! while it runs cannot redirect it. Each pane's viewport lives under an owner of its own, which
-//! is disposed as the pane's tab closes: that cancels the pane's load and releases its meshes.
+//! is disposed as the pane's tab closes: that cancels the pane's load and releases its meshes. What
+//! a replay put in a pane, its incoming fire log and the playback it follows, is the pane's own.
 //!
 //! Loads run off the UI thread with a job on the status bar. The first stage is shown as it lands
 //! and the viewport runs the rest of the scene in the background.
@@ -24,7 +25,6 @@ use landaire_ui::PanelId;
 use landaire_ui::PanelKind;
 use landaire_ui::PanelRegistry;
 use landaire_ui::SplitAxis;
-use wows_replays::types::GameClock;
 use wows_toolkit_armor::load_model::ModelLoadRequest;
 use wows_toolkit_armor::load_model::ProblemReason;
 use wows_toolkit_armor::load_model::SceneProblem;
@@ -77,6 +77,8 @@ use crate::tabs::armor_viewer::library::ArmorLibrary;
 use crate::tabs::armor_viewer::library::FeedSource;
 use crate::tabs::armor_viewer::library::PlaybackSeek;
 use crate::tabs::armor_viewer::options::TextureFocus;
+use crate::tabs::armor_viewer::pane_replay::HitsTaken;
+use crate::tabs::armor_viewer::pane_replay::PaneReplay;
 use crate::tabs::armor_viewer::panels::incoming::IncomingFire;
 use crate::tabs::armor_viewer::panels::legend::LegendState;
 use crate::tabs::armor_viewer::panels::pen::PenetrationState;
@@ -155,7 +157,19 @@ pub struct PanePosition {
 pub struct Pane {
     pub id: PaneId,
     pub viewport: ArmorViewportState,
+    /// What a replay put in the pane. Under the tab's owner rather than the pane's, since the
+    /// options rail may still read it as the pane closes.
+    pub replay: PaneReplay,
     owner: Owner,
+}
+
+impl Pane {
+    /// Puts away the log and playback of the replay that filled the pane, which is about to show
+    /// something else.
+    fn forget_replay(&self) {
+        self.viewport.set_follows_replay(false);
+        self.replay.clear();
+    }
 }
 
 /// Which group each docked pane is in, and the pane each group shows.
@@ -185,26 +199,11 @@ impl DockShown {
 }
 
 /// A ship load started into one pane.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 struct StartedLoad {
-    pane: PaneId,
+    viewport: ArmorViewportState,
+    replay: PaneReplay,
     generation: LoadGeneration,
-}
-
-/// Hits a replay asked to see, held for the one load that will show them. Playback moving while it
-/// runs replaces them, so the ship lands showing where playback has reached.
-struct PendingHits {
-    param_index: String,
-    load: StartedLoad,
-    hits: Vec<wows_replay_insights::timeline::PreExtractedHit>,
-    health: Option<f32>,
-}
-
-/// The replay viewport a pane was shown from, whose playback moves that pane's hits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Following {
-    source: FeedSource,
-    pane: PaneId,
 }
 
 /// What decides the ship a trajectory cast fires and its shell, and how a burst's plates are
@@ -249,16 +248,6 @@ pub struct ArmorWorkspace {
     pub hardpoints: RwSignal<Rc<HashSet<HardpointTarget>>, LocalStorage>,
     /// Set once a ship has been shown, which the legend and the held-key modes wait for.
     pub ship_loaded: RwSignal<bool, LocalStorage>,
-    pending_hits: StoredValue<Option<PendingHits>, LocalStorage>,
-    /// The replay viewport whose playback the viewer shows, and the pane it is shown in. Another
-    /// viewport's moves are not this ship's.
-    following: StoredValue<Option<Following>, LocalStorage>,
-    /// What was fired at the ship on screen. Empty for a ship opened from the catalogue.
-    pub incoming: RwSignal<IncomingFire, LocalStorage>,
-    /// Where the playback feeding the viewer has reached.
-    pub playback_at: RwSignal<Option<GameClock>, LocalStorage>,
-    /// Moves that playback.
-    seek: StoredValue<Option<PlaybackSeek>, LocalStorage>,
     pub pen: RwSignal<PenetrationState, LocalStorage>,
     pub legend: RwSignal<LegendState, LocalStorage>,
     /// Whether the ships list is open, which the status bar toggles.
@@ -308,11 +297,6 @@ impl ArmorWorkspace {
             xray_highlight_picked: StoredValue::new(false),
             hardpoints: RwSignal::new_local(Rc::new(HashSet::new())),
             ship_loaded: RwSignal::new_local(false),
-            pending_hits: StoredValue::new_local(None),
-            following: StoredValue::new_local(None),
-            incoming: RwSignal::new_local(IncomingFire::default()),
-            playback_at: RwSignal::new_local(None),
-            seek: StoredValue::new_local(None),
             pen: RwSignal::new_local(PenetrationState::default()),
             legend: RwSignal::new_local(LegendState::default()),
             sidebar_open: RwSignal::new_local(true),
@@ -349,12 +333,23 @@ impl ArmorWorkspace {
     /// The pane the options rail acts on and a selection loads into. Tracked.
     pub fn active(self) -> ArmorViewportState {
         let active = self.active.get();
-        self.panes.with(|panes| pane_of(panes, active))
+        self.panes.with(|panes| pane_of(panes, active).viewport)
     }
 
     pub fn active_untracked(self) -> ArmorViewportState {
         let active = self.active.get_untracked();
-        self.panes.with_untracked(|panes| pane_of(panes, active))
+        self.panes.with_untracked(|panes| pane_of(panes, active).viewport)
+    }
+
+    /// What a replay put in the active pane.
+    pub fn active_replay_untracked(self) -> PaneReplay {
+        let active = self.active.get_untracked();
+        self.panes.with_untracked(|panes| pane_of(panes, active).replay)
+    }
+
+    fn active_pane_untracked(self) -> Pane {
+        let active = self.active.get_untracked();
+        self.panes.with_untracked(|panes| pane_of(panes, active).clone())
     }
 
     /// Where the active pane sits among the dock's tabs. Tracked.
@@ -401,8 +396,9 @@ impl ArmorWorkspace {
         // Menu callbacks must survive the control that opened the pane.
         owner.with(|| viewport.set_pane_menu(super::options::pane_menu(self, viewport)));
         viewport.on_change(move |change| self.on_viewport_change(viewport, change));
+        let replay = self.owner.with_value(Clone::clone).with(PaneReplay::new);
 
-        Pane { id, viewport, owner }
+        Pane { id, viewport, replay, owner }
     }
 
     /// Runs `work` in the tab's scope, so a load asked for from a row's menu is not cancelled as
@@ -460,16 +456,9 @@ impl ArmorWorkspace {
             closed = gone;
         });
         for pane in closed {
-            pane.owner.cleanup();
             // A replay followed in the closed pane has nowhere left to show its moves.
-            if self.following.get_value().is_some_and(|following| following.pane == pane.id) {
-                self.following.set_value(None);
-            }
-            self.pending_hits.update_value(|pending| {
-                if pending.as_ref().is_some_and(|held| held.load.pane == pane.id) {
-                    *pending = None;
-                }
-            });
+            pane.replay.clear();
+            pane.owner.cleanup();
         }
 
         match fresh {
@@ -502,7 +491,8 @@ impl ArmorWorkspace {
     }
 
     fn add_pane(self, place: PanePlace, ship: Option<(String, String)>) {
-        let source = self.active_untracked();
+        let copied = self.active_pane_untracked();
+        let source = copied.viewport;
         let fresh = self.fresh_pane();
         if let Some(armor) = source.shown() {
             let viewport = fresh.viewport;
@@ -514,6 +504,11 @@ impl ArmorWorkspace {
             // The copy holds the background stage too, so it runs on if the source closes first.
             if let Some(run) = source.scene_rest() {
                 viewport.share_scene_rest(run);
+            }
+            let about_shown = source.loaded_param_index().is_some_and(|shown| copied.replay.is_about(&shown));
+            if ship.is_none() && about_shown {
+                fresh.replay.copy_log(copied.replay);
+                compare_log(viewport, fresh.replay);
             }
         }
         let target = match self.dock.group_of(&self.active.get_untracked().panel_id()) {
@@ -528,7 +523,6 @@ impl ArmorWorkspace {
         self.active.set(id);
 
         if let Some((param_index, display_name)) = ship {
-            self.forget_incoming();
             self.start_ship_load(param_index, display_name, None);
         }
         self.push_cast_ship();
@@ -763,10 +757,26 @@ impl ArmorWorkspace {
     /// Opens the rail on the tab holding `section`, with the section expanded.
     pub fn open_section(self, section: OptionSection) {
         self.options_open.set(true);
-        self.options_tab.set(section.tab());
-        self.sections.update(|sections| sections.open(section));
+        // Set only on a change, since either builds the rail's content again.
+        if self.options_tab.get_untracked() != section.tab() {
+            self.options_tab.set(section.tab());
+        }
+        if !self.sections.get_untracked().is_open(section) {
+            self.sections.update(|sections| sections.open(section));
+        }
         self.options_layout_picked.set_value(true);
         self.save_options_layout();
+    }
+
+    /// Opens the rail where the incoming fire log of `replay`, the active pane's, is, and scrolls
+    /// the log into view.
+    fn show_log(self, replay: PaneReplay) {
+        // A search may have put the section away.
+        if !self.options_filter.with_untracked(String::is_empty) {
+            self.options_filter.set(String::new());
+        }
+        self.open_section(OptionSection::PenCheck);
+        replay.reveal_log.set(true);
     }
 
     /// Opens the textures section at the material `focus` names.
@@ -855,50 +865,32 @@ impl ArmorWorkspace {
         }
     }
 
-    /// Asks the playback feeding the viewer to move to `clock`.
-    pub fn seek_to(self, clock: GameClock) {
-        if let Some(seek) = self.seek.get_value() {
-            seek(clock);
-        }
-    }
-
-    /// Puts the incoming-fire log away: a ship opened from the catalogue is not the one the replay
-    /// was firing at.
-    fn forget_incoming(self) {
-        if let Some(viewport) = self.following.get_value().and_then(|following| self.pane_untracked(following.pane)) {
-            viewport.set_follows_replay(false);
-        }
-        self.incoming.set(IncomingFire::default());
-        self.pending_hits.set_value(None);
-        self.following.set_value(None);
-    }
-
     /// Opens a ship in the active pane. A re-click on the ship already there keeps it, cancelling
     /// any load started since.
     pub fn open_ship(self, param_index: String, display_name: String) {
-        let active = self.active_untracked();
-        if active.loaded_param_index().as_deref() == Some(param_index.as_str()) {
-            if active.cancel_load() {
-                self.forget_incoming();
+        let pane = self.active_pane_untracked();
+        if pane.viewport.loaded_param_index().as_deref() == Some(param_index.as_str()) {
+            if pane.viewport.cancel_load() {
+                pane.forget_replay();
             }
             return;
         }
-        self.forget_incoming();
+        pane.forget_replay();
         self.start_ship_load(param_index, display_name, None);
     }
 
     /// Opens one catalogued model in the active pane. A re-click on the model already shown keeps
     /// it, cancelling any load started since.
     pub fn open_model(self, model: ModelPath, from_ship: Option<ShipPartRef>) {
-        let active = self.active_untracked();
+        let pane = self.active_pane_untracked();
         let wanted = OpenTarget::Model { model: model.clone(), from_ship: from_ship.clone() };
-        if active.open_target().as_ref() == Some(&wanted) {
-            if active.cancel_load() {
-                self.forget_incoming();
+        if pane.viewport.open_target().as_ref() == Some(&wanted) {
+            if pane.viewport.cancel_load() {
+                pane.forget_replay();
             }
             return;
         }
-        self.forget_incoming();
+        pane.forget_replay();
         self.start_model_load(ModelLoadRequest::new(model, from_ship));
     }
 
@@ -913,14 +905,15 @@ impl ArmorWorkspace {
             tracing::error!("model viewer: building {building} is not in the armored building index");
             return;
         };
-        let active = self.active_untracked();
+        let pane = self.active_pane_untracked();
+        let active = pane.viewport;
         if active.open_target() == Some(OpenTarget::Building(building)) {
             if active.cancel_load() {
-                self.forget_incoming();
+                pane.forget_replay();
             }
             return;
         }
-        self.forget_incoming();
+        pane.forget_replay();
 
         let Some(hull) = entry.model().cloned() else {
             tracing::error!("model viewer: building {} names no hull model", entry.param().name());
@@ -994,11 +987,10 @@ impl ArmorWorkspace {
             tracing::warn!("armor viewer: ship selected before ship assets finished loading");
             return None;
         };
-        let pane = self.active.get_untracked();
-        let target = self.active_untracked();
+        let Pane { viewport: target, replay, .. } = self.active_pane_untracked();
         let lod = target.hull_lod();
         let opening = target.begin_load(display_name.clone());
-        let started = StartedLoad { pane, generation: opening.generation };
+        let started = StartedLoad { viewport: target, replay, generation: opening.generation };
         let cancel = opening.cancel;
         let services = self.services;
 
@@ -1021,7 +1013,7 @@ impl ArmorWorkspace {
                     Err(ProblemReason::ShipUnreadable)
                 }
             };
-            self.land_ship(started, target, &bundle, param_index, display_name, outcome);
+            self.land_ship(started, &bundle, param_index, display_name, outcome);
         });
 
         Some(started)
@@ -1030,116 +1022,94 @@ impl ArmorWorkspace {
     fn land_ship(
         self,
         started: StartedLoad,
-        target: ArmorViewportState,
         bundle: &ArmorBundle,
         param_index: String,
         display_name: String,
         outcome: Result<FirstStage, ProblemReason>,
     ) {
+        let StartedLoad { viewport: target, replay, generation } = started;
         target.set_ship_loading(None);
+        let held = replay.take_held(generation);
         let FirstStage { scene, rest } = match outcome {
             Ok(first) => first,
             Err(reason) => {
-                // No ship landed to show them on, and playback moving must not keep them waiting.
-                self.pending_hits.update_value(|pending| drop(take_pending_hits(pending, &param_index, started)));
                 target.fail_load(SceneProblem { subject: display_name.into(), reason });
                 return;
             }
         };
         self.ship_loaded.set(true);
-        let comparing = self.incoming.with_untracked(|incoming| incoming.is_about(&param_index));
-        let held = self.pending_hits.try_update_value(|pending| take_pending_hits(pending, &param_index, started));
+        let comparing = replay.is_about(&param_index);
         // Set before `show_armor`, which resets the hull, LOD and module choice for the new ship.
         target.set_scene_source(SceneSource::Ship { assets: Arc::clone(&bundle.assets), param_index, display_name });
         let scene = Arc::new(scene);
         target.show_armor(Arc::clone(&scene), self.opening_layer.get_untracked());
         target.start_scene_rest(scene, rest);
         // After the armor, because showing it starts the ship again and would drop them.
-        if let Some(Some(held)) = held {
+        if let Some(held) = held {
             target.show_hits(held.hits);
             target.set_hit_health(held.health);
             target.set_follows_replay(true);
         }
         if comparing {
-            self.incoming
-                .with_untracked(|incoming| target.compare_incoming(&incoming.context.taken, &incoming.context.shells));
+            compare_log(target, replay);
         }
     }
 
-    /// Shows a ship with the hits it had taken, for the replay viewport `source`, which the viewer
-    /// follows from then on. The hits are held until the load that will show them lands.
+    /// Shows a ship in the active pane with the hits it had taken, for the replay viewport
+    /// `source`, which the pane follows from then on, and opens its incoming fire log. The hits are
+    /// held until the load that will show them lands.
     pub fn show_with_hits(self, source: FeedSource, shown: ShowArmor, seek: Option<PlaybackSeek>) {
         let ShowArmor { target, hits, health, incoming } = shown;
-        self.following.set_value(Some(Following { source, pane: self.active.get_untracked() }));
-        self.seek.set_value(seek);
-        self.playback_at.set(incoming.at);
+        let Pane { id, viewport: active, replay, .. } = self.active_pane_untracked();
+        self.yield_feed_to(id, source);
         let param_index = target.param_index;
-        self.incoming.set(IncomingFire::about(*incoming, param_index.clone()));
-        let active = self.active_untracked();
+        replay.begin(source, seek, IncomingFire::about(*incoming, param_index.clone()));
+        self.show_log(replay);
         let same_hull = active.selected_hull() == target.hull_upgrade;
         if same_hull && active.loaded_param_index().as_deref() == Some(param_index.as_str()) {
-            self.pending_hits.set_value(None);
             active.cancel_load();
             // Already showing it, so only what it has taken has changed.
             active.show_hits(hits);
             active.set_hit_health(health);
             active.set_follows_replay(true);
-            self.incoming
-                .with_untracked(|incoming| active.compare_incoming(&incoming.context.taken, &incoming.context.shells));
+            compare_log(active, replay);
             return;
         }
-        let started = self.start_ship_load(param_index.clone(), target.display_name, target.hull_upgrade);
-        self.pending_hits.set_value(started.map(|load| PendingHits { param_index, load, hits, health }));
+        if let Some(started) = self.start_ship_load(param_index, target.display_name, target.hull_upgrade) {
+            replay.hold(started.generation, HitsTaken { hits, health });
+        }
     }
 
-    /// Takes the attackers' names from a bake of `source`'s battle that named its players again,
-    /// leaving the ship, the pane and the filter as they are.
-    pub fn rename_incoming(self, source: FeedSource, shown: ShowArmor) {
-        if !self.following.get_value().is_some_and(|following| following.source == source) {
-            return;
-        }
-
-        let param_index = shown.target.param_index;
-        let attackers = shown.incoming.attackers;
-        self.incoming.update(|incoming| {
-            if incoming.is_about(&param_index) {
-                incoming.context.attackers = attackers;
+    /// Has every pane but `id` that `source` was sending hits to read them from its own log: what
+    /// `source` sends from here on is about the ship in `id`.
+    fn yield_feed_to(self, id: PaneId, source: FeedSource) {
+        self.panes.with_untracked(|panes| {
+            for pane in panes.iter().filter(|pane| pane.id != id) {
+                pane.replay.yield_feed(source);
             }
         });
     }
 
-    /// Updates the hits in the pane `source` was shown in as its playback moves. Nothing when that
-    /// pane shows no ship and none is loading: loading one here would pull the reader into a tab
-    /// they did not ask for.
-    pub fn follow_hits(self, source: FeedSource, followed: ArmorFollowed) {
-        let Some(following) = self.following.get_value().filter(|following| following.source == source) else {
-            return;
-        };
+    /// The panes `source`'s battle was shown in.
+    fn panes_fed_by(self, source: FeedSource) -> Vec<(ArmorViewportState, PaneReplay)> {
+        self.panes.with_untracked(|panes| {
+            let fed = panes.iter().filter(|pane| pane.replay.is_fed_by(source));
+            fed.map(|pane| (pane.viewport, pane.replay)).collect()
+        })
+    }
 
-        let ArmorFollowed { hits, health, at } = followed;
-        let loading = self.pending_hits.with_value(Option::is_some);
-        if loading {
-            self.playback_at.set(Some(at));
-            self.pending_hits.update_value(|pending| {
-                if let Some(pending) = pending {
-                    if let Some(hits) = hits {
-                        pending.hits = hits;
-                    }
-                    pending.health = health;
-                }
-            });
-            return;
+    /// Takes the attackers' names from a bake of `source`'s battle that named its players again,
+    /// leaving the ships, the panes and the filters as they are.
+    pub fn rename_incoming(self, source: FeedSource, shown: ShowArmor) {
+        for (_, replay) in self.panes_fed_by(source) {
+            replay.rename(&shown.target.param_index, &shown.incoming.attackers);
         }
+    }
 
-        let Some(viewport) = self.pane_untracked(following.pane) else { return };
-        if !viewport.scene_features().is_some_and(|features| features.ship) {
-            return;
-        }
-        self.playback_at.set(Some(at));
-        viewport.set_hit_health(health);
-        viewport.set_follows_replay(true);
-        if let Some(hits) = hits {
-            viewport.follow_hits(hits);
+    /// Updates the hits in the panes `source` was shown in as its playback moves.
+    pub fn follow_hits(self, source: FeedSource, mut followed: ArmorFollowed) {
+        for (viewport, replay) in self.panes_fed_by(source) {
+            replay.follow(viewport, &mut followed);
         }
     }
 
@@ -1149,22 +1119,21 @@ impl ArmorWorkspace {
 
     #[cfg(test)]
     pub fn hold_hits_for_test(self, source: FeedSource, param_index: &str, generation: LoadGeneration) {
-        let pane = self.active.get_untracked();
-        let load = StartedLoad { pane, generation };
-        let held = PendingHits { param_index: param_index.to_owned(), load, hits: Vec::new(), health: None };
-        self.following.set_value(Some(Following { source, pane }));
-        self.pending_hits.set_value(Some(held));
+        let Pane { id, replay, .. } = self.active_pane_untracked();
+        self.yield_feed_to(id, source);
+        replay.begin(source, None, IncomingFire::about(Default::default(), param_index.to_owned()));
+        replay.hold(generation, HitsTaken { hits: Vec::new(), health: None });
     }
 
     #[cfg(test)]
     pub fn holds_hits_for_test(self) -> bool {
-        self.pending_hits.with_value(Option::is_some)
+        self.pending_load_for_test().is_some()
     }
 
-    /// The load the held replay hits wait on.
+    /// The load the active pane's held replay hits wait on.
     #[cfg(test)]
     pub fn pending_load_for_test(self) -> Option<LoadGeneration> {
-        self.pending_hits.with_value(|pending| pending.as_ref().map(|pending| pending.load.generation))
+        self.active_replay_untracked().held_load()
     }
 
     #[cfg(test)]
@@ -1174,13 +1143,13 @@ impl ArmorWorkspace {
         bundle: &ArmorBundle,
         outcome: Result<FirstStage, wows_toolkit_armor::load_ship::ShipLoadError>,
     ) {
-        let target = self.active_untracked();
-        if !target.is_current_load(generation) {
+        let Pane { viewport, replay, .. } = self.active_pane_untracked();
+        if !viewport.is_current_load(generation) {
             return;
         }
-        let started = StartedLoad { pane: self.active.get_untracked(), generation };
+        let started = StartedLoad { viewport, replay, generation };
         let outcome = outcome.map_err(|_| ProblemReason::ShipUnreadable).and_then(drawable_scene);
-        self.land_ship(started, target, bundle, "PASB028".to_owned(), "Iowa".to_owned(), outcome);
+        self.land_ship(started, bundle, "PASB028".to_owned(), "Iowa".to_owned(), outcome);
     }
 }
 
@@ -1203,13 +1172,13 @@ fn chosen_pane(before: &DockShown, now: &DockShown, active: PaneId) -> Option<Pa
     })
 }
 
-fn pane_of(panes: &[Pane], id: PaneId) -> ArmorViewportState {
-    panes
-        .iter()
-        .find(|pane| pane.id == id)
-        .or_else(|| panes.first())
-        .map(|pane| pane.viewport)
-        .expect("the workspace always holds a pane")
+fn pane_of(panes: &[Pane], id: PaneId) -> &Pane {
+    panes.iter().find(|pane| pane.id == id).or_else(|| panes.first()).expect("the workspace always holds a pane")
+}
+
+/// Reads every shell of `replay`'s log against the hull `viewport` shows.
+fn compare_log(viewport: ArmorViewportState, replay: PaneReplay) {
+    replay.incoming.with_untracked(|fire| viewport.compare_incoming(&fire.context.taken, &fire.context.shells));
 }
 
 /// `first` when its scene has something to draw, else why it has nothing. The background stage
@@ -1256,16 +1225,6 @@ fn load_ship_at(
     }
 }
 
-/// The hits held for `load` of `param_index`, if they are for it. Hits held for any other load
-/// stay held.
-fn take_pending_hits(pending: &mut Option<PendingHits>, param_index: &str, load: StartedLoad) -> Option<PendingHits> {
-    if !pending.as_ref().is_some_and(|held| held.param_index == param_index && held.load == load) {
-        return None;
-    }
-
-    pending.take()
-}
-
 #[cfg(test)]
 mod tests {
     use landaire_ui::DockRegion;
@@ -1281,12 +1240,8 @@ mod tests {
     use zgui::view::AnyView;
 
     use super::DockShown;
-    use super::LoadGeneration;
     use super::PaneId;
-    use super::PendingHits;
-    use super::StartedLoad;
     use super::chosen_pane;
-    use super::take_pending_hits;
 
     const KIND: &str = "pane";
 
@@ -1355,19 +1310,5 @@ mod tests {
             assert_eq!(chosen_pane(&before, &DockShown::of(dock), PaneId(1)), Some(PaneId(1)));
             assert_eq!(chosen_pane(&before, &DockShown::of(dock), PaneId(2)), Some(PaneId(1)));
         });
-    }
-
-    #[test]
-    fn held_hits_go_only_to_the_load_they_were_held_for() {
-        let load = StartedLoad { pane: PaneId(0), generation: LoadGeneration::default() };
-        let mut pending = Some(PendingHits { param_index: "PASC001".into(), load, hits: Vec::new(), health: None });
-
-        let elsewhere = StartedLoad { pane: PaneId(1), ..load };
-        assert!(take_pending_hits(&mut pending, "PASC001", elsewhere).is_none(), "another pane");
-        assert!(take_pending_hits(&mut pending, "PASC002", load).is_none(), "another ship");
-        assert!(pending.is_some(), "still held for its own load");
-
-        assert!(take_pending_hits(&mut pending, "PASC001", load).is_some());
-        assert!(pending.is_none());
     }
 }

@@ -554,6 +554,15 @@ impl ArmorViewportState {
         self.update(|this, cx| this.clear_sidebar_hover_if(key, cx));
     }
 
+    /// Rests the pointer on the plate `tooltip` describes, for a test without a device to pick on.
+    #[cfg(test)]
+    pub fn hover_plate_for_test(self, tooltip: ArmorTriangleTooltip, cursor: Vec2) {
+        self.update(|this, _cx| {
+            this.last_plate = Some((tooltip.zone.clone(), tooltip.thickness_mm));
+            this.hovered = Some(HoverInfo { key: plate_picking::plate_key_of(&tooltip), tooltip, cursor });
+        });
+    }
+
     /// The tree row the viewport highlights.
     #[cfg(test)]
     pub fn sidebar_highlight_key(self) -> Option<SidebarHighlightKey> {

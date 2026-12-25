@@ -24,6 +24,7 @@ use wows_toolkit_armor::hull_picking::HullMeshIndex;
 use wows_toolkit_armor::load_model::ProblemReason;
 use wows_toolkit_armor::load_model::SceneProblem;
 use wows_toolkit_armor::load_model::fixtures;
+use wows_toolkit_armor::load_ship::ArmorTriangleTooltip;
 use wows_toolkit_armor::load_ship::ArmorZone;
 use wows_toolkit_armor::load_ship::EmptyScene;
 use wows_toolkit_armor::load_ship::LoadedShipArmor;
@@ -69,8 +70,12 @@ use wowsunpack::export::model_catalog::ModelPath;
 use wowsunpack::export::mount_armor::VehicleParamIndex;
 use wowsunpack::export::ship::ShipAssets;
 use wowsunpack::game_params::provider::GameMetadataProvider;
+use wowsunpack::game_params::ttx::armor_material::ArmorMaterial;
+use wowsunpack::game_params::types::AmmoType;
 use wowsunpack::game_params::types::CameraTrajectory;
 use wowsunpack::game_params::types::Km;
+use wowsunpack::game_params::types::Millimeters;
+use wowsunpack::game_params::types::ShellInfo;
 use wowsunpack::game_params::types::Species;
 use wowsunpack::game_types::Vec2;
 use wowsunpack::game_types::Vec3;
@@ -92,6 +97,7 @@ use crate::interaction_tests::save_shot;
 use crate::interaction_tests::settle_in_real_time;
 use crate::tabs::armor_viewer::BUILT;
 use crate::tabs::armor_viewer::library::ArmorBundle;
+use crate::tabs::armor_viewer::library::FeedSource;
 use crate::tabs::armor_viewer::library::ViewerFeed;
 use crate::tabs::armor_viewer::options::TextureFocus;
 use crate::tabs::armor_viewer::sidebar::art::SidebarArt;
@@ -741,6 +747,196 @@ fn playback_moves_the_hits_of_the_pane_the_replay_was_shown_in() {
     armor.close_tab(first);
     workspace.follow_hits(source, followed(&[1.0, 2.0, 3.0], 70.0));
     assert_eq!(compared.hits_drawn(), 0, "with its pane closed, the replay moves nothing");
+}
+
+/// Shows Iowa in the active pane as a replay does, landed, with a salvo in its incoming fire log.
+fn show_replay_ship(workspace: ArmorWorkspace, source: FeedSource) {
+    let viewport = workspace.active_untracked();
+    let opening = viewport.begin_load("Iowa".to_string());
+    workspace.hold_hits_for_test(source, "PASB028", opening.generation);
+    let mut fire = salvo_on_plate(wows_toolkit_armor::viewport::types::Vec3::zeros(), 2);
+    fire.victim = Some("PASB028".to_string());
+    workspace.active_replay_untracked().incoming.set(fire);
+    workspace.land_ship_for_test(
+        opening.generation,
+        &bundle(),
+        Ok(FirstStage { scene: ship_scene(), rest: Vec::new() }),
+    );
+}
+
+/// A ship opened from a replay shows its health strip and salvo log at once, though the rail was
+/// closed on another tab with a search typed and the section folded.
+#[test]
+fn opening_a_ship_from_a_replay_brings_its_incoming_fire_log_up() {
+    let mut armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let workspace = armor.workspace;
+    workspace.library.adopt_for_test(Arc::new(bundle()), None);
+    workspace.options_tab.set(OptionsTab::Display);
+    workspace.sections.set(OptionSectionsOpen::closed());
+    workspace.options_filter.set("lighting".to_string());
+    workspace.options_open.set(false);
+    armor.window.advance(Duration::from_millis(600));
+    assert!(!armor.shown("armor-options-panel"), "the rail is closed");
+
+    let fire = salvo_on_plate(wows_toolkit_armor::viewport::types::Vec3::zeros(), 2);
+    let target =
+        ArmorTarget { param_index: "PASB028".to_string(), display_name: "Iowa".to_string(), hull_upgrade: None };
+    let shown = ShowArmor { target, hits: Vec::new(), health: None, incoming: Box::new(fire.context) };
+    workspace.show_with_hits(workspace.library.new_source(), shown, None);
+    armor.window.advance(Duration::from_millis(600));
+
+    let bounds = |armor: &ArmorWindow, id: &str| {
+        let element = armor.window.by_test_id(id).unwrap_or_else(|| panic!("{id} is shown"));
+        armor.window.bounds(element).expect("it is laid out")
+    };
+    let rail = bounds(&armor, "armor-options-body");
+    for id in ["armor-incoming-health", "armor-incoming-salvo-0"] {
+        let part = bounds(&armor, id);
+        assert!(part.top() >= rail.top() && part.bottom() <= rail.bottom(), "{id} at {part:?} is in view in {rail:?}");
+    }
+}
+
+/// A ship compared beside a replay's has no incoming fire log of its own, and leaves the replay's
+/// pane its log and its playback.
+#[test]
+fn a_ship_opened_in_another_pane_leaves_the_replays_pane_its_log() {
+    let mut armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let workspace = armor.workspace;
+    workspace.library.adopt_for_test(Arc::new(bundle()), None);
+    let source = workspace.library.new_source();
+    show_replay_ship(workspace, source);
+    let (first, first_viewport) = (workspace.active_id(), workspace.active_untracked());
+    workspace.open_section(OptionSection::PenCheck);
+    armor.settle();
+    assert!(armor.shown("armor-incoming"));
+
+    workspace.compare(Some(("PJSB018".to_owned(), "Yamato".to_owned())));
+    let compared = workspace.active_untracked();
+    armor.settle_until(|| compared.scene_problem().is_some());
+    assert!(!armor.shown("armor-incoming"), "nothing was fired at the compared ship");
+    workspace.open_ship("PASC020".to_owned(), "Des Moines".to_owned());
+    armor.settle();
+
+    assert!(first_viewport.follows_a_replay(), "the replay still follows its pane");
+    workspace.follow_hits(source, followed(&[1.0, 2.0], 80.0));
+    assert_eq!(first_viewport.hits_drawn(), 2, "and moves its hits");
+    workspace.activate(first);
+    armor.settle();
+    assert!(armor.shown("armor-incoming-salvo-0"), "its log is there when the pane is chosen again");
+}
+
+/// Another ship opened in the pane a replay filled puts its log away and stops following playback.
+#[test]
+fn another_ship_in_the_replays_pane_puts_its_log_away() {
+    let mut armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let workspace = armor.workspace;
+    workspace.library.adopt_for_test(Arc::new(bundle()), None);
+    let source = workspace.library.new_source();
+    show_replay_ship(workspace, source);
+    let viewport = workspace.active_untracked();
+    workspace.open_section(OptionSection::PenCheck);
+    workspace.follow_hits(source, followed(&[1.0], 90.0));
+    armor.settle();
+    assert!(armor.shown("armor-incoming"));
+
+    workspace.open_ship("PJSB018".to_owned(), "Yamato".to_owned());
+    assert!(!viewport.follows_a_replay());
+    workspace.follow_hits(source, followed(&[1.0, 2.0, 3.0], 60.0));
+    assert_eq!(viewport.hits_drawn(), 1, "playback moves nothing in the pane any more");
+    armor.settle();
+    assert!(!armor.shown("armor-incoming"), "the log is gone");
+}
+
+/// Two ships of one battle opened in two panes both follow it: the hits the replay sends are the
+/// second ship's, and the first ship's come from its own log.
+#[test]
+fn a_second_ship_of_the_battle_leaves_the_first_following_it() {
+    let armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let workspace = armor.workspace;
+    let source = workspace.library.new_source();
+    show_replay_ship(workspace, source);
+    let first = workspace.active_untracked();
+    workspace.compare(None);
+    show_replay_ship(workspace, source);
+    let second = workspace.active_untracked();
+
+    // The log's two shells land at 60 and 61 seconds.
+    workspace.follow_hits(source, followed(&[10.0, 20.0, 60.5], 10.0));
+    assert_eq!(second.hits_drawn(), 3);
+    assert_eq!(first.hits_drawn(), 1, "the first ship had taken one shell by then");
+    let readout = first.hit_readout().expect("the first ship's health is shown");
+    assert!(readout.contains("42500"), "with its own health: {readout}");
+
+    workspace.follow_hits(source, followed(&[10.0], 90.0));
+    assert_eq!(first.hits_drawn(), 0, "playback moved back before its first shell");
+}
+
+/// The plate tooltip says what each compared ship's shells do to the plate in the words of the pen
+/// check section, and leaves the check out while no ship is compared.
+#[test]
+fn the_plate_tooltip_agrees_with_the_pen_check_section() {
+    let mut armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    armor.install(plated_ship_scene(), &[OptionSection::PenCheck]);
+    let workspace = armor.workspace;
+    let plate = ArmorTriangleTooltip {
+        material: ArmorMaterial::parse("Belt").expect("Belt is a table key"),
+        zone: "Bow".to_string(),
+        thickness_mm: 25.0,
+        layers: vec![25.0],
+        color: [0.5, 0.5, 0.5, 1.0],
+    };
+    let cursor = wows_toolkit_armor::viewport::types::Vec2::new(60.0, 60.0);
+    workspace.active_untracked().hover_plate_for_test(plate, cursor);
+    armor.settle();
+    assert!(armor.shown("armor-plate-tooltip"), "the plate has its tooltip");
+    assert!(!armor.shown("armor-plate-tooltip-verdicts"), "with nothing to check it against");
+
+    let he = |penetration: f32| ShellInfo {
+        ammo_type: AmmoType::HE,
+        caliber: Millimeters::from(152.0),
+        he_pen_mm: Some(penetration),
+        ..iowa_ap()
+    };
+    let light_ap = ShellInfo { caliber: Millimeters::from(203.0), ..iowa_ap() };
+    workspace.pen.update(|pen| {
+        pen.add(ComparisonShip {
+            param_index: "PASC020".to_string(),
+            display_name: "Des Moines".to_string(),
+            tier: 10,
+            nation: "usa".to_string(),
+            species: Species::Cruiser,
+            shells: vec![he(30.0), he(20.0), iowa_ap(), light_ap],
+        });
+    });
+    armor.settle();
+    assert!(armor.shown("armor-plate-tooltip-ship-0") && armor.shown("armor-pen-ship-0"));
+    assert!(!armor.shown("armor-plate-tooltip-ifhe"));
+
+    // The section and the tooltip draw the same rows, one after the other.
+    let both = |armor: &ArmorWindow, class: &str| -> (Vec<String>, Vec<String>) {
+        let mut section = armor.window.texts_by_class(class);
+        let tooltip = section.split_off(section.len() / 2);
+        (section, tooltip)
+    };
+    let said = |keys: [&'static str; 4]| keys.map(|key| wt_translations::t!(key).into_owned());
+    let expected = said([
+        "ui-armor-pen-penetrates",
+        "ui-armor-pen-shatters",
+        "ui-armor-pen-overmatches",
+        "ui-armor-pen-angle_dependent",
+    ]);
+    let (section, tooltip) = both(&armor, "wt-armor-pen__verdict");
+    assert_eq!(section, expected);
+    assert_eq!(tooltip, expected);
+
+    workspace.pen.update(|pen| pen.ifhe = true);
+    armor.settle();
+    assert!(armor.shown("armor-plate-tooltip-ifhe"), "the tooltip says IFHE is counted");
+    let (section, tooltip) = both(&armor, "wt-armor-pen__verdict");
+    assert_eq!(tooltip[1], expected[0], "which takes the lighter shell through");
+    assert_eq!(section, tooltip);
+    let (section, tooltip) = both(&armor, "wt-armor-pen__shell-pen");
+    assert_eq!(section, tooltip, "with the same figures");
 }
 
 /// The saved setting read at startup does not undo an opening layer the reader picked while it
@@ -2232,7 +2428,7 @@ fn the_incoming_detail_renders_in_dark_and_light() {
             .expect("the scene is uploaded");
         let fire = salvo_on_plate(center, 2);
         viewport.compare_incoming(&fire.context.taken, &fire.context.shells);
-        armor.workspace.incoming.set(fire);
+        armor.workspace.active_replay_untracked().incoming.set(fire);
         armor.settle();
         armor.click("armor-incoming-salvo-0");
         armor.click("armor-incoming-shell-0-0");
@@ -2267,8 +2463,9 @@ fn the_incoming_log_renders_in_dark_and_light() {
         }
         viewport.set_hit_health(Some(42_000.0));
         viewport.compare_incoming(&fire.context.taken, &fire.context.shells);
-        armor.workspace.incoming.set(fire);
-        armor.workspace.playback_at.set(Some(GameClock(300.0)));
+        let replay = armor.workspace.active_replay_untracked();
+        replay.incoming.set(fire);
+        replay.playback_at.set(Some(GameClock(300.0)));
         armor.settle();
         assert!(armor.shown("armor-incoming-fired-0"), "the salvo names its shell");
         settle_in_real_time(&mut armor.window);

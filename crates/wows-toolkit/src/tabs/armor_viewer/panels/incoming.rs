@@ -48,6 +48,7 @@ use zgui::reactive::UnsyncCallback;
 use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
+use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
@@ -56,6 +57,8 @@ use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::IntoView;
 use zgui::view::NodeRef;
+use zgui::view::ScrollBehavior;
+use zgui::view::ScrollTarget;
 use zgui::view::install_stylesheet;
 use zgui::vocab::PointerButton;
 use zgui::vocab::Role;
@@ -260,9 +263,21 @@ pub fn IncomingLog(
     playback_at: Signal<Option<GameClock>, LocalStorage>,
     viewport: ArmorViewportState,
     on_seek: Option<UnsyncCallback<GameClock>>,
+    /// Set to have the log scroll itself into view once it is drawn, which unsets it.
+    reveal: Option<RwSignal<bool, LocalStorage>>,
 ) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let locale = Services::current().locale;
+    let section = NodeRef::new();
+    if let Some(reveal) = reveal {
+        let revealing = RenderEffect::new(move |_| {
+            if reveal.get() && section.get().is_some() {
+                section.scroll_to(ScrollTarget::IntoView, ScrollBehavior::Instant);
+                reveal.set(false);
+            }
+        });
+        on_cleanup_local(move || drop(revealing));
+    }
     let seek = StoredValue::new_local(on_seek);
     let seek_to = move |clock: GameClock| {
         seek.with_value(|seek| {
@@ -331,7 +346,7 @@ pub fn IncomingLog(
         let secondaries_name = NodeRef::new();
 
         AnyView::new(view! {
-            column(class = "wt-armor-incoming", attr:data-testid = "armor-incoming") {
+            column(class = "wt-armor-incoming", node_ref = section, attr:data-testid = "armor-incoming") {
                 text(class = "wt-armor-incoming__title") {{locale.text("ui-armor-realtime-incoming_fire")}}
                 {strip}
                 text(class = "wt-armor-incoming__dim", attr:data-testid = "armor-incoming-tracked") {

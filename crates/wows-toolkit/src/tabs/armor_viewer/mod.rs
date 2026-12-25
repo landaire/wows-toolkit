@@ -9,6 +9,7 @@
 mod dock;
 pub mod library;
 pub mod options;
+mod pane_replay;
 pub mod panels;
 mod shortcut;
 pub mod sidebar;

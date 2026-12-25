@@ -533,15 +533,17 @@ fn trajectory_body(cx: &SectionCx) -> Option<AnyView> {
 fn pen_check_body(cx: &SectionCx) -> Option<AnyView> {
     cx.filter.keeps_any_key(&PEN_CHECK_LABELS).then(|| {
         let workspace = cx.workspace;
-        let playback_at = Signal::derive_local(move || workspace.playback_at.get());
-        let on_seek = UnsyncCallback::new(move |clock| workspace.seek_to(clock));
+        let replay = workspace.active_replay_untracked();
+        let playback_at = Signal::derive_local(move || replay.playback_at.get());
+        let on_seek = UnsyncCallback::new(move |clock| replay.seek_to(clock));
         AnyView::new(view! {
             PenCheckPanel(
                 pen = workspace.pen,
-                incoming = workspace.incoming,
+                incoming = replay.incoming,
                 playback_at = playback_at,
                 viewport = cx.viewport,
-                on_seek = Some(on_seek)
+                on_seek = Some(on_seek),
+                reveal_log = Some(replay.reveal_log)
             )
         })
     })

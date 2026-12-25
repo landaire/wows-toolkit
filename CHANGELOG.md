@@ -121,6 +121,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Select search pills with the mouse, with Ctrl and Shift for several, and group, negate or delete them from a row of buttons. Click an and or an or to change it, and a bracket to change or dissolve its group
 - *(toolkit)* Pick a search pill's date from a calendar and its ship, player, map or replay group by name, and change its field, relation, operator or class from its menus
 - *(toolkit)* List each ship behind a player's dealt, received and spotting damage on the figure's hover in the Replay Inspector. Hold Alt to see dealt and received damage as a share of the other ship's total
+- *(toolkit)* Say on an armor plate's hover what the shells of the compared ships do to it
 - *(toolkit)* Save or copy the chat from the Replay Inspector's Actions menu
 - *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
 
@@ -256,6 +257,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Delete a rendered video's temporary files when the clipboard refuses them
 - *(toolkit)* Start on the software renderer after a launch that never drew its window, such as when a graphics driver hangs. A message says so and can switch back to the graphics card for the next start. An update tries the graphics card again
 - *(toolkit)* Open a replay from the Search tab in a new tab, or its open one, rather than in place of the replay being shown
+- *(toolkit)* Open the incoming fire log when a ship is opened in the armor viewer from a replay, and keep it when another pane loads a ship
 - *(toolkit)* Undo a search right after pressing Enter, and carry out Flip and/or and Ungroup from a pill's menu
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing

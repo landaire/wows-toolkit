@@ -113,7 +113,7 @@ pub struct ArmorZone {
 
 /// Per-triangle metadata carried alongside an uploaded mesh, for later
 /// picking/tooltip use. Ports `armor_viewer::state::ArmorTriangleTooltip`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ArmorTriangleTooltip {
     pub material: ArmorMaterial,
     pub zone: String,

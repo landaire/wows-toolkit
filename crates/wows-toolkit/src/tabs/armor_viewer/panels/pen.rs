@@ -4,7 +4,8 @@
 //! It is a section of the options rail, beside the hull rather than over it, so it stays up while
 //! the pointer sweeps the plates it is read against. The ships are chosen in the Ships section
 //! above it, from the search defined here. The verdicts come from
-//! `wows_toolkit_viewmodel::armor::penetration`.
+//! `wows_toolkit_viewmodel::armor::penetration`. The plate tooltip over the hull shows the same
+//! verdicts, from the same [`PlateVerdicts`].
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -31,6 +32,7 @@ use wt_translations::t;
 use zgui::component;
 use zgui::css;
 use zgui::reactive::LocalStorage;
+use zgui::reactive::Memo;
 use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
@@ -84,6 +86,11 @@ pub(super) const CSS: &str = css!(
     .wt-armor-pen__verdict[data-tone=warn] { color: var(--wt-color-warn); }
     .wt-armor-pen__verdict[data-tone=dim] { color: var(--wt-color-text-dim); }"
 );
+
+/// Installs the styles [`ship_block`] is drawn with, for a surface other than the section.
+pub fn install_styles() {
+    install_stylesheet(SHEET, CSS);
+}
 
 /// How many search results the list offers at once: enough to find a ship
 /// by a few letters, few enough not to become the panel.
@@ -205,6 +212,17 @@ impl PenetrationState {
         }
     }
 
+    /// What the ships compared do to a plate of `thickness`. `None` when no ship is.
+    pub fn verdicts(&self, thickness: Option<Millimeters>) -> Option<PlateVerdicts> {
+        if self.ships.is_empty() {
+            return None;
+        }
+        let ifhe = Ifhe::from_enabled(self.ifhe);
+        let ships = self.ships.iter().map(|ship| ship_verdicts(ship, thickness, ifhe)).collect();
+
+        Some(PlateVerdicts { ifhe, ships })
+    }
+
     /// The ship a cast fires, when there is one.
     pub fn firing(&self) -> Option<&ComparisonShip> {
         let firing = self.firing_ship.as_deref()?;
@@ -221,6 +239,43 @@ impl PenetrationState {
 
         query.rank(addable, |entry| &entry.key).into_iter().take(SEARCH_RESULTS).collect()
     }
+}
+
+/// What every ship compared does to one plate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlateVerdicts {
+    pub ifhe: Ifhe,
+    pub ships: Vec<ShipVerdicts>,
+}
+
+/// What one ship's shells do to the plate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShipVerdicts {
+    display_name: String,
+    tier: u32,
+    shells: Vec<ShellVerdict>,
+}
+
+/// One shell against the plate: what it is, what it brings, and what happens, by its string key.
+#[derive(Clone, Debug, PartialEq)]
+struct ShellVerdict {
+    name: String,
+    pen: String,
+    said: &'static str,
+    tone: Tone,
+}
+
+fn ship_verdicts(ship: &ComparisonShip, thickness: Option<Millimeters>, ifhe: Ifhe) -> ShipVerdicts {
+    let shells = ship
+        .shells
+        .iter()
+        .map(|shell| {
+            let (said, tone) = verdict(shell, thickness, ifhe);
+            ShellVerdict { name: shell_label(shell), pen: pen_label(shell, ifhe), said, tone }
+        })
+        .collect();
+
+    ShipVerdicts { display_name: ship.display_name.clone(), tier: ship.tier, shells }
 }
 
 /// What the ship search reads: the ships to search, and the text typed, which the caller owns so
@@ -243,6 +298,9 @@ pub fn PenCheckPanel(
     /// Asked to move playback to a moment, from the health strip or a salvo.
     #[prop(optional)]
     on_seek: Option<UnsyncCallback<GameClock>>,
+    /// Set to have the incoming fire log scroll itself into view.
+    #[prop(optional)]
+    reveal_log: Option<RwSignal<bool, LocalStorage>>,
 ) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let locale = Services::current().locale;
@@ -260,17 +318,19 @@ pub fn PenCheckPanel(
             }
         }),
     };
+    let verdicts = Memo::new(move |_| pen.with(|pen| pen.verdicts(pen.plate.as_ref().map(|plate| plate.thickness))));
     let ships = move || {
-        let (ships, plate, ifhe) =
-            pen.with(|pen| (pen.ships.clone(), pen.plate.as_ref().map(|plate| plate.thickness), pen.ifhe));
-        if ships.is_empty() {
+        let Some(verdicts) = verdicts.get() else {
             return AnyView::new(view! {
                 text(class = "wt-armor-pen__hint") {{locale.text("ui-armor-pen-add_a_ship")}}
             });
-        }
-        let ifhe = Ifhe::from_enabled(ifhe);
-        let blocks: Vec<AnyView> =
-            ships.into_iter().enumerate().map(|(index, ship)| ship_block(index, ship, plate, ifhe)).collect();
+        };
+        let blocks: Vec<AnyView> = verdicts
+            .ships
+            .into_iter()
+            .enumerate()
+            .map(|(index, ship)| ship_block(format!("armor-pen-ship-{index}"), ship))
+            .collect();
         AnyView::new(view! {
             column(class = "wt-armor-pen__ships", attr:data-testid = "armor-pen-ships") {
                 {blocks}
@@ -286,7 +346,13 @@ pub fn PenCheckPanel(
             column(class = "wt-armor-pen__ships-slot") {
                 {ships}
             }
-            IncomingLog(incoming = incoming, playback_at = playback_at, viewport = viewport, on_seek = on_seek)
+            IncomingLog(
+                incoming = incoming,
+                playback_at = playback_at,
+                viewport = viewport,
+                on_seek = on_seek,
+                reveal = reveal_log
+            )
         }
     }
 }
@@ -365,8 +431,8 @@ pub fn ShipSearch(pen: RwSignal<PenetrationState, LocalStorage>, inputs: ShipSea
     }
 }
 
-/// One ship being compared: its name and its shells against the plate under the pointer.
-fn ship_block(index: usize, ship: ComparisonShip, plate: Option<Millimeters>, ifhe: Ifhe) -> AnyView {
+/// One ship being compared: its name and its shells against the plate.
+pub fn ship_block(test_id: String, ship: ShipVerdicts) -> AnyView {
     let name = format!("{} {}", tier_roman(ship.tier), ship.display_name);
     let rows: AnyView = if ship.shells.is_empty() {
         AnyView::new(view! {
@@ -374,12 +440,12 @@ fn ship_block(index: usize, ship: ComparisonShip, plate: Option<Millimeters>, if
         })
     } else {
         let rows: Vec<AnyView> =
-            ship.shells.iter().enumerate().map(|(row, shell)| shell_row(row, shell, plate, ifhe)).collect();
+            ship.shells.into_iter().enumerate().map(|(row, shell)| shell_row(row, shell)).collect();
         AnyView::new(view! { column {{rows}} })
     };
 
     AnyView::new(view! {
-        column(class = "wt-armor-pen__ship", attr:data-testid = format!("armor-pen-ship-{index}")) {
+        column(class = "wt-armor-pen__ship", attr:data-testid = test_id) {
             text(class = "wt-armor-pen__ship-name") {{name}}
             {rows}
         }
@@ -407,11 +473,15 @@ impl Tone {
 }
 
 /// What a shell does to a plate of `thickness`, and the tone it reads in. No plate under the
-/// pointer is no question yet, which reads differently from a shell the data has no figure for.
+/// pointer is no question yet, which reads differently from a shell the data has no figure for. AP
+/// gets through whatever the angle only by overmatch, so that is what is said of it.
 fn verdict(shell: &ShellInfo, thickness: Option<Millimeters>, ifhe: Ifhe) -> (&'static str, Tone) {
     match thickness {
         None => ("ui-armor-pen-awaiting_plate", Tone::Dim),
-        Some(thickness) => result_verdict(check_penetration(shell, thickness, ifhe)),
+        Some(thickness) => match (&shell.ammo_type, check_penetration(shell, thickness, ifhe)) {
+            (AmmoType::AP, Some(PenResult::Penetrates)) => ("ui-armor-pen-overmatches", Tone::Ok),
+            (_, result) => result_verdict(result),
+        },
     }
 }
 
@@ -425,16 +495,15 @@ pub(super) fn result_verdict(result: Option<PenResult>) -> (&'static str, Tone) 
     }
 }
 
-/// One shell against the plate: what it is, what it brings, and what happens.
-fn shell_row(row: usize, shell: &ShellInfo, thickness: Option<Millimeters>, ifhe: Ifhe) -> AnyView {
-    let (key, tone) = verdict(shell, thickness, ifhe);
-    let (name, pen) = (shell_label(shell), pen_label(shell, ifhe));
+/// One shell against the plate.
+fn shell_row(row: usize, shell: ShellVerdict) -> AnyView {
+    let ShellVerdict { name, pen, said, tone } = shell;
 
     AnyView::new(view! {
         row(class = "wt-armor-pen__shell", attr:data-stripe = (row % 2 == 1).then(|| "true".to_owned())) {
             text(class = "wt-armor-pen__shell-name") {{name}}
             text(class = "wt-armor-pen__shell-pen") {{pen}}
-            text(class = "wt-armor-pen__verdict", attr:data-tone = tone.name()) {{t!(key).into_owned()}}
+            text(class = "wt-armor-pen__verdict", attr:data-tone = tone.name()) {{t!(said).into_owned()}}
         }
     })
 }
@@ -550,6 +619,15 @@ mod tests {
         assert_eq!(verdict(&he, None, Ifhe::NotApplied), ("ui-armor-pen-awaiting_plate", Tone::Dim));
         assert_eq!(verdict(&he, Some(Millimeters::from(19.0)), Ifhe::NotApplied).1, Tone::Ok);
         assert_eq!(verdict(&he, Some(Millimeters::from(32.0)), Ifhe::NotApplied).1, Tone::Error);
+    }
+
+    #[test]
+    fn ap_overmatches_a_thin_plate_and_depends_on_the_angle_at_a_thicker_one() {
+        let ap = shell(AmmoType::AP, 406.0, None, None);
+        let said = |thickness: f32| verdict(&ap, Some(Millimeters::from(thickness)), Ifhe::NotApplied);
+
+        assert_eq!(said(28.0), ("ui-armor-pen-overmatches", Tone::Ok));
+        assert_eq!(said(32.0), ("ui-armor-pen-angle_dependent", Tone::Warn));
     }
 
     fn catalog() -> ShipCatalog {

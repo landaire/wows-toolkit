@@ -114,7 +114,7 @@ fn DockPane(workspace: ArmorWorkspace, pane: Pane) -> impl IntoView {
                 }
             }
         ) {
-            ArmorViewport(state = pane.viewport)
+            ArmorViewport(state = pane.viewport, pen = Some(workspace.pen))
         }
     }
 }

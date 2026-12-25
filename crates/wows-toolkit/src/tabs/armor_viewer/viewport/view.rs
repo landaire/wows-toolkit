@@ -14,7 +14,9 @@ use wows_toolkit_armor::hull_picking::MeshTooltip;
 use wows_toolkit_armor::load_ship::ArmorTriangleTooltip;
 use wows_toolkit_armor::load_ship::PlateKey;
 use wows_toolkit_armor::viewport::types::Vec2;
+use wows_toolkit_viewmodel::armor::penetration::Ifhe;
 use wowsunpack::export::gltf_export::thickness_to_color;
+use wowsunpack::game_params::types::Millimeters;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
@@ -29,6 +31,7 @@ use zgui::geom::Point;
 use zgui::prelude::Fonts;
 use zgui::reactive::Callable;
 use zgui::reactive::LocalStorage;
+use zgui::reactive::Memo;
 use zgui::reactive::RenderEffect;
 use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
@@ -40,6 +43,7 @@ use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
+use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithValue;
 use zgui::reactive::use_context;
 use zgui::surface::SurfaceElementExt;
@@ -64,6 +68,9 @@ use zgui_ui::MenuSeparatorProps;
 use crate::i18n::Locale;
 use crate::services::Services;
 use crate::shell::tabs::ModifierKey;
+use crate::tabs::armor_viewer::panels::pen;
+use crate::tabs::armor_viewer::panels::pen::PenetrationState;
+use crate::tabs::armor_viewer::panels::pen::PlateVerdicts;
 use crate::tabs::armor_viewer::shortcut::ViewerShortcut;
 
 use super::casts::CastMiss;
@@ -234,6 +241,22 @@ const CSS: &str = css!(
         font-size: var(--zui-type-size-xs);
         color: var(--zui-color-muted-foreground);
     }
+    .wt-armor-viewport__tooltip-verdicts {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .wt-armor-viewport__tooltip-title {
+        font-size: var(--zui-type-size-sm);
+        font-weight: var(--zui-type-weight-bold);
+    }
+    .wt-armor-viewport__tooltip-ifhe {
+        font-size: var(--zui-type-size-xs);
+        color: var(--wt-color-warn);
+    }
+    /* Narrower than in the options rail, so the longest verdict stays on one line. */
+    .wt-armor-viewport__tooltip .wt-armor-pen__shell-name { width: 72px; }
+    .wt-armor-viewport__tooltip .wt-armor-pen__shell-pen { width: 40px; }
     .wt-armor-viewport__tooltip-rule {
         height: 1px;
         background-color: var(--zui-color-border);
@@ -250,8 +273,14 @@ const MISS_SHOWN_FOR: Duration = Duration::from_millis(3000);
 /// The viewport showing `state`: the scene with its gizmo and labels, the pointer and keyboard
 /// driving its camera, hover tooltips and the plate menu.
 #[component]
-pub fn ArmorViewport(state: ArmorViewportState) -> impl IntoView {
+pub fn ArmorViewport(
+    state: ArmorViewportState,
+    /// The ships whose shells the plate tooltip reads against the plate.
+    #[prop(optional)]
+    pen: Option<RwSignal<PenetrationState, LocalStorage>>,
+) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
+    pen::install_styles();
     let locale = Services::current().locale;
     let area = NodeRef::new();
     let overlay = overlay_element(state);
@@ -263,9 +292,21 @@ pub fn ArmorViewport(state: ArmorViewportState) -> impl IntoView {
     };
     // Where the pointer the tooltip stands beside is in the window.
     let pointer = Signal::derive_local(move || {
-        let cursor = state.read_overlay(hovered).flatten().map(|(_, cursor)| cursor)?;
+        let cursor = state.read_overlay(hover_cursor).flatten()?;
         let bounds = area.window_bounds()?;
         Some(window_point(cursor, bounds.origin, device_scale(area)))
+    });
+    // Kept apart from the pointer, so a move that stays on one plate rebuilds and rechecks nothing.
+    let hover = Memo::new(move |_| {
+        locale.track();
+        state.read_overlay(hovered).flatten()
+    });
+    let verdicts = Memo::new(move |_| {
+        let thickness = hover.with(|hover| match hover {
+            Some(Hover::Plate { tooltip, .. }) => Some(Millimeters::from(tooltip.thickness_mm)),
+            _ => None,
+        })?;
+        pen?.with(|pen| pen.verdicts(Some(thickness)))
     });
     let shift_held = RwSignal::new_local(false);
     let hold_shift = move |held: bool| {
@@ -428,7 +469,10 @@ pub fn ArmorViewport(state: ArmorViewportState) -> impl IntoView {
                     {move || readouts(state, locale)}
                     {move || cast_hint(state, locale, miss_note)}
                     PointerTip(pointer = pointer, clearance = TOOLTIP_CLEARANCE) {
-                        {move || tooltip(state, locale)}
+                        {move || {
+                            locale.track();
+                            hover.get().map(|hover| tooltip(hover, verdicts))
+                        }}
                     }
                 }
             }
@@ -662,7 +706,7 @@ fn cast_hint(state: ArmorViewportState, locale: Locale, note: MissNote) -> Optio
 }
 
 /// What a tooltip shows.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Hover {
     /// A camera orbit, which takes the tooltip from the plate behind it.
     Ring(String),
@@ -674,32 +718,36 @@ enum Hover {
     Mesh(MeshTooltip),
 }
 
-/// What the pointer rests on, with where it was in the viewport when that was picked. An orbit
-/// takes the tooltip from the plate behind it.
-fn hovered(model: &ViewportModel) -> Option<(Hover, Vec2)> {
-    if let Some((label, cursor)) = model.ring_hover() {
-        return Some((Hover::Ring(label), cursor));
+/// Where the pointer was in the viewport when what [`hovered`] names was picked.
+fn hover_cursor(model: &ViewportModel) -> Option<Vec2> {
+    let ring = model.hovered_ring.as_ref().map(|(_, cursor)| *cursor);
+    ring.or_else(|| model.hovered.as_ref().map(|hover| hover.cursor))
+        .or_else(|| model.hovered_mesh.as_ref().map(|hover| hover.cursor))
+}
+
+/// What the pointer rests on. An orbit takes the tooltip from the plate behind it.
+fn hovered(model: &ViewportModel) -> Option<Hover> {
+    if let Some((label, _)) = model.ring_hover() {
+        return Some(Hover::Ring(label));
     }
-    if let Some((tooltip, cursor)) = model.plate_hover() {
+    if let Some((tooltip, _)) = model.plate_hover() {
         // A zone is named the way the game names it.
         let zone = match model.scene_source.as_ref() {
             Some(source) => translate_name(source.assets().metadata(), &tooltip.zone),
             None => tooltip.zone.clone(),
         };
         let material = model.material_label(tooltip.material);
-        return Some((Hover::Plate { tooltip, zone, material }, cursor));
+        return Some(Hover::Plate { tooltip, zone, material });
     }
-    let (tooltip, cursor) = model.mesh_hover()?;
+    let (tooltip, _) = model.mesh_hover()?;
 
-    Some((Hover::Mesh(tooltip), cursor))
+    Some(Hover::Mesh(tooltip))
 }
 
-/// The tooltip for what the pointer rests on.
-fn tooltip(state: ArmorViewportState, locale: Locale) -> Option<AnyView> {
-    locale.track();
-    let (hover, _) = state.read_overlay(hovered).flatten()?;
-
-    Some(match hover {
+/// The tooltip for what the pointer rests on. `verdicts` are the compared ships' against the plate
+/// there.
+fn tooltip(hover: Hover, verdicts: Memo<Option<PlateVerdicts>>) -> AnyView {
+    match hover {
         Hover::Ring(label) => {
             let lines: Vec<AnyView> = label
                 .lines()
@@ -713,7 +761,7 @@ fn tooltip(state: ArmorViewportState, locale: Locale) -> Option<AnyView> {
         }
         Hover::Plate { tooltip, zone, material } => {
             let hint = t!("ui-armor-cast_here_hint", key = ModifierKey::Shift.label()).into_owned();
-            plate_tooltip(&tooltip, &zone, &material, &hint)
+            plate_tooltip(&tooltip, &zone, &material, &hint, verdicts)
         }
         Hover::Mesh(tooltip) => {
             let mut lines = vec![
@@ -731,7 +779,7 @@ fn tooltip(state: ArmorViewportState, locale: Locale) -> Option<AnyView> {
                 }
             })
         }
-    })
+    }
 }
 
 /// A small filled colour swatch, `size` pixels square.
@@ -747,9 +795,15 @@ fn swatch(color: [f32; 4], size: f32) -> AnyView {
 }
 
 /// The thickness tooltip: a swatch and the
-/// thickness, the zone and material, the layers of the part when there are several, and what a
-/// click there can do.
-fn plate_tooltip(tooltip: &ArmorTriangleTooltip, zone: &str, material: &str, hint: &str) -> AnyView {
+/// thickness, the zone and material, the layers of the part when there are several, what each
+/// compared ship's shells do there, and what a click there can do.
+fn plate_tooltip(
+    tooltip: &ArmorTriangleTooltip,
+    zone: &str,
+    material: &str,
+    hint: &str,
+    verdicts: Memo<Option<PlateVerdicts>>,
+) -> AnyView {
     let mut lines = vec![
         AnyView::new(view! {
             box(class = "wt-armor-viewport__tooltip-head") {
@@ -774,11 +828,38 @@ fn plate_tooltip(tooltip: &ArmorTriangleTooltip, zone: &str, material: &str, hin
             }));
         }
     }
-    lines.push(AnyView::new(view! { text(class = "wt-armor-viewport__tooltip-muted") {{hint.to_owned()}} }));
+    let hint = hint.to_owned();
 
     AnyView::new(view! {
         OverlaySurface(class = "wt-armor-viewport__tooltip", attr:data-testid = "armor-plate-tooltip") {
             {lines}
+            {move || verdicts.get().map(verdict_lines)}
+            text(class = "wt-armor-viewport__tooltip-muted") {{hint.clone()}}
+        }
+    })
+}
+
+/// The penetration check of the plate in the tooltip, a block per ship as the options rail draws
+/// it.
+fn verdict_lines(verdicts: PlateVerdicts) -> AnyView {
+    let ifhe = (verdicts.ifhe == Ifhe::Applied).then(|| {
+        let said = t!("ui-armor-pen-ifhe_applied").into_owned();
+        view! { text(class = "wt-armor-viewport__tooltip-ifhe", attr:data-testid = "armor-plate-tooltip-ifhe") {{said}} }
+    });
+    let ships: Vec<AnyView> = verdicts
+        .ships
+        .into_iter()
+        .enumerate()
+        .map(|(index, ship)| pen::ship_block(format!("armor-plate-tooltip-ship-{index}"), ship))
+        .collect();
+    let title = t!("ui-armor-pen_check").into_owned();
+
+    AnyView::new(view! {
+        column(class = "wt-armor-viewport__tooltip-verdicts", attr:data-testid = "armor-plate-tooltip-verdicts") {
+            box(class = "wt-armor-viewport__tooltip-rule")
+            text(class = "wt-armor-viewport__tooltip-title") {{title}}
+            {ifhe}
+            {ships}
         }
     })
 }

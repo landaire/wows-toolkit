@@ -20,6 +20,8 @@ pub struct HealthStrip {
     pub line: Vec<(f32, f32)>,
     /// Where each shell landed, along the strip.
     pub hits: Vec<f32>,
+    /// The health at each moment it was recorded, in clock order.
+    pub readings: Vec<(GameClock, f32)>,
 }
 
 impl HealthStrip {
@@ -30,6 +32,13 @@ impl HealthStrip {
             return 0.0;
         }
         ((clock.seconds() - self.first.seconds()) / span).clamp(0.0, 1.0)
+    }
+
+    /// The ship's health at `clock`: the last reading at or before it, since health is recorded
+    /// only when it changes. `None` before the first.
+    pub fn health_at(&self, clock: GameClock) -> Option<f32> {
+        let read = self.readings.partition_point(|(at, _)| at.seconds() <= clock.seconds());
+        self.readings[..read].last().map(|(_, health)| *health)
     }
 
     /// What battle clock a press `along` the strip names.
@@ -65,8 +74,9 @@ pub fn health_strip(timeline: &ShipShotTimeline) -> Option<HealthStrip> {
         })
         .collect();
     let hits = timeline.hits.iter().map(|hit| along(hit.clock)).collect();
+    let readings = timeline.health_history.iter().map(|(clock, snapshot)| (*clock, snapshot.health)).collect();
 
-    Some(HealthStrip { first, last, line, hits })
+    Some(HealthStrip { first, last, line, hits, readings })
 }
 
 #[cfg(test)]
@@ -93,6 +103,17 @@ mod tests {
         assert_eq!(strip.first, GameClock(60.0));
         assert_eq!(strip.last, GameClock(180.0));
         assert_eq!(strip.line, [(0.0, 1.0), (1.0, 0.25)]);
+    }
+
+    #[test]
+    fn the_health_at_a_moment_is_the_last_reading_before_it() {
+        let strip = health_strip(&timeline(&[(60.0, 40000.0, 40000.0), (180.0, 10000.0, 40000.0)]))
+            .expect("two recorded moments are a strip");
+
+        assert_eq!(strip.health_at(GameClock(59.0)), None, "not seen yet");
+        assert_eq!(strip.health_at(GameClock(60.0)), Some(40000.0));
+        assert_eq!(strip.health_at(GameClock(179.0)), Some(40000.0));
+        assert_eq!(strip.health_at(GameClock(500.0)), Some(10000.0));
     }
 
     /// A ship recorded at one moment has no span to lay a line along.

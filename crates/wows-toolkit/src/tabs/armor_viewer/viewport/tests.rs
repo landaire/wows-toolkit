@@ -731,7 +731,13 @@ fn LogHarness(handed: LogHandles) -> impl IntoView {
                     ArmorViewport(state = state)
                 }
                 column(style = "width: 360px; padding: 8px") {
-                    IncomingLog(incoming = incoming, playback_at = Signal::stored_local(None), viewport = state, on_seek = None)
+                    IncomingLog(
+                        incoming = incoming,
+                        playback_at = Signal::stored_local(None),
+                        viewport = state,
+                        on_seek = None,
+                        reveal = None
+                    )
                 }
             }
         }

@@ -196,6 +196,12 @@ pub(crate) fn salvo_on_plate(center: Vec3, shots: usize) -> IncomingFire {
         last: GameClock(1200.0),
         line: vec![(0.0, 1.0), (0.05, 0.85), (0.5, 0.6), (1.0, 0.4)],
         hits: taken.iter().map(|hit| hit.clock.seconds() / 1200.0).collect(),
+        readings: vec![
+            (GameClock(0.0), 50_000.0),
+            (GameClock(60.0), 42_500.0),
+            (GameClock(600.0), 30_000.0),
+            (GameClock(1200.0), 20_000.0),
+        ],
     };
     let context = IncomingContext {
         attackers: BTreeMap::from([(attacker, "Yamato".to_string())]),
