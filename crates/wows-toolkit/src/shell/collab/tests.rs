@@ -7,14 +7,21 @@ use landaire_ui::test_support::Drawing;
 use landaire_ui::test_support::HeadlessOptions;
 use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
+use wows_toolkit_services::collab::BoardId;
 use wows_toolkit_services::collab::CollabState;
+use wows_toolkit_services::collab::ReplayId;
 use wows_toolkit_services::settings::StartupSettings;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
 use wt_collab_client::ConnectedUser;
 use wt_collab_client::OpenReplay;
 use wt_collab_client::PeerRole;
+use wt_collab_client::SessionCommand;
+use wt_collab_client::SessionEvent;
 use wt_collab_client::SessionStatus;
+use wt_collab_client::TacticsBoardSessionState;
+use wt_collab_client::TacticsMapInfo;
 use wt_collab_client::protocol::ClientType;
+use wt_collab_client::protocol::MAX_TACTICS_BOARDS;
 use wt_translations::t;
 use zgui::component;
 use zgui::geom::DevicePx;
@@ -22,6 +29,7 @@ use zgui::reactive::prelude::GetUntracked;
 use zgui::view;
 use zgui::view::IntoView;
 use zgui::vocab::Modifiers;
+use zgui::vocab::Toggled;
 
 use crate::shell::Shell;
 use crate::shell::ShellHarnessProps;
@@ -38,6 +46,7 @@ type Caught = Rc<Cell<Option<Shell>>>;
 #[component]
 fn Bar(caught: Caught) -> impl IntoView {
     let shell = Shell::current();
+    shell.collab.begin(shell);
     caught.set(Some(shell));
     view! {
         column(style = "width: 100%; height: 100%") {
@@ -102,15 +111,87 @@ fn host_a_session(shell: Shell) {
         state.my_user_id = 1;
         state.token = Some("toolkit-abcdef".to_owned());
         state.connected_users = vec![user(1, "Host", PeerRole::Host), user(2, "Guest", PeerRole::Peer)];
-        state.open_replays = vec![OpenReplay {
-            replay_id: 7,
-            replay_name: "20260101_000000_PASC020-Des-Moines_16_OC_bees_to_honey".to_owned(),
-            map_image_png: Vec::new(),
-            game_version: "15.0".to_owned(),
+        state.open_replays = vec![replay(7)];
+    });
+}
+
+fn replay(replay_id: u64) -> OpenReplay {
+    OpenReplay {
+        replay_id,
+        replay_name: "20260101_000000_PASC020-Des-Moines_16_OC_bees_to_honey".to_owned(),
+        map_image_png: Vec::new(),
+        game_version: "15.0".to_owned(),
+        map_name: "16_OC_bees_to_honey".to_owned(),
+        display_name: "Sleeping Giant".to_owned(),
+    }
+}
+
+/// The session of [`host_a_session`] as its guest sees it, with nothing on yet.
+fn join_a_session(shell: Shell) {
+    shell.collab.edit_for_test(shell, |collab| drop(collab.start_for_test()));
+    host_a_session(shell);
+    shell.collab.edit_for_test(shell, |collab| {
+        let mut state = collab.state.lock();
+        state.role = PeerRole::Peer;
+        state.my_user_id = 2;
+        state.token = None;
+        state.open_replays.clear();
+    });
+}
+
+fn decline_auto_open(shell: Shell, declined: bool) {
+    let settings = StartupSettings { disable_auto_open_session_windows: declined, ..test_settings() };
+    shell.services().settings.adopt_unsaved(settings);
+}
+
+/// The host opens `replay_id`, as the peer task passes it on.
+fn host_opens(shell: Shell, replay_id: u64) {
+    shell.collab.peek(|collab| {
+        let opened = replay(replay_id);
+        let mut state = collab.state.lock();
+        if !state.open_replays.iter().any(|open| open.replay_id == replay_id) {
+            state.open_replays.push(opened.clone());
+        }
+        drop(state);
+        collab.raise_for_test(SessionEvent::ReplayOpened {
+            replay_id,
+            replay_name: opened.replay_name,
+            map_image_png: opened.map_image_png,
+            game_version: opened.game_version,
+            map_name: opened.map_name,
+            display_name: opened.display_name,
+        });
+    });
+}
+
+/// User `owner_user_id` puts board `board_id` in the session, as the peer task passes it on.
+fn board_opens(shell: Shell, board_id: u64, owner_user_id: u64) {
+    shell.collab.peek(|collab| {
+        let mut state = collab.state.lock();
+        let tactics_map = TacticsMapInfo {
             map_name: "16_OC_bees_to_honey".to_owned(),
             display_name: "Sleeping Giant".to_owned(),
-        }];
+            ..TacticsMapInfo::default()
+        };
+        let board = TacticsBoardSessionState { owner_user_id, tactics_map, ..TacticsBoardSessionState::default() };
+        state.tactics_boards.insert(board_id, board);
+        state.wake();
     });
+}
+
+/// A host opens window `window_id` for everyone, as the peer task passes it on.
+fn opened_for_everyone(shell: Shell, window_id: u64) {
+    shell.collab.peek(|collab| {
+        let mut state = collab.state.lock();
+        state.force_open_window_ids.insert(window_id);
+        state.wake();
+    });
+}
+
+/// The replays asked to be watched since the last look.
+fn watched(window: &mut HeadlessWindow, shell: Shell) -> Vec<u64> {
+    window.advance(Duration::from_millis(100));
+    shell.collab.take_watch_requests().into_iter().map(|shared| shared.replay_id).collect()
 }
 
 /// The session belongs to the replays workspace it was started from, so its control is on the
@@ -216,7 +297,7 @@ fn joining_reads_the_clipboard_when_empty_and_prefers_a_typed_token() {
 }
 
 /// A host sees the token masked, the board, the battle on, who is in, and the locks; a guest can
-/// be raised, the host cannot.
+/// be raised, the host cannot. The battle is the host's own, which it has open already.
 #[test]
 fn a_hosted_session_shows_its_token_roster_and_locks() {
     let (mut window, shell) = open();
@@ -231,15 +312,12 @@ fn a_hosted_session_shows_its_token_roster_and_locks() {
     assert!(window.by_test_id("collab-copy-web-link").is_some());
     assert!(window.by_test_id("collab-tactics-board").is_some());
     assert!(window.by_test_id("collab-shared-7").is_some(), "the battle on is listed");
+    assert!(window.by_test_id("collab-open-shared-7").is_none(), "it is open here already");
     assert!(window.by_test_id("collab-open-for-everyone-7").is_some(), "a host may open it for everyone");
     assert!(window.by_test_id("collab-promote-0").is_none(), "the host is not raised");
     assert!(window.by_test_id("collab-promote-1").is_some(), "a guest can be");
     assert!(window.by_test_id("collab-lock-annotations").is_some());
     assert!(window.by_test_id("collab-reset-overrides").is_some());
-
-    click(&mut window, "collab-open-shared-7");
-    let asked = shell.collab.take_watch_requests();
-    assert_eq!(asked.iter().map(|shared| shared.replay_id).collect::<Vec<_>>(), [7], "open asks the replays tab");
 
     click(&mut window, "collab-leave");
     assert!(window.by_test_id("collab-session-body").is_some(), "the popover stays open");
@@ -265,28 +343,225 @@ fn a_guest_steers_nothing() {
     assert!(window.by_test_id("collab-open-for-everyone-7").is_none());
     assert!(window.by_test_id("collab-promote-0").is_none());
     assert!(window.by_test_id("collab-lock-annotations").is_none());
+
+    click(&mut window, "collab-open-shared-7");
+    assert_eq!(watched(&mut window, shell), [7], "open asks the replays tab");
 }
 
-/// A window the host opens for everyone is watched here unless the reader turned that off, and an
-/// ask declined is not answered later when the setting changes back.
+/// The replay the host has open as a guest joins opens there by itself, once: the host both lists
+/// it in the handshake and announces it afterwards.
 #[test]
-fn a_window_opened_for_everyone_follows_the_auto_open_setting() {
-    let (_window, shell) = open();
+fn joining_opens_the_replay_the_host_has_open_once() {
+    let (mut window, shell) = open();
+    join_a_session(shell);
+
+    shell.collab.peek(|collab| {
+        collab.raise_for_test(SessionEvent::SessionInfoReceived { open_replays: vec![replay(7)] });
+        collab.raise_for_test(SessionEvent::Started);
+    });
+    host_opens(shell, 7);
+    assert_eq!(watched(&mut window, shell), [7]);
+
+    host_opens(shell, 7);
+    assert!(watched(&mut window, shell).is_empty(), "announced again, it is not opened again");
+}
+
+/// The reader's setting stops windows opening by themselves, and one it stopped does not open when
+/// it is turned back. What a host opens for everyone opens whatever it says.
+#[test]
+fn the_setting_stops_only_what_opens_by_itself() {
+    let (mut window, shell) = open();
+    decline_auto_open(shell, true);
+    join_a_session(shell);
+
+    host_opens(shell, 7);
+    board_opens(shell, 42, 1);
+    assert!(watched(&mut window, shell).is_empty(), "the replay stays closed");
+    assert!(!shell.tactics.shows_board(BoardId::new(42)), "and so does the board");
+
+    decline_auto_open(shell, false);
+    opened_for_everyone(shell, 999);
+    assert!(watched(&mut window, shell).is_empty(), "a window the session does not list opens nothing");
+    assert!(!shell.tactics.shows_board(BoardId::new(42)), "the board declined stays closed");
+
+    decline_auto_open(shell, true);
+    opened_for_everyone(shell, 7);
+    opened_for_everyone(shell, 42);
+    assert_eq!(watched(&mut window, shell), [7], "the replay opens for everyone");
+    assert!(shell.tactics.shows_board(BoardId::new(42)), "and so does the board");
+}
+
+/// The host does not watch its own replay, even as it opens it for everyone.
+#[test]
+fn a_host_does_not_watch_its_own_replay() {
+    let (mut window, shell) = open();
+    shell.collab.edit_for_test(shell, |collab| drop(collab.start_for_test()));
     host_a_session(shell);
-    let ask = |declined: bool| {
-        let settings = StartupSettings { disable_auto_open_session_windows: declined, ..test_settings() };
-        shell.services().settings.adopt_unsaved(settings);
-        shell.collab.edit_for_test(shell, |collab| {
-            collab.state.lock().force_open_window_ids.insert(7);
-        });
-        shell.collab.poll(shell);
-        shell.collab.take_watch_requests().into_iter().map(|window| window.replay_id).collect::<Vec<_>>()
+
+    opened_for_everyone(shell, 7);
+
+    assert!(watched(&mut window, shell).is_empty());
+}
+
+/// Two replays are watched at once. A third closes the first, which stays listed to be opened
+/// again by hand.
+#[test]
+fn a_third_replay_closes_the_oldest_watch() {
+    let (mut window, shell) = open();
+    join_a_session(shell);
+
+    for replay_id in [7, 8] {
+        host_opens(shell, replay_id);
+    }
+    assert_eq!(watched(&mut window, shell), [7, 8]);
+    host_opens(shell, 9);
+    assert_eq!(watched(&mut window, shell), [9]);
+    assert_eq!(shell.collab.shared_replay_ids(), [8, 9], "the first watch is to close");
+
+    click(&mut window, "collab-session-toggle");
+    click(&mut window, "collab-open-shared-7");
+    assert_eq!(shell.collab.shared_replay_ids(), [7, 8, 9], "a watch asked for closes nothing");
+}
+
+/// A host that opens replays faster than anyone could watch them is left, and the reader is told
+/// why.
+#[test]
+fn a_host_opening_replays_in_a_burst_is_left() {
+    let (mut window, shell) = open();
+    join_a_session(shell);
+
+    for replay_id in 1..=4 {
+        host_opens(shell, replay_id);
+    }
+    window.advance(Duration::from_millis(100));
+    assert!(shell.collab.is_active(), "four are put up with");
+
+    host_opens(shell, 5);
+    assert!(watched(&mut window, shell).is_empty(), "nothing opens from a session that was left");
+    assert!(!shell.collab.is_active(), "the fifth ends it");
+
+    click(&mut window, "collab-session-toggle");
+    let shown = window.texts_by_class("wt-collab__error").concat();
+    assert!(shown.contains(t!("ui-messages-replay_spam_protection").as_ref()), "got {shown:?}");
+}
+
+/// A board a host puts in the session opens here. The reader's own does not, nor one of a peer who
+/// steers nothing.
+#[test]
+fn a_hosts_board_opens_by_itself() {
+    let (mut window, shell) = open();
+    join_a_session(shell);
+    shell.collab.edit_for_test(shell, |collab| {
+        collab.state.lock().connected_users.push(user(3, "Third", PeerRole::Peer));
+    });
+
+    for (board_id, owner) in [(41, 1), (42, 2), (43, 3)] {
+        board_opens(shell, board_id, owner);
+    }
+    window.advance(Duration::from_millis(100));
+
+    let shows = |board_id: u64| shell.tactics.shows_board(BoardId::new(board_id));
+    assert!(shows(41), "the host's");
+    assert!(!shows(42), "the reader's own");
+    assert!(!shows(43), "another guest's");
+}
+
+/// A host's board that finds every board window taken opens once one of them closes, with nothing
+/// arriving from the session meanwhile.
+#[test]
+fn a_hosts_board_opens_when_a_window_closes() {
+    let (mut window, shell) = open();
+    join_a_session(shell);
+    for _ in 0..MAX_TACTICS_BOARDS {
+        shell.tactics.open();
+    }
+    board_opens(shell, 41, 1);
+    window.advance(Duration::from_millis(100));
+    assert!(!shell.tactics.shows_board(BoardId::new(41)), "there is no room for it");
+
+    shell.tactics.close_one_for_test();
+    window.advance(Duration::from_millis(100));
+    assert!(shell.tactics.shows_board(BoardId::new(41)));
+}
+
+/// The session's boards are listed beside its replays, each with a way to open it until it is.
+#[test]
+fn a_board_is_listed_and_opened() {
+    let (mut window, shell) = open();
+    decline_auto_open(shell, true);
+    join_a_session(shell);
+    board_opens(shell, 42, 1);
+    window.advance(Duration::from_millis(100));
+    click(&mut window, "collab-session-toggle");
+
+    let row = window.by_test_id("collab-board-42").expect("the board is listed with no replay on");
+    let label = window.a11y(row).and_then(|state| state.label);
+    assert_eq!(label.as_deref(), Some("Sleeping Giant"), "by its map");
+    assert!(window.by_test_id("collab-open-board-for-everyone-42").is_none(), "a guest opens it for no one else");
+
+    click(&mut window, "collab-open-board-42");
+    assert!(shell.tactics.shows_board(BoardId::new(42)));
+    // The board's window opening may have closed the popover under it.
+    if window.by_test_id("collab-session-body").is_none() {
+        click(&mut window, "collab-session-toggle");
+    }
+    assert!(window.by_test_id("collab-board-42").is_some(), "still listed");
+    assert!(window.by_test_id("collab-open-board-42").is_none(), "an open board is not offered again");
+
+    shell.collab.edit_for_test(shell, |collab| collab.state.lock().role = PeerRole::CoHost);
+    window.advance(Duration::from_millis(100));
+    assert!(window.by_test_id("collab-open-board-for-everyone-42").is_some(), "a co-host opens it for everyone");
+}
+
+/// A replay with a viewport up here is not offered again until that closes.
+#[test]
+fn a_watched_replay_is_not_offered_again() {
+    let (mut window, shell) = open();
+    join_a_session(shell);
+    host_opens(shell, 7);
+    window.advance(Duration::from_millis(100));
+    click(&mut window, "collab-session-toggle");
+    assert!(window.by_test_id("collab-open-shared-7").is_some());
+
+    let link = shell.collab.link().get_untracked();
+    let _frames = link.watch_window(ReplayId::from_raw(7), || {});
+    window.advance(Duration::from_millis(100));
+    assert!(window.by_test_id("collab-shared-7").is_some(), "still listed");
+    assert!(window.by_test_id("collab-open-shared-7").is_none(), "but not offered");
+
+    link.stop_watching(ReplayId::from_raw(7));
+    window.advance(Duration::from_millis(100));
+    assert!(window.by_test_id("collab-open-shared-7").is_some(), "offered once its viewport has closed");
+}
+
+/// A lock the reader sets shows once the peer task has taken it up, on the task's wake alone.
+#[test]
+fn a_lock_shows_as_the_session_takes_it_up() {
+    let (mut window, shell) = open();
+    let mut asked = None;
+    shell.collab.edit_for_test(shell, |collab| asked = Some(collab.start_answered_for_test()));
+    let asked = asked.expect("a session is running");
+    host_a_session(shell);
+    click(&mut window, "collab-session-toggle");
+    let locked = |window: &mut HeadlessWindow| {
+        let lock = window.by_test_id("collab-lock-annotations").expect("the lock is on screen");
+        window.a11y(lock).and_then(|state| state.checked)
     };
 
-    assert_eq!(ask(true), Vec::<u64>::new(), "the reader turned auto-opening off");
-    shell.collab.poll(shell);
-    assert!(shell.collab.take_watch_requests().is_empty(), "the declined ask is gone");
-    assert_eq!(ask(false), vec![7], "auto-opening is on");
+    click(&mut window, "collab-lock-annotations");
+    let Ok(SessionCommand::SetPermissions(permissions)) = asked.try_recv() else {
+        panic!("the session is asked for the lock");
+    };
+    assert!(permissions.annotations_locked);
+    assert_eq!(locked(&mut window), Some(Toggled::False), "the session has not taken it up");
+
+    shell.collab.peek(|collab| {
+        let mut state = collab.state.lock();
+        state.permissions = permissions;
+        state.wake();
+    });
+    window.advance(Duration::from_millis(100));
+    assert_eq!(locked(&mut window), Some(Toggled::True));
 }
 
 /// Raising this end to co-host hands every viewport a link that broadcasts, but leaves the tactics

@@ -158,6 +158,7 @@ ui-messages-twitch_token_invalid = Token Twitch jest nieprawidłowy lub wygasł.
 ui-messages-wows_dir_invalid = Katalog World of Warships jest nieprawidłowy. Sprawdź ścieżkę w Ustawieniach.
 ui-messages-graphics_fallback = Okno nie zostało narysowane przy wcześniejszym uruchomieniu, dlatego rysuje je procesor zamiast karty graficznej. Może działać wolniej.
 ui-messages-graphics_fallback_retry = Następnym razem użyj karty graficznej
+ui-messages-replay_spam_protection = Rozłączono: host otwiera powtórki zbyt szybko
 ui-messages-wows_dir_not_set = Nie ustawiono katalogu World of Warships
 ui-messages-constants_version_mismatch =
     Wersja pliku mapowania danych powtórek nie odpowiada wersji gry.
@@ -868,6 +869,7 @@ ui-collab-clipboard_empty = Schowek jest pusty
 ui-collab-invalid_token = Nieprawidłowy token: { $error }
 ui-collab-no_runtime = Nie udało się rozpocząć sesji: brak środowiska uruchomieniowego
 ui-collab-shared_windows = Udostępnione okna
+ui-collab-max_boards = Maksymalnie { $count } tablic taktycznych otwartych
 ui-collab-watching = Oglądanie
 ui-collab-waiting_for_frames = Oczekiwanie na dane bitwy
 ui-collab-open = Otwórz
@@ -2448,6 +2450,8 @@ ui-tactics-selected_cap = Punkt { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Drużyna
 ui-tactics-cap_team_tooltip = Zmieniaj drużynę wybranego punktu zdobycia
+ui-tactics-cap_letter = Litera
+ui-tactics-cap_letter_tooltip = Zmień literę wybranego punktu przejęcia
 ui-tactics-team_neutral = Neutralny
 ui-tactics-team_one = Drużyna 1 (zielona)
 ui-tactics-team_two = Drużyna 2 (czerwona)
@@ -2497,6 +2501,15 @@ ui-tactics-session_boards_full = Sesja ma już otwarte { $limit ->
     [many] { $limit } tablic
    *[other] { $limit } tablicy
 }, więc ta tablica zostaje na swojej mapie
+ui-tactics-board_not_shared = Sesja ma już otwarte { $limit ->
+    [one] { $limit } tablicę
+    [few] { $limit } tablice
+    [many] { $limit } tablic
+   *[other] { $limit } tablicy
+}, więc ta tablica nie będzie udostępniona, dopóki któraś się nie zamknie
+ui-tactics-action_straight_arrow = Prosta strzałka
+ui-tactics-action_turn_ship = Obróć umieszczany okręt
+ui-tactics-action_ping = Oznacz miejsce na mapie
 ui-tactics-peer_board_closed = Uczestnik zamknął udostępnioną tablicę taktyczną
 ui-tactics-placing = Umieszczanie { $ship }
 ui-tactics-side_friendly = Sojusznik

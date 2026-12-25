@@ -203,8 +203,8 @@ impl BoardCapPoint {
     }
 
     /// The letter this cap is labelled with.
-    pub fn letter(&self) -> String {
-        char::from(b'A' + (self.index.min(25) as u8)).to_string()
+    pub fn letter(&self) -> CapLetter {
+        CapLetter::from_index(self.index)
     }
 
     /// Which way the team picker reads it.
@@ -224,13 +224,42 @@ impl BoardCapPoint {
             radius: map.world_distance_to_minimap(self.radius, MINIMAP_SIZE).round() as i32,
             color: team_color(self.team),
             alpha: CAP_FILL_ALPHA,
-            label: self.letter().into(),
+            label: self.letter().to_string().into(),
             progress: 0.0,
             invader_color: None,
             // No flag: a board's capture points are the reader's to place, and a base's flag
             // belongs to the battle that had one.
             flag_icon: None,
         }
+    }
+}
+
+/// The letter a capture point is labelled with, A to Z.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CapLetter(u8);
+
+impl CapLetter {
+    const COUNT: u8 = 26;
+
+    /// Every letter, in order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..Self::COUNT).map(Self)
+    }
+
+    /// The letter at `index` in the alphabet. A peer's or a preset's index past the end reads Z.
+    pub fn from_index(index: usize) -> Self {
+        Self(index.min(usize::from(Self::COUNT) - 1) as u8)
+    }
+
+    /// Its place in the alphabet, from zero.
+    pub fn index(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl std::fmt::Display for CapLetter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", char::from(b'A' + self.0))
     }
 }
 

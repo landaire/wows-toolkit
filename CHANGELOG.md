@@ -118,6 +118,11 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Show the replay renderer's drawing tools in a bar above the map, which can be unpinned into the playback popover, and add a Select button to the tactics board toolbar
 - *(toolkit)* List the support consumables each player sent, with their recipients, and those each player received in the Replay Inspector
 - *(toolkit)* Collapse the Replay Inspector's chat to give the table the full width
+- *(toolkit)* Open the replays and tactics boards a collab host shares by themselves, at most two replays at a time, unless "Disable auto-opening session windows" is on. Open for everyone works either way. The session is left when its host opens five replays within ten seconds
+- *(toolkit)* List the tactics boards of a collab session under Shared Windows, with Open and Open for everyone. Open is not offered for a replay or board already open
+- *(toolkit)* Open up to four tactics boards at once, each with its own map and drawings
+- *(toolkit)* Ping the tactics board with a middle click, and show the pings of the other participants
+- *(toolkit)* Change a capture point's letter on the tactics board, turn a ship being placed with the mouse wheel, pick any color for a drawing, fill a shape by pressing its button again, and hold Shift for a straight arrow
 - *(toolkit)* Select search pills with the mouse, with Ctrl and Shift for several, and group, negate or delete them from a row of buttons. Click an and or an or to change it, and a bracket to change or dissolve its group
 - *(toolkit)* Pick a search pill's date from a calendar and its ship, player, map or replay group by name, and change its field, relation, operator or class from its menus
 - *(toolkit)* List each ship behind a player's dealt, received and spotting damage on the figure's hover in the Replay Inspector. Hold Alt to see dealt and received damage as a share of the other ship's total
@@ -259,6 +264,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Open a replay from the Search tab in a new tab, or its open one, rather than in place of the replay being shown
 - *(toolkit)* Open the incoming fire log when a ship is opened in the armor viewer from a replay, and keep it when another pane loads a ship
 - *(toolkit)* Undo a search right after pressing Enter, and carry out Flip and/or and Ungroup from a pill's menu
+- *(toolkit)* Send a moved or turned tactics board drawing to a collab session once, when it is let go
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window

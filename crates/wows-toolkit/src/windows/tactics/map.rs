@@ -4,12 +4,15 @@
 use landaire_ui::LoadingProps;
 use wows_toolkit_replay_data::replay_render::view::SCROLL_LINE_PX;
 use wows_toolkit_replay_data::tactics::BoardTool;
+use wows_toolkit_replay_data::tactics::CapLetter;
+use wows_toolkit_replay_data::tactics::CapSide;
 use wows_toolkit_replay_data::tactics::ElementPos;
 use wows_toolkit_replay_data::tactics::ElementSize;
 use wows_toolkit_replay_data::tactics::HANDLE_RADIUS;
 use wows_toolkit_replay_data::tactics::MAX_CAP_RADIUS;
 use wows_toolkit_replay_data::tactics::MIN_CAP_RADIUS;
 use wows_toolkit_replay_data::tactics::RADIUS_STEP_KM;
+use wows_toolkit_replay_data::tactics::board::Board;
 use wows_toolkit_replay_data::tactics::board::BoardKey;
 use wows_toolkit_replay_data::tactics::board::Modifiers;
 use wows_toolkit_replay_data::tactics::shortcut_modifier_name;
@@ -41,7 +44,13 @@ use zgui_ui::ContextMenuProps;
 use zgui_ui::ContextMenuTriggerProps;
 use zgui_ui::InputProps;
 use zgui_ui::MenuItemProps;
+use zgui_ui::MenuRadioGroupProps;
+use zgui_ui::MenuRadioItemProps;
 use zgui_ui::MenuSeparatorProps;
+use zgui_ui::MenuSubContentProps;
+use zgui_ui::MenuSubProps;
+use zgui_ui::MenuSubTriggerProps;
+use zgui_ui_primitives::Binding;
 
 use crate::frames::FrameViewProps;
 use crate::services::Services;
@@ -96,6 +105,14 @@ const CSS: &str = css!(
         position: absolute;
         width: 1px;
         background-color: rgb(255, 255, 100);
+        pointer-events: none;
+    }
+    .wt-tactics-map__ping {
+        position: absolute;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border-width: 2px;
+        border-style: solid;
         pointer-events: none;
     }
     .wt-tactics-map__cursor {
@@ -198,6 +215,8 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
     // A memo, so the field is built again only when it moves: every other change to the board
     // would otherwise take the field out from under the reader as they type.
     let writing_at = Memo::new(move |_| model.with(|board| board.writing_at()));
+    // A memo, so a peer's pointer moving does not build the open menu again under the reader.
+    let menu = Memo::new(move |_| model.with(MenuState::of));
     let sink = model.sink();
 
     let on_down = move |ev: &mut EventCx<'_, events::PointerDown>| {
@@ -209,6 +228,7 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
                 let held = Modifiers { secondary: ev.modifiers.primary(), shift: ev.modifiers.shift() };
                 model.update(|board| board.pointer_down(at, held));
             }
+            Some(PointerButton::Middle) => model.update(|board| board.ping(at)),
             Some(PointerButton::Secondary) => model.update(|board| board.context_down(at)),
             _ => {}
         }
@@ -216,7 +236,8 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
     let on_move = move |ev: &mut EventCx<'_, events::PointerMove>| {
         let Some(at) = local(ev.position) else { return };
         let pressed = pressed.get_value();
-        model.update(|board| board.pointer_move(at, pressed));
+        let held = Modifiers { secondary: ev.modifiers.primary(), shift: ev.modifiers.shift() };
+        model.update(|board| board.pointer_move(at, pressed, held));
     };
     let on_up = move |ev: &mut EventCx<'_, events::PointerUp>| {
         if ev.button != Some(PointerButton::Primary) {
@@ -259,7 +280,7 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
                         if travel != 0.0 {
                             // A wheel turned away from the reader scrolls down, which zooms out,
                             // as it does in the replay renderer.
-                            model.update(|board| board.zoom_about(-travel, at));
+                            model.update(|board| board.wheel(-travel, at));
                             ev.prevent_default();
                         }
                     }
@@ -270,13 +291,14 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
                     FrameView(sink = sink, class = "wt-tactics-map__frame")
                     box(class = "wt-tactics-map__overlay") {
                         {move || rotation_handle(model)}
+                        {move || pings(model)}
                         {move || peer_cursors(model)}
                         {move || writing_at.get().map(|at| AnyView::new(view! { TextField(model = model, at = at) }))}
                     }
                 }
             }
             ContextMenuContent {
-                {move || menu_items(model)}
+                {move || menu_items(model, menu.get())}
             }
         }
     }
@@ -350,6 +372,34 @@ fn TextField(model: BoardModel, at: ElementPos) -> impl IntoView {
     }
 }
 
+/// The pings dropped on the board, this reader's own included, each a ring in the color of whoever
+/// dropped it.
+fn pings(model: BoardModel) -> Vec<AnyView> {
+    model
+        .with(|board| board.pings())
+        .into_iter()
+        .map(|ping| {
+            let [red, green, blue] = ping.color;
+            let diameter = format!("{}px", ping.ring.radius * 2.0);
+            let test_id = match ping.by {
+                Some(user) => format!("tactics-ping-{}", user.raw()),
+                None => "tactics-ping-alone".to_owned(),
+            };
+            AnyView::new(view! {
+                box(
+                    class = "wt-tactics-map__ping",
+                    attr:data-testid = test_id,
+                    style:left = format!("{}px", ping.at.x - ping.ring.radius),
+                    style:top = format!("{}px", ping.at.y - ping.ring.radius),
+                    style:width = diameter.clone(),
+                    style:height = diameter,
+                    style:border-color = format!("rgba({red}, {green}, {blue}, {})", ping.ring.opacity)
+                )
+            })
+        })
+        .collect()
+}
+
 /// Where the peers' pointers are on the map, each in that peer's color with their name.
 fn peer_cursors(model: BoardModel) -> Vec<AnyView> {
     model
@@ -377,19 +427,7 @@ fn peer_cursors(model: BoardModel) -> Vec<AnyView> {
 }
 
 /// The map's menu: the view, the tools, the selected capture point and the history.
-fn menu_items(model: BoardModel) -> Vec<AnyView> {
-    let snapshot = model.with(|board| {
-        let locked = board.annotations_locked();
-        MenuState {
-            locked,
-            can_edit_caps: board.can_edit_caps(),
-            can_undo: board.can_undo() && !locked,
-            can_redo: board.can_redo() && !locked,
-            has_drawing: board.annotation_count() > 0 && !locked,
-            has_map: board.has_map_info(),
-            selected: board.selected_cap().map(|cap| (cap.side(), cap.radius, cap.frozen)),
-        }
-    });
+fn menu_items(model: BoardModel, snapshot: MenuState) -> Vec<AnyView> {
     let item = |label: String, test_id: &'static str, run: Box<dyn Fn()>| {
         AnyView::new(view! {
             MenuItem(on_select = UnsyncCallback::new(move |()| run()), attr:data-testid = test_id) {
@@ -419,7 +457,8 @@ fn menu_items(model: BoardModel) -> Vec<AnyView> {
 
     if snapshot.can_edit_caps && (snapshot.selected.is_some() || snapshot.has_map) {
         items.push(separator());
-        if let Some((side, radius, frozen)) = snapshot.selected {
+        if let Some(SelectedCap { letter, side, radius, frozen }) = snapshot.selected {
+            items.push(letter_menu(model, letter));
             items.push(item(
                 format!("{}: {}", t!("ui-tactics-cap_team"), t!(side.label_key())),
                 "tactics-menu-cap-team",
@@ -483,7 +522,41 @@ fn menu_items(model: BoardModel) -> Vec<AnyView> {
     items
 }
 
-/// What the menu offers, read once as it is built.
+/// The letters the selected capture point can be labelled with, the one it has shown chosen.
+fn letter_menu(model: BoardModel, letter: CapLetter) -> AnyView {
+    let label = format!("{}: {letter}", t!("ui-tactics-cap_letter"));
+    let chosen = Signal::stored_local(letter.to_string());
+    let choose = move |value: String| {
+        if let Some(chosen) = CapLetter::all().find(|letter| letter.to_string() == value) {
+            model.update(|board| board.set_selected_letter(chosen));
+        }
+    };
+
+    AnyView::new(view! {
+        MenuSub {
+            MenuSubTrigger(attr:data-testid = "tactics-menu-cap-letter") {
+                {label}
+            }
+            MenuSubContent {
+                MenuRadioGroup(value = Binding::controlled(chosen, choose), label = t!("ui-tactics-cap_letter").into_owned()) {
+                    {CapLetter::all().map(|letter| {
+                        AnyView::new(view! {
+                            MenuRadioItem(
+                                value = letter.to_string(),
+                                attr:data-testid = format!("tactics-menu-cap-letter-{letter}")
+                            ) {
+                                {letter.to_string()}
+                            }
+                        })
+                    }).collect::<Vec<_>>()}
+                }
+            }
+        }
+    })
+}
+
+/// What the menu offers.
+#[derive(Clone, Debug, PartialEq)]
 struct MenuState {
     locked: bool,
     can_edit_caps: bool,
@@ -491,8 +564,36 @@ struct MenuState {
     can_redo: bool,
     has_drawing: bool,
     has_map: bool,
-    /// The selected capture point's side, radius and whether it is frozen.
-    selected: Option<(wows_toolkit_replay_data::tactics::CapSide, f32, bool)>,
+    selected: Option<SelectedCap>,
+}
+
+/// The selected capture point, as the menu offers changes to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SelectedCap {
+    letter: CapLetter,
+    side: CapSide,
+    radius: f32,
+    frozen: bool,
+}
+
+impl MenuState {
+    fn of(board: &Board) -> Self {
+        let locked = board.annotations_locked();
+        Self {
+            locked,
+            can_edit_caps: board.can_edit_caps(),
+            can_undo: board.can_undo() && !locked,
+            can_redo: board.can_redo() && !locked,
+            has_drawing: board.annotation_count() > 0 && !locked,
+            has_map: board.has_map_info(),
+            selected: board.selected_cap().map(|cap| SelectedCap {
+                letter: cap.letter(),
+                side: cap.side(),
+                radius: cap.radius,
+                frozen: cap.frozen,
+            }),
+        }
+    }
 }
 
 /// Hands a key press to the board. `true` when the board took it.

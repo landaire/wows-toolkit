@@ -166,6 +166,7 @@ ui-messages-twitch_token_invalid = Twitch-token is ongeldig of verlopen. Werk he
 ui-messages-wows_dir_invalid = World of Warships-map is niet geldig. Controleer het pad in Instellingen.
 ui-messages-graphics_fallback = Het venster is bij een eerdere start niet getekend, dus tekent de processor het nu in plaats van de grafische kaart. Dit kan trager zijn.
 ui-messages-graphics_fallback_retry = Volgende keer grafische kaart gebruiken
+ui-messages-replay_spam_protection = Verbinding verbroken: host opent replays te snel
 ui-messages-wows_dir_not_set = World of Warships-map is niet ingesteld
 ui-messages-constants_version_mismatch =
     De versie van het replaydatamappingbestand komt niet overeen met de spelversie.
@@ -842,6 +843,7 @@ ui-collab-clipboard_empty = Klembord is leeg
 ui-collab-invalid_token = Ongeldig token: { $error }
 ui-collab-no_runtime = De sessie kon niet starten: geen runtime
 ui-collab-shared_windows = Gedeelde vensters
+ui-collab-max_boards = Maximaal { $count } tactiekborden geopend
 ui-collab-watching = Kijken
 ui-collab-waiting_for_frames = Wachten tot het gevecht binnenkomt
 ui-collab-open = Openen
@@ -2342,6 +2344,8 @@ ui-tactics-selected_cap = Innamepunt { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Team
 ui-tactics-cap_team_tooltip = Het team van het geselecteerde innamepunt wisselen
+ui-tactics-cap_letter = Letter
+ui-tactics-cap_letter_tooltip = De letter van het geselecteerde veroveringspunt wijzigen
 ui-tactics-team_neutral = Neutraal
 ui-tactics-team_one = Team 1 (groen)
 ui-tactics-team_two = Team 2 (rood)
@@ -2385,6 +2389,13 @@ ui-tactics-session_boards_full = De sessie heeft al { $limit ->
     [one] { $limit } bord
    *[other] { $limit } borden
 } open, dus dit bord blijft op zijn kaart
+ui-tactics-board_not_shared = De sessie heeft al { $limit ->
+    [one] { $limit } bord
+   *[other] { $limit } borden
+} open, dus dit bord wordt pas gedeeld als er een sluit
+ui-tactics-action_straight_arrow = Rechte pijl
+ui-tactics-action_turn_ship = Het te plaatsen schip draaien
+ui-tactics-action_ping = Een punt op de kaart pingen
 ui-tactics-peer_board_closed = De deelnemer heeft het gedeelde tactiekbord gesloten
 ui-tactics-placing = { $ship } plaatsen
 ui-tactics-side_friendly = Bondgenoot

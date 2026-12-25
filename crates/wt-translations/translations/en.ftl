@@ -166,6 +166,7 @@ ui-messages-twitch_token_invalid = Twitch token is invalid or expired. Please up
 ui-messages-wows_dir_invalid = World of Warships directory is not valid. Check the path in Settings.
 ui-messages-graphics_fallback = The window was not drawn on an earlier start, so the processor is drawing it instead of the graphics card. This can be slower.
 ui-messages-graphics_fallback_retry = Use Graphics Card Next Start
+ui-messages-replay_spam_protection = Disconnected: host is opening replays too fast
 ui-messages-wows_dir_not_set = World of Warships directory is not set
 ui-messages-constants_version_mismatch =
     Replay data mapping file version does not match game version.
@@ -1061,6 +1062,7 @@ ui-collab-clipboard_empty = Clipboard is empty
 ui-collab-invalid_token = Invalid token: { $error }
 ui-collab-no_runtime = The session could not start: no runtime
 ui-collab-shared_windows = Shared Windows
+ui-collab-max_boards = Maximum { $count } tactics boards open
 ui-collab-watching = Watching
 ui-collab-waiting_for_frames = Waiting for the battle to arrive
 ui-collab-open = Open
@@ -2332,6 +2334,8 @@ ui-tactics-selected_cap = Cap { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Team
 ui-tactics-cap_team_tooltip = Cycle the selected capture point's team
+ui-tactics-cap_letter = Letter
+ui-tactics-cap_letter_tooltip = Change the selected capture point's letter
 ui-tactics-team_neutral = Neutral
 ui-tactics-team_one = Team 1 (Green)
 ui-tactics-team_two = Team 2 (Red)
@@ -2375,6 +2379,13 @@ ui-tactics-session_boards_full = The session already has { $limit ->
     [one] { $limit } board
    *[other] { $limit } boards
 } open, so this board stays on its map
+ui-tactics-board_not_shared = The session already has { $limit ->
+    [one] { $limit } board
+   *[other] { $limit } boards
+} open, so this board is not shared until one closes
+ui-tactics-action_straight_arrow = Straight arrow
+ui-tactics-action_turn_ship = Turn the ship being placed
+ui-tactics-action_ping = Ping the map
 ui-tactics-peer_board_closed = The peer closed the shared tactics board
 ui-tactics-placing = Placing { $ship }
 ui-tactics-side_friendly = Friendly

@@ -5,16 +5,23 @@
 //! `wt-collab-client`, so a session hosted here looks the same to a web peer. One session per window: it belongs to the replays tab, so its control is on the bar only
 //! while that tab is selected.
 
-use std::time::Duration;
+mod auto_open;
+
+use std::time::Instant;
 
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::replay_render::collab::build_web_asset_bundle;
+use wows_toolkit_services::collab::BoardId;
+use wows_toolkit_services::collab::BoardOwner;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_services::collab::CollabState;
 use wows_toolkit_services::collab::ConnectedPeer;
+use wows_toolkit_services::collab::ReplayId;
+use wows_toolkit_services::collab::ReplayNews;
+use wows_toolkit_services::collab::SharedBoard;
 use wows_toolkit_services::collab::SharedWindow;
 use wows_toolkit_viewmodel::collab::NoticeLevel;
 use wows_toolkit_viewmodel::collab::SessionFailure;
@@ -24,12 +31,14 @@ use wows_toolkit_viewmodel::settings::keys;
 use wt_collab_client::PeerRole;
 use wt_collab_client::Permissions;
 use wt_collab_client::SessionStatus;
+use wt_collab_client::protocol::MAX_TACTICS_BOARDS;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
 use zgui::prelude::ClipboardKind;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::Memo;
+use zgui::reactive::Owner;
 use zgui::reactive::RenderEffect;
 use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
@@ -53,7 +62,6 @@ use zgui::view::ForProps;
 use zgui::view::IntoView;
 use zgui::view::NodeRef;
 use zgui::view::ShowProps;
-use zgui::view::Timers;
 use zgui::view::install_stylesheet;
 use zgui::vocab::Key;
 use zgui::vocab::NamedKey;
@@ -87,6 +95,8 @@ use crate::icons::AppIconProps;
 use crate::long_job::long_job;
 use crate::services::GameDataState;
 use crate::shell::Shell;
+use crate::shell::collab::auto_open::AutoOpen;
+use crate::shell::collab::auto_open::OpenedTooFast;
 use crate::shell::tabs::AppTab;
 use crate::shell::tabs::TabKey;
 
@@ -117,9 +127,6 @@ const CSS: &str = css!(
     .wt-session-toggle-active { color: var(--lui-color-danger); }"
 );
 
-/// How often a running session is looked at between wakes.
-const SESSION_TICK: Duration = Duration::from_millis(250);
-
 /// The window's session. A `Copy` handle.
 #[derive(Clone, Copy)]
 pub struct CollabHost {
@@ -138,6 +145,9 @@ pub struct CollabHost {
     pending_token: StoredValue<String, LocalStorage>,
     /// Shared windows asked to be watched, for the replays tab to open.
     watch_requests: RwSignal<Vec<SharedWindow>, LocalStorage>,
+    /// The listed replays whose watch closes to make room for a newer one.
+    replaced: RwSignal<Vec<ReplayId>, LocalStorage>,
+    auto_open: StoredValue<AutoOpen, LocalStorage>,
 }
 
 impl CollabHost {
@@ -151,6 +161,8 @@ impl CollabHost {
             token: RwSignal::new_local(String::new()),
             pending_token: StoredValue::new_local(String::new()),
             watch_requests: RwSignal::new_local(Vec::new()),
+            replaced: RwSignal::new_local(Vec::new()),
+            auto_open: StoredValue::new_local(AutoOpen::default()),
         }
     }
 
@@ -173,10 +185,21 @@ impl CollabHost {
         self.active.get()
     }
 
-    /// The ids of the battles the session lists, following its changes. Ids only: a listed battle
-    /// carries its map art, which is not copied on every wake.
+    /// The ids of the battles a watch may stay up on, following the session: every one it lists,
+    /// less those a newer watch took the place of.
     pub fn shared_replay_ids(self) -> Vec<u64> {
-        self.read(|state| state.state.lock().open_replays.iter().map(|replay| replay.replay_id).collect())
+        let mut listed = self.listed_replays();
+        self.replaced.with(|replaced| listed.retain(|replay| !replaced.contains(replay)));
+
+        listed.into_iter().map(ReplayId::raw).collect()
+    }
+
+    /// The battles the session lists, following its changes. Ids only: a listed battle carries its
+    /// map art, which is not copied on every wake.
+    fn listed_replays(self) -> Vec<ReplayId> {
+        self.read(|state| {
+            state.state.lock().open_replays.iter().map(|replay| ReplayId::from_raw(replay.replay_id)).collect()
+        })
     }
 
     /// Takes every shared window asked to be watched, oldest first, subscribing to the next one.
@@ -221,35 +244,106 @@ impl CollabHost {
             return;
         }
         self.active.set(active);
+        // What opened in one session says nothing about the next.
+        self.auto_open.set_value(AutoOpen::default());
+        self.replaced.set(Vec::new());
+        self.watch_requests.set(Vec::new());
         shell.tactics.share_session(active.then(|| self.state.with_value(CollabState::link)));
     }
 
-    /// Takes what the peer task raised: says each notice at its own level, and asks for whatever
-    /// the host opened for everyone. Nothing once the shell is gone.
+    /// Takes what the peer task raised: says each notice at its own level, and opens the windows
+    /// the host shows this end. Called under the main window's owner, which a tactics board's
+    /// window is opened through. Nothing once the shell is gone.
     fn poll(self, shell: Shell) {
-        let Some(notices) = self.state.try_update_value(CollabState::poll) else { return };
-        for notice in &notices {
+        let Some(news) = self.state.try_update_value(CollabState::poll) else { return };
+        for notice in &news.notices {
             say(shell, notice);
         }
 
-        // Taken whatever the setting says, so an ask declined now does not open later.
-        let forced = self.state.with_value(|state| state.link().take_forced_windows());
-        let declined = shell.services().settings.read_untracked(|settings| settings.disable_auto_open_session_windows)
-            == Some(true);
-        if !forced.is_empty() && !declined {
-            let shared = self.state.with_value(CollabState::shared_windows);
-            let opened: Vec<SharedWindow> =
-                forced.into_iter().filter_map(|id| shared.iter().find(|one| one.replay_id == id).cloned()).collect();
-            self.watch(opened);
+        let declined = declines_auto_open(shell);
+        // Taken whatever can be opened, so an ask not answered now is not answered later.
+        let forced = self.peek(|state| state.link().take_forced_windows());
+        if let Err(OpenedTooFast) = self.open_replays(&news.replays, &forced, declined) {
+            self.leave_hasty_host(shell);
         }
         self.refresh(shell);
+        self.open_boards(shell, &forced, declined);
     }
 
-    fn watch(self, windows: Vec<SharedWindow>) {
-        if windows.is_empty() {
+    /// Watches the replays the host opened, unless the reader `declined` that, and those `forced`
+    /// open for everyone. Never one of this end's own.
+    fn open_replays(self, news: &[ReplayNews], forced: &[u64], declined: bool) -> Result<(), OpenedTooFast> {
+        let (follows, forced) = self.peek(|state| {
+            let held = state.state.lock();
+            let listed = held.open_replays.iter().map(|replay| replay.replay_id);
+            let forced: Vec<ReplayId> = listed.filter(|id| forced.contains(id)).map(ReplayId::from_raw).collect();
+
+            (state.is_active() && !held.role.is_host(), forced)
+        });
+        if !follows {
+            return Ok(());
+        }
+        let plan = self.auto_open.try_update_value(|auto| {
+            auto.settle(|replay_id| self.peek(|state| state.has_replay_open(replay_id)));
+            auto.plan(news, &forced, declined, Instant::now())
+        });
+        let Some(plan) = plan.transpose()? else { return Ok(()) };
+
+        if !plan.close.is_empty() {
+            self.replaced.update(|replaced| replaced.extend(plan.close));
+        }
+        for replay_id in plan.open {
+            self.watch(replay_id);
+        }
+
+        Ok(())
+    }
+
+    /// Opens the boards the hosts show this end, each once and unless the reader `declined` that,
+    /// and those `forced` open for everyone. A board that finds no room is tried again when a window
+    /// closes.
+    fn open_boards(self, shell: Shell, forced: &[u64], declined: bool) {
+        if !self.peek(CollabState::is_active) {
             return;
         }
-        self.watch_requests.update(|requests| requests.extend(windows));
+        for board in self.peek(CollabState::boards_shown_by_hosts) {
+            if self.auto_open.with_value(|auto| auto.knows_board(board)) {
+                continue;
+            }
+            if !declined && !shell.tactics.shows_board(board) {
+                shell.tactics.open_session_board(board);
+            }
+            // One declined is not opened later, as a replay is not.
+            if declined || shell.tactics.shows_board(board) {
+                self.auto_open.update_value(|auto| auto.note_board(board));
+            }
+        }
+
+        for board in forced.iter().copied().map(BoardId::new) {
+            let listed = self.peek(|state| state.state.lock().tactics_boards.contains_key(&board.raw()));
+            if listed && !shell.tactics.shows_board(board) {
+                shell.tactics.open_session_board(board);
+            }
+        }
+    }
+
+    /// Leaves a session whose host opens replays faster than anyone could watch them.
+    fn leave_hasty_host(self, shell: Shell) {
+        let said = t!("ui-messages-replay_spam_protection").into_owned();
+        shell.toasts().failed(said.clone());
+        self.state.update_value(|state| {
+            state.leave();
+            state.failure = Some(SessionFailure::Session(said));
+        });
+    }
+
+    /// Asks the replays tab to watch `replay_id`, while the session lists it.
+    fn watch(self, replay_id: ReplayId) {
+        let Some(shared) = self.peek(|state| state.shared_window(replay_id)) else { return };
+        self.auto_open.update_value(|auto| auto.asked(replay_id));
+        // Before the ask, or the watch would close as it opens.
+        self.replaced.update(|replaced| replaced.retain(|one| *one != replay_id));
+        self.watch_requests.update(|requests| requests.push(shared));
     }
 
     /// Follows the peer task and the saved display name. Called once, from the main window's
@@ -270,25 +364,21 @@ impl CollabHost {
                 self.adopt_name(shell);
             }
         });
-        // What this end asks of the peer task (locks, a replay opened, a window opened for
-        // everyone) changes the session without a wake, so a running session is also looked at
-        // on a tick.
         let bundling = StoredValue::new_local(false);
-        // Counts game data reloads, so a bundle built from the data before one is dropped.
+        // Counts how often the game data went away, so a bundle built from it is dropped.
         let reloads = StoredValue::new_local(0_u32);
         // Builds the web client asset bundle off the UI thread whenever hosting is active and
         // game data is ready, writing into the shared slot so early web peers get it via RequestAssets.
         let web_assets = RenderEffect::new(move |_| {
             let data_state = services.game_data.state();
-            if matches!(data_state, GameDataState::Loading { .. }) {
+            if !matches!(data_state, GameDataState::Ready(_)) {
                 let _ = self.state.try_with_value(CollabState::clear_web_asset_bundle);
                 reloads.update_value(|count| *count += 1);
                 bundling.set_value(false);
                 return;
             }
             let hosting = self.active.get() && self.peek(CollabState::is_hosting);
-            let ready = matches!(data_state, GameDataState::Ready(_));
-            if !hosting || !ready || bundling.get_value() || self.peek(CollabState::has_web_asset_bundle) {
+            if !hosting || bundling.get_value() || self.peek(CollabState::has_web_asset_bundle) {
                 return;
             }
             let Some(cache) = services.game_data.cache_untracked() else { return };
@@ -309,29 +399,36 @@ impl CollabHost {
                 }
             });
         });
-        let ticking = Timers::current().map(|timers| {
-            timers.set_interval(SESSION_TICK, move || {
-                if self.active.get_untracked() {
-                    self.poll(shell);
-                }
-            })
+        // The session says nothing when a window closes here, so a board that found no room is
+        // tried again from the windows themselves.
+        let has_room = Memo::new(move |_| shell.tactics.has_room());
+        let retrying = RenderEffect::new(move |had_room: Option<bool>| {
+            let has_room = has_room.get();
+            if has_room && had_room == Some(false) {
+                self.open_boards(shell, &[], declines_auto_open(shell));
+            }
+            has_room
         });
         on_cleanup_local(move || {
             drop(seeding);
             drop(web_assets);
-            drop(ticking);
+            drop(retrying);
         });
 
         let Some(mut wakes) = self.state.with_value(CollabState::wakes) else { return };
+        let owner = Owner::current().expect("the session is followed from inside the main window");
         spawn_local(async move {
             use futures::StreamExt as _;
             // Each wake is drained here: the session's inbox is unbounded, so events left in it
             // would accumulate for as long as the session runs.
             while wakes.next().await.is_some() {
+                // A burst of wakes is one look at the session.
+                while wakes.try_recv().is_ok() {}
                 if self.state.try_with_value(|_| ()).is_none() {
                     break;
                 }
-                self.poll(shell);
+                // A task resumes under no owner.
+                owner.with(|| self.poll(shell));
             }
         });
     }
@@ -448,6 +545,12 @@ fn say(shell: Shell, notice: &SessionNotice) {
 /// What this build calls itself to its peers.
 fn toolkit_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Whether the reader has turned off windows opening by themselves.
+fn declines_auto_open(shell: Shell) -> bool {
+    // Settings not read yet have not turned anything off.
+    shell.services().settings.read_untracked(|settings| settings.disable_auto_open_session_windows) == Some(true)
 }
 
 /// Runs `go`, asking first: hosting or joining tells every peer where this machine is. A reader
@@ -747,8 +850,7 @@ fn SessionActive(shell: Shell) -> impl IntoView {
             SessionToken(shell = shell)
         } else {}
         Separator()
-        // The board is on its own button rather than among the shared windows: it is drawn from
-        // what the session says about it rather than from any replay.
+        // A board of the reader's own. Those the session is on are listed below.
         Button(
             variant = ButtonVariant::Outline,
             size = ButtonSize::Sm,
@@ -758,11 +860,14 @@ fn SessionActive(shell: Shell) -> impl IntoView {
         ) {
             {locale.text("ui-collab-tactics_board")}
         }
-        if move || collab.read(|state| !state.state.lock().open_replays.is_empty()) {
+        if move || collab.read(CollabState::shares_windows) {
             Separator()
             text(class = "wt-collab__title") {{locale.text("ui-collab-shared_windows")}}
-            for replay_id in move || collab.shared_replay_ids(), key = |replay_id: &u64| *replay_id {
+            for replay_id in move || collab.listed_replays(), key = |replay_id: &ReplayId| *replay_id {
                 SharedWindowRow(shell = shell, replay_id = replay_id, may_steer = may_steer)
+            }
+            for board in move || collab.read(CollabState::shared_boards), key = |board: &SharedBoard| board.clone() {
+                SharedBoardRow(shell = shell, board = board, may_steer = may_steer)
             }
         } else {}
         Separator()
@@ -863,38 +968,101 @@ fn localhost_copy(_shell: Shell) -> Option<AnyView> {
     None
 }
 
-/// One battle the session is on, with a way to watch it: drawn from the frames the end that owns
-/// the replay sends, so a reader with no copy of it sees the battle anyway.
+/// One battle the session is on, with a way to watch it where no viewport here is on it: drawn from
+/// the frames the end that owns the replay sends, so a reader with no copy of it sees the battle
+/// anyway.
 #[component]
-fn SharedWindowRow(shell: Shell, replay_id: u64, may_steer: Memo<bool>) -> impl IntoView {
+fn SharedWindowRow(shell: Shell, replay_id: ReplayId, may_steer: Memo<bool>) -> impl IntoView {
+    let collab = shell.collab;
     let locale = shell.services().locale;
-    let battle = shell.collab.peek(|state| state.shared_windows().into_iter().find(|one| one.replay_id == replay_id));
-    let name = battle.as_ref().map(|battle| battle.replay_name.clone()).unwrap_or_default();
-    let map = battle.as_ref().map(|battle| battle.map.clone()).unwrap_or_default();
-    let watched = StoredValue::new(battle);
+    // Gone from the list since, the row goes with it.
+    let (name, map) = collab
+        .peek(|state| state.shared_window(replay_id))
+        .map(|battle| (battle.replay_name, battle.map))
+        .unwrap_or_default();
+    let is_open = Memo::new(move |_| collab.read(|state| state.has_replay_open(replay_id)));
+    let id = replay_id.raw();
 
     view! {
-        row(class = "wt-collab__row", attr:data-testid = format!("collab-shared-{replay_id}"), a11y:label = name.clone()) {
+        row(class = "wt-collab__row", attr:data-testid = format!("collab-shared-{id}"), a11y:label = name.clone()) {
             AppIcon(glyph = Glyph::Monitor)
             column(class = "wt-collab__battle") {
                 text(class = "wt-collab__grow") {{name}}
                 text(class = "wt-collab__hint wt-collab__grow") {{map}}
             }
-            Button(
-                variant = ButtonVariant::Outline,
-                size = ButtonSize::Xs,
-                attr:data-testid = format!("collab-open-shared-{replay_id}"),
-                on:click = move |_| shell.collab.watch(watched.get_value().into_iter().collect())
-            ) {
-                {locale.text("ui-collab-open")}
-            }
+            if move || !is_open.get() {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Xs,
+                    attr:data-testid = format!("collab-open-shared-{id}"),
+                    on:click = move |_| collab.watch(replay_id)
+                ) {
+                    {locale.text("ui-collab-open")}
+                }
+            } else {}
             // Only the end the session watches can tell the rest to open one.
             if move || may_steer.get() {
                 Button(
                     variant = ButtonVariant::Outline,
                     size = ButtonSize::Xs,
-                    attr:data-testid = format!("collab-open-for-everyone-{replay_id}"),
-                    on:click = move |_| shell.collab.peek(|state| state.link().open_for_everyone(replay_id))
+                    attr:data-testid = format!("collab-open-for-everyone-{id}"),
+                    on:click = move |_| collab.peek(|state| state.link().open_for_everyone(id))
+                ) {
+                    {locale.text("ui-collab-open_for_everyone")}
+                }
+            } else {}
+        }
+    }
+}
+
+/// One tactics board the session is on, with a way to open it where no window here shows it.
+#[component]
+fn SharedBoardRow(shell: Shell, board: SharedBoard, may_steer: Memo<bool>) -> impl IntoView {
+    let collab = shell.collab;
+    let locale = shell.services().locale;
+    let SharedBoard { board_id, map, owner } = board;
+    let id = board_id.raw();
+    let kind = move || {
+        locale.track();
+        let board = t!("ui-collab-tactics_board");
+        match &owner {
+            BoardOwner::Reader => format!("{board} {}", t!("ui-collab-you")),
+            BoardOwner::Peer { name } => format!("{board} ({name})"),
+            BoardOwner::Unknown => board.into_owned(),
+        }
+    };
+    let label = map.clone().unwrap_or_else(|| t!("ui-collab-tactics_board").into_owned());
+    let is_open = Memo::new(move |_| shell.tactics.shows_board(board_id));
+    let open = move || {
+        shell.tactics.open_session_board(board_id);
+        if !shell.tactics.shows_board(board_id) {
+            shell.toasts().warn(t!("ui-collab-max_boards", count = MAX_TACTICS_BOARDS).into_owned());
+        }
+    };
+
+    view! {
+        row(class = "wt-collab__row", attr:data-testid = format!("collab-board-{id}"), a11y:label = label) {
+            AppIcon(glyph = Glyph::NotebookPen)
+            column(class = "wt-collab__battle") {
+                {map.map(|map| view! { text(class = "wt-collab__grow") {{map}} })}
+                text(class = "wt-collab__hint wt-collab__grow") {{kind}}
+            }
+            if move || !is_open.get() {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Xs,
+                    attr:data-testid = format!("collab-open-board-{id}"),
+                    on:click = move |_| open()
+                ) {
+                    {locale.text("ui-collab-open")}
+                }
+            } else {}
+            if move || may_steer.get() {
+                Button(
+                    variant = ButtonVariant::Outline,
+                    size = ButtonSize::Xs,
+                    attr:data-testid = format!("collab-open-board-for-everyone-{id}"),
+                    on:click = move |_| collab.peek(|state| state.link().open_for_everyone(id))
                 ) {
                     {locale.text("ui-collab-open_for_everyone")}
                 }

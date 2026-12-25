@@ -6,6 +6,7 @@
 //! through. The peer task runs on the tokio runtime; the app
 //! learns of its changes through [`CollabState::wakes`].
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -71,6 +72,9 @@ pub struct CollabState {
     pub token_revealed: bool,
     /// What went wrong starting or joining, for the line under the controls.
     pub failure: Option<SessionFailure>,
+    /// The replays the host had open as this end joined, less those it has announced since: it
+    /// announces each of them again once this end is in.
+    open_before_joining: HashSet<ReplayId>,
     /// Pre-serialized `PeerMessage::AssetBundle` bytes for web clients, shared with the running
     /// host peer task so peers joining before it finishes still receive it via `RequestAssets`.
     bundle: Arc<Mutex<Option<Vec<u8>>>>,
@@ -86,6 +90,7 @@ impl Default for CollabState {
             display_name: String::new(),
             token_revealed: false,
             failure: None,
+            open_before_joining: HashSet::new(),
             bundle: Arc::new(Mutex::new(None)),
         }
     }
@@ -126,30 +131,83 @@ impl CollabState {
         self.token().map(|token| format!("http://localhost:8080/#{token}"))
     }
 
-    /// What the session is showing, as the host has told everyone.
-    ///
-    /// A peer in this app plays a battle back from its own copy of the replay, so
-    /// this is a list of what the session is on rather than a set of windows to
-    /// open: a reader who has the same replay can open it themselves, and one who
-    /// does not cannot be shown it.
-    pub fn shared_windows(&self) -> Vec<SharedWindow> {
-        let state = self.state.lock();
-        state
-            .open_replays
+    /// The replay `replay_id` as the host shares it, where the session lists it.
+    pub fn shared_window(&self, replay_id: ReplayId) -> Option<SharedWindow> {
+        let held = self.state.lock();
+        let replay = held.open_replays.iter().find(|replay| replay.replay_id == replay_id.raw())?;
+
+        Some(SharedWindow {
+            replay_id: replay.replay_id,
+            replay_name: replay.replay_name.clone(),
+            map_name: replay.map_name.clone(),
+            art_png: (!replay.map_image_png.is_empty()).then(|| replay.map_image_png.clone()),
+            // The protocol carries no display name as an empty string,
+            // which is the map's own name here rather than a blank label.
+            map: match replay.display_name.as_str() {
+                "" => replay.map_name.clone(),
+                named => named.to_owned(),
+            },
+        })
+    }
+
+    /// Whether the session lists any replay or tactics board.
+    pub fn shares_windows(&self) -> bool {
+        self.state.lock().open_window_count() > 0
+    }
+
+    /// Whether this end has a viewport on `replay_id`: a watch, or for the host the renderer it
+    /// shares from, since only the host lists replays and closing one takes it off the list.
+    pub fn has_replay_open(&self, replay_id: ReplayId) -> bool {
+        let held = self.state.lock();
+
+        held.role.is_host() || held.viewport_sinks.contains_key(&replay_id.raw())
+    }
+
+    /// The tactics boards the session is on, without the art and drawings they carry.
+    pub fn shared_boards(&self) -> Vec<SharedBoard> {
+        let held = self.state.lock();
+        let mut boards: Vec<SharedBoard> = held
+            .tactics_boards
             .iter()
-            .map(|replay| SharedWindow {
-                replay_id: replay.replay_id,
-                replay_name: replay.replay_name.clone(),
-                map_name: replay.map_name.clone(),
-                art_png: (!replay.map_image_png.is_empty()).then(|| replay.map_image_png.clone()),
-                // The protocol carries no display name as an empty string,
-                // which is the map's own name here rather than a blank label.
-                map: match replay.display_name.as_str() {
-                    "" => replay.map_name.clone(),
-                    named => named.to_owned(),
+            .map(|(board_id, board)| SharedBoard {
+                board_id: BoardId::new(*board_id),
+                // The wire states a missing name as an empty string.
+                map: [&board.tactics_map.display_name, &board.tactics_map.map_name]
+                    .into_iter()
+                    .find(|name| !name.is_empty())
+                    .cloned(),
+                owner: if board.owner_user_id == held.my_user_id {
+                    BoardOwner::Reader
+                } else {
+                    let named = held.connected_users.iter().find(|user| user.id == board.owner_user_id);
+                    named.map_or(BoardOwner::Unknown, |user| BoardOwner::Peer { name: user.name.clone() })
                 },
             })
-            .collect()
+            .collect();
+        // The session holds them unordered, and a list that reorders itself cannot be read.
+        boards.sort_by_key(|board| board.board_id.raw());
+
+        boards
+    }
+
+    /// The boards a host shows this end: every one but its own and those of a peer known to steer
+    /// nothing. None for the host itself, and none once the session is over.
+    pub fn boards_shown_by_hosts(&self) -> Vec<BoardId> {
+        let held = self.state.lock();
+        if !self.is_active() || held.role.is_host() {
+            return Vec::new();
+        }
+        let steers_nothing =
+            |user_id: u64| held.connected_users.iter().any(|user| user.id == user_id && user.role.is_peer());
+        let mut boards: Vec<BoardId> = held
+            .tactics_boards
+            .iter()
+            .filter(|(_, board)| board.owner_user_id != held.my_user_id && !steers_nothing(board.owner_user_id))
+            .map(|(board_id, _)| BoardId::new(*board_id))
+            .collect();
+        boards.sort_by_key(|board| board.raw());
+
+        boards
     }
 
     /// A link a browser can join from.
@@ -295,6 +353,7 @@ impl CollabState {
         }
         self.hosting = false;
         self.token_revealed = false;
+        self.open_before_joining.clear();
         let mut held = self.state.lock();
         // Held back from the clearing: a session ending does not rub out what
         // was drawn in it, and each viewport reads it once more as it is handed
@@ -331,11 +390,29 @@ impl CollabState {
     /// by hand. The receiver is what this end sends the session.
     #[cfg(any(test, feature = "test-support"))]
     pub fn start_for_test(&mut self) -> std::sync::mpsc::Receiver<LocalEvent> {
+        self.run_for_test().0
+    }
+
+    /// [`Self::start_for_test`], for a test that answers what this end asks of the session. The
+    /// receiver is what it asks.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn start_answered_for_test(&mut self) -> std::sync::mpsc::Receiver<SessionCommand> {
+        self.run_for_test().1
+    }
+
+    /// Raises `event` as the peer task would.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn raise_for_test(&self, event: SessionEvent) {
+        self.handle.as_ref().expect("a session is running").event_inbox.sender().send(event);
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    fn run_for_test(&mut self) -> (std::sync::mpsc::Receiver<LocalEvent>, std::sync::mpsc::Receiver<SessionCommand>) {
         let (local_tx, sent) = std::sync::mpsc::channel();
-        let (command_tx, _) = std::sync::mpsc::channel();
+        let (command_tx, asked) = std::sync::mpsc::channel();
         let (frame_tx, _) = std::sync::mpsc::sync_channel(1);
         let handle = PeerSessionHandle {
-            event_inbox: wt_collab_client::EventInbox::new(None),
+            event_inbox: wt_collab_client::EventInbox::new(self.state.lock().waker.clone()),
             command_tx,
             frame_tx,
             local_tx,
@@ -344,22 +421,23 @@ impl CollabState {
         self.outbound = OutboundFrames::start(handle.frame_tx.clone());
         self.handle = Some(handle);
 
-        sent
+        (sent, asked)
     }
 
     /// Takes what the peer task has raised since the last look and acts on
     /// it.
     ///
-    /// Called each frame the session is drawn. It has to be called: the inbox
-    /// is unbounded, so an undrained session's events would accumulate for as
-    /// long as it runs.
+    /// Called on each wake. It has to be called: the inbox is unbounded, so an
+    /// undrained session's events would accumulate for as long as it runs.
     ///
-    /// Returns what the reader should be told: in a running session nothing
-    /// else reports who joined, who left, or that the host has opened something.
-    pub fn poll(&mut self) -> Vec<SessionNotice> {
-        let Some(handle) = &self.handle else { return Vec::new() };
+    /// Returns what the reader should be told, since in a running session
+    /// nothing else reports who joined, who left, or that the host has opened
+    /// something, and which replays the host opened and closed.
+    pub fn poll(&mut self) -> SessionNews {
+        let mut news = SessionNews::default();
+        let Some(handle) = &self.handle else { return news };
         let events = handle.event_inbox.drain();
-        let mut notices = Vec::new();
+        let notices = &mut news.notices;
         for event in events {
             match event {
                 // Hosting announces a session; joining announces a connection.
@@ -374,16 +452,29 @@ impl CollabState {
                 }),
                 // The roster and the token are read from the shared state, so
                 // these need nothing beyond the redraw.
-                SessionEvent::PeerPromoted { .. }
-                | SessionEvent::FrameSourceChanged { .. }
-                | SessionEvent::SessionInfoReceived { .. } => {}
-                // A replay opened on the host may need a viewport the app
-                // does not build, so the reader is told rather than left to
-                // wonder why nothing appeared.
-                SessionEvent::ReplayOpened { replay_name, .. } => {
+                SessionEvent::PeerPromoted { .. } | SessionEvent::FrameSourceChanged { .. } => {}
+                // The session lists none of these until the host announces them.
+                SessionEvent::SessionInfoReceived { open_replays } => {
+                    self.open_before_joining =
+                        open_replays.iter().map(|replay| ReplayId::from_raw(replay.replay_id)).collect();
+                }
+                // Said as well as listed: the replay opens under another tab, or not at all where
+                // the reader turned that off.
+                SessionEvent::ReplayOpened { replay_id, replay_name, .. } => {
+                    let replay_id = ReplayId::from_raw(replay_id);
+                    news.replays.push(if self.open_before_joining.remove(&replay_id) {
+                        ReplayNews::OpenBeforeJoining(replay_id)
+                    } else {
+                        ReplayNews::Opened(replay_id)
+                    });
                     notices.push(SessionNotice::HostOpenedReplay { name: replay_name })
                 }
-                SessionEvent::ReplayClosed { .. } => notices.push(SessionNotice::HostClosedReplay),
+                SessionEvent::ReplayClosed { replay_id } => {
+                    let replay_id = ReplayId::from_raw(replay_id);
+                    self.open_before_joining.remove(&replay_id);
+                    news.replays.push(ReplayNews::Closed(replay_id));
+                    notices.push(SessionNotice::HostClosedReplay)
+                }
                 SessionEvent::Ended => {
                     notices.push(SessionNotice::Ended);
                     self.leave();
@@ -400,8 +491,47 @@ impl CollabState {
                 }
             }
         }
-        notices
+        news
     }
+}
+
+/// What one look at the session found.
+#[derive(Debug, Default)]
+pub struct SessionNews {
+    /// What the reader should be told.
+    pub notices: Vec<SessionNotice>,
+    /// The replays the host opened and closed, in that order.
+    pub replays: Vec<ReplayNews>,
+}
+
+/// What the host did with one of its replays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReplayNews {
+    /// It was open as this end joined.
+    OpenBeforeJoining(ReplayId),
+    Opened(ReplayId),
+    Closed(ReplayId),
+}
+
+/// One tactics board the session is on, as its list reads.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SharedBoard {
+    pub board_id: BoardId,
+    /// What its map is called. `None` where the session has not said.
+    pub map: Option<String>,
+    pub owner: BoardOwner,
+}
+
+/// Who opened a tactics board.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum BoardOwner {
+    /// This end.
+    Reader,
+    Peer {
+        name: String,
+    },
+    /// Someone the roster does not name.
+    Unknown,
 }
 
 /// One battle the session is on.
@@ -1174,6 +1304,26 @@ impl CollabLink {
         let _ = tx.send(LocalEvent::Annotation(event));
     }
 
+    /// Replaces the annotation the session knows as `id`, for a change made to a shape over time:
+    /// its place in the list may have moved meanwhile. Nothing when it is gone.
+    pub fn update_annotation_by_id(&self, id: u64, annotation: wt_collab_client::types::Annotation) {
+        let Some(tx) = &self.local_tx else {
+            let mut alone = self.alone.lock();
+            if let Some(at) = alone.ids.iter().position(|held| *held == id)
+                && let Some(held) = alone.annotations.get_mut(at)
+            {
+                *held = annotation;
+            }
+            return;
+        };
+        let sync = self.held();
+        let Some(at) = sync.ids.iter().position(|held| *held == id) else { return };
+        let owner = sync.owners.get(at).copied().unwrap_or_default();
+        let event = wt_collab_client::peer::LocalAnnotationEvent::Set { board_id: self.board, id, annotation, owner };
+        self.apply_local_annotation(&event);
+        let _ = tx.send(LocalEvent::Annotation(event));
+    }
+
     /// Takes the annotation at `index` of [`Self::annotations`] off the map.
     ///
     /// By index because that is what a hit test answers, and by id on the
@@ -1377,10 +1527,13 @@ impl CollabLink {
             }
             wake();
         });
-        state.lock().register_viewport_sink(
+        let mut held = state.lock();
+        held.register_viewport_sink(
             replay_id.raw(),
             wt_collab_client::ViewportSink { frame_tx: Some(frames), wake: Some(wake) },
         );
+        // The session's list offers no open for a replay watched here.
+        held.wake();
 
         latest
     }
@@ -1388,7 +1541,9 @@ impl CollabLink {
     /// Says this end has stopped drawing one of the session's windows.
     pub fn stop_watching(&self, replay_id: ReplayId) {
         let Some(state) = &self.state else { return };
-        state.lock().viewport_sinks.remove(&replay_id.raw());
+        let mut held = state.lock();
+        held.viewport_sinks.remove(&replay_id.raw());
+        held.wake();
     }
 
     /// The windows the host has asked every peer to open, taken as they are read:

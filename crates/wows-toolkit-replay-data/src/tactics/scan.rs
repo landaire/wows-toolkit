@@ -21,9 +21,10 @@ use wowsunpack::data::Version;
 use crate::load::GameDataCache;
 use crate::load::LoadedGameData;
 use crate::load::decode_constants;
+use crate::replay_dir::is_finished_replay;
 use crate::tactics::ScanProgress;
 
-/// A walk the board has asked for, to run off the UI thread.
+/// A walk a board has asked for, to run off the UI thread.
 pub struct ScanJob {
     pub(super) dir: PathBuf,
     pub(super) game_data: GameDataCache,
@@ -43,7 +44,7 @@ pub struct ScanOutcome {
 }
 
 impl ScanJob {
-    /// Reads every replay, reporting as it goes. Stops early once the board has gone.
+    /// Reads every replay, reporting as it goes. Stops early once cancelled.
     pub fn run(self, mut report: impl FnMut(ScanProgress)) -> ScanOutcome {
         let mut found = self.known;
         let files = replay_files(&self.dir);
@@ -99,9 +100,7 @@ pub fn replay_files(dir: &Path) -> Vec<PathBuf> {
             }
             // The battle in progress has no results and no layout to read; it is also being
             // written to while this reads it.
-            if path.extension().is_some_and(|ext| ext == "wowsreplay")
-                && path.file_name().is_some_and(|name| name != "temp.wowsreplay")
-            {
+            if is_finished_replay(&path) {
                 found.push(path);
             }
         }

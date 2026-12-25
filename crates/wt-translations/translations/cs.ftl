@@ -154,6 +154,7 @@ ui-messages-twitch_token_invalid = Token Twitch je neplatný nebo vypršel. Aktu
 ui-messages-wows_dir_invalid = Adresář World of Warships není platný. Zkontrolujte cestu v Nastavení.
 ui-messages-graphics_fallback = Při minulém spuštění se okno nevykreslilo, proto se nyní vykresluje na procesoru. Může být pomalejší.
 ui-messages-graphics_fallback_retry = Příště použít grafickou kartu
+ui-messages-replay_spam_protection = Odpojeno: hostitel otevírá záznamy příliš rychle
 ui-messages-wows_dir_not_set = Adresář World of Warships není nastaven
 ui-messages-constants_version_mismatch =
     Verze souboru mapování dat záznamu neodpovídá verzi hry.
@@ -842,6 +843,7 @@ ui-collab-clipboard_empty = Schránka je prázdná
 ui-collab-invalid_token = Neplatný token: { $error }
 ui-collab-no_runtime = Relaci nelze spustit: chybí běhové prostředí
 ui-collab-shared_windows = Sdílená okna
+ui-collab-max_boards = Maximálně { $count } taktických tabulí otevřeno
 ui-collab-watching = Sledování
 ui-collab-waiting_for_frames = Čekání na data bitvy
 ui-collab-open = Otevřít
@@ -2357,6 +2359,8 @@ ui-tactics-selected_cap = Bod { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Tým
 ui-tactics-cap_team_tooltip = Přepnout tým vybraného bodu obsazení
+ui-tactics-cap_letter = Písmeno
+ui-tactics-cap_letter_tooltip = Změnit písmeno vybraného bodu obsazení
 ui-tactics-team_neutral = Neutrální
 ui-tactics-team_one = Tým 1 (zelený)
 ui-tactics-team_two = Tým 2 (červený)
@@ -2403,6 +2407,14 @@ ui-tactics-session_boards_full = Relace už má otevřen{ $limit ->
     [few] é { $limit } tabule
    *[other] o { $limit } tabulí
 }, proto tato tabule zůstává na své mapě
+ui-tactics-board_not_shared = Relace už má otevřen{ $limit ->
+    [one] ou { $limit } tabuli
+    [few] é { $limit } tabule
+   *[other] o { $limit } tabulí
+}, proto tato tabule nebude sdílena, dokud se některá nezavře
+ui-tactics-action_straight_arrow = Rovná šipka
+ui-tactics-action_turn_ship = Otočit umisťovanou loď
+ui-tactics-action_ping = Označit místo na mapě
 ui-tactics-peer_board_closed = Druhý účastník zavřel sdílenou taktickou tabuli
 ui-tactics-placing = Umísťování: { $ship }
 ui-tactics-side_friendly = Spojenecká

@@ -166,6 +166,7 @@ ui-messages-twitch_token_invalid = Il token Twitch non è valido o è scaduto. A
 ui-messages-wows_dir_invalid = La cartella di World of Warships non è valida. Controlla il percorso nelle Impostazioni.
 ui-messages-graphics_fallback = La finestra non è stata disegnata in un avvio precedente, quindi ora la disegna il processore al posto della scheda grafica. Può essere più lento.
 ui-messages-graphics_fallback_retry = Usa la scheda grafica al prossimo avvio
+ui-messages-replay_spam_protection = Disconnesso: l'host sta aprendo i replay troppo velocemente
 ui-messages-wows_dir_not_set = La cartella di World of Warships non è impostata
 ui-messages-constants_version_mismatch =
     La versione del file di mappatura dati replay non corrisponde alla versione del gioco.
@@ -833,6 +834,7 @@ ui-collab-clipboard_empty = Gli appunti sono vuoti
 ui-collab-invalid_token = Token non valido: { $error }
 ui-collab-no_runtime = Impossibile avviare la sessione: nessun runtime
 ui-collab-shared_windows = Finestre condivise
+ui-collab-max_boards = Massimo { $count } tavole tattiche aperte
 ui-collab-watching = In visione
 ui-collab-waiting_for_frames = In attesa dell'arrivo della battaglia
 ui-collab-open = Apri
@@ -2294,6 +2296,8 @@ ui-tactics-selected_cap = Punto { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Squadra
 ui-tactics-cap_team_tooltip = Cambia la squadra del punto di conquista selezionato
+ui-tactics-cap_letter = Lettera
+ui-tactics-cap_letter_tooltip = Cambia la lettera del punto di cattura selezionato
 ui-tactics-team_neutral = Neutrale
 ui-tactics-team_one = Squadra 1 (verde)
 ui-tactics-team_two = Squadra 2 (rossa)
@@ -2337,6 +2341,13 @@ ui-tactics-session_boards_full = La sessione ha già { $limit ->
     [one] { $limit } lavagna aperta
    *[other] { $limit } lavagne aperte
 }, quindi questa lavagna resta sulla sua mappa
+ui-tactics-board_not_shared = La sessione ha già { $limit ->
+    [one] { $limit } lavagna aperta
+   *[other] { $limit } lavagne aperte
+}, quindi questa lavagna non sarà condivisa finché non se ne chiude una
+ui-tactics-action_straight_arrow = Freccia dritta
+ui-tactics-action_turn_ship = Ruota la nave da posizionare
+ui-tactics-action_ping = Segnala un punto sulla mappa
 ui-tactics-peer_board_closed = Il partecipante ha chiuso la lavagna tattica condivisa
 ui-tactics-placing = Posizionamento di { $ship }
 ui-tactics-side_friendly = Alleato

@@ -166,6 +166,7 @@ ui-messages-twitch_token_invalid = Le jeton Twitch est invalide ou expiré. Veui
 ui-messages-wows_dir_invalid = Le répertoire World of Warships n'est pas valide. Vérifiez le chemin dans les Paramètres.
 ui-messages-graphics_fallback = La fenêtre ne s'est pas affichée lors d'un démarrage précédent. Le processeur la dessine donc à la place de la carte graphique, ce qui peut être plus lent.
 ui-messages-graphics_fallback_retry = Utiliser la carte graphique au prochain démarrage
+ui-messages-replay_spam_protection = Déconnecté : l'hôte ouvre les replays trop rapidement
 ui-messages-wows_dir_not_set = Le répertoire de World of Warships n'est pas défini
 ui-messages-constants_version_mismatch =
     La version du fichier de correspondance des replays ne correspond pas à la version du jeu.
@@ -842,6 +843,7 @@ ui-collab-clipboard_empty = Le presse-papiers est vide
 ui-collab-invalid_token = Jeton invalide : { $error }
 ui-collab-no_runtime = La session n'a pas pu démarrer : aucun environnement d'exécution
 ui-collab-shared_windows = Fenêtres partagées
+ui-collab-max_boards = Maximum { $count } tableaux tactiques ouverts
 ui-collab-watching = En observation
 ui-collab-waiting_for_frames = En attente de la bataille
 ui-collab-open = Ouvrir
@@ -2321,6 +2323,8 @@ ui-tactics-selected_cap = Point { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Équipe
 ui-tactics-cap_team_tooltip = Changer l'équipe du point de capture sélectionné
+ui-tactics-cap_letter = Lettre
+ui-tactics-cap_letter_tooltip = Changer la lettre du point de capture sélectionné
 ui-tactics-team_neutral = Neutre
 ui-tactics-team_one = Équipe 1 (verte)
 ui-tactics-team_two = Équipe 2 (rouge)
@@ -2364,6 +2368,13 @@ ui-tactics-session_boards_full = La session a déjà { $limit ->
     [one] { $limit } tableau ouvert
    *[other] { $limit } tableaux ouverts
 }, ce tableau reste donc sur sa carte
+ui-tactics-board_not_shared = La session a déjà { $limit ->
+    [one] { $limit } tableau ouvert
+   *[other] { $limit } tableaux ouverts
+}, ce tableau ne sera donc partagé que lorsqu'un autre sera fermé
+ui-tactics-action_straight_arrow = Flèche droite
+ui-tactics-action_turn_ship = Tourner le navire en cours de placement
+ui-tactics-action_ping = Signaler un point sur la carte
 ui-tactics-peer_board_closed = Le participant a fermé le tableau tactique partagé
 ui-tactics-placing = Placement de { $ship }
 ui-tactics-side_friendly = Allié

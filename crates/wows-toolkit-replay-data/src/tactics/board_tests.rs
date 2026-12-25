@@ -2,11 +2,14 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use wows_replay_insights::cap_layout::CapLayoutDb;
+use wows_toolkit_services::collab::BoardId;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_services::collab::UserId;
+use wows_toolkit_services::collab::push_ping_aged;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::vfs::MemoryFS;
 use wowsunpack::vfs::VfsPath;
@@ -20,18 +23,23 @@ use wt_collab_client::drawing::DEFAULT_TEXT_SIZE;
 use wt_collab_client::drawing::TEXT_SIZE_STEP;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::peer::LocalAnnotationEvent;
+use wt_collab_client::peer::LocalCapPointEvent;
 use wt_collab_client::peer::LocalEvent;
 use wt_collab_client::protocol::CursorAt;
 use wt_collab_client::protocol::CursorScope;
 use wt_collab_client::protocol::MAX_TACTICS_BOARDS;
 use wt_collab_client::protocol::MAX_TEXT_SIZE;
 use wt_collab_client::protocol::MIN_TEXT_SIZE;
+use wt_collab_client::protocol::WireCapPoint;
 use wt_collab_client::types::Annotation;
 
 use crate::drawing_style::INKS;
 use crate::load::GameDataCache;
 use crate::load::LoadedGameData;
+use crate::replay_render::collab::PING_SECONDS;
 use crate::replay_render::collab::decode_peer_art;
+use crate::tactics::BoardTool;
+use crate::tactics::CapLetter;
 use crate::tactics::ElementPos;
 use crate::tactics::ElementSize;
 use crate::tactics::MapChoice;
@@ -103,10 +111,15 @@ fn finish_announcing(board: &mut Board) {
     }
 }
 
-/// A board with no map of its own, opened on the peer's board as the session is followed.
+/// A board opened on the peer's.
 fn board_on_peers(link: CollabLink) -> Board {
     let mut board = Board::new(Some(loaded_build()), CapLayoutDb::default());
-    board.set_collab(link);
+    let shared = link
+        .session_boards()
+        .into_iter()
+        .find(|shared| shared.board_id == BoardId::new(PEERS_BOARD))
+        .expect("the session holds the peer's board");
+    board.follow_board(&link, shared);
     board.tick();
     assert!(board.is_a_peers(), "the board opened on the peer's");
 
@@ -211,7 +224,7 @@ fn board_at_minimap_size() -> Board {
 fn draw(board: &mut Board, tool: Tool, from: ElementPos, to: ElementPos) {
     board.set_tool(tool.clone());
     board.pointer_down(from, Modifiers::default());
-    board.pointer_move(to, true);
+    board.pointer_move(to, true, Modifiers::default());
     board.pointer_up(to);
     board.set_tool(tool);
 }
@@ -262,7 +275,7 @@ fn the_pointer_is_told_to_the_session_once_a_tick() {
     board.set_collab(link);
 
     for x in [100.0, 200.0, 300.0] {
-        board.pointer_move(ElementPos { x, y: 400.0 }, false);
+        board.pointer_move(ElementPos { x, y: 400.0 }, false, Modifiers::default());
     }
     assert_eq!(told_cursor(&sent), Vec::<Option<CursorAt>>::new(), "nothing is said between ticks");
 
@@ -571,6 +584,366 @@ fn a_picked_texts_words_refuse_blank() {
     board.undo();
     assert_eq!(board.picked_words(), None, "the undo puts the pick down");
     assert!(matches!(&board.shapes()[..], [Annotation::Text { text, .. }] if text == "Push A"));
+}
+
+const LINE: Tool = Tool::Line;
+const LINE_FROM: ElementPos = ElementPos { x: 100.0, y: 100.0 };
+const LINE_TO: ElementPos = ElementPos { x: 300.0, y: 300.0 };
+const ON_LINE: ElementPos = ElementPos { x: 200.0, y: 200.0 };
+
+/// A session starting with a peer's board in it leaves an open board as it is: a drawn one keeps
+/// its map and drawing and is shared under its own id beside the peer's, and a blank one stays
+/// blank rather than turning into the peer's.
+#[test]
+fn an_open_board_keeps_its_drawing_when_a_session_starts() {
+    let (state, link, sent) = session(PeerRole::Peer);
+    share_peers_board(&state);
+    let mut drawn = board_at_minimap_size();
+    drawn.set_game_data(Some(loaded_build()));
+    draw(&mut drawn, LINE, LINE_FROM, LINE_TO);
+    let shapes = drawn.shapes();
+    let map = drawn.map().cloned();
+
+    drawn.set_collab(link.clone());
+    drawn.tick();
+    finish_announcing(&mut drawn);
+    drawn.tick();
+
+    assert_eq!(drawn.shapes(), shapes, "the drawing stands");
+    assert_eq!(drawn.map().cloned(), map);
+    assert!(!drawn.is_a_peers());
+    assert_eq!(announced(&sent), [drawn.board_id().raw()]);
+    let held = state.lock();
+    assert_eq!(held.tactics_boards[&drawn.board_id().raw()].annotation_sync.annotations, shapes, "and is shared");
+    assert!(held.tactics_boards[&PEERS_BOARD].annotation_sync.annotations.is_empty(), "not onto the peer's");
+    drop(held);
+
+    let mut blank = Board::new(Some(loaded_build()), CapLayoutDb::default());
+    blank.set_collab(link);
+    blank.tick();
+    assert!(blank.map().is_none() && !blank.is_a_peers(), "a blank board waits for a map of its own");
+}
+
+/// A board a full session has no place for stays on this end with its drawing, says so once, and
+/// is shared when a place comes free.
+#[test]
+fn a_board_waits_for_a_place_in_a_full_session() {
+    let (state, link, sent) = session(PeerRole::Host);
+    share_peers_board(&state);
+    for other in 1..MAX_TACTICS_BOARDS as u64 {
+        let board = state.lock().tactics_boards[&PEERS_BOARD].clone();
+        state.lock().tactics_boards.insert(PEERS_BOARD + other, board);
+    }
+    let mut board = board_at_minimap_size();
+    board.set_game_data(Some(loaded_build()));
+    draw(&mut board, LINE, LINE_FROM, LINE_TO);
+
+    board.set_collab(link);
+    finish_announcing(&mut board);
+    board.tick();
+    assert_eq!(announced(&sent), Vec::<u64>::new(), "no peer would take it");
+    assert_eq!(board.take_notices(), [BoardNotice::BoardNotShared { limit: MAX_TACTICS_BOARDS }]);
+    assert_eq!(board.annotation_count(), 1, "the drawing stays here");
+
+    state.lock().tactics_boards.remove(&PEERS_BOARD);
+    board.tick();
+    finish_announcing(&mut board);
+    assert_eq!(announced(&sent), [board.board_id().raw()]);
+    assert_eq!(state.lock().tactics_boards[&board.board_id().raw()].annotation_sync.annotations.len(), 1);
+}
+
+/// A board waiting for a place is under the session's lock as the shared ones are, or what is drawn
+/// on it meanwhile would be refused once it is shared.
+#[test]
+fn a_board_waiting_for_a_place_obeys_the_sessions_lock() {
+    let (state, link, _sent) = session(PeerRole::Peer);
+    share_peers_board(&state);
+    for other in 1..MAX_TACTICS_BOARDS as u64 {
+        let board = state.lock().tactics_boards[&PEERS_BOARD].clone();
+        state.lock().tactics_boards.insert(PEERS_BOARD + other, board);
+    }
+    state.lock().permissions.annotations_locked = true;
+    let mut board = board_at_minimap_size();
+    board.set_collab(link);
+    board.tick();
+
+    draw(&mut board, LINE, LINE_FROM, LINE_TO);
+
+    assert_eq!(board.annotation_count(), 0);
+}
+
+/// A drag of a picked shape shows on this board as it goes and reaches the session once, when it
+/// is let go, as one step to take back. A press that moves nothing tells nobody.
+#[test]
+fn a_drag_tells_the_session_once() {
+    let (state, link, sent) = session(PeerRole::Host);
+    let mut board = board_in_session(link);
+    draw(&mut board, LINE, LINE_FROM, LINE_TO);
+    click(&mut board, ON_LINE);
+    click(&mut board, ON_LINE);
+    let before = board.shapes();
+    told_shapes(&sent);
+
+    board.pointer_down(ON_LINE, Modifiers::default());
+    for step in 1..=10 {
+        let at = ElementPos { x: 200.0 + step as f32 * 5.0, y: 200.0 };
+        board.pointer_move(at, true, Modifiers::default());
+    }
+    assert!(told_shapes(&sent).is_empty(), "nothing is told while the shape is held");
+    board.pointer_up(ElementPos { x: 250.0, y: 200.0 });
+
+    let told = told_shapes(&sent);
+    assert!(
+        matches!(told[..], [Annotation::Line { start: [150.0, 100.0], end: [350.0, 300.0], .. }]),
+        "one update, at the place it was let go: {told:?}"
+    );
+    let id = board.board_id().raw();
+    assert_eq!(state.lock().tactics_boards[&id].annotation_sync.annotations, told);
+    board.undo();
+    assert_eq!(board.shapes(), before, "one undo takes the whole drag back");
+}
+
+/// A shape turned by its handle turns on this board as the pointer moves, handle and all, and
+/// reaches the session once.
+#[test]
+fn a_turn_tells_the_session_once() {
+    let (_state, link, sent) = session(PeerRole::Host);
+    let mut board = board_in_session(link);
+    let corner = ElementPos { x: 200.0, y: 200.0 };
+    draw(&mut board, Tool::Rectangle { filled: false }, corner, ElementPos { x: 400.0, y: 300.0 });
+    click(&mut board, corner);
+    let handle = board.rotation_handle().expect("the rectangle has a handle").handle;
+    told_shapes(&sent);
+
+    board.pointer_down(handle, Modifiers::default());
+    for x in [350.0, 400.0, 500.0] {
+        board.pointer_move(ElementPos { x, y: 250.0 }, true, Modifiers::default());
+    }
+    let turned = board.rotation_handle().expect("it is still picked").handle;
+    assert_ne!(turned, handle, "the handle follows the turn");
+    assert!(told_shapes(&sent).is_empty(), "nothing is told while the handle is held");
+    board.pointer_up(ElementPos { x: 500.0, y: 250.0 });
+
+    let told = told_shapes(&sent);
+    let [Annotation::Rectangle { rotation, .. }] = told[..] else { panic!("one update: {told:?}") };
+    assert!((rotation + std::f32::consts::FRAC_PI_2).abs() < 1e-3, "a quarter turn to the east: {rotation}");
+}
+
+/// The inks passed on a color picker show on the picked shape here, and only the one settled on
+/// reaches the session, as one step to take back.
+#[test]
+fn a_picked_ink_tells_the_session_once() {
+    let (_state, link, sent) = session(PeerRole::Host);
+    let mut board = board_in_session(link);
+    draw(&mut board, LINE, LINE_FROM, LINE_TO);
+    click(&mut board, ON_LINE);
+    let drawn_in = board.ink();
+    told_shapes(&sent);
+
+    for red in [10, 20, 30] {
+        board.try_picked_color([red, 0, 0, 255]);
+    }
+    assert_eq!(board.picked_shape(), Some(PickedShape::Stroke { color: [30, 0, 0, 255] }), "it shows here");
+    assert!(told_shapes(&sent).is_empty());
+    board.keep_picked_color();
+
+    assert!(matches!(told_shapes(&sent)[..], [Annotation::Line { color: [30, 0, 0, 255], .. }]));
+    board.undo();
+    assert!(matches!(board.shapes()[..], [Annotation::Line { color, .. }] if color == drawn_in));
+}
+
+/// A ping is drawn where it was dropped with nobody connected, and is gone once its ripple has
+/// run out.
+#[test]
+fn a_ping_alone_runs_out() {
+    let mut board = board_at_minimap_size();
+    let at = ElementPos { x: 300.0, y: 200.0 };
+    board.ping(at);
+    let [ping] = &board.pings()[..] else { panic!("one ping is drawn") };
+    assert_eq!((ping.at, ping.by), (at, None));
+    assert!(board.needs_tick(), "the ripple has to be carried on");
+
+    std::thread::sleep(Duration::from_secs_f32(PING_SECONDS + 0.1));
+    board.tick();
+    assert!(board.pings().is_empty());
+    assert!(!board.needs_tick(), "and nothing is left to follow");
+}
+
+/// A ping in a session is told to it, after the pointer that says which window it is on, and is
+/// drawn on the board it was dropped on alone.
+#[test]
+fn a_ping_reaches_the_session_and_stays_on_its_board() {
+    let (state, link, sent) = session(PeerRole::Peer);
+    let mut board = board_at_minimap_size();
+    let mut other = board_at_minimap_size();
+    board.set_collab(link.clone());
+    other.set_collab(link);
+
+    board.ping(ElementPos { x: 300.0, y: 200.0 });
+
+    let events: Vec<LocalEvent> = sent.try_iter().collect();
+    let over_board = CursorAt { scope: board.board_id().cursor_scope(), pos: [300.0, 200.0] };
+    let [LocalEvent::CursorPosition(at), LocalEvent::Ping(pos)] = events[..] else {
+        panic!("the pointer, then the ping");
+    };
+    assert_eq!((at, pos), (Some(over_board), [300.0, 200.0]));
+    board.tick();
+    other.tick();
+    assert_eq!(board.pings().iter().map(|ping| ping.by).collect::<Vec<_>>(), [Some(UserId::new(ME))]);
+    assert!(other.pings().is_empty(), "the other board draws none");
+
+    let past = Duration::from_secs_f32(PING_SECONDS * 2.0);
+    state.lock().pings[0].time -= past;
+    board.tick();
+    assert!(board.pings().is_empty() && state.lock().pings.is_empty(), "shed once it has run out");
+}
+
+/// A peer's ping is drawn on the board their pointer is over and on no other, and one that had
+/// already run out is not drawn.
+#[test]
+fn a_peers_ping_is_drawn_on_the_board_they_point_at() {
+    let (state, link, _sent) = session(PeerRole::Peer);
+    let mut board = board_at_minimap_size();
+    let mut other = board_at_minimap_size();
+    board.set_collab(link.clone());
+    other.set_collab(link);
+    // The user `push_ping_aged` drops as.
+    let pinging = UserCursor {
+        pos: Some([300.0, 400.0]),
+        scope: Some(board.board_id().cursor_scope()),
+        ..UserCursor::new(7, "Peer".to_owned(), [255, 0, 0])
+    };
+    state.lock().cursors.push(pinging);
+
+    push_ping_aged(&state, [300.0, 400.0], Duration::from_secs(5));
+    board.tick();
+    assert!(board.pings().is_empty(), "its ripple has run out");
+
+    push_ping_aged(&state, [300.0, 400.0], Duration::ZERO);
+    board.tick();
+    other.tick();
+    let [ping] = &board.pings()[..] else { panic!("the peer's ping is drawn") };
+    assert_eq!((ping.by, ping.at), (Some(UserId::new(7)), ElementPos { x: 300.0, y: 400.0 }));
+    assert!(other.pings().is_empty(), "nothing on the board they are not over");
+}
+
+/// The selected capture point's letter is changed and told to the session, it stays selected
+/// where the new letter sorts, and one undo puts the old letter back.
+#[test]
+fn a_capture_points_letter_is_changed_and_taken_back() {
+    let (state, link, sent) = session(PeerRole::CoHost);
+    share_peers_board(&state);
+    let cap = |id, index, world_x| WireCapPoint {
+        id,
+        index,
+        world_x,
+        world_z: 0.0,
+        radius: 60.0,
+        team_id: -1,
+        frozen: false,
+    };
+    {
+        let mut held = state.lock();
+        let board = held.tactics_boards.get_mut(&PEERS_BOARD).expect("the peer's board");
+        board.tactics_map.map_info = Some(wows_minimap_renderer::MapInfo { space_size: 1000 });
+        board.cap_point_sync.cap_points = vec![cap(1, 0, -200.0), cap(2, 1, 200.0)];
+        board.cap_point_sync_version = 1;
+    }
+    let mut board = board_on_peers(link);
+    board.set_element(ElementSize { width: 768.0, height: 768.0 });
+    board.drawn(Some((768.0, 768.0)));
+    let letters = |board: &Board| board.caps().iter().map(|cap| cap.letter().to_string()).collect::<Vec<_>>();
+    // The middle of the zone lettered A, 200 units west of the map's center.
+    board.context_down(ElementPos { x: 384.0 - 200.0 * 768.0 / 1000.0, y: 384.0 });
+    assert_eq!(board.selected_cap().map(|cap| cap.letter()), Some(CapLetter::from_index(0)));
+    sent.try_iter().for_each(drop);
+
+    board.set_selected_letter(CapLetter::from_index(25));
+    board.tick();
+
+    assert_eq!(letters(&board), ["B", "Z"]);
+    assert_eq!(board.selected_cap().map(|cap| cap.letter().to_string()).as_deref(), Some("Z"), "still selected");
+    let told: Vec<(u64, u32)> = sent
+        .try_iter()
+        .filter_map(|event| match event {
+            LocalEvent::CapPoint { event: LocalCapPointEvent::Set(cap), .. } => Some((cap.id, cap.index)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [(1, 25)]);
+
+    board.undo();
+    board.tick();
+    assert_eq!(letters(&board), ["A", "B"]);
+}
+
+/// The wheel turns a ship being placed, which is then placed at that bearing, and zooms the map
+/// with any other tool or none.
+#[test]
+fn the_wheel_turns_a_ship_being_placed() {
+    let mut board = board_at_minimap_size();
+    let at = ElementPos { x: 300.0, y: 300.0 };
+    board.set_tool(Tool::Ship { species: "Destroyer".to_owned(), friendly: true, yaw: 0.0 });
+
+    board.wheel(100.0, at);
+    assert_eq!(board.view().zoom(), 1.0, "the map stays as it is");
+    click(&mut board, at);
+    let [Annotation::Ship { yaw, .. }] = board.shapes()[..] else { panic!("the ship is placed") };
+    assert!((yaw - 0.5).abs() < 1e-4, "a hundred pixels turn it by half a radian: {yaw}");
+
+    board.set_tool(Tool::Line);
+    board.wheel(50.0, at);
+    assert!(board.view().zoom() > 1.0, "the wheel zooms with a line in hand");
+}
+
+/// A shape's button pressed again fills the shape, then empties it; any other tool's button puts
+/// it down. The chord always takes up the hollow shape.
+#[test]
+fn a_repeated_shape_press_toggles_filled() {
+    let mut board = board_at_minimap_size();
+    for tool in [BoardTool::Circle, BoardTool::Rectangle, BoardTool::Triangle] {
+        board.choose_tool(tool.tool());
+        assert_eq!(*board.tool(), tool.tool(), "hollow at first");
+        board.choose_tool(tool.tool());
+        assert_ne!(*board.tool(), tool.tool(), "filled by the second press");
+        assert!(board.has_tool(), "and still in hand");
+        board.choose_tool(tool.tool());
+        assert_eq!(*board.tool(), tool.tool(), "emptied by the third");
+    }
+
+    board.choose_tool(BoardTool::Circle.tool());
+    board.choose_tool(BoardTool::Circle.tool());
+    board.pointer_down(LINE_FROM, Modifiers::default());
+    board.pointer_up(LINE_TO);
+    assert!(matches!(board.shapes()[..], [Annotation::Circle { filled: true, .. }]), "what is drawn is filled");
+    board.key(BoardKey::Text("5"), Modifiers { secondary: true, shift: false });
+    assert_eq!(*board.tool(), BoardTool::Circle.tool());
+
+    board.choose_tool(BoardTool::Line.tool());
+    board.choose_tool(BoardTool::Line.tool());
+    assert!(!board.has_tool());
+}
+
+/// Shift held while an arrow is drawn keeps it straight however the pointer wanders; without it
+/// the arrow follows the pointer.
+#[test]
+fn shift_keeps_an_arrow_straight() {
+    let mut board = board_at_minimap_size();
+    let mut drawn = |shift: bool| {
+        let held = Modifiers { secondary: false, shift };
+        board.set_tool(Tool::Arrow);
+        board.pointer_down(LINE_FROM, held);
+        for at in [ElementPos { x: 150.0, y: 300.0 }, ElementPos { x: 250.0, y: 120.0 }, LINE_TO] {
+            board.pointer_move(at, true, held);
+        }
+        board.pointer_up(LINE_TO);
+        board.set_tool(Tool::Arrow);
+        let Some(Annotation::Arrow { points, .. }) = board.shapes().pop() else { panic!("an arrow is drawn") };
+        points
+    };
+
+    assert_eq!(drawn(true), [[100.0, 100.0], [300.0, 300.0]]);
+    assert!(drawn(false).len() > 2);
 }
 
 /// Whether the board's next drawing is over the art a peer sent.

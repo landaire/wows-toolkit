@@ -166,6 +166,7 @@ ui-messages-twitch_token_invalid = Twitch-Token ist ungültig oder abgelaufen. B
 ui-messages-wows_dir_invalid = World of Warships Verzeichnis ist ungültig. Prüfen Sie den Pfad in den Einstellungen.
 ui-messages-graphics_fallback = Beim letzten Start wurde das Fenster nicht gezeichnet, daher wird es jetzt vom Prozessor gezeichnet. Das kann langsamer sein.
 ui-messages-graphics_fallback_retry = Nächstes Mal Grafikkarte verwenden
+ui-messages-replay_spam_protection = Getrennt: Host öffnet Replays zu schnell
 ui-messages-wows_dir_not_set = World of Warships Verzeichnis ist nicht festgelegt
 ui-messages-constants_version_mismatch =
     Die Version der Replay-Datenzuordnung stimmt nicht mit der Spielversion überein.
@@ -842,6 +843,7 @@ ui-collab-clipboard_empty = Zwischenablage ist leer
 ui-collab-invalid_token = Ungültiger Token: { $error }
 ui-collab-no_runtime = Die Sitzung konnte nicht gestartet werden: keine Laufzeitumgebung
 ui-collab-shared_windows = Geteilte Fenster
+ui-collab-max_boards = Maximal { $count } Taktiktafeln geöffnet
 ui-collab-watching = Zuschauen
 ui-collab-waiting_for_frames = Warte auf Gefechtsdaten
 ui-collab-open = Öffnen
@@ -2336,6 +2338,8 @@ ui-tactics-selected_cap = Punkt { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Team
 ui-tactics-cap_team_tooltip = Team des ausgewählten Eroberungspunkts wechseln
+ui-tactics-cap_letter = Buchstabe
+ui-tactics-cap_letter_tooltip = Buchstaben des ausgewählten Eroberungspunkts ändern
 ui-tactics-team_neutral = Neutral
 ui-tactics-team_one = Team 1 (Grün)
 ui-tactics-team_two = Team 2 (Rot)
@@ -2379,6 +2383,13 @@ ui-tactics-session_boards_full = Die Sitzung hat bereits { $limit ->
     [one] { $limit } Tafel
    *[other] { $limit } Tafeln
 } offen, daher bleibt diese Tafel auf ihrer Karte
+ui-tactics-board_not_shared = Die Sitzung hat bereits { $limit ->
+    [one] { $limit } Tafel
+   *[other] { $limit } Tafeln
+} offen, daher wird diese Tafel erst geteilt, wenn eine geschlossen wird
+ui-tactics-action_straight_arrow = Gerader Pfeil
+ui-tactics-action_turn_ship = Zu platzierendes Schiff drehen
+ui-tactics-action_ping = Karte anpingen
 ui-tactics-peer_board_closed = Der Teilnehmer hat das geteilte Taktikbrett geschlossen
 ui-tactics-placing = { $ship } wird platziert
 ui-tactics-side_friendly = Verbündet

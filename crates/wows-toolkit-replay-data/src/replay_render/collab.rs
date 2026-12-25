@@ -29,6 +29,7 @@ use crate::load::GameDataCache;
 use crate::load::LoadedGameData;
 use crate::replay_render::motion::FrameMotion;
 use crate::replay_render::motion::reach_ships;
+use crate::replay_render::ships::ALL_RANGES;
 use crate::replay_render::ships::NO_RANGES;
 use crate::replay_render::ships::ShipChoices;
 use crate::replay_render::track::Track;
@@ -298,6 +299,66 @@ pub fn adopt_range_overrides(
     choices.replace_ranges(ranges_by_player(overrides, names));
     if !overrides.is_empty() {
         options.show_ship_config = true;
+    }
+}
+
+/// The ship of the recording player in one frame a session sent. `None` where the frame draws no
+/// such ship, as a spectator's never does.
+pub fn own_ship(commands: &[DrawCommand]) -> Option<EntityId> {
+    commands.iter().find_map(|command| match command {
+        DrawCommand::Ship { is_self: true, entity_id, .. } | DrawCommand::DeadShip { is_self: true, entity_id, .. } => {
+            Some(*entity_id)
+        }
+        _ => None,
+    })
+}
+
+/// Every ship one frame a session sent names, all its ranges on. The rosters name the ships not
+/// spotted yet, which the map does not draw.
+pub fn every_range(commands: &[DrawCommand]) -> Vec<(EntityId, ShipConfigFilter)> {
+    let mut ships: Vec<EntityId> = Vec::new();
+    for command in commands {
+        match command {
+            DrawCommand::Ship { entity_id, .. } | DrawCommand::DeadShip { entity_id, .. } => ships.push(*entity_id),
+            DrawCommand::TeamRoster { rows, .. } => ships.extend(rows.iter().map(|row| row.entity_id)),
+            _ => {}
+        }
+    }
+    ships.sort_unstable();
+    ships.dedup();
+
+    ships.into_iter().map(|ship| (ship, ALL_RANGES)).collect()
+}
+
+/// The ranges a battle played elsewhere opens with here, from its first frame and the saved
+/// `ranges`, by the rule [`open_ranges`](crate::replay_render::options::open_ranges) opens a track
+/// with.
+pub fn opening_ranges(
+    ranges: Option<ShipConfigFilter>,
+    commands: &[DrawCommand],
+    options: &mut RenderOptions,
+) -> Vec<(EntityId, ShipConfigFilter)> {
+    if let Some(ranges) = ranges {
+        // A frame may come before that ship is drawn. The caller asks again until it is.
+        let Some(own) = own_ship(commands) else { return Vec::new() };
+        options.show_ship_config = true;
+        return vec![(own, ranges)];
+    }
+
+    if options.show_ship_config { every_range(commands) } else { Vec::new() }
+}
+
+/// The ranges `ship` shows in `overrides`. A ship that is not listed shows none.
+pub fn override_of(overrides: &[(EntityId, ShipConfigFilter)], ship: EntityId) -> ShipConfigFilter {
+    overrides.iter().find(|(listed, _)| *listed == ship).map_or(NO_RANGES, |(_, filter)| *filter)
+}
+
+/// Changes the ranges `ship` shows in `overrides`. A ship showing none is left out, as a session
+/// is told them.
+pub fn set_override(overrides: &mut Vec<(EntityId, ShipConfigFilter)>, ship: EntityId, filter: ShipConfigFilter) {
+    overrides.retain(|(listed, _)| *listed != ship);
+    if filter.any_enabled() {
+        overrides.push((ship, filter));
     }
 }
 

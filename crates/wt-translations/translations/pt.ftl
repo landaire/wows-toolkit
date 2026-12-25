@@ -150,6 +150,7 @@ ui-messages-twitch_token_invalid = O token do Twitch é inválido ou expirou. At
 ui-messages-wows_dir_invalid = O diretório do World of Warships não é válido. Verifique o caminho nas Definições.
 ui-messages-graphics_fallback = A janela não foi desenhada num arranque anterior, por isso é o processador que a desenha em vez da placa gráfica. Pode ser mais lento.
 ui-messages-graphics_fallback_retry = Usar a placa gráfica no próximo arranque
+ui-messages-replay_spam_protection = Desligado: o anfitrião está a abrir replays demasiado rápido
 ui-messages-wows_dir_not_set = O diretório do World of Warships não está definido
 ui-messages-constants_version_mismatch =
     A versão do ficheiro de mapeamento de dados de replay não corresponde à versão do jogo.
@@ -814,6 +815,7 @@ ui-collab-clipboard_empty = A área de transferência está vazia
 ui-collab-invalid_token = Token inválido: { $error }
 ui-collab-no_runtime = Não foi possível iniciar a sessão: sem runtime
 ui-collab-shared_windows = Janelas partilhadas
+ui-collab-max_boards = Máximo de { $count } quadros táticos abertos
 ui-collab-watching = A assistir
 ui-collab-waiting_for_frames = A aguardar a chegada da batalha
 ui-collab-open = Abrir
@@ -2273,6 +2275,8 @@ ui-tactics-selected_cap = Ponto { $letter }
 ui-tactics-cap_radius = { $km } km
 ui-tactics-cap_team = Equipa
 ui-tactics-cap_team_tooltip = Alternar a equipa do ponto de captura selecionado
+ui-tactics-cap_letter = Letra
+ui-tactics-cap_letter_tooltip = Alterar a letra do ponto de captura selecionado
 ui-tactics-team_neutral = Neutro
 ui-tactics-team_one = Equipa 1 (Verde)
 ui-tactics-team_two = Equipa 2 (Vermelha)
@@ -2316,6 +2320,13 @@ ui-tactics-session_boards_full = A sessão já tem { $limit ->
     [one] { $limit } quadro aberto
    *[other] { $limit } quadros abertos
 }, por isso este quadro fica no seu mapa
+ui-tactics-board_not_shared = A sessão já tem { $limit ->
+    [one] { $limit } quadro aberto
+   *[other] { $limit } quadros abertos
+}, por isso este quadro só será partilhado quando um deles fechar
+ui-tactics-action_straight_arrow = Seta reta
+ui-tactics-action_turn_ship = Rodar o navio a colocar
+ui-tactics-action_ping = Assinalar um ponto no mapa
 ui-tactics-peer_board_closed = O participante fechou o quadro tático partilhado
 ui-tactics-placing = A colocar { $ship }
 ui-tactics-side_friendly = Aliado

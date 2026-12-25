@@ -9,6 +9,7 @@
 // from peers notified via PeerAnnounce.
 
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::mpsc;
 use web_time::Instant;
@@ -308,8 +309,7 @@ async fn host_main(
         Err(e) => {
             let msg = format!("Failed to bind iroh endpoint: {e}");
             error!("{msg}");
-            event_tx.send(SessionEvent::Error(msg.clone()));
-            set_status(&ui_state, SessionStatus::Error(msg));
+            fail_session(&event_tx, &ui_state, msg);
             return;
         }
     };
@@ -466,132 +466,10 @@ async fn host_main(
 
                 // Commands from UI.
                 while let Ok(cmd) = command_rx.try_recv() {
-                    match cmd {
-                        SessionCommand::Stop => {
-                            shutdown = true;
-                            break;
-                        }
-                        SessionCommand::SetPermissions(p) => {
-                            let msg = PeerMessage::Permissions {
-                                annotations_locked: p.annotations_locked,
-                                settings_locked: p.settings_locked,
-                            };
-                            broadcast_to_mesh(&mesh, &msg);
-                            let mut m = mesh.lock();
-                            m.permissions = p.clone();
-                            drop(m);
-                            { let mut s = ui_state.lock();
-                                s.permissions = p;
-                            }
-                        }
-                        SessionCommand::ResetClientOverrides => {
-                            let msg = PeerMessage::RenderOptions(params.initial_render_options.clone());
-                            broadcast_to_mesh(&mesh, &msg);
-                        }
-                        SessionCommand::SyncAnnotations { board_id, annotations, owners, ids } => {
-                            {
-                                let mut s = ui_state.lock();
-                                if let Some(bid) = board_id {
-                                    let board = s.tactics_boards.entry(bid).or_default();
-                                    board.annotation_sync = crate::AnnotationSyncState {
-                                        annotations: annotations.clone(),
-                                        owners: owners.clone(),
-                                        ids: ids.clone(),
-                                    };
-                                    board.annotation_sync_version += 1;
-                                    s.tactics_boards_version += 1;
-                                } else {
-                                    s.current_annotation_sync = Some(crate::AnnotationSyncState {
-                                        annotations: annotations.clone(),
-                                        owners: owners.clone(),
-                                        ids: ids.clone(),
-                                    });
-                                    s.annotation_sync_version += 1;
-                                }
-                            }
-                            let msg = PeerMessage::AnnotationSync { board_id, annotations, owners, ids };
-                            broadcast_to_mesh(&mesh, &msg);
-                        }
-                        SessionCommand::OpenWindowForEveryone { window_id } => {
-                            broadcast_to_mesh(&mesh, &PeerMessage::OpenWindowForEveryone { window_id });
-                            ui_state.lock().force_open_window_ids.insert(window_id);
-                        }
-                        SessionCommand::PromoteToCoHost { user_id } => {
-                            let msg = PeerMessage::PromoteToCoHost { user_id };
-                            broadcast_to_mesh(&mesh, &msg);
-                            // Update local role map.
-                            let mut m = mesh.lock();
-                            if let Some(peer) = m.peers.get_mut(&user_id) {
-                                peer.role = PeerRole::CoHost;
-                            }
-                            drop(m);
-                            {
-                                let mut s = ui_state.lock();
-                                if let Some(u) = s.connected_users.iter_mut().find(|u| u.id == user_id) {
-                                    u.role = PeerRole::CoHost;
-                                }
-                            }
-                            event_tx.send(SessionEvent::PeerPromoted { user_id });
-                        }
-                        SessionCommand::BecomeFrameSource => {
-                            let msg = PeerMessage::FrameSourceChanged { source_user_id: my_user_id };
-                            broadcast_to_mesh(&mesh, &msg);
-                            mesh.lock().frame_source_id = my_user_id;
-                            { let mut s = ui_state.lock();
-                                s.frame_source_id = my_user_id;
-                            }
-                            event_tx.send(SessionEvent::FrameSourceChanged { source_user_id: my_user_id });
-                        }
-                        SessionCommand::ReplayOpened { replay_id, replay_name, map_image_png, game_version, map_name, display_name } => {
-                            // Store in session state (deduplicate by replay_id).
-                            { let mut s = ui_state.lock();
-                                if !s.open_replays.iter().any(|r| r.replay_id == replay_id) {
-                                    s.open_replays.push(OpenReplay {
-                                        replay_id,
-                                        replay_name: replay_name.clone(),
-                                        map_image_png: map_image_png.clone(),
-                                        game_version: game_version.clone(),
-                                        map_name: map_name.clone(),
-                                        display_name: display_name.clone(),
-                                    });
-                                }
-                            }
-                            // Broadcast to all peers.
-                            let msg = PeerMessage::ReplayOpened {
-                                replay_id,
-                                replay_name,
-                                map_image_png,
-                                game_version,
-                                map_name,
-                                display_name,
-                            };
-                            broadcast_to_mesh(&mesh, &msg);
-                        }
-                        SessionCommand::ReplayClosed { replay_id } => {
-                            // Remove from session state and clear annotations.
-                            { let mut s = ui_state.lock();
-                                s.open_replays.retain(|r| r.replay_id != replay_id);
-                                s.current_annotation_sync = None;
-                                s.annotation_sync_version += 1;
-                                s.placed_ship_ranges.remove(&replay_id);
-                            }
-                            // Broadcast to all peers.
-                            let msg = PeerMessage::ReplayClosed { replay_id };
-                            broadcast_to_mesh(&mesh, &msg);
-                        }
-                        SessionCommand::SyncCapPoints { board_id, cap_points } => {
-                            {
-                                let mut s = ui_state.lock();
-                                let board = s.tactics_boards.entry(board_id).or_default();
-                                board.cap_point_sync = crate::CapPointSyncState {
-                                    cap_points: cap_points.clone(),
-                                };
-                                board.cap_point_sync_version += 1;
-                                s.tactics_boards_version += 1;
-                            }
-                            let msg = PeerMessage::CapPointSync { board_id, cap_points };
-                            broadcast_to_mesh(&mesh, &msg);
-                        }
+                    let asked = follow_host_command(cmd, &params.initial_render_options, &mesh, &ui_state, &event_tx);
+                    if asked.is_break() {
+                        shutdown = true;
+                        break;
                     }
                 }
 
@@ -730,6 +608,7 @@ async fn host_main(
                                     map_info: map_info.clone(),
                                 };
                                 s.tactics_boards_version += 1;
+                                s.wake();
                             }
                             let owner = ui_state.lock().my_user_id;
                             broadcast_to_mesh(&mesh, &PeerMessage::TacticsMapOpened { board_id, owner_user_id: owner, map_name, display_name, map_id, map_image_png, map_info });
@@ -739,6 +618,7 @@ async fn host_main(
                                 let mut s = ui_state.lock();
                                 s.tactics_boards.remove(&board_id);
                                 s.tactics_boards_version += 1;
+                                s.wake();
                             }
                             broadcast_to_mesh(&mesh, &PeerMessage::TacticsMapClosed { board_id });
                         }
@@ -764,6 +644,133 @@ async fn host_main(
     event_tx.send(SessionEvent::Ended);
     ui_state.lock().clear_session_data();
     info!("Collab host session ended");
+}
+
+/// Carries out what this end asks of the session it hosts, and wakes the UI: nothing arrives from
+/// a peer to say that the session changed. `Break` when it asks for the session to stop.
+fn follow_host_command(
+    cmd: SessionCommand,
+    initial_render_options: &CollabRenderOptions,
+    mesh: &Arc<Mutex<MeshState>>,
+    ui_state: &Mutex<SessionState>,
+    event_tx: &crate::EventSender,
+) -> ControlFlow<()> {
+    match cmd {
+        SessionCommand::Stop => return ControlFlow::Break(()),
+        SessionCommand::SetPermissions(p) => {
+            let msg = PeerMessage::Permissions {
+                annotations_locked: p.annotations_locked,
+                settings_locked: p.settings_locked,
+            };
+            broadcast_to_mesh(mesh, &msg);
+            mesh.lock().permissions = p.clone();
+            ui_state.lock().permissions = p;
+        }
+        SessionCommand::ResetClientOverrides => {
+            broadcast_to_mesh(mesh, &PeerMessage::RenderOptions(initial_render_options.clone()));
+        }
+        SessionCommand::SyncAnnotations { board_id, annotations, owners, ids } => {
+            {
+                let mut s = ui_state.lock();
+                if let Some(bid) = board_id {
+                    let board = s.tactics_boards.entry(bid).or_default();
+                    board.annotation_sync = crate::AnnotationSyncState {
+                        annotations: annotations.clone(),
+                        owners: owners.clone(),
+                        ids: ids.clone(),
+                    };
+                    board.annotation_sync_version += 1;
+                    s.tactics_boards_version += 1;
+                } else {
+                    s.current_annotation_sync = Some(crate::AnnotationSyncState {
+                        annotations: annotations.clone(),
+                        owners: owners.clone(),
+                        ids: ids.clone(),
+                    });
+                    s.annotation_sync_version += 1;
+                }
+            }
+            broadcast_to_mesh(mesh, &PeerMessage::AnnotationSync { board_id, annotations, owners, ids });
+        }
+        SessionCommand::OpenWindowForEveryone { window_id } => {
+            broadcast_to_mesh(mesh, &PeerMessage::OpenWindowForEveryone { window_id });
+            ui_state.lock().force_open_window_ids.insert(window_id);
+        }
+        SessionCommand::PromoteToCoHost { user_id } => {
+            broadcast_to_mesh(mesh, &PeerMessage::PromoteToCoHost { user_id });
+            // Update local role map.
+            if let Some(peer) = mesh.lock().peers.get_mut(&user_id) {
+                peer.role = PeerRole::CoHost;
+            }
+            if let Some(u) = ui_state.lock().connected_users.iter_mut().find(|u| u.id == user_id) {
+                u.role = PeerRole::CoHost;
+            }
+            event_tx.send(SessionEvent::PeerPromoted { user_id });
+        }
+        SessionCommand::BecomeFrameSource => {
+            let my_user_id = mesh.lock().my_user_id;
+            broadcast_to_mesh(mesh, &PeerMessage::FrameSourceChanged { source_user_id: my_user_id });
+            mesh.lock().frame_source_id = my_user_id;
+            ui_state.lock().frame_source_id = my_user_id;
+            event_tx.send(SessionEvent::FrameSourceChanged { source_user_id: my_user_id });
+        }
+        SessionCommand::ReplayOpened {
+            replay_id,
+            replay_name,
+            map_image_png,
+            game_version,
+            map_name,
+            display_name,
+        } => {
+            // Store in session state (deduplicate by replay_id).
+            {
+                let mut s = ui_state.lock();
+                if !s.open_replays.iter().any(|r| r.replay_id == replay_id) {
+                    s.open_replays.push(OpenReplay {
+                        replay_id,
+                        replay_name: replay_name.clone(),
+                        map_image_png: map_image_png.clone(),
+                        game_version: game_version.clone(),
+                        map_name: map_name.clone(),
+                        display_name: display_name.clone(),
+                    });
+                }
+            }
+            let msg = PeerMessage::ReplayOpened {
+                replay_id,
+                replay_name,
+                map_image_png,
+                game_version,
+                map_name,
+                display_name,
+            };
+            broadcast_to_mesh(mesh, &msg);
+        }
+        SessionCommand::ReplayClosed { replay_id } => {
+            // Remove from session state and clear annotations.
+            {
+                let mut s = ui_state.lock();
+                s.open_replays.retain(|r| r.replay_id != replay_id);
+                s.current_annotation_sync = None;
+                s.annotation_sync_version += 1;
+                s.placed_ship_ranges.remove(&replay_id);
+            }
+            broadcast_to_mesh(mesh, &PeerMessage::ReplayClosed { replay_id });
+        }
+        SessionCommand::SyncCapPoints { board_id, cap_points } => {
+            {
+                let mut s = ui_state.lock();
+                let board = s.tactics_boards.entry(board_id).or_default();
+                board.cap_point_sync = crate::CapPointSyncState { cap_points: cap_points.clone() };
+                board.cap_point_sync_version += 1;
+                s.tactics_boards_version += 1;
+            }
+            broadcast_to_mesh(mesh, &PeerMessage::CapPointSync { board_id, cap_points });
+        }
+    }
+    ui_state.lock().wake();
+
+    ControlFlow::Continue(())
 }
 
 /// The most asset bundles one peer may ask for.
@@ -1257,8 +1264,7 @@ async fn join_main(
         Ok(id) => id,
         Err(e) => {
             let msg = format!("Invalid session token: {e}");
-            event_tx.send(SessionEvent::Error(msg.clone()));
-            set_status(&ui_state, SessionStatus::Error(msg));
+            fail_session(&event_tx, &ui_state, msg);
             return;
         }
     };
@@ -1268,8 +1274,7 @@ async fn join_main(
         Ok(ep) => ep,
         Err(e) => {
             let msg = format!("Failed to bind iroh endpoint: {e}");
-            event_tx.send(SessionEvent::Error(msg.clone()));
-            set_status(&ui_state, SessionStatus::Error(msg));
+            fail_session(&event_tx, &ui_state, msg);
             return;
         }
     };
@@ -1296,21 +1301,18 @@ async fn join_main(
         Ok(Ok(c)) => c,
         Ok(Err(e)) => {
             let msg = format!("Failed to connect to host: {e}");
-            event_tx.send(SessionEvent::Error(msg.clone()));
-            set_status(&ui_state, SessionStatus::Error(msg));
+            fail_session(&event_tx, &ui_state, msg);
             return;
         }
         Err(_) => {
             let msg = "Connection to host timed out".to_string();
-            event_tx.send(SessionEvent::Error(msg.clone()));
-            set_status(&ui_state, SessionStatus::Error(msg));
+            fail_session(&event_tx, &ui_state, msg);
             return;
         }
     };
     let Some(host_version) = WireVersion::of(&conn) else {
         let msg = "Host negotiated an unknown protocol".to_string();
-        event_tx.send(SessionEvent::Error(msg.clone()));
-        set_status(&ui_state, SessionStatus::Error(msg));
+        fail_session(&event_tx, &ui_state, msg);
         return;
     };
 
@@ -1318,8 +1320,7 @@ async fn join_main(
         Ok(s) => s,
         Err(e) => {
             let msg = format!("Failed to open stream to host: {e}");
-            event_tx.send(SessionEvent::Error(msg.clone()));
-            set_status(&ui_state, SessionStatus::Error(msg));
+            fail_session(&event_tx, &ui_state, msg);
             return;
         }
     };
@@ -1331,8 +1332,7 @@ async fn join_main(
     };
     if let Err(e) = write_peer_message(&mut send, &join_msg).await {
         let msg = format!("Failed to send Join: {e}");
-        event_tx.send(SessionEvent::Error(msg.clone()));
-        set_status(&ui_state, SessionStatus::Error(msg));
+        fail_session(&event_tx, &ui_state, msg);
         return;
     }
 
@@ -1359,8 +1359,8 @@ async fn join_main(
     let (my_user_id, my_name, my_color, host_user_id, host_name, host_color, frame_source_id, toolkit_version) =
         match &first_msg {
             PeerMessage::Rejected { reason } => {
-                event_tx.send(SessionEvent::Rejected(reason.clone()));
                 set_status(&ui_state, SessionStatus::Error(format!("Rejected: {reason}")));
+                event_tx.send(SessionEvent::Rejected(reason.clone()));
                 return;
             }
             PeerMessage::SessionInfo { toolkit_version, peers, assigned_identity, frame_source_id, open_replays } => {
@@ -1634,6 +1634,8 @@ async fn join_main(
                             let _ = write_peer_message(&mut send, &msg).await;
                         }
                     }
+                    // Nothing arrives from the host to say what this end changed itself.
+                    ui_state.lock().wake();
                 }
 
                 // Drain local UI events.
@@ -1762,6 +1764,7 @@ async fn join_main(
                                     map_info: map_info.clone(),
                                 };
                                 s.tactics_boards_version += 1;
+                                s.wake();
                             }
                             let owner = ui_state.lock().my_user_id;
                             let _ = write_peer_message(&mut send, &PeerMessage::TacticsMapOpened { board_id, owner_user_id: owner, map_name, display_name, map_id, map_image_png, map_info }).await;
@@ -1771,6 +1774,7 @@ async fn join_main(
                                 let mut s = ui_state.lock();
                                 s.tactics_boards.remove(&board_id);
                                 s.tactics_boards_version += 1;
+                                s.wake();
                             }
                             let _ = write_peer_message(&mut send, &PeerMessage::TacticsMapClosed { board_id }).await;
                         }
@@ -2548,6 +2552,13 @@ fn set_status(state: &Arc<Mutex<SessionState>>, status: SessionStatus) {
     state.lock().status = status;
 }
 
+/// Ends the session over `reason`. The status goes first: the event is what wakes the UI, which
+/// would otherwise not hear of a status set after it.
+fn fail_session(event_tx: &crate::EventSender, ui_state: &Arc<Mutex<SessionState>>, reason: String) {
+    set_status(ui_state, SessionStatus::Error(reason.clone()));
+    event_tx.send(SessionEvent::Error(reason));
+}
+
 /// Ends the session with an error when the peer task panics, which would
 /// otherwise end it without the event that tells the front end, leaving it
 /// showing a session that is no longer there.
@@ -2566,9 +2577,7 @@ async fn report_panic(
         (None, None) => "a panic with no message".to_owned(),
     };
     error!("collab session task panicked: {message}");
-    let reason = format!("internal error: {message}");
-    event_tx.send(SessionEvent::Error(reason.clone()));
-    set_status(&ui_state, SessionStatus::Error(reason));
+    fail_session(&event_tx, &ui_state, format!("internal error: {message}"));
 }
 
 #[cfg(test)]
@@ -3570,6 +3579,58 @@ mod tests {
         assert_eq!(sync.ids, vec![99]);
         assert_eq!(sync.owners, vec![5]);
         assert_eq!(sync.annotations.len(), 1);
+    }
+
+    /// Counts the wakes it is sent.
+    #[derive(Default)]
+    struct CountedWakes(std::sync::atomic::AtomicUsize);
+
+    impl CountedWakes {
+        fn take(&self) -> usize {
+            self.0.swap(0, std::sync::atomic::Ordering::Relaxed)
+        }
+    }
+
+    impl crate::SessionWaker for CountedWakes {
+        fn wake(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// The UI reads the session only when woken, and no peer reports back what the host itself
+    /// asked for, so each such change wakes it.
+    #[test]
+    fn what_the_host_asks_for_wakes_the_ui() {
+        let h = MessageTestHarness::new(0, PeerRole::Host, vec![(1, PeerRole::Peer)], 0);
+        let wakes = Arc::new(CountedWakes::default());
+        h.ui().waker = Some(Arc::clone(&wakes) as Arc<dyn crate::SessionWaker>);
+        let ask = |cmd: SessionCommand| {
+            let asked = follow_host_command(cmd, &CollabRenderOptions::default(), &h.mesh, &h.ui_state, &h.event_tx);
+            assert!(asked.is_continue());
+        };
+
+        ask(SessionCommand::SetPermissions(Permissions { annotations_locked: true, settings_locked: false }));
+        assert!(h.ui().permissions.annotations_locked);
+        assert_eq!(wakes.take(), 1, "a lock");
+
+        ask(SessionCommand::ReplayOpened {
+            replay_id: 7,
+            replay_name: "battle".into(),
+            map_image_png: Vec::new(),
+            game_version: "15.0".into(),
+            map_name: "16_OC_bees_to_honey".into(),
+            display_name: "Sleeping Giant".into(),
+        });
+        assert_eq!(h.ui().open_replays.len(), 1);
+        assert_eq!(wakes.take(), 1, "a replay opened");
+
+        ask(SessionCommand::OpenWindowForEveryone { window_id: 7 });
+        assert!(h.ui().force_open_window_ids.contains(&7));
+        assert_eq!(wakes.take(), 1, "a window opened for everyone");
+
+        ask(SessionCommand::ReplayClosed { replay_id: 7 });
+        assert!(h.ui().open_replays.is_empty());
+        assert_eq!(wakes.take(), 1, "a replay closed");
     }
 
     // ─── Permissions update mesh state too ────────────────────────────────

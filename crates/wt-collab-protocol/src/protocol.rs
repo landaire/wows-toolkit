@@ -411,7 +411,8 @@ pub enum PeerMessage {
     // ── Session window management (host/co-host → all peers) ─────────
     /// Request all peers to open a specific session window (replay or tactics board).
     /// The `window_id` matches either a `replay_id` in `open_replays` or a `board_id`
-    /// in `tactics_boards`. Peers respect their `disable_auto_open_session_windows` setting.
+    /// in `tactics_boards`. An explicit request, so `disable_auto_open_session_windows` does not
+    /// decline it.
     OpenWindowForEveryone { window_id: u64 },
 
     // ── Asset delivery (host → web clients) ─────────────────────────────

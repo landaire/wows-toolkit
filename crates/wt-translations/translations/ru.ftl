@@ -158,6 +158,7 @@ ui-messages-twitch_token_invalid = Токен Twitch недействителе�
 ui-messages-wows_dir_invalid = Каталог World of Warships указан неверно. Проверьте путь в настройках.
 ui-messages-graphics_fallback = При одном из прошлых запусков окно не было отрисовано, поэтому вместо видеокарты его рисует процессор. Это может быть медленнее.
 ui-messages-graphics_fallback_retry = Использовать видеокарту при следующем запуске
+ui-messages-replay_spam_protection = Отключён: хост слишком быстро открывает реплеи
 ui-messages-wows_dir_not_set = Каталог World of Warships не задан
 ui-messages-constants_version_mismatch =
     Версия файла карты данных реплеев не совпадает с версией игры.
@@ -880,6 +881,7 @@ ui-collab-clipboard_empty = Буфер обмена пуст
 ui-collab-invalid_token = Недействительный токен: { $error }
 ui-collab-no_runtime = Не удалось запустить сеанс: нет среды выполнения
 ui-collab-shared_windows = Общие окна
+ui-collab-max_boards = Максимум { $count } тактических досок открыто
 ui-collab-watching = Просмотр
 ui-collab-waiting_for_frames = Ожидание данных боя
 ui-collab-open = Открыть
@@ -2452,6 +2454,8 @@ ui-tactics-selected_cap = Точка { $letter }
 ui-tactics-cap_radius = { $km } км
 ui-tactics-cap_team = Команда
 ui-tactics-cap_team_tooltip = Переключить команду выбранной точки захвата
+ui-tactics-cap_letter = Буква
+ui-tactics-cap_letter_tooltip = Изменить букву выбранной точки захвата
 ui-tactics-team_neutral = Нейтральная
 ui-tactics-team_one = Команда 1 (зелёная)
 ui-tactics-team_two = Команда 2 (красная)
@@ -2501,6 +2505,15 @@ ui-tactics-session_boards_full = В сессии уже открыт{ $limit ->
     [many] о { $limit } досок
    *[other] о { $limit } доски
 }, поэтому эта доска остаётся на своей карте
+ui-tactics-board_not_shared = В сессии уже открыт{ $limit ->
+    [one] а { $limit } доска
+    [few] о { $limit } доски
+    [many] о { $limit } досок
+   *[other] о { $limit } доски
+}, поэтому эта доска не будет общей, пока одна из них не закроется
+ui-tactics-action_straight_arrow = Прямая стрелка
+ui-tactics-action_turn_ship = Повернуть размещаемый корабль
+ui-tactics-action_ping = Отметить точку на карте
 ui-tactics-peer_board_closed = Участник закрыл общую тактическую доску
 ui-tactics-placing = Размещение: { $ship }
 ui-tactics-side_friendly = Союзник

@@ -9,6 +9,7 @@ use wt_collab_client::types::Annotation;
 
 use crate::tactics::WORLD_UNITS_PER_KM;
 use crate::tactics::board::Board;
+use crate::tactics::board::reshape::Reshape;
 
 /// What a circle's radius may be set to on a map whose measurements are known, in kilometres.
 pub const MIN_SHAPE_KM: f32 = 0.1;
@@ -45,7 +46,7 @@ impl Board {
     /// The shape picked out alone. `None` with nothing or several picked.
     pub fn picked_shape(&self) -> Option<PickedShape> {
         let index = self.picked.single()?;
-        let picked = match self.collab.annotation_at(index)? {
+        let picked = match self.displayed_shape(index)? {
             Annotation::Ship { friendly, .. } => PickedShape::Ship { friendly },
             Annotation::Circle { radius, color, filled, .. } => {
                 let size = match self.units_per_km() {
@@ -81,17 +82,32 @@ impl Board {
 
     /// Draws the picked shape in `ink`. A ship has no ink of its own.
     pub fn set_picked_color(&mut self, ink: [u8; 4]) {
-        self.change_picked(|annotation| match annotation {
-            Annotation::Ship { .. } => {}
-            Annotation::FreehandStroke { color, .. }
-            | Annotation::Line { color, .. }
-            | Annotation::Circle { color, .. }
-            | Annotation::Rectangle { color, .. }
-            | Annotation::Triangle { color, .. }
-            | Annotation::Arrow { color, .. }
-            | Annotation::Measurement { color, .. }
-            | Annotation::Text { color, .. } => *color = ink,
-        });
+        self.change_picked(|annotation| recolor(annotation, ink));
+    }
+
+    /// Shows the picked shape in `ink` on this board alone, until [`Self::keep_picked_color`]:
+    /// a color picker reports every ink passed on the way to the one chosen.
+    pub fn try_picked_color(&mut self, ink: [u8; 4]) {
+        if self.policy().annotations_locked() {
+            return;
+        }
+        let Some(index) = self.picked.single() else { return };
+        let held = self.collab.annotations_held();
+        let Some(id) = held.get(index).map(|held| held.id) else { return };
+
+        if !matches!(self.reshaping, Some(Reshape::Recoloring { id: recolored, .. }) if recolored == id) {
+            self.finish_reshape();
+        }
+        self.reshaping = Some(Reshape::Recoloring { id, ink });
+        self.redraw();
+    }
+
+    /// Keeps the ink last tried on the picked shape, as one step to take back and one update to
+    /// the session.
+    pub fn keep_picked_color(&mut self) {
+        if matches!(self.reshaping, Some(Reshape::Recoloring { .. })) {
+            self.finish_reshape();
+        }
     }
 
     /// Resizes the picked outlined shape, within the range its size is shown in.
@@ -140,7 +156,7 @@ impl Board {
     /// Sets the picked text's height, held to the range a session accepts. The next text is
     /// written at the same height, so a run of labels matches the one just adjusted.
     pub fn set_picked_text_size(&mut self, size: f32) {
-        if self.collab.annotations_locked() || !matches!(self.picked_shape(), Some(PickedShape::Text { .. })) {
+        if self.policy().annotations_locked() || !matches!(self.picked_shape(), Some(PickedShape::Text { .. })) {
             return;
         }
         let held = clamp_text_size(size);
@@ -169,9 +185,10 @@ impl Board {
     /// Changes the shape picked out alone, as one step to take back, telling the session when it
     /// changed.
     fn change_picked(&mut self, change: impl FnOnce(&mut Annotation)) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
+        self.finish_reshape();
         let Some(index) = self.picked.single() else { return };
         let Some(was) = self.collab.annotation_at(index) else { return };
 
@@ -192,5 +209,20 @@ impl Board {
         let space_size = self.map_info()?.space_size as f32;
 
         (space_size > 0.0).then(|| WORLD_UNITS_PER_KM * MINIMAP_SIZE as f32 / space_size)
+    }
+}
+
+/// Draws `annotation` in `ink`. A ship is tinted by its side and has no ink.
+pub(super) fn recolor(annotation: &mut Annotation, ink: [u8; 4]) {
+    match annotation {
+        Annotation::Ship { .. } => {}
+        Annotation::FreehandStroke { color, .. }
+        | Annotation::Line { color, .. }
+        | Annotation::Circle { color, .. }
+        | Annotation::Rectangle { color, .. }
+        | Annotation::Triangle { color, .. }
+        | Annotation::Arrow { color, .. }
+        | Annotation::Measurement { color, .. }
+        | Annotation::Text { color, .. } => *color = ink,
     }
 }

@@ -1,5 +1,6 @@
 //! The board's window driven headlessly.
 
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -22,9 +23,11 @@ use wows_replay_insights::cap_layout::CapLayoutDb;
 use wows_replay_insights::cap_layout::CapLayoutKey;
 use wows_replay_insights::cap_layout::CapPointLayout;
 use wows_replays::types::GameParamId;
+use wows_toolkit_config::WindowSettings;
 use wows_toolkit_replay_data::drawing_style::INKS;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::LoadedGameData;
+use wows_toolkit_replay_data::replay_render::collab::PING_SECONDS;
 use wows_toolkit_replay_data::tactics::BoardTool;
 use wows_toolkit_replay_data::tactics::ElementPos;
 use wows_toolkit_replay_data::tactics::ElementSize;
@@ -32,11 +35,14 @@ use wows_toolkit_replay_data::tactics::MapChoice;
 use wows_toolkit_replay_data::tactics::RANGE_CIRCLES;
 use wows_toolkit_replay_data::tactics::RangeCircle;
 use wows_toolkit_replay_data::tactics::ShipModifier;
+use wows_toolkit_replay_data::tactics::board::Board;
 use wows_toolkit_replay_data::tactics::board::BoardKey;
 use wows_toolkit_replay_data::tactics::board::Modifiers as BoardModifiers;
 use wows_toolkit_replay_data::tactics::board::PickedShape;
 use wows_toolkit_replay_data::tactics::board::ShapeSize;
+use wows_toolkit_services::collab::BoardId;
 use wows_toolkit_services::collab::CollabLink;
+use wows_toolkit_services::collab::CollabState;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
@@ -54,33 +60,42 @@ use wowsunpack::game_types::WorldPos2D;
 use wowsunpack::recognized::Recognized;
 use wowsunpack::vfs::MemoryFS;
 use wowsunpack::vfs::VfsPath;
+use wt_collab_client::TacticsBoardSessionState;
 use wt_collab_client::UserCursor;
 use wt_collab_client::drawing::Tool;
 use wt_collab_client::peer::LocalAnnotationEvent;
 use wt_collab_client::peer::LocalEvent;
+use wt_collab_client::protocol::MAX_TACTICS_BOARDS;
 use wt_collab_client::types::Annotation;
 use wt_collab_client::types::AnnotationShipConfig;
 use wt_translations::t;
 use zgui::component;
 use zgui::reactive::Owner;
 use zgui::reactive::Signal;
+use zgui::reactive::prelude::WithUntracked;
+use zgui::reactive::provide_local_context;
 use zgui::view;
 use zgui::view::IntoView;
 use zgui::vocab::Modifiers;
 use zgui::vocab::NamedKey;
 
 use crate::services::Services;
+use crate::shell::Appearance as WindowAppearance;
 use crate::theme::SemanticTokensProps;
+use crate::windows::tactics::BoardStart;
+use crate::windows::tactics::CascadeStep;
 use crate::windows::tactics::TacticsHost;
 use crate::windows::tactics::TacticsWindowProps;
 use crate::windows::tactics::model::BoardModel;
 
 thread_local! {
-    static MOUNTED: RefCell<Option<BoardModel>> = const { RefCell::new(None) };
+    /// The boards built since the test opened its window, in order.
+    static MOUNTED: RefCell<Vec<BoardModel>> = const { RefCell::new(Vec::new()) };
+    static HOST: Cell<Option<TacticsHost>> = const { Cell::new(None) };
 }
 
 pub(super) fn mounted(model: BoardModel) {
-    MOUNTED.set(Some(model));
+    MOUNTED.with_borrow_mut(|models| models.push(model));
 }
 
 /// The board's window content, with the services and the theme a window gives it.
@@ -93,7 +108,7 @@ fn BoardUnderTest(runtime: Option<Arc<Runtime>>) -> impl IntoView {
         ThemeRoot(choice = Signal::stored_local(ThemeChoice::System)) {
             SemanticTokens(choice = Signal::stored_local(wows_toolkit_viewmodel::settings::ThemeChoice::System))
             ToastHost {
-                TacticsWindow(host = host)
+                TacticsWindow(seat = host.seat(), start = BoardStart::Blank)
             }
         }
     }
@@ -121,13 +136,14 @@ impl BoardWindow {
     pub(crate) fn open_with(options: HeadlessOptions) -> Self {
         let runtime = Arc::new(wows_toolkit_services::runtime::build().expect("a tokio runtime starts"));
         let shown = Arc::clone(&runtime);
+        MOUNTED.take();
         let mut window = HeadlessWindow::open(options, move || {
             let runtime = Some(Arc::clone(&shown));
             view! { BoardUnderTest(runtime = runtime) }
         })
         .expect("the board opens headlessly");
         window.advance(Duration::from_millis(100));
-        let model = MOUNTED.with_borrow(|model| *model).expect("the board was built");
+        let model = MOUNTED.with_borrow(|models| models.last().copied()).expect("the board was built");
 
         Self { window, model, _runtime: runtime }
     }
@@ -175,6 +191,221 @@ impl BoardWindow {
         });
         self.settle();
     }
+}
+
+/// The main window's end of the boards, which each open in a window of their own.
+#[component]
+fn MainUnderTest(runtime: Option<Arc<Runtime>>) -> impl IntoView {
+    Services::provide(runtime);
+    provide_local_context(WindowAppearance::new());
+    HOST.set(Some(TacticsHost::new()));
+
+    view! { box {} }
+}
+
+struct Boards {
+    main: HeadlessWindow,
+    host: TacticsHost,
+    _runtime: Arc<Runtime>,
+}
+
+impl Boards {
+    fn open() -> Self {
+        let runtime = Arc::new(wows_toolkit_services::runtime::build().expect("a tokio runtime starts"));
+        let shown = Arc::clone(&runtime);
+        MOUNTED.take();
+        let options = HeadlessOptions::new(WindowSize { width: 400.0, height: 300.0 });
+        let main = HeadlessWindow::open(options, move || {
+            let runtime = Some(Arc::clone(&shown));
+            view! { MainUnderTest(runtime = runtime) }
+        })
+        .expect("the main window opens headlessly");
+        let host = HOST.take().expect("the main window was built");
+
+        Self { main, host, _runtime: runtime }
+    }
+
+    fn settle(&mut self) {
+        self.main.advance(Duration::from_millis(300));
+    }
+
+    /// Every board built so far, in the order their windows opened.
+    fn models(&self) -> Vec<BoardModel> {
+        MOUNTED.with_borrow(Vec::clone)
+    }
+
+    fn open_windows(&self) -> usize {
+        self.host.windows.with_untracked(Vec::len)
+    }
+
+    /// The board whose window was used or brought forward last.
+    fn front(&self) -> BoardId {
+        let model = self.host.windows.with_untracked(|windows| windows.last().and_then(|window| window.model));
+        model.expect("a board window is open").with_untracked(Board::board_id)
+    }
+
+    /// Opens a board and lets its window be built.
+    fn open_one(&mut self) -> BoardModel {
+        self.host.open();
+        self.settle();
+        *self.models().last().expect("the board was built")
+    }
+}
+
+/// Sets `model` on a map and draws a line on it.
+fn draw_a_line(model: BoardModel) {
+    let map = MapChoice { map_id: Some(1), space: "spaces/01_solomon_islands".into(), label: "Solomon".into() };
+    model.update(|board| {
+        board.set_map(map);
+        board.set_element(ElementSize { width: 768.0, height: 768.0 });
+        board.drawn(Some((768.0, 768.0)));
+        board.set_tool(Tool::Line);
+        board.pointer_down(ElementPos { x: 100.0, y: 100.0 }, BoardModifiers::default());
+        board.pointer_up(ElementPos { x: 300.0, y: 300.0 });
+        board.set_tool(Tool::Line);
+    });
+}
+
+/// A session with a board peer 9 opened under each of `ids`.
+fn session_with(ids: &[u64]) -> (CollabState, CollabLink) {
+    let collab = CollabState::default();
+    {
+        let mut held = collab.state.lock();
+        held.my_user_id = 1;
+        for id in ids {
+            let mut board = TacticsBoardSessionState { owner_user_id: 9, ..TacticsBoardSessionState::default() };
+            board.tactics_map.map_name = "spaces/13_OC_new_dawn".to_owned();
+            board.tactics_map.map_id = 13;
+            held.tactics_boards.insert(*id, board);
+        }
+    }
+    let (link, _sent) = CollabLink::for_test(Arc::clone(&collab.state));
+
+    (collab, link)
+}
+
+/// Each open makes a board with a drawing of its own, up to the limit; the open past it brings the
+/// board last used forward instead.
+#[test]
+fn each_open_makes_another_board_up_to_the_limit() {
+    let mut boards = Boards::open();
+    let first = boards.open_one();
+    let second = boards.open_one();
+    draw_a_line(first);
+    let drawn = |model: BoardModel| model.with_untracked(|board| board.annotation_count());
+    assert_eq!((drawn(first), drawn(second)), (1, 0), "the drawing is on the first board alone");
+    assert_ne!(first.with_untracked(Board::board_id), second.with_untracked(Board::board_id));
+
+    for _ in 2..MAX_TACTICS_BOARDS {
+        boards.open_one();
+    }
+    assert_eq!(boards.open_windows(), MAX_TACTICS_BOARDS);
+    // As the first board's window taking the focus says.
+    boards.host.note_used(first.key());
+    boards.open_one();
+    assert_eq!(boards.models().len(), MAX_TACTICS_BOARDS, "no window past the limit");
+    assert_eq!(boards.front(), first.with_untracked(Board::board_id));
+}
+
+/// A session's board opens in a window of its own once: asked for again, that window comes
+/// forward. A board the session does not hold opens nothing.
+#[test]
+fn a_session_board_opens_in_one_window() {
+    let mut boards = Boards::open();
+    let own = boards.open_one();
+    let (_collab, link) = session_with(&[42]);
+    boards.host.share_session(Some(link));
+    boards.settle();
+    assert!(own.with_untracked(|board| board.map().is_none()), "the open board does not turn into the peer's");
+    let shared = BoardId::new(42);
+    assert!(!boards.host.shows_board(shared));
+
+    boards.host.open_session_board(shared);
+    assert!(boards.host.shows_board(shared), "shown as soon as it is asked for");
+    boards.settle();
+    let [_, following] = boards.models()[..] else { panic!("one more window opened") };
+    let map_id = following.with_untracked(|board| board.map().and_then(|map| map.map_id));
+    assert_eq!(map_id, Some(13), "it shows the peer's map");
+
+    boards.host.note_used(own.key());
+    boards.host.open_session_board(shared);
+    boards.settle();
+    assert_eq!(boards.open_windows(), 2, "the second ask opens nothing");
+    assert_eq!(boards.front(), shared, "and brings the board forward");
+
+    boards.host.open_session_board(BoardId::new(43));
+    boards.settle();
+    assert_eq!(boards.open_windows(), 2, "the session has no such board");
+}
+
+/// With every window in use a session's board opens nothing and leaves the windows as they are. A
+/// window whose board a peer closed is blank and takes the next one.
+#[test]
+fn a_session_board_takes_a_window_left_blank() {
+    let mut boards = Boards::open();
+    let (collab, link) = session_with(&[42, 43]);
+    boards.host.share_session(Some(link));
+    boards.host.open_session_board(BoardId::new(42));
+    boards.settle();
+    while boards.open_windows() < MAX_TACTICS_BOARDS {
+        boards.open_one();
+    }
+    let front = boards.front();
+
+    boards.host.open_session_board(BoardId::new(43));
+    boards.settle();
+    assert!(!boards.host.shows_board(BoardId::new(43)), "there is no window for it");
+    assert_eq!(boards.front(), front);
+
+    collab.state.lock().tactics_boards.remove(&42);
+    boards.settle();
+    assert!(!boards.host.shows_board(BoardId::new(42)), "the closed board is shown nowhere");
+    boards.host.open_session_board(BoardId::new(43));
+    assert!(boards.host.shows_board(BoardId::new(43)));
+    assert_eq!(boards.open_windows(), MAX_TACTICS_BOARDS);
+}
+
+/// Later windows open down and to the right of the first one's remembered place, at its size, and
+/// not filling the screen over it.
+#[test]
+fn later_windows_open_beside_the_remembered_place() {
+    let remembered = WindowSettings {
+        inner_size_points: Some([900.0, 700.0]),
+        outer_position_points: Some([100.0, 50.0]),
+        maximized: true,
+        ..WindowSettings::default()
+    };
+    assert_eq!(CascadeStep(0).place(Some(remembered)), Some(remembered));
+    let third = CascadeStep(2).place(Some(remembered)).expect("the size is remembered");
+    assert_eq!(third.outer_position_points, Some([164.0, 114.0]));
+    assert_eq!(third.inner_size_points, remembered.inner_size_points);
+    assert!(!third.maximized);
+}
+
+/// One walk of the replays runs for every board window: the others show it as theirs, and all are
+/// done when it is.
+#[test]
+fn the_boards_share_one_walk_of_the_replays() {
+    let mut boards = Boards::open();
+    let asking = boards.open_one();
+    let other = boards.open_one();
+    let empty = std::env::temp_dir().join("wows-toolkit-tactics-no-replays");
+    asking.update(|board| {
+        board.set_game_data(Some(two_hull_build()));
+        board.set_install(Some(empty), None);
+    });
+
+    asking.scan_replays();
+    assert!(asking.scanning().is_some() && other.scanning().is_some());
+
+    for _ in 0..100 {
+        if other.scanning().is_none() {
+            break;
+        }
+        boards.main.advance(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(asking.scanning().is_none() && other.scanning().is_none(), "the walk ends for both");
 }
 
 pub(crate) fn tool_id(tool: BoardTool) -> String {
@@ -431,7 +662,7 @@ fn draw_and_pick(board: &mut BoardWindow, tool: Tool, from: ElementPos, to: Elem
     board.model.update(|board| {
         board.set_tool(tool.clone());
         board.pointer_down(from, BoardModifiers::default());
-        board.pointer_move(to, true);
+        board.pointer_move(to, true, BoardModifiers::default());
         board.pointer_up(to);
         board.set_tool(tool);
         board.pointer_down(pick, BoardModifiers::default());
@@ -533,6 +764,119 @@ fn the_wheel_zooms_as_the_renderer_does() {
     board.settle();
     let zoom = board.model.with_untracked(|board| board.view().zoom());
     assert!(zoom < 1.5, "and turned away it zooms back out: {zoom}");
+}
+
+/// A middle click drops a ping, drawn as a ring where the pointer is until its ripple runs out.
+#[test]
+fn a_middle_click_pings_the_map() {
+    let mut board = BoardWindow::open();
+    board.set_map();
+    board.model.update(|board| board.drawn(Some((768.0, 768.0))));
+    board.settle();
+    let map = board.window.by_test_id("tactics-map").expect("the map is drawn");
+
+    board.window.middle_click(map).expect("the map takes a middle click");
+    board.window.advance(Duration::from_millis(50));
+    let ring = board.window.by_test_id("tactics-ping-alone").expect("the ping is drawn");
+    let middle = |element| {
+        let bounds = board.window.bounds(element).expect("it has a box");
+        (bounds.origin.x.0 + bounds.size.width.0 / 2.0, bounds.origin.y.0 + bounds.size.height.0 / 2.0)
+    };
+    let (ring, map) = (middle(ring), middle(map));
+    assert!((ring.0 - map.0).abs() < 1.5 && (ring.1 - map.1).abs() < 1.5, "at the pointer: {ring:?} on {map:?}");
+
+    // The ripple runs in real time.
+    std::thread::sleep(Duration::from_secs_f32(PING_SECONDS + 0.1));
+    board.settle();
+    assert!(!board.has("tactics-ping-alone"), "and is gone once it has run out");
+}
+
+/// The selected capture point's letter is picked from the toolbar, and undo puts it back.
+#[test]
+fn a_letter_is_picked_from_the_toolbar() {
+    let mut board = BoardWindow::open();
+    let (collab, link) = session_with(&[42]);
+    {
+        let mut held = collab.state.lock();
+        let shared = held.tactics_boards.get_mut(&42).expect("the peer's board");
+        shared.tactics_map.map_info = Some(wows_minimap_renderer::MapInfo { space_size: 1000 });
+        shared.cap_point_sync.cap_points = vec![wt_collab_client::protocol::WireCapPoint {
+            id: 7,
+            index: 0,
+            world_x: 0.0,
+            world_z: 0.0,
+            radius: 60.0,
+            team_id: -1,
+            frozen: false,
+        }];
+        shared.cap_point_sync_version = 1;
+    }
+    let shared = link.session_boards().remove(0);
+    board.model.update(|board| board.follow_board(&link, shared));
+    show_at_minimap_size(&mut board);
+    let middle = ElementPos { x: 384.0, y: 384.0 };
+    board.model.update(|board| board.context_down(middle));
+    board.settle();
+    let letter = |board: &BoardWindow| {
+        board.model.with_untracked(|board| board.caps().first().map(|cap| cap.letter().to_string()))
+    };
+    assert_eq!(letter(&board).as_deref(), Some("A"));
+
+    board.press("tactics-cap-letter");
+    assert!(board.chosen("tactics-cap-letter-A"), "the letter it has reads as chosen");
+    board.press("tactics-cap-letter-Q");
+    assert_eq!(letter(&board).as_deref(), Some("Q"));
+    assert!(board.has("tactics-selected-cap"), "the capture point stays selected");
+
+    board.press("tactics-undo");
+    assert_eq!(letter(&board).as_deref(), Some("A"));
+}
+
+/// Any ink is typed into the picker beside the swatches: the one on the tools row is drawn in from
+/// then on, and the one on a picked shape's row recolors that shape.
+#[test]
+fn a_custom_ink_is_picked_for_the_pen_and_for_a_shape() {
+    fn pick(board: &mut BoardWindow, picker: &str, hex: &str) {
+        board.press(picker);
+        let field = board.window.by_label("Hex").expect("the picker takes a hex color");
+        board.window.click(field).expect("the hex field has a box");
+        board.window.press_character('a', Modifiers::PRIMARY);
+        board.window.type_text(hex);
+        board.window.press_key(NamedKey::Enter, Modifiers::NONE);
+        board.settle();
+        board.press(picker);
+        assert!(board.window.by_label("Hex").is_none(), "a second press closes the picker");
+    }
+
+    let mut board = BoardWindow::open();
+    board.set_map();
+    show_at_minimap_size(&mut board);
+    pick(&mut board, "tactics-ink-custom", "#123456");
+    assert_eq!(board.model.with_untracked(|board| board.ink()), [0x12, 0x34, 0x56, 0xff]);
+
+    let edge = ElementPos { x: 400.0, y: 300.0 };
+    draw_and_pick(&mut board, Tool::Circle { filled: false }, ElementPos { x: 300.0, y: 300.0 }, edge, edge);
+    pick(&mut board, "tactics-shape-ink-custom", "#654321");
+    let shapes = board.model.with_untracked(|board| board.shapes());
+    assert!(
+        matches!(shapes[..], [Annotation::Circle { color: [0x65, 0x43, 0x21, 0xff], .. }]),
+        "the shape is kept in the ink: {shapes:?}"
+    );
+    assert_eq!(board.model.with_untracked(|board| board.ink()), [0x12, 0x34, 0x56, 0xff], "the pen keeps its own ink");
+}
+
+/// A second press of a shape's button keeps it in hand and marks it filled.
+#[test]
+fn a_second_press_of_a_shape_button_fills_it() {
+    let mut board = BoardWindow::open();
+    let circle = tool_id(BoardTool::Circle);
+    let filled = |board: &BoardWindow| board.window.by_attribute("data-filled", &circle).is_some();
+    board.press(&circle);
+    assert!(board.chosen(&circle) && !filled(&board));
+    board.press(&circle);
+    assert!(board.chosen(&circle) && filled(&board));
+    board.press(&circle);
+    assert!(board.chosen(&circle) && !filled(&board));
 }
 
 /// A double click on the map puts the whole map back.

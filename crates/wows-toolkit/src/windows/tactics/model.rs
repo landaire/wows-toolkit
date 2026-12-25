@@ -28,13 +28,13 @@ use zgui::task::Task;
 use zgui::task::spawn_local;
 
 use crate::frames::FrameSink;
-use crate::long_job::long_job;
 use crate::long_job::short_job;
 use crate::services::Services;
-use crate::windows::tactics::TacticsHost;
+use crate::windows::tactics::Seat;
+use crate::windows::tactics::WindowKey;
 
 /// How often a board looks at what its session holds, which is also what moves a peer's pointer
-/// across it.
+/// across it and carries a ping through its ripple.
 pub const COLLAB_TICK: Duration = Duration::from_millis(33);
 
 /// The board, the frame it is drawn into, and where its messages go. A `Copy` handle.
@@ -55,11 +55,11 @@ pub struct BoardModel {
     /// work does: a map picked from the picker closes it.
     owner: StoredValue<Owner, LocalStorage>,
     services: Services,
-    host: TacticsHost,
+    seat: Seat,
 }
 
 impl BoardModel {
-    pub fn new(services: Services, host: TacticsHost, game_data: Option<GameDataCache>, layouts: CapLayoutDb) -> Self {
+    pub fn new(services: Services, seat: Seat, game_data: Option<GameDataCache>, layouts: CapLayoutDb) -> Self {
         Self {
             board: StoredValue::new_local(Board::new(game_data, layouts)),
             revision: RwSignal::new_local(0),
@@ -69,8 +69,13 @@ impl BoardModel {
             toasts: StoredValue::new_local(Toasts::current()),
             owner: StoredValue::new_local(Owner::current().expect("the board is made inside its window")),
             services,
-            host,
+            seat,
         }
+    }
+
+    /// The window the board is in.
+    pub fn key(self) -> WindowKey {
+        self.seat.key
     }
 
     pub fn sink(self) -> FrameSink {
@@ -100,10 +105,13 @@ impl BoardModel {
         self.board.with_value(read)
     }
 
-    /// Publishes a changed board to its views, and carries out what it asked for: a redraw, an
-    /// announcement and messages.
+    /// Publishes a changed board to its views and the board it shows to the host, and carries out
+    /// what it asked for: a redraw, an announcement and messages.
     fn settle(self) {
-        let Some(revision) = self.board.try_with_value(Board::revision) else { return };
+        let Some((revision, shows)) = self.board.try_with_value(|board| (board.revision(), board.board_id())) else {
+            return;
+        };
+        self.seat.host.note_board(self.seat.key, shows);
         if self.revision.get_untracked() != revision {
             self.revision.set(revision);
         }
@@ -189,7 +197,7 @@ impl BoardModel {
     }
 
     /// Shows `notice` in the board's window.
-    fn tell(self, notice: &BoardNotice) {
+    pub fn tell(self, notice: &BoardNotice) {
         let Some(toasts) = self.toasts.get_value() else { return };
         match notice {
             BoardNotice::PresetNeedsName => toasts.warn(t!("ui-tactics-preset_needs_a_name").into_owned()),
@@ -215,56 +223,21 @@ impl BoardModel {
             BoardNotice::SessionBoardsFull { limit } => {
                 toasts.warn(t!("ui-tactics-session_boards_full", limit = limit).into_owned())
             }
+            BoardNotice::BoardNotShared { limit } => {
+                toasts.warn(t!("ui-tactics-board_not_shared", limit = limit).into_owned())
+            }
             BoardNotice::PeerBoardClosed => toasts.info(t!("ui-tactics-peer_board_closed").into_owned()),
         };
     }
 
-    /// Reads every replay for the capture layouts of the modes they were played in, writing each
-    /// new one to the store.
+    /// How far the walk of the replays has got, whichever window asked for it. `None` with none
+    /// running, and once the main window that runs it has gone.
+    pub fn scanning(self) -> Option<ScanProgress> {
+        self.seat.host.scan.try_get().flatten()
+    }
+
+    /// Reads every replay for the capture layouts of the modes they were played in.
     pub fn scan_replays(self) {
-        let Some(job) = self.change(Board::begin_scan).flatten() else { return };
-        let services = self.services;
-        let pool = services.settings.pool();
-        let runtime = services.runtime();
-        // The walk reports itself as it goes rather than being polled.
-        let (reports, mut progress) = futures::channel::mpsc::unbounded::<ScanProgress>();
-        self.spawn(async move {
-            while let Some(step) = futures::StreamExt::next(&mut progress).await {
-                self.update(|board| board.scan_progress(step));
-            }
-        });
-        self.spawn(async move {
-            let outcome = long_job(move || {
-                let outcome = job.run(|step| {
-                    let _ = reports.unbounded_send(step);
-                });
-                // Each new layout on its own rather than the whole store: this walk holds a copy
-                // taken when the board opened, and writing all of it would put those rows back over
-                // anything written since.
-                if let (Some(pool), Some(runtime)) = (pool, runtime.as_ref()) {
-                    for layout in &outcome.fresh {
-                        let saved = runtime
-                            .block_on(wows_toolkit_replay_data::cap_layout_store::save_layout_to_db(&pool, layout));
-                        if let Err(err) = saved {
-                            tracing::warn!("tactics: a capture layout was not saved: {err}");
-                        }
-                    }
-                }
-                outcome
-            })
-            .await;
-            let outcome = match outcome {
-                Ok(outcome) => outcome,
-                Err(err) => {
-                    self.change(|board| board.fail_scan(err.report));
-                    return;
-                }
-            };
-            // The host holds the copy a later board starts from, which would otherwise not know
-            // what this walk turned up.
-            if let Some(found) = self.change(|board| board.finish_scan(outcome)).flatten() {
-                self.host.adopt_layouts(found);
-            }
-        });
+        self.seat.host.scan_replays(self.services, self);
     }
 }

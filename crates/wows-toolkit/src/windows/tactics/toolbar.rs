@@ -3,21 +3,27 @@
 //! modifiers and circles while one placed ship is picked out alone; and the picked shape's ink,
 //! size, fill, side or words while one shape is picked out alone.
 
+use landaire_ui::ColorPickerProps;
 use landaire_ui::Decimals;
 use landaire_ui::EscapeClears;
 use landaire_ui::MarkedTextProps;
 use landaire_ui::NumberInputProps;
 use landaire_ui::NumberRange;
+use landaire_ui::Rgb;
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
 use wows_toolkit_icons::Glyph;
+use wows_toolkit_replay_data::drawing_style::DEFAULT_INK;
 use wows_toolkit_replay_data::drawing_style::INKS;
 use wows_toolkit_replay_data::drawing_style::Ink;
 use wows_toolkit_replay_data::drawing_style::MAX_NIB;
 use wows_toolkit_replay_data::drawing_style::MIN_NIB;
+use wows_toolkit_replay_data::replay_render::annotate::is_fillable;
+use wows_toolkit_replay_data::replay_render::annotate::same_tool;
 use wows_toolkit_replay_data::ship_list::ShipChoice;
 use wows_toolkit_replay_data::tactics::BoardTool;
+use wows_toolkit_replay_data::tactics::CapLetter;
 use wows_toolkit_replay_data::tactics::MAX_CAP_RADIUS;
 use wows_toolkit_replay_data::tactics::MIN_CAP_RADIUS;
 use wows_toolkit_replay_data::tactics::MapEntry;
@@ -51,9 +57,11 @@ use zgui::css;
 use zgui::reactive::Callable;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::Memo;
+use zgui::reactive::RenderEffect;
 use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
 use zgui::reactive::UnsyncCallback;
+use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
@@ -163,6 +171,7 @@ const CSS: &str = css!(
         background-color: var(--lui-color-accent-subtle);
         border-color: var(--lui-color-accent);
     }
+    .wt-tactics-toolbar .zui-button[data-filled] { box-shadow: inset 0 -4px 0 var(--lui-color-accent); }
     .wt-tactics-toolbar__ink {
         width: 16px;
         height: 16px;
@@ -203,6 +212,18 @@ const CSS: &str = css!(
     .wt-tactics-panel--ranges { min-width: 190px; }
     .wt-tactics-panel--presets { min-width: 300px; gap: 8px; }
     .wt-tactics-panel--shortcuts { min-width: 220px; }
+    .wt-tactics-panel__letters {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px;
+        width: 220px;
+    }
+    .wt-tactics-panel__letters .zui-button { width: 28px; padding: 0; justify-content: center; }
+    .wt-tactics-panel__letters .zui-button[data-chosen] {
+        background-color: var(--lui-color-accent-subtle);
+        border-color: var(--lui-color-accent);
+    }
     .wt-tactics-panel__row {
         display: flex;
         flex-direction: row;
@@ -832,9 +853,20 @@ fn ShapeInks(
             _ => None,
         })
     });
+    // No color only for the moment the pick goes, before this row does.
+    let shown = Signal::derive_local(move || color.get().unwrap_or(DEFAULT_INK));
 
     view! {
         row(class = "wt-tactics-toolbar__group") {
+            // Kept once the picker closes: it reports every ink passed on the way to the one
+            // chosen.
+            InkPicker(
+                ink = shown,
+                choose = UnsyncCallback::new(move |ink: [u8; 4]| model.update(|board| board.try_picked_color(ink))),
+                on_close = UnsyncCallback::new(move |()| model.update(|board| board.keep_picked_color())),
+                locked = locked,
+                test_id = "tactics-shape-ink-custom"
+            )
             for ink in move || INKS.to_vec(), key = |ink: &Ink| ink.name {
                 Tip(tip = t!(ink.label_key).into_owned()) {
                     Button(
@@ -1236,7 +1268,7 @@ fn preset_row(model: BoardModel, name: String, locked: Signal<bool, LocalStorage
 /// Reading the replays for the modes they were played in.
 #[component]
 fn Scan(model: BoardModel) -> impl IntoView {
-    let scanning = Memo::new(move |_| model.with(|board| board.scanning()));
+    let scanning = Memo::new(move |_| model.scanning());
 
     move || match scanning.get() {
         Some(progress) => AnyView::new(view! {
@@ -1260,6 +1292,45 @@ fn Scan(model: BoardModel) -> impl IntoView {
                 }
             }
         }),
+    }
+}
+
+/// The selected capture point's letter, which opens the letters it can be changed to.
+#[component]
+fn LetterPicker(model: BoardModel, letter: CapLetter) -> impl IntoView {
+    let label = format!("{}: {letter}", t!("ui-tactics-cap_letter"));
+
+    view! {
+        row(class = "wt-tactics-toolbar__group") {
+            text(class = "wt-tactics-toolbar__label") {{t!("ui-tactics-cap_letter").into_owned()}}
+            Tip(tip = t!("ui-tactics-cap_letter_tooltip").into_owned()) {
+                Popover {
+                    PopoverTrigger(
+                        variant = ButtonVariant::Outline,
+                        size = ButtonSize::Xs,
+                        a11y:label = label,
+                        attr:data-testid = "tactics-cap-letter"
+                    ) {
+                        {letter.to_string()}
+                    }
+                    PopoverContent(class = "wt-tactics-panel", attr:data-testid = "tactics-cap-letter-menu") {
+                        row(class = "wt-tactics-panel__letters") {
+                            for choice in move || CapLetter::all().collect::<Vec<_>>(), key = |choice: &CapLetter| *choice {
+                                Button(
+                                    variant = ButtonVariant::Outline,
+                                    size = ButtonSize::Xs,
+                                    attr:data-chosen = (choice == letter).then(|| format!("tactics-cap-letter-{choice}")),
+                                    attr:data-testid = format!("tactics-cap-letter-{choice}"),
+                                    on:click = move |_| model.update(|board| board.set_selected_letter(choice))
+                                ) {
+                                    {choice.to_string()}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1294,8 +1365,9 @@ fn CapTools(model: BoardModel) -> impl IntoView {
                 let frozen = cap.frozen;
                 AnyView::new(view! {
                     text(class = "wt-tactics-toolbar__label", attr:data-testid = "tactics-selected-cap") {
-                        {t!("ui-tactics-selected_cap", letter = cap.letter()).into_owned()}
+                        {t!("ui-tactics-selected_cap", letter = cap.letter().to_string()).into_owned()}
                     }
+                    LetterPicker(model = model, letter = cap.letter())
                     text(class = "wt-tactics-toolbar__label") {
                         {t!("ui-tactics-cap_radius", km = format!("{:.1}", radius_km(cap.radius))).into_owned()}
                     }
@@ -1378,6 +1450,7 @@ fn DrawTools(model: BoardModel) -> impl IntoView {
     let can_undo = Signal::derive_local(move || model.with(|board| board.can_undo() && !board.annotations_locked()));
     let can_redo = Signal::derive_local(move || model.with(|board| board.can_redo() && !board.annotations_locked()));
     let has_drawing = Memo::new(move |_| model.with(|board| board.annotation_count() > 0));
+    let ink = Memo::new(move |_| model.with(|board| board.ink()));
     let modifier = shortcut_modifier_name();
 
     view! {
@@ -1390,6 +1463,12 @@ fn DrawTools(model: BoardModel) -> impl IntoView {
                 ToolButton(model = model, tool = tool, locked = locked)
             }
             Rule()
+            InkPicker(
+                ink = Signal::derive_local(move || ink.get()),
+                choose = UnsyncCallback::new(move |ink: [u8; 4]| model.update(|board| board.set_ink(ink))),
+                locked = locked,
+                test_id = "tactics-ink-custom"
+            )
             for ink in move || INKS.to_vec(), key = |ink: &Ink| ink.name {
                 InkButton(model = model, ink = ink, locked = locked)
             }
@@ -1533,12 +1612,33 @@ fn tool_glyph(tool: BoardTool) -> Glyph {
     }
 }
 
-/// One drawing tool, shown taken up while it is in hand.
+/// One drawing tool, shown taken up while it is in hand. Pressed again, a shape's button fills the
+/// shape or empties it, and any other puts its tool down.
 #[component]
 fn ToolButton(model: BoardModel, tool: BoardTool, locked: Signal<bool, LocalStorage>) -> impl IntoView {
-    let chosen = Memo::new(move |_| model.with(|board| *board.tool() == tool.tool()));
-    let label = t!(tool.label_key()).into_owned();
-    let tip = format!("{label} ({}+{})", shortcut_modifier_name(), tool.shortcut());
+    let chosen = Memo::new(move |_| model.with(|board| same_tool(board.tool(), &tool.tool())));
+    let filled = Memo::new(move |_| {
+        model.with(|board| {
+            matches!(
+                (tool, board.tool()),
+                (BoardTool::Circle, Tool::Circle { filled: true })
+                    | (BoardTool::Rectangle, Tool::Rectangle { filled: true })
+                    | (BoardTool::Triangle, Tool::Triangle { filled: true })
+            )
+        })
+    });
+    let name = t!(tool.label_key()).into_owned();
+    let named = format!("{name} ({}+{})", shortcut_modifier_name(), tool.shortcut());
+    let tip = Signal::derive_local(move || {
+        if chosen.get() && is_fillable(&tool.tool()) {
+            format!("{named} - {}", t!("ui-renderer-annotations-toggle_fill"))
+        } else {
+            named.clone()
+        }
+    });
+    let label = move || {
+        if filled.get() { format!("{name}, {}", t!("ui-tactics-shape_filled")) } else { name.clone() }
+    };
 
     view! {
         Tip(tip = tip) {
@@ -1548,11 +1648,59 @@ fn ToolButton(model: BoardModel, tool: BoardTool, locked: Signal<bool, LocalStor
                 disabled = locked,
                 a11y:label = label,
                 attr:data-chosen = move || chosen.get().then(|| format!("tactics-tool-{}", tool as u8)),
+                attr:data-filled = move || filled.get().then(|| format!("tactics-tool-{}", tool as u8)),
                 attr:data-testid = format!("tactics-tool-{}", tool as u8),
-                on:click = move |_| model.update(|board| board.set_tool(tool.tool()))
+                on:click = move |_| model.update(|board| board.choose_tool(tool.tool()))
             ) {
                 AppIcon(glyph = tool_glyph(tool))
             }
+        }
+    }
+}
+
+/// Any opaque ink besides the swatches, showing the one in use. `choose` hears every ink passed on
+/// the way to the one settled on, and `on_close` that the picker has closed.
+#[component]
+fn InkPicker(
+    ink: Signal<[u8; 4], LocalStorage>,
+    choose: UnsyncCallback<[u8; 4]>,
+    #[prop(optional)] on_close: Option<UnsyncCallback<()>>,
+    locked: Signal<bool, LocalStorage>,
+    test_id: &'static str,
+) -> impl IntoView {
+    let shown = Signal::derive_local(move || {
+        let [red, green, blue, _] = ink.get();
+        Rgb::from_channels(red, green, blue)
+    });
+    let open = RwSignal::new_local(false);
+    // A picker left open as the host locks what is drawn closes with the rest of the tools.
+    let closing = RenderEffect::new(move |_| {
+        if locked.get() {
+            open.set(false);
+        }
+    });
+    on_cleanup_local(move || drop(closing));
+    let set_open = move |to: bool| {
+        open.set(to);
+        if !to && let Some(on_close) = on_close {
+            on_close.run(());
+        }
+    };
+
+    view! {
+        Typing {
+            ColorPicker(
+                value = Binding::controlled(shown, move |chosen: Rgb| {
+                    if !locked.get_untracked() {
+                        choose.run([chosen.red(), chosen.green(), chosen.blue(), u8::MAX]);
+                    }
+                }),
+                open = Binding::controlled(open, set_open),
+                label = t!("ui-renderer-annotations-custom_ink").into_owned(),
+                state:disabled = move || locked.get(),
+                a11y:disabled = move || locked.get(),
+                attr:data-testid = test_id
+            )
         }
     }
 }
@@ -1637,6 +1785,9 @@ fn shortcut_actions() -> Vec<AnyView> {
         shortcut_line(format!("{modifier}+Z"), t!("ui-renderer-annotations-action_undo").into_owned()),
         shortcut_line(format!("{modifier}+Y / {modifier}+Shift+Z"), t!("ui-renderer-annotations-redo").into_owned()),
         shortcut_line(format!("{modifier}+Click"), t!("ui-renderer-annotations-action_multi_select").into_owned()),
+        shortcut_line("Shift+Drag".to_owned(), t!("ui-tactics-action_straight_arrow").into_owned()),
+        shortcut_line("Wheel".to_owned(), t!("ui-tactics-action_turn_ship").into_owned()),
+        shortcut_line("Middle Click".to_owned(), t!("ui-tactics-action_ping").into_owned()),
         shortcut_line("[ / ]".to_owned(), t!("ui-renderer-annotations-action_stroke_width").into_owned()),
         shortcut_line("Del".to_owned(), t!("ui-renderer-annotations-action_delete").into_owned()),
         shortcut_line("Esc".to_owned(), t!("ui-renderer-annotations-action_cancel").into_owned()),

@@ -7,11 +7,12 @@
 //! app drains them after each change and hands the results back.
 
 mod edit;
+mod reshape;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use wows_minimap_renderer::MINIMAP_SIZE;
 use wows_minimap_renderer::MapInfo;
@@ -23,6 +24,7 @@ use wows_toolkit_services::collab::BoardId;
 use wows_toolkit_services::collab::BoardMap;
 use wows_toolkit_services::collab::CapPointId;
 use wows_toolkit_services::collab::CollabLink;
+use wows_toolkit_services::collab::MapPing;
 use wows_toolkit_services::collab::SessionBoard;
 use wows_toolkit_services::collab::UserId;
 use wows_toolkit_services::supervision::PanicReport;
@@ -54,12 +56,17 @@ use crate::drawing_style::MAX_NIB;
 use crate::drawing_style::MIN_NIB;
 use crate::load::GameDataCache;
 use crate::replay_render::annotate::halo;
+use crate::replay_render::annotate::same_tool;
 use crate::replay_render::collab::CursorReport;
+use crate::replay_render::collab::PING_SECONDS;
+use crate::replay_render::collab::PingRing;
+use crate::replay_render::collab::ping_ring;
 use crate::replay_render::view::ZOOM_PER_PIXEL;
 use crate::ship_list::ShipChoice;
 use crate::ship_list::ShipList;
 use crate::tactics::BoardCapPoint;
 use crate::tactics::CapDrag;
+use crate::tactics::CapLetter;
 use crate::tactics::ElementPos;
 use crate::tactics::ElementSize;
 use crate::tactics::HANDLE_DISTANCE;
@@ -73,10 +80,10 @@ use crate::tactics::NEW_CAP_RADIUS;
 use crate::tactics::RANGE_CIRCLES;
 use crate::tactics::RangeCircle;
 use crate::tactics::SHAPE_REACH_PX;
-use crate::tactics::ScanProgress;
 use crate::tactics::ShipModifier;
 use crate::tactics::WORLD_UNITS_PER_KM;
 use crate::tactics::band_in_world;
+use crate::tactics::board::reshape::Reshape;
 use crate::tactics::caps_of;
 use crate::tactics::maps;
 use crate::tactics::modes;
@@ -84,7 +91,6 @@ use crate::tactics::render::ArtRequest;
 use crate::tactics::render::BoardArt;
 use crate::tactics::render::FrameRequest;
 use crate::tactics::scan::ScanJob;
-use crate::tactics::scan::ScanOutcome;
 use crate::tactics::unique_map_for_space;
 
 pub use self::edit::MAX_SHAPE_KM;
@@ -99,6 +105,10 @@ pub use self::edit::ShapeSize;
 /// A board is edited in small steps and the whole of what is on it is kept per step, so the stack
 /// is held to a depth rather than growing with the session.
 const HISTORY_DEPTH: usize = 50;
+
+/// How far the wheel turns a ship being placed, in radians per pixel of travel, which is the
+/// replay renderer's rate.
+const TURN_PER_PIXEL: f32 = 0.005;
 
 /// What is on the board, as an undo step holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -168,6 +178,10 @@ pub enum BoardNotice {
     SessionBoardsFull {
         limit: usize,
     },
+    /// The session already holds `limit` boards, so this one stays on this end until one closes.
+    BoardNotShared {
+        limit: usize,
+    },
     /// The peer who owned the shared board shown here closed it.
     PeerBoardClosed,
 }
@@ -214,6 +228,32 @@ pub struct PeerCursor {
     pub name: String,
     pub color: [u8; 3],
     pub at: ElementPos,
+}
+
+/// A ping on the map as it stands when read, where it falls in the element.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoardPing {
+    /// `None` for one dropped with no session, where nobody has an id.
+    pub by: Option<UserId>,
+    pub color: [u8; 3],
+    pub at: ElementPos,
+    pub ring: PingRing,
+}
+
+/// A ping still held, and whether it was dropped on this board.
+///
+/// The session says who dropped a ping but not in which window, so a peer's is placed by where
+/// that peer's pointer was when the ping was first seen.
+#[derive(Clone, Debug)]
+struct SeenPing {
+    ping: MapPing,
+    here: bool,
+}
+
+impl SeenPing {
+    fn is(&self, ping: &MapPing) -> bool {
+        self.ping.by == ping.by && self.ping.time == ping.time && self.ping.pos == ping.pos
+    }
 }
 
 /// A peer's pointer as the session last held it, in map units.
@@ -291,6 +331,11 @@ pub struct Board {
     /// Whether this board has told the session which map it is on. Announced once per map rather
     /// than per tick.
     announced: bool,
+    /// Whether the reader has been told that the session is too full to take this board, which is
+    /// said once.
+    told_not_shared: bool,
+    /// Whether a peer closed the board shown here, which leaves the window blank for another.
+    vacated: bool,
     /// The session's end of this board, held back until the session has been told the board
     /// exists.
     ///
@@ -308,12 +353,8 @@ pub struct Board {
     frame: Option<(f32, f32)>,
     /// Every board already saved, read when the board opens and after each save.
     presets: Vec<String>,
-    /// How far a walk of the replay directory has got, when one is running.
-    scanning: Option<ScanProgress>,
-    /// Where the replays are, so the walk knows what to read.
+    /// Where the replays are, so a walk of them knows what to read.
     replays_dir: Option<PathBuf>,
-    /// Set when the board goes away, which stops a walk part way through.
-    scan_cancelled: Arc<AtomicBool>,
     /// The game version the ranges are read at. `None` before the install has been read, which
     /// draws no ranges.
     version: Option<Version>,
@@ -336,10 +377,8 @@ pub struct Board {
     undone: Vec<BoardState>,
     /// The drawn shapes the reader has picked out, which a drag then moves.
     picked: Selection,
-    /// A move in progress: where it began, and what was on the board then.
-    moving: Option<([f32; 2], Vec<Annotation>)>,
-    /// A turn in progress: which shape, and how it stood before the handle was taken hold of.
-    turning: Option<(usize, Annotation)>,
+    /// The change to drawn shapes under way, drawn here and not yet told to the session.
+    reshaping: Option<Reshape>,
     /// The text the reader is typing, from the click that opened its field until it is placed or
     /// abandoned.
     writing: Option<PendingText>,
@@ -354,6 +393,8 @@ pub struct Board {
     cursor: CursorReport,
     /// The peers' pointers over the map, as last read from the session.
     peer_cursors: Vec<SeenCursor>,
+    /// The pings whose ripple is still running, those dropped in other windows included.
+    pings: Vec<SeenPing>,
 }
 
 /// Whether this board may steer the session, and whether its annotations are locked.
@@ -391,15 +432,15 @@ impl Board {
             adopted_shapes: None,
             permissions: None,
             announced: false,
+            told_not_shared: false,
+            vacated: false,
             joining: None,
             pending_art: None,
             announcing: None,
             element: None,
             frame: None,
             presets: preset::list_preset_names(),
-            scanning: None,
             replays_dir: None,
-            scan_cancelled: Arc::new(AtomicBool::new(false)),
             version: None,
             placing: None,
             ships: None,
@@ -410,8 +451,7 @@ impl Board {
             history: Vec::new(),
             undone: Vec::new(),
             picked: Selection::default(),
-            moving: None,
-            turning: None,
+            reshaping: None,
             writing: None,
             pressed_past_text: false,
             redraw: false,
@@ -419,6 +459,7 @@ impl Board {
             revision: 0,
             cursor: CursorReport::new(),
             peer_cursors: Vec::new(),
+            pings: Vec::new(),
         }
     }
 
@@ -446,11 +487,17 @@ impl Board {
         self.redraw();
     }
 
-    /// Takes layouts read after the board opened, such as the startup read of the store.
+    /// Takes layouts read after the board opened: the startup read of the store, or what a walk of
+    /// the replays found.
     pub fn set_layouts(&mut self, layouts: CapLayoutDb) {
         self.layouts = layouts;
         self.maps = maps(&self.layouts, self.game_data.as_ref());
-        if let Some(map) = self.map.clone() {
+        if let Some(map) = self.map.as_mut() {
+            // A map with its first layout recorded has an id, which is what its modes are looked
+            // up by.
+            if map.map_id.is_none() {
+                map.map_id = unique_map_for_space(&self.maps, &map.space).and_then(|found| found.map_id);
+            }
             if !self.maps.iter().any(|candidate| candidate.key() == map.key()) {
                 self.maps.push(map.clone());
             }
@@ -489,14 +536,16 @@ impl Board {
         }
         let Some(map) = self.map.clone() else { return Some(Redraw::Clear) };
         let game_data = self.game_data.clone()?;
-        let shapes = self.shapes();
+        let shapes = self.displayed_shapes();
         // A shape the reader has picked out is drawn again underneath in a wider stroke, which is
         // what says it is the one a drag will move.
         let mut annotations: Vec<Annotation> =
             self.picked.picked().iter().filter_map(|at| shapes.get(*at)).filter_map(halo).collect();
         annotations.extend(shapes);
         // The shape under the pointer is drawn the way the finished one will be.
-        if let Some(part_drawn) = self.pointer_at.and_then(|at| self.drawing.in_progress(at)) {
+        if self.has_tool()
+            && let Some(part_drawn) = self.pointer_at.and_then(|at| self.drawing.in_progress(at))
+        {
             annotations.push(part_drawn);
         }
         Some(Redraw::Draw(Box::new(FrameRequest {
@@ -574,10 +623,6 @@ impl Board {
         &self.presets
     }
 
-    pub fn scanning(&self) -> Option<ScanProgress> {
-        self.scanning
-    }
-
     pub fn placing(&self) -> Option<&PlacedShip> {
         self.placing.as_ref()
     }
@@ -630,7 +675,7 @@ impl Board {
     pub fn place_text(&mut self) {
         let Some(pending) = self.writing.take() else { return };
         self.changed();
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         let Some(text) = self.drawing.text(pending.at, &pending.words) else { return };
@@ -655,11 +700,11 @@ impl Board {
     }
 
     pub fn may_steer(&self) -> bool {
-        self.collab.may_steer()
+        self.policy().may_steer()
     }
 
     pub fn annotations_locked(&self) -> bool {
-        self.collab.annotations_locked()
+        self.policy().annotations_locked()
     }
 
     pub fn annotation_count(&self) -> usize {
@@ -673,12 +718,19 @@ impl Board {
     /// Whether a drawing tool is in hand, which is what takes the pointer away from the capture
     /// points.
     pub fn has_tool(&self) -> bool {
-        !self.collab.annotations_locked() && *self.drawing.tool() != Tool::None
+        !self.policy().annotations_locked() && *self.drawing.tool() != Tool::None
     }
 
     /// Capture points remain editable by peers until the host locks annotations.
     pub fn can_edit_caps(&self) -> bool {
-        self.collab.may_steer() || !self.collab.annotations_locked()
+        self.policy().may_steer() || !self.policy().annotations_locked()
+    }
+
+    /// The link whose locks and roles this board obeys: the session's, from the moment one runs. A
+    /// board waiting to be shared holds its drawings apart, but what is drawn on it meanwhile goes
+    /// to the session with it.
+    fn policy(&self) -> &CollabLink {
+        self.joining.as_ref().unwrap_or(&self.collab)
     }
 
     /// Whether a map position can be turned into a world one, which placing a capture point needs.
@@ -705,6 +757,12 @@ impl Board {
         !self.undone.is_empty()
     }
 
+    /// Whether the board is blank because the peer whose board it showed closed it, so another can
+    /// be shown in its place.
+    pub fn is_vacated(&self) -> bool {
+        self.vacated && self.map.is_none()
+    }
+
     /// Whether this board is one a peer opened rather than this reader.
     pub fn is_a_peers(&self) -> bool {
         self.owner.is_some_and(|owner| self.collab.my_user_id() != Some(owner))
@@ -716,6 +774,44 @@ impl Board {
     /// without one the link's own, so the same code draws and edits either.
     pub fn shapes(&self) -> Vec<Annotation> {
         self.collab.annotations()
+    }
+
+    /// The shapes as this board draws them, with the change under way applied.
+    fn displayed_shapes(&self) -> Vec<Annotation> {
+        let Some(reshape) = &self.reshaping else { return self.shapes() };
+        self.collab
+            .annotations_held()
+            .into_iter()
+            .map(|held| reshape.applied(&held).unwrap_or(held.annotation))
+            .collect()
+    }
+
+    /// The shape at `index` as this board draws it.
+    fn displayed_shape(&self, index: usize) -> Option<Annotation> {
+        if self.reshaping.is_none() {
+            return self.collab.annotation_at(index);
+        }
+        self.displayed_shapes().into_iter().nth(index)
+    }
+
+    /// Ends the change to the drawn shapes under way: one step to take back, and one update to the
+    /// session for each shape changed. Dropped when the host has locked what is drawn.
+    fn finish_reshape(&mut self) {
+        let Some(reshape) = self.reshaping.take() else { return };
+        self.redraw();
+        if self.policy().annotations_locked() {
+            return;
+        }
+        let changed: Vec<(u64, Annotation)> =
+            self.collab.annotations_held().iter().filter_map(|held| Some((held.id, reshape.applied(held)?))).collect();
+        if changed.is_empty() {
+            return;
+        }
+
+        self.remember();
+        for (id, annotation) in changed {
+            self.collab.update_annotation_by_id(id, annotation);
+        }
     }
 
     /// The range filters of the ships placed on the board.
@@ -754,7 +850,7 @@ impl Board {
     ///
     /// A board with no map is not a board: it names nothing to open again.
     pub fn save_preset(&mut self, name: &str) {
-        if !self.collab.may_steer() {
+        if !self.policy().may_steer() {
             return;
         }
         let name = name.trim().to_owned();
@@ -787,7 +883,7 @@ impl Board {
 
     /// Opens a saved board.
     pub fn load_preset(&mut self, name: &str) {
-        if !self.collab.may_steer() || self.collab.annotations_locked() {
+        if !self.policy().may_steer() || self.policy().annotations_locked() {
             return;
         }
         self.abandon_text();
@@ -837,7 +933,7 @@ impl Board {
 
     /// Restores the selected mode's capture points and removes annotations.
     pub fn reset_board(&mut self) {
-        if !self.collab.may_steer() || self.collab.annotations_locked() {
+        if !self.policy().may_steer() || self.policy().annotations_locked() {
             return;
         }
 
@@ -865,7 +961,7 @@ impl Board {
 
     /// Drops a saved board.
     pub fn delete_preset(&mut self, name: &str) {
-        if !self.collab.may_steer() {
+        if !self.policy().may_steer() {
             return;
         }
         if let Err(why) = preset::delete_preset(name) {
@@ -876,12 +972,9 @@ impl Board {
         self.changed();
     }
 
-    /// Asks for a walk of the replays. `None`, with the reason raised as a notice, when one cannot
-    /// run; `None` and nothing said when one is already running.
-    pub fn begin_scan(&mut self) -> Option<ScanJob> {
-        if self.scanning.is_some() {
-            return None;
-        }
+    /// A walk of the replays, which stops once `cancelled` is set. `None`, with the reason raised
+    /// as a notice, when one cannot run.
+    pub fn scan_job(&mut self, cancelled: Arc<AtomicBool>) -> Option<ScanJob> {
         let Some(dir) = self.replays_dir.clone() else {
             self.notices.push(BoardNotice::NoReplaysDir);
             return None;
@@ -894,56 +987,7 @@ impl Board {
             self.notices.push(BoardNotice::ScanNeedsGameData);
             return None;
         }
-        self.scan_cancelled = Arc::new(AtomicBool::new(false));
-        self.scanning = Some(ScanProgress { read: 0, total: None });
-        self.changed();
-        Some(ScanJob { dir, game_data, known: self.layouts.clone(), cancelled: Arc::clone(&self.scan_cancelled) })
-    }
-
-    /// Takes a report from the walk that is running.
-    pub fn scan_progress(&mut self, step: ScanProgress) {
-        // Only while a walk is the one running: a board whose walk ended is not reporting on it.
-        if self.scanning.is_none() {
-            return;
-        }
-        self.scanning = Some(step);
-        self.changed();
-    }
-
-    /// Takes what a walk found. The layouts, when it found any nothing had before, for the copy a
-    /// board opened later starts from.
-    /// Ends a walk that stopped on an internal error.
-    pub fn fail_scan(&mut self, report: PanicReport) {
-        self.scanning = None;
-        self.notices.push(BoardNotice::ScanFailed { report });
-        self.changed();
-    }
-
-    pub fn finish_scan(&mut self, outcome: ScanOutcome) -> Option<CapLayoutDb> {
-        let ScanOutcome { found, fresh, total } = outcome;
-        let added = fresh.len();
-        self.scanning = None;
-        self.layouts = found;
-        // The map list grows with what the walk turned up, and the modes of whichever map the
-        // board is on.
-        self.maps = maps(&self.layouts, self.game_data.as_ref());
-        if let Some(map) = self.map.as_mut() {
-            // A map the walk has just recorded a layout for now has an id, which is what its modes
-            // are looked up by: without this the scan that found them would show none.
-            if map.map_id.is_none() {
-                map.map_id = unique_map_for_space(&self.maps, &map.space).and_then(|found| found.map_id);
-            }
-            let map_id = map.map_id;
-            self.modes = modes(&self.layouts, map_id, self.game_data.as_ref());
-        }
-        if let Some(map) = self.map.clone()
-            && !self.maps.iter().any(|candidate| candidate.key() == map.key())
-        {
-            self.maps.push(map);
-        }
-        self.notices.push(BoardNotice::ScanDone { added, total });
-        self.changed();
-        (added > 0).then(|| self.layouts.clone())
+        Some(ScanJob { dir, game_data, known: self.layouts.clone(), cancelled })
     }
 
     /// Where an element position falls in the drawn frame.
@@ -987,7 +1031,7 @@ impl Board {
     /// every angle.
     pub fn rotation_handle(&self) -> Option<RotationHandle> {
         let index = self.picked.single()?;
-        let annotation = self.collab.annotation_at(index)?;
+        let annotation = self.displayed_shape(index)?;
         if !wt_collab_client::drawing::can_rotate(&annotation) {
             return None;
         }
@@ -1012,9 +1056,24 @@ impl Board {
         self.view
     }
 
-    /// Zooms the map about the pointer, so what is under it stays there. `delta_y` is wheel travel
-    /// in pixels, positive zooming in, at the replay renderer's rate.
-    pub fn zoom_about(&mut self, delta_y: f32, at: ElementPos) {
+    /// The wheel turns a ship being placed, and otherwise zooms the map about the pointer.
+    /// `delta_y` is wheel travel in pixels, positive zooming in.
+    pub fn wheel(&mut self, delta_y: f32, at: ElementPos) {
+        if self.has_tool()
+            && let Tool::Ship { species, friendly, yaw } = self.drawing.tool()
+        {
+            let yaw = yaw + delta_y * TURN_PER_PIXEL;
+            let turned = Tool::Ship { species: species.clone(), friendly: *friendly, yaw };
+            self.drawing.set_tool(turned);
+            self.redraw();
+            return;
+        }
+        self.zoom_about(delta_y, at);
+    }
+
+    /// Zooms the map about the pointer, so what is under it stays there, at the replay renderer's
+    /// rate.
+    fn zoom_about(&mut self, delta_y: f32, at: ElementPos) {
         let Some(drawn) = self.drawn_point(at) else { return };
         let zoom = self.view.zoom() * (1.0 + delta_y * ZOOM_PER_PIXEL);
         let view = self.view.zoomed_about(zoom, drawn);
@@ -1090,9 +1149,10 @@ impl Board {
 
     /// Erases the shapes the reader has picked out.
     pub fn erase_picked(&mut self) {
-        if self.collab.annotations_locked() || self.picked.picked().is_empty() {
+        if self.policy().annotations_locked() || self.picked.picked().is_empty() {
             return;
         }
+        self.reshaping = None;
         self.remember();
         let mut going: Vec<usize> = self.picked.picked().to_vec();
         // Highest first, so an index is not shifted out from under the next.
@@ -1125,9 +1185,10 @@ impl Board {
 
     /// Takes the last change back.
     pub fn undo(&mut self) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
+        self.finish_reshape();
         let Some(was) = self.history.pop() else { return };
         self.undone.push(self.board_state());
         self.adopt(was);
@@ -1135,9 +1196,10 @@ impl Board {
 
     /// Puts back what was taken.
     pub fn redo(&mut self) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
+        self.finish_reshape();
         let Some(again) = self.undone.pop() else { return };
         self.history.push(self.board_state());
         self.adopt(again);
@@ -1160,6 +1222,7 @@ impl Board {
     /// about it, and one ending leaves it where the reader can still see it.
     pub fn set_collab(&mut self, link: CollabLink) {
         self.announced = false;
+        self.told_not_shared = false;
         self.adopted_caps = None;
         self.adopted_shapes = None;
         if !link.is_active() {
@@ -1194,21 +1257,28 @@ impl Board {
         self.changed();
     }
 
-    /// Whether a session is running for this board, which is what the app's tick follows.
+    /// Whether a session is running for this board.
     pub fn in_session(&self) -> bool {
         self.collab.is_active() || self.joining.is_some()
     }
 
-    /// Opens this board on one a peer already has, rather than on a map of this reader's choosing.
+    /// Whether [`Self::tick`] has anything to follow: a session, or a ping's ripple.
+    pub fn needs_tick(&self) -> bool {
+        self.in_session() || !self.pings.is_empty()
+    }
+
+    /// Shows `board`, one the session `link` speaks to already holds, in place of a blank board.
     ///
     /// The art comes with it: the peer who opened the board may be on a build this one does not
     /// have, and a board nobody can draw is not shared.
-    pub fn adopt_session_board(&mut self, board: SessionBoard) {
+    pub fn follow_board(&mut self, link: &CollabLink, board: SessionBoard) {
         self.abandon_text();
         self.board_id = board.board_id;
         self.owner = Some(board.owner_user_id);
-        let link = self.joining.take().unwrap_or_else(|| self.collab.clone());
+        self.joining = None;
         self.collab = link.on_board(board.board_id);
+        self.adopted_caps = None;
+        self.adopted_shapes = None;
         let map = MapChoice {
             map_id: (board.map.map_id > 0).then_some(board.map.map_id),
             space: board.map.space,
@@ -1240,7 +1310,7 @@ impl Board {
     /// board it does not hold. Nothing happens without a map chosen.
     fn announce(&mut self) {
         // Announcing stamps the board with this reader as its owner.
-        if self.announced || self.joining.is_none() || self.is_a_peers() {
+        if self.announced || self.joining.is_none() || self.map.is_none() || self.is_a_peers() {
             return;
         }
         let (Some(map), Some(game_data)) = (self.map.clone(), self.game_data.clone()) else { return };
@@ -1249,6 +1319,14 @@ impl Board {
         if game_data.newest_loaded().is_none() {
             return;
         }
+        if !self.joining.as_ref().is_some_and(has_room) {
+            if !self.told_not_shared {
+                self.told_not_shared = true;
+                self.notices.push(BoardNotice::BoardNotShared { limit: MAX_TACTICS_BOARDS });
+            }
+            return;
+        }
+        self.told_not_shared = false;
         self.announced = true;
         let request = ArtRequest { space: map.space.clone(), game_data };
         self.pending_art = Some(request);
@@ -1293,6 +1371,13 @@ impl Board {
         }
         let Some(map) = self.announcing.take() else { return };
         let Some(session) = self.joining.take() else { return };
+        // Another board took the last place while the art was read.
+        if !has_room(&session) {
+            self.joining = Some(session);
+            self.announced = false;
+            self.announce();
+            return;
+        }
         // Read before the swap: what the board holds is on its own end until now.
         let carried = self.collab.annotations_held();
         let caps: Vec<_> = self.caps.iter().map(BoardCapPoint::to_wire).collect();
@@ -1344,15 +1429,20 @@ impl Board {
         self.announced = false;
     }
 
-    /// Follows the session once: drops a peer's board that closed, opens another where the reader
-    /// has chosen none, takes what the session holds that this board has not drawn yet, and says
-    /// where the reader's pointer is.
+    /// Carries the pings through their ripple and follows the session once: drops a peer's board
+    /// that closed, takes what the session holds that this board has not drawn yet, and says where
+    /// the reader's pointer is.
+    ///
+    /// An open board never turns into a peer's, blank or not: each of theirs is shown in a window
+    /// of its own.
     pub fn tick(&mut self) {
+        self.follow_pings();
         if !self.in_session() {
             return;
         }
         self.follow_session();
-        self.adopt_a_peers_board();
+        // A board held back from a full session is shared once a place comes free.
+        self.announce();
         // Said here rather than as the pointer moves, so a session hears at most one position a
         // tick however fast the pointer reports.
         let at = self.pointer_at.map(|pos| CursorAt { scope: self.board_id.cursor_scope(), pos });
@@ -1370,6 +1460,7 @@ impl Board {
         self.board_id = BoardId::fresh();
         self.collab = CollabLink::default().on_board(self.board_id);
         self.joining = Some(session.on_board(self.board_id));
+        self.vacated = true;
         self.map = None;
         self.modes.clear();
         self.mode = None;
@@ -1379,8 +1470,7 @@ impl Board {
         self.adding = false;
         self.drawing.cancel();
         self.picked.clear();
-        self.moving = None;
-        self.turning = None;
+        self.reshaping = None;
         self.panning = None;
         self.frame = None;
         self.no_art = false;
@@ -1441,33 +1531,77 @@ impl Board {
             .collect()
     }
 
-    /// Opens this board on a peer's, where the reader has not chosen a map.
-    ///
-    /// Checked as the session is followed rather than once when it starts: a joiner is sent the
-    /// boards the session is on after the handshake, so at the moment it connects there are none.
-    fn adopt_a_peers_board(&mut self) {
-        if self.map.is_some() {
+    /// Drops a ping on the map, for everyone in the session where there is one.
+    pub fn ping(&mut self, at: ElementPos) {
+        let Some((x, y)) = self.map_point(at) else { return };
+        let link = self.joining.as_ref().unwrap_or(&self.collab);
+        // Told first: a peer places the ping by where this pointer is.
+        self.cursor.report(link, Some(CursorAt { scope: self.board_id.cursor_scope(), pos: [x, y] }));
+        link.send_ping([x, y]);
+        let mine = link.my_user_id();
+        if let Some(ping) = link.pings().into_iter().rev().find(|ping| ping.by == mine) {
+            self.pings.push(SeenPing { ping, here: true });
+        }
+        self.changed();
+    }
+
+    /// The pings dropped on this board that fall in the part of the map on screen.
+    pub fn pings(&self) -> Vec<BoardPing> {
+        self.pings
+            .iter()
+            .filter(|seen| seen.here)
+            .filter_map(|SeenPing { ping, .. }| {
+                Some(BoardPing {
+                    by: ping.by,
+                    color: ping.color,
+                    at: self.element_point((ping.pos[0], ping.pos[1]))?,
+                    ring: ping_ring(ping.time.elapsed())?,
+                })
+            })
+            .collect()
+    }
+
+    /// Takes up the pings dropped since the last tick and forgets those whose ripple has run out.
+    fn follow_pings(&mut self) {
+        let link = self.joining.as_ref().unwrap_or(&self.collab);
+        if self.pings.is_empty() && !link.has_pings() {
             return;
         }
-        let mine = self.collab.my_user_id();
-        let link = self.joining.clone().unwrap_or_else(|| self.collab.clone());
-        let Some(board) = link.session_boards().into_iter().find(|board| Some(board.owner_user_id) != mine) else {
-            return;
-        };
-        tracing::info!("tactics board: opening on a board shared in this session");
-        self.adopt_session_board(board);
+        link.drop_stale_pings(Duration::from_secs_f32(PING_SECONDS));
+        let held = link.pings();
+        // Read before the shedding, so the ring that has run out is taken down.
+        let mut drawn = self.pings.iter().any(|seen| seen.here);
+        self.pings.retain(|seen| held.iter().any(|ping| seen.is(ping)));
+        for ping in held {
+            if self.pings.iter().any(|seen| seen.is(&ping)) {
+                continue;
+            }
+            // This reader's own pointer is never visited, which leaves out a ping of theirs
+            // dropped in another window.
+            let mut here = false;
+            link.for_each_peer_cursor(self.board_id.cursor_scope(), |cursor| {
+                here |= ping.by.is_some_and(|by| by.raw() == cursor.user_id);
+            });
+            drawn |= here;
+            self.pings.push(SeenPing { ping, here });
+        }
+        // A ring grows and fades from one tick to the next.
+        if drawn || self.pings.is_empty() {
+            self.changed();
+        }
     }
 
     /// Takes what the session holds that this board has not drawn yet.
     fn follow_session(&mut self) {
-        let permissions = Permissions { may_steer: self.collab.may_steer(), locked: self.collab.annotations_locked() };
+        let permissions =
+            Permissions { may_steer: self.policy().may_steer(), locked: self.policy().annotations_locked() };
         if self.permissions != Some(permissions) {
             self.permissions = Some(permissions);
             if permissions.locked {
                 self.drawing.cancel();
                 self.writing = None;
-                self.turning = None;
-                self.moving = None;
+                self.reshaping = None;
+                self.redraw();
             }
             if permissions.locked && !permissions.may_steer {
                 self.adding = false;
@@ -1490,9 +1624,10 @@ impl Board {
             // By letter, so the board reads A to Z whichever order the session holds them in.
             caps.sort_by_key(|cap| cap.index);
             if caps != self.caps {
+                // The selection names a place in the list, which a changed letter moves.
+                let selected = self.selected_cap().map(|cap| cap.id);
+                self.selected = selected.and_then(|id| caps.iter().position(|cap| cap.id == id));
                 self.caps = caps;
-                // The selection named a place in a list that has been replaced.
-                self.selected = None;
                 self.dragging = None;
                 changed = true;
             }
@@ -1547,8 +1682,7 @@ impl Board {
         self.picked.clear();
         self.panning = None;
         self.dragging = None;
-        self.moving = None;
-        self.turning = None;
+        self.reshaping = None;
     }
 
     /// Places a capture point where the reader clicked.
@@ -1629,6 +1763,19 @@ impl Board {
         self.redraw();
     }
 
+    /// Labels the selected capture point `letter`. Two may carry the same one.
+    pub fn set_selected_letter(&mut self, letter: CapLetter) {
+        if !self.can_edit_caps() || self.selected_cap().is_none_or(|cap| cap.letter() == letter) {
+            return;
+        }
+        let Some(at) = self.selected else { return };
+        self.remember();
+        let Some(cap) = self.caps.get_mut(at) else { return };
+        cap.index = letter.index();
+        self.report_cap(at);
+        self.redraw();
+    }
+
     /// Takes every capture point the reader added off the board.
     pub fn clear_caps(&mut self) {
         if !self.can_edit_caps() || !self.caps.iter().any(|cap| !cap.frozen) {
@@ -1648,7 +1795,7 @@ impl Board {
     /// Takes up a tool, or puts it down again when it is already in hand.
     pub fn set_tool(&mut self, tool: Tool) {
         self.abandon_text();
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         let putting_down = *self.drawing.tool() == tool;
@@ -1659,20 +1806,29 @@ impl Board {
             self.adding = false;
             self.selected = None;
         }
-        self.changed();
+        // A ship in hand is drawn under the pointer, and goes with the tool.
+        self.redraw();
+    }
+
+    /// Takes up a tool as its button does: pressed again, the button of a shape fills the shape or
+    /// empties it, and any other puts its tool down.
+    pub fn choose_tool(&mut self, tool: Tool) {
+        let in_hand = self.drawing.tool();
+        let next = if same_tool(in_hand, &tool) { refilled(in_hand).unwrap_or(tool) } else { tool };
+        self.set_tool(next);
     }
 
     /// Takes up a tool by its chord, whatever is in hand.
     fn set_shortcut_tool(&mut self, tool: Tool) {
         self.abandon_text();
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         self.drawing.set_tool(tool);
         self.adding = false;
         self.selected = None;
         self.picked = Selection::default();
-        self.changed();
+        self.redraw();
     }
 
     /// The ships whose names match `query`, best first.
@@ -1699,7 +1855,7 @@ impl Board {
     /// Takes up the ship the reader picked, so the next click places it.
     pub fn pick_ship(&mut self, ship: &ShipChoice) {
         self.abandon_text();
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         let Some(loaded) = self.game_data.as_ref().and_then(|data| data.newest_loaded()) else { return };
@@ -1711,19 +1867,24 @@ impl Board {
         self.drawing.set_tool(Tool::Ship { species: format!("{:?}", ship.species), friendly, yaw: 0.0 });
         self.adding = false;
         self.selected = None;
-        self.changed();
+        self.redraw();
     }
 
     /// Which side the ship being placed is on.
     pub fn set_placing_friendly(&mut self, friendly: bool) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         let Some(placed) = self.placing.as_mut() else { return };
         placed.friendly = friendly;
         let species = format!("{:?}", placed.species);
-        self.drawing.set_tool(Tool::Ship { species, friendly, yaw: 0.0 });
-        self.changed();
+        // The bearing the reader has turned the ship to stands; one not in hand faces up.
+        let yaw = match self.drawing.tool() {
+            Tool::Ship { yaw, .. } => *yaw,
+            _ => 0.0,
+        };
+        self.drawing.set_tool(Tool::Ship { species, friendly, yaw });
+        self.redraw();
     }
 
     /// Names the ship a placement just put down, which is what its ranges are read from.
@@ -1744,7 +1905,7 @@ impl Board {
 
     /// Turns circles on or off, for the ships already placed and the ones to come.
     pub fn set_range_circles(&mut self, circles: &[RangeCircle], on: bool) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         for circle in circles {
@@ -1787,9 +1948,10 @@ impl Board {
 
     /// Changes the config of the picked ship, telling the session when it changed.
     fn change_picked_ship(&mut self, change: impl FnOnce(&mut AnnotationShipConfig)) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
+        self.finish_reshape();
         let Some(index) = self.picked.single() else { return };
         let Some(mut annotation) = self.collab.annotation_at(index) else { return };
         let Annotation::Ship { config: Some(config), .. } = &mut annotation else { return };
@@ -1806,7 +1968,7 @@ impl Board {
 
     /// Draws in a different ink from here on. What is already drawn keeps its ink.
     pub fn set_ink(&mut self, ink: [u8; 4]) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         self.drawing.set_color(ink);
@@ -1815,7 +1977,7 @@ impl Board {
 
     /// Widens or narrows the nib, within what the board draws with.
     pub fn step_nib(&mut self, by: f32) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         let stepped = (self.drawing.width() + by).clamp(MIN_NIB, MAX_NIB);
@@ -1825,7 +1987,7 @@ impl Board {
 
     /// Makes the next text taller or shorter, within what a session accepts.
     pub fn step_text_size(&mut self, by: f32) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         self.drawing.set_text_size(self.drawing.text_size() + by);
@@ -1843,7 +2005,7 @@ impl Board {
 
     /// Takes everything drawn off the board, leaving the capture points.
     pub fn clear_annotations(&mut self) {
-        if self.collab.annotations_locked() || self.collab.annotation_count() == 0 {
+        if self.policy().annotations_locked() || self.collab.annotation_count() == 0 {
             return;
         }
         self.remember();
@@ -1853,7 +2015,7 @@ impl Board {
 
     /// Hands a pointer event to the tool and keeps what it drew.
     fn stroke(&mut self, stroke: Stroke) {
-        if self.collab.annotations_locked() {
+        if self.policy().annotations_locked() {
             return;
         }
         match self.drawing.handle(stroke, &self.shapes()) {
@@ -1867,6 +2029,7 @@ impl Board {
 
     /// A primary press on the map.
     pub fn pointer_down(&mut self, at: ElementPos, held: Modifiers) {
+        self.finish_reshape();
         // A press anywhere on the map ends the typing, as a click outside a field does, and does
         // nothing else: the reader is putting the words down, not starting on the next thing.
         if self.writing.is_some() {
@@ -1893,23 +2056,24 @@ impl Board {
         }
         // The handle takes the drag before anything else: it sits above the shape, over map nobody
         // is reaching for.
-        if !self.collab.annotations_locked()
+        if !self.policy().annotations_locked()
             && let Some((index, annotation)) = self.handle_under(at)
+            && let Some(id) = self.shape_ids(&[index]).pop()
         {
-            self.remember();
-            self.turning = Some((index, annotation));
+            let [left, top, right, bottom] = wt_collab_client::drawing::annotation_bounds(&annotation);
+            let middle = [(left + right) / 2.0, (top + bottom) / 2.0];
+            self.reshaping = Some(Reshape::Turning { id, middle, angle: None });
             return;
         }
 
-        if !self.collab.annotations_locked()
+        if !self.policy().annotations_locked()
             && let Some(point) = self.map_point(at)
         {
             // A shape already picked out is dragged as a whole.
             if !self.picked.is_empty()
                 && self.shape_under(at).is_some_and(|found| self.picked.picked().contains(&found))
             {
-                self.remember();
-                self.moving = Some(([point.0, point.1], self.shapes()));
+                self.reshaping = Some(Reshape::moving(self.shape_ids(self.picked.picked()), [point.0, point.1]));
                 return;
             }
             // Otherwise a press on one picks it out, and the modifier adds it to whatever is
@@ -1941,6 +2105,12 @@ impl Board {
         self.changed();
     }
 
+    /// The ids the shapes at `indexes` are known by.
+    fn shape_ids(&self, indexes: &[usize]) -> Vec<u64> {
+        let held = self.collab.annotations_held();
+        indexes.iter().filter_map(|index| held.get(*index)).map(|held| held.id).collect()
+    }
+
     /// A double press on the map puts the whole map back, which is how the replay viewport is
     /// reset too. Not while a tool or placement takes the press.
     pub fn double_click(&mut self) {
@@ -1970,11 +2140,13 @@ impl Board {
         self.set_adding(false);
     }
 
-    /// The pointer moved over the map. `pressed` is whether a button is held.
-    pub fn pointer_move(&mut self, at: ElementPos, pressed: bool) {
-        if self.collab.annotations_locked() {
-            self.turning = None;
-            self.moving = None;
+    /// The pointer moved over the map. `pressed` is whether a button is held. Shift held keeps an
+    /// arrow straight; a line is straight always.
+    pub fn pointer_move(&mut self, at: ElementPos, pressed: bool, held: Modifiers) {
+        if self.policy().annotations_locked() {
+            if self.reshaping.take().is_some() {
+                self.redraw();
+            }
             if self.drawing.is_drawing() {
                 self.drawing.cancel();
             }
@@ -1988,56 +2160,30 @@ impl Board {
         let moved_over = point.map(|(x, y)| [x, y]);
         if self.pointer_at != moved_over {
             self.pointer_at = moved_over;
-            // The part-drawn shape follows the pointer, so the frame is only worth redrawing while
-            // one is being drawn.
-            if self.drawing.is_drawing() {
+            // A part-drawn shape and a ship being placed follow the pointer, so the frame is only
+            // worth redrawing for those.
+            if self.draws_under_pointer() {
                 self.redraw();
             }
         }
 
         if self.drawing.is_drawing() {
             let Some(point) = point else { return };
-            if self.collab.annotations_locked() {
+            if self.policy().annotations_locked() {
                 return;
             }
             if let Some(Drawn::Added(annotation)) =
-                self.drawing.handle(Stroke::Moved { at: [point.0, point.1], straight: false }, &self.shapes())
+                self.drawing.handle(Stroke::Moved { at: [point.0, point.1], straight: held.shift }, &self.shapes())
             {
                 self.add_shape(annotation);
             }
             return;
         }
 
-        if !self.collab.annotations_locked()
-            && let Some((index, before)) = self.turning.clone()
-        {
-            let Some(point) = point else { return };
-            let [left, top, right, bottom] = wt_collab_client::drawing::annotation_bounds(&before);
-            let middle = [(left + right) / 2.0, (top + bottom) / 2.0];
-            let mut turned = before;
-            wt_collab_client::drawing::rotate_annotation(
-                &mut turned,
-                wt_collab_client::drawing::bearing(middle, [point.0, point.1]),
-            );
-            self.collab.update_annotation(index, turned);
-            self.redraw();
-            return;
-        }
-
-        if !self.collab.annotations_locked()
-            && let Some((from, was)) = self.moving.as_ref()
-        {
-            let Some(point) = point else { return };
-            let delta = [point.0 - from[0], point.1 - from[1]];
-            // Measured from where the drag began rather than from the last position, so the shape
-            // does not creep as the pointer stutters.
-            for index in self.picked.picked() {
-                let Some(annotation) = was.get(*index) else { continue };
-                let mut moved = annotation.clone();
-                wt_collab_client::drawing::move_annotation(&mut moved, delta);
-                self.collab.update_annotation(*index, moved);
+        if let Some(reshape) = self.reshaping.as_mut() {
+            if moved_over.is_some_and(|point| reshape.follow(point)) {
+                self.redraw();
             }
-            self.redraw();
             return;
         }
 
@@ -2077,16 +2223,21 @@ impl Board {
     /// The pointer left the map: the part-drawn shape stops following it.
     pub fn pointer_left(&mut self) {
         self.cursor.report(self.joining.as_ref().unwrap_or(&self.collab), None);
-        if self.pointer_at.take().is_some() && self.drawing.is_drawing() {
+        if self.pointer_at.take().is_some() && self.draws_under_pointer() {
             self.redraw();
         }
+    }
+
+    /// Whether the frame shows something at the pointer: a part-drawn shape, or a ship being
+    /// placed.
+    fn draws_under_pointer(&self) -> bool {
+        self.has_tool() && (self.drawing.is_drawing() || matches!(self.drawing.tool(), Tool::Ship { .. }))
     }
 
     /// Lets go of whatever the pointer had hold of.
     pub fn release(&mut self) {
         self.panning = None;
-        self.moving = None;
-        self.turning = None;
+        self.finish_reshape();
         self.pressed_past_text = false;
         let held = self.finish_cap_drag();
         // A shape part way through is abandoned rather than finished somewhere the reader did not
@@ -2124,9 +2275,8 @@ impl Board {
             return;
         }
         self.panning = None;
-        self.moving = None;
-        self.turning = None;
-        if self.collab.annotations_locked() && self.drawing.is_drawing() {
+        self.finish_reshape();
+        if self.policy().annotations_locked() && self.drawing.is_drawing() {
             self.drawing.cancel();
         }
         if self.has_tool() {
@@ -2193,6 +2343,7 @@ impl Board {
             self.set_tool(Tool::None);
             return;
         }
+        self.finish_reshape();
         self.adding = false;
         self.selected = None;
         if self.picked.is_empty() {
@@ -2206,7 +2357,7 @@ impl Board {
 
     /// Sets the board on a map, which replaces whatever was on it.
     pub fn set_map(&mut self, map: MapChoice) {
-        if !self.collab.may_steer() || self.map.as_ref() == Some(&map) {
+        if !self.policy().may_steer() || self.map.as_ref() == Some(&map) {
             return;
         }
         self.abandon_text();
@@ -2240,7 +2391,7 @@ impl Board {
     /// Picking the mode already set puts it down, which is the board's blank entry: an
     /// empty map to place capture points on from nothing.
     pub fn set_mode(&mut self, key: CapLayoutKey) {
-        if !self.collab.may_steer() {
+        if !self.policy().may_steer() {
             return;
         }
         if self.mode.as_ref() == Some(&key) {
@@ -2257,7 +2408,7 @@ impl Board {
 
     /// Clears the selected layout and its capture points.
     pub fn set_blank_mode(&mut self) {
-        if !self.collab.may_steer() || (self.mode.is_none() && self.caps.is_empty()) {
+        if !self.policy().may_steer() || (self.mode.is_none() && self.caps.is_empty()) {
             return;
         }
         self.mode = None;
@@ -2267,16 +2418,32 @@ impl Board {
         self.redraw();
     }
 
-    /// The board is going away: a walk stops, and the session is told the board has closed.
+    /// The board is going away, and the session is told it has closed.
     ///
     /// Only this app's own: closing the window on a board a peer shared would take it off their
     /// board too.
     pub fn close(&mut self) {
         self.abandon_text();
-        self.scan_cancelled.store(true, Ordering::Relaxed);
+        self.finish_reshape();
         if !self.is_a_peers() {
             self.collab.close_board();
         }
+    }
+}
+
+/// Whether the session `link` speaks to takes its board. Every peer drops one announced past the
+/// limit, and what is drawn on it with it.
+fn has_room(link: &CollabLink) -> bool {
+    link.board_versions().is_some() || !link.session_boards_full()
+}
+
+/// `tool` filled where it was hollow and the reverse. `None` for a tool that draws nothing to fill.
+fn refilled(tool: &Tool) -> Option<Tool> {
+    match tool {
+        Tool::Circle { filled } => Some(Tool::Circle { filled: !filled }),
+        Tool::Rectangle { filled } => Some(Tool::Rectangle { filled: !filled }),
+        Tool::Triangle { filled } => Some(Tool::Triangle { filled: !filled }),
+        _ => None,
     }
 }
 

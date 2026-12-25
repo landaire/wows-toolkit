@@ -265,7 +265,7 @@ fn stroke(board: &mut crate::tactics::board::Board, from: (f32, f32), to: (f32, 
     use crate::tactics::board::Modifiers;
 
     board.pointer_down(ElementPos { x: from.0, y: from.1 }, Modifiers::default());
-    board.pointer_move(ElementPos { x: to.0, y: to.1 }, true);
+    board.pointer_move(ElementPos { x: to.0, y: to.1 }, true, Modifiers::default());
     board.pointer_up(ElementPos { x: to.0, y: to.1 });
 }
 
