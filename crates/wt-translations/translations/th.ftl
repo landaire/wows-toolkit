@@ -63,7 +63,6 @@ ui-buttons-reset = รีเซ็ต
 ui-buttons-select_all = เลือกทั้งหมด
 ui-buttons-download = ดาวน์โหลด
 ui-buttons-retry = ลองใหม่
-ui-buttons-refresh_persisted_data_confirm = รีเฟรช
 
 # -- รายการเมนู --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = ดาวน์โหลดข้อมูลเ
 ui-windows-error = ข้อผิดพลาด
 ui-windows-software_encode = ไม่มีตัวเข้ารหัสวิดีโอ GPU
 ui-windows-about = เกี่ยวกับ
-ui-windows-refresh_persisted_data = รีเฟรชข้อมูลรีเพลย์ที่จัดเก็บไว้
 ui-windows-tactics_board = กระดานยุทธวิธี
 ui-windows-minimize = ย่อ
 ui-windows-maximize = ขยายใหญ่สุด
@@ -116,7 +114,6 @@ ui-dialogs-download_plan_pending = กำลังคำนวณสิ่งท
 ui-dialogs-download_objects_to_fetch = อ็อบเจกต์ที่ต้องดาวน์โหลดสำหรับบิลด์ที่เลือก: { $count }
 ui-dialogs-download_plan_failed = ไม่สามารถคำนวณสิ่งที่ต้องดาวน์โหลดได้
 ui-dialogs-download_plan_no_cache_dir = ยังไม่ได้ตั้งไดเรกทอรีแคชข้อมูลเกม เลือกไดเรกทอรีในการตั้งค่าแล้วลองใหม่อีกครั้ง
-ui-dialogs-refresh_persisted_data_message = แยกวิเคราะห์รีเพลย์ทุกรายการในไดเรกทอรีรีเพลย์ใหม่และเขียนข้อมูลที่จัดเก็บไว้ใหม่ รายการที่บันทึกด้วยแมปปิ้งข้อมูลรีเพลย์ที่ไม่ตรงกับบิลด์เกมจะคงไว้ตามเดิม ยกเว้น Personal Rating และโหมดเกมซึ่งจะคำนวณใหม่จากค่าคาดหวังปัจจุบันสำหรับรีเพลย์ทุกรายการ อาจใช้เวลาสักครู่
 ui-dialogs-file_dialog_failed = ไม่สามารถเปิดหน้าต่างเลือกไฟล์ได้: { $reason }
 
 # -- ป้ายกำกับ --
@@ -384,7 +381,6 @@ ui-replay-open_manually = เปิดไฟล์รีเพลย์ด้ว
 ui-replay-open_directory = เปิดไดเรกทอรีรีเพลย์...
 ui-replay-search_these_replays = ค้นหาในรีเพลย์เหล่านี้
 ui-replay-import_constants = นำเข้าไฟล์ constants.json...
-ui-replay-refresh_persisted_data = รีเฟรชข้อมูลรีเพลย์ที่จัดเก็บไว้...
 ui-replay-contributing = กำลังส่งรีเพลย์ { $done } จาก { $total } รายการ
 ui-replay-contributed = ส่งรีเพลย์แล้ว { $sent } จาก { $total } รายการ
 ui-replay-contribute_nothing_shared = เลือกสิ่งที่จะแชร์ในการตั้งค่าก่อน

@@ -63,7 +63,6 @@ ui-buttons-clear = 清除
 ui-buttons-select_all = 全選
 ui-buttons-download = 下載
 ui-buttons-retry = 重試
-ui-buttons-refresh_persisted_data_confirm = 重新整理
 
 # -- 選單項目 --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = 下載遊戲資料
 ui-windows-error = 錯誤
 ui-windows-software_encode = 沒有 GPU 影片編碼器
 ui-windows-about = 關於
-ui-windows-refresh_persisted_data = 重新整理已儲存的回放資料
 ui-windows-tactics_board = 戰術板
 ui-windows-minimize = 最小化
 ui-windows-maximize = 最大化
@@ -116,7 +114,6 @@ ui-dialogs-download_plan_pending = 正在確認需要取得哪些內容...
 ui-dialogs-download_objects_to_fetch = 已勾選組建需要取得的物件數：{ $count }
 ui-dialogs-download_plan_failed = 無法確認需要取得哪些內容
 ui-dialogs-download_plan_no_cache_dir = 尚未設定遊戲資料快取目錄。請先在設定中選擇一個，然後再試一次。
-ui-dialogs-refresh_persisted_data_message = 重新解析回放目錄中的每個回放並重寫其儲存的資料。使用與其遊戲組建不匹配的回放資料對應記錄的條目將保持不變，但所有回放的個人評分和遊戲模式都會按當前的期望值重新計算。這可能需要一些時間。
 ui-dialogs-file_dialog_failed = 無法開啟檔案對話方塊：{ $reason }
 
 # -- 標籤 --
@@ -384,7 +381,6 @@ ui-replay-open_manually = 手動開啟回放檔案...
 ui-replay-open_directory = 開啟回放目錄...
 ui-replay-search_these_replays = 搜尋這些回放
 ui-replay-import_constants = 匯入 constants.json 檔案...
-ui-replay-refresh_persisted_data = 重新整理已儲存的回放資料...
 ui-replay-contributing = 正在提交第 { $done } 個回放，共 { $total } 個
 ui-replay-contributed = 已提交 { $sent } / { $total } 個回放
 ui-replay-contribute_nothing_shared = 請先在設定中選擇要共享的內容

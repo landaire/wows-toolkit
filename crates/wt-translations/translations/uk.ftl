@@ -57,7 +57,6 @@ ui-buttons-clear = Очистити
 ui-buttons-select_all = Вибрати все
 ui-buttons-download = Завантажити
 ui-buttons-retry = Повторити
-ui-buttons-refresh_persisted_data_confirm = Оновити
 
 ## ui.menu
 ui-menu-file = Файл
@@ -75,7 +74,6 @@ ui-windows-download_game_data = Завантаження даних гри
 ui-windows-error = Помилка
 ui-windows-software_encode = Немає GPU-кодувальника відео
 ui-windows-about = Про програму
-ui-windows-refresh_persisted_data = Оновлення збережених даних реплеїв
 ui-windows-tactics_board = Тактична дошка
 ui-windows-minimize = Згорнути
 ui-windows-maximize = Розгорнути
@@ -109,7 +107,6 @@ ui-dialogs-download_plan_pending = Визначення, що потрібно �
 ui-dialogs-download_objects_to_fetch = Об'єктів до завантаження для позначених збірок: { $count }
 ui-dialogs-download_plan_failed = Не вдалося визначити, що потрібно завантажити
 ui-dialogs-download_plan_no_cache_dir = Каталог кешу даних гри не задано. Оберіть його в налаштуваннях і спробуйте знову.
-ui-dialogs-refresh_persisted_data_message = Повторно розібрати кожен реплей у каталозі реплеїв і перезаписати його збережені дані. Записи, створені з картою даних реплеїв, що не відповідає їхній версії гри, залишаються без змін, але персональний рейтинг і режим гри перераховуються за поточними очікуваними значеннями для кожного реплею. Це може тривати певний час.
 ui-dialogs-file_dialog_failed = Не вдалося відкрити діалог вибору файлу: { $reason }
 
 ## ui.labels
@@ -398,7 +395,6 @@ ui-replay-open_manually = Відкрити файл реплею вручну...
 ui-replay-open_directory = Відкрити каталог реплеїв...
 ui-replay-search_these_replays = Шукати в цих реплеях
 ui-replay-import_constants = Імпортувати файл constants.json...
-ui-replay-refresh_persisted_data = Оновити збережені дані реплеїв...
 ui-replay-contributing = Надсилання { $done } з { $total ->
     [one] { $total } реплею
     [few] { $total } реплеїв

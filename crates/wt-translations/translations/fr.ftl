@@ -63,7 +63,6 @@ ui-buttons-clear = Effacer
 ui-buttons-select_all = Tout sélectionner
 ui-buttons-download = Télécharger
 ui-buttons-retry = Réessayer
-ui-buttons-refresh_persisted_data_confirm = Actualiser
 
 # -- Éléments de menu --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = Télécharger les données de jeu
 ui-windows-error = Erreur
 ui-windows-software_encode = Aucun encodeur vidéo GPU
 ui-windows-about = À propos
-ui-windows-refresh_persisted_data = Actualiser les données de replay enregistrées
 ui-windows-tactics_board = Tableau tactique
 ui-windows-minimize = Réduire
 ui-windows-maximize = Agrandir
@@ -119,7 +117,6 @@ ui-dialogs-download_plan_pending = Détermination des éléments à récupérer.
 ui-dialogs-download_objects_to_fetch = Objets à récupérer pour les builds cochés : { $count }
 ui-dialogs-download_plan_failed = Impossible de déterminer les éléments à récupérer
 ui-dialogs-download_plan_no_cache_dir = Aucun répertoire de cache des données de jeu n'est défini. Choisissez-en un dans les Paramètres, puis réessayez.
-ui-dialogs-refresh_persisted_data_message = Analyse à nouveau chaque replay de votre répertoire de replays et réécrit ses données enregistrées. Les entrées enregistrées avec une correspondance de données de replay qui ne correspond pas à leur version du jeu sont laissées telles quelles, sauf le Personal Rating et le mode de jeu, recalculés pour chaque replay à partir des valeurs attendues actuelles. Cela peut prendre un certain temps.
 ui-dialogs-file_dialog_failed = Impossible d'ouvrir la boîte de dialogue de fichiers : { $reason }
 
 # -- Libellés --
@@ -408,7 +405,6 @@ ui-replay-open_manually = Ouvrir un fichier replay manuellement...
 ui-replay-open_directory = Ouvrir un répertoire de replays...
 ui-replay-search_these_replays = Rechercher dans ces replays
 ui-replay-import_constants = Importer un fichier constants.json...
-ui-replay-refresh_persisted_data = Actualiser les données de replay enregistrées...
 ui-replay-contributing = Contribution de { $done } sur { $total ->
     [one] { $total } replay
    *[other] { $total } replays

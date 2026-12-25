@@ -62,7 +62,6 @@ ui-buttons-reset = 초기화
 ui-buttons-select_all = 모두 선택
 ui-buttons-download = 다운로드
 ui-buttons-retry = 다시 시도
-ui-buttons-refresh_persisted_data_confirm = 새로 고침
 ui-buttons-clear = 지우기
 
 # -- 메뉴 항목 --
@@ -85,7 +84,6 @@ ui-windows-download_game_data = 게임 데이터 다운로드
 ui-windows-error = 오류
 ui-windows-software_encode = GPU 비디오 인코더 없음
 ui-windows-about = 정보
-ui-windows-refresh_persisted_data = 저장된 리플레이 데이터 새로 고침
 ui-windows-tactics_board = 전술 보드
 ui-windows-minimize = 최소화
 ui-windows-maximize = 최대화
@@ -116,7 +114,6 @@ ui-dialogs-download_plan_pending = 가져와야 할 항목을 확인하는 중..
 ui-dialogs-download_objects_to_fetch = 선택한 빌드에서 가져올 오브젝트: { $count }
 ui-dialogs-download_plan_failed = 가져와야 할 항목을 확인하지 못했습니다
 ui-dialogs-download_plan_no_cache_dir = 게임 데이터 캐시 디렉토리가 설정되지 않았습니다. 설정에서 지정한 후 다시 시도하세요.
-ui-dialogs-refresh_persisted_data_message = 리플레이 디렉토리의 모든 리플레이를 다시 분석하고 저장된 데이터를 다시 씁니다. 게임 빌드와 일치하지 않는 리플레이 데이터 매핑으로 기록된 항목은 그대로 두지만, 개인 평점과 게임 모드는 모든 리플레이에 대해 현재 기댓값으로 다시 계산합니다. 시간이 걸릴 수 있습니다.
 ui-dialogs-file_dialog_failed = 파일 대화 상자를 열 수 없습니다: { $reason }
 
 # -- 레이블 --
@@ -384,7 +381,6 @@ ui-replay-open_manually = 리플레이 파일 수동 열기...
 ui-replay-open_directory = 리플레이 디렉토리 열기...
 ui-replay-search_these_replays = 이 리플레이 검색
 ui-replay-import_constants = constants.json 파일 가져오기...
-ui-replay-refresh_persisted_data = 저장된 리플레이 데이터 새로 고침...
 ui-replay-contributing = 리플레이 { $total }개 중 { $done }개 기여 중
 ui-replay-contributed = 리플레이 { $total }개 중 { $sent }개 기여 완료
 ui-replay-contribute_nothing_shared = 먼저 설정에서 공유할 항목을 선택하세요

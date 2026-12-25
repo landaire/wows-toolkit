@@ -57,7 +57,6 @@ ui-buttons-clear = Vymazat
 ui-buttons-select_all = Vybrat vše
 ui-buttons-download = Stáhnout
 ui-buttons-retry = Zkusit znovu
-ui-buttons-refresh_persisted_data_confirm = Obnovit
 
 ## ui.menu
 ui-menu-file = Soubor
@@ -75,7 +74,6 @@ ui-windows-download_game_data = Stáhnout herní data
 ui-windows-error = Chyba
 ui-windows-software_encode = Žádný GPU kodér videa
 ui-windows-about = O aplikaci
-ui-windows-refresh_persisted_data = Obnovit uložená data záznamů
 ui-windows-tactics_board = Taktická tabule
 ui-windows-minimize = Minimalizovat
 ui-windows-maximize = Maximalizovat
@@ -108,7 +106,6 @@ ui-dialogs-download_plan_pending = Zjišťuje se, co je potřeba stáhnout...
 ui-dialogs-download_objects_to_fetch = Objekty ke stažení pro zaškrtnuté buildy: { $count }
 ui-dialogs-download_plan_failed = Nepodařilo se zjistit, co je potřeba stáhnout
 ui-dialogs-download_plan_no_cache_dir = Není nastaven adresář mezipaměti herních dat. Vyberte jej v Nastavení a zkuste to znovu.
-ui-dialogs-refresh_persisted_data_message = Znovu zpracuje každý záznam v adresáři záznamů a přepíše jeho uložená data. Položky zaznamenané s mapováním dat záznamu, které neodpovídá jejich buildu hry, zůstanou beze změny, avšak osobní hodnocení (PR) a herní režim se u všech záznamů přepočítají podle dnešních očekávaných hodnot. Může to chvíli trvat.
 ui-dialogs-file_dialog_failed = Dialog pro výběr souboru nelze otevřít: { $reason }
 
 ## ui.labels
@@ -390,7 +387,6 @@ ui-replay-open_manually = Ručně otevřít soubor záznamu...
 ui-replay-open_directory = Otevřít adresář záznamů...
 ui-replay-search_these_replays = Prohledat tyto záznamy
 ui-replay-import_constants = Importovat soubor constants.json...
-ui-replay-refresh_persisted_data = Obnovit uložená data záznamů...
 ui-replay-contributing = Odesílání příspěvku: { $done } z { $total ->
     [one] { $total } záznamu
     [few] { $total } záznamů

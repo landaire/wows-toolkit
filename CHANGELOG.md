@@ -252,6 +252,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window
+- *(toolkit)* Remove the Refresh Persisted Replay Data command, which did what Force Re-index Replays: All and the Settings rebuild do
 
 ### Performance
 

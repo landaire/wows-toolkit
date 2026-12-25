@@ -56,7 +56,6 @@ ui-buttons-reset = Redefinir
 ui-buttons-select_all = Selecionar tudo
 ui-buttons-download = Baixar
 ui-buttons-retry = Tentar novamente
-ui-buttons-refresh_persisted_data_confirm = Atualizar
 ui-buttons-clear = Limpar
 
 ## ui.menu
@@ -75,7 +74,6 @@ ui-windows-download_game_data = Baixar dados do jogo
 ui-windows-error = Erro
 ui-windows-software_encode = Sem codificador de vídeo por GPU
 ui-windows-about = Sobre
-ui-windows-refresh_persisted_data = Atualizar dados persistidos dos replays
 ui-windows-tactics_board = Quadro tático
 ui-windows-minimize = Minimizar
 ui-windows-maximize = Maximizar
@@ -107,7 +105,6 @@ ui-dialogs-download_plan_pending = Calculando o que precisa ser baixado...
 ui-dialogs-download_objects_to_fetch = Objetos a baixar para as builds marcadas: { $count }
 ui-dialogs-download_plan_failed = Não foi possível calcular o que precisa ser baixado
 ui-dialogs-download_plan_no_cache_dir = Nenhum diretório de cache de dados do jogo foi definido. Escolha um nas Configurações e tente novamente.
-ui-dialogs-refresh_persisted_data_message = Reanalisa todos os replays do seu diretório de replays e regrava os dados armazenados. Entradas gravadas com um mapeamento de dados de replay que não corresponde à build do jogo são mantidas como estão, exceto que o Rating pessoal e o modo de jogo são recalculados a partir dos valores esperados atuais para todos os replays. Isso pode demorar.
 ui-dialogs-file_dialog_failed = Não foi possível abrir a caixa de diálogo de arquivos: { $reason }
 
 ## ui.labels
@@ -382,7 +379,6 @@ ui-replay-open_manually = Abrir arquivo de replay manualmente...
 ui-replay-open_directory = Abrir diretório de replays...
 ui-replay-search_these_replays = Pesquisar estes replays
 ui-replay-import_constants = Importar arquivo constants.json...
-ui-replay-refresh_persisted_data = Atualizar dados persistidos dos replays...
 ui-replay-contributing = Contribuindo { $done } de { $total ->
     [one] { $total } replay
    *[other] { $total } replays

@@ -57,7 +57,6 @@ ui-buttons-reset = Sıfırla
 ui-buttons-select_all = Tümünü Seç
 ui-buttons-download = İndir
 ui-buttons-retry = Yeniden Dene
-ui-buttons-refresh_persisted_data_confirm = Yenile
 
 ## ui.menu
 ui-menu-file = Dosya
@@ -75,7 +74,6 @@ ui-windows-download_game_data = Oyun Verilerini İndir
 ui-windows-error = Hata
 ui-windows-software_encode = GPU Video Kodlayıcı Yok
 ui-windows-about = Hakkında
-ui-windows-refresh_persisted_data = Kayıtlı Tekrar Verilerini Yenile
 ui-windows-tactics_board = Taktik Tahtası
 ui-windows-minimize = Simge Durumuna Küçült
 ui-windows-maximize = Ekranı Kapla
@@ -104,7 +102,6 @@ ui-dialogs-download_plan_pending = Nelerin indirilmesi gerektiği belirleniyor..
 ui-dialogs-download_objects_to_fetch = İşaretli buildler için indirilecek nesne sayısı: { $count }
 ui-dialogs-download_plan_failed = Nelerin indirilmesi gerektiği belirlenemedi
 ui-dialogs-download_plan_no_cache_dir = Oyun verisi önbellek dizini ayarlanmamış. Ayarlar'dan bir dizin seçip tekrar deneyin.
-ui-dialogs-refresh_persisted_data_message = Tekrar dizininizdeki her tekrarı yeniden ayrıştırır ve kayıtlı verilerini yeniden yazar. Oyun sürümüyle eşleşmeyen bir tekrar veri eşlemesiyle kaydedilen girdiler olduğu gibi bırakılır; ancak Kişisel Derecelendirme (PR) ve oyun modu her tekrar için bugünkü beklenen değerlerle yeniden hesaplanır. Bu biraz zaman alabilir.
 ui-dialogs-file_dialog_failed = Dosya penceresi açılamadı: { $reason }
 
 ## ui.labels
@@ -358,7 +355,6 @@ ui-replay-open_manually = Tekrar Dosyasını El İle Aç...
 ui-replay-open_directory = Tekrar Dizinini Aç...
 ui-replay-search_these_replays = Bu tekrarlarda ara
 ui-replay-import_constants = constants.json Dosyasını İçe Aktar...
-ui-replay-refresh_persisted_data = Kayıtlı Tekrar Verilerini Yenile...
 ui-replay-contributing = Katkı yapılıyor: { $done } / { $total } tekrar
 ui-replay-contributed = { $sent } / { $total } tekrar ile katkı yapıldı
 ui-replay-contribute_nothing_shared = Önce Ayarlar'da neyin paylaşılacağını seçin

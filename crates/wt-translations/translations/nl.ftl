@@ -63,7 +63,6 @@ ui-buttons-clear = Wissen
 ui-buttons-select_all = Alles selecteren
 ui-buttons-download = Downloaden
 ui-buttons-retry = Opnieuw proberen
-ui-buttons-refresh_persisted_data_confirm = Vernieuwen
 
 # -- Menu-items --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = Spelgegevens downloaden
 ui-windows-error = Fout
 ui-windows-software_encode = Geen GPU-video-encoder
 ui-windows-about = Over
-ui-windows-refresh_persisted_data = Opgeslagen replaygegevens vernieuwen
 ui-windows-tactics_board = Tactiekbord
 ui-windows-minimize = Minimaliseren
 ui-windows-maximize = Maximaliseren
@@ -119,7 +117,6 @@ ui-dialogs-download_plan_pending = Bepalen wat er opgehaald moet worden...
 ui-dialogs-download_objects_to_fetch = Op te halen objecten voor de aangevinkte builds: { $count }
 ui-dialogs-download_plan_failed = Kan niet bepalen wat er opgehaald moet worden
 ui-dialogs-download_plan_no_cache_dir = Er is geen cachemap voor spelgegevens ingesteld. Kies er een in Instellingen en probeer het opnieuw.
-ui-dialogs-refresh_persisted_data_message = Elke replay in uw replaymap opnieuw parsen en de opgeslagen gegevens herschrijven. Vermeldingen die zijn vastgelegd met een replaydatamapping die niet overeenkomt met hun spelbuild blijven ongewijzigd, behalve dat persoonlijke beoordeling en spelmodus voor elke replay opnieuw worden berekend op basis van de huidige verwachte waarden. Dit kan even duren.
 ui-dialogs-file_dialog_failed = Het bestandsvenster kon niet worden geopend: { $reason }
 
 # -- Labels --
@@ -408,7 +405,6 @@ ui-replay-open_manually = Replaybestand handmatig openen...
 ui-replay-open_directory = Replaymap openen...
 ui-replay-search_these_replays = Deze replays doorzoeken
 ui-replay-import_constants = constants.json-bestand importeren...
-ui-replay-refresh_persisted_data = Opgeslagen replaygegevens vernieuwen...
 ui-replay-contributing = { $done } van { $total ->
     [one] { $total } replay
    *[other] { $total } replays

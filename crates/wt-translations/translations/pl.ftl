@@ -57,7 +57,6 @@ ui-buttons-clear = Wyczyść
 ui-buttons-select_all = Zaznacz wszystko
 ui-buttons-download = Pobierz
 ui-buttons-retry = Ponów
-ui-buttons-refresh_persisted_data_confirm = Odśwież
 
 ## ui.menu
 ui-menu-file = Plik
@@ -75,7 +74,6 @@ ui-windows-download_game_data = Pobierz dane gry
 ui-windows-error = Błąd
 ui-windows-software_encode = Brak kodera wideo GPU
 ui-windows-about = O programie
-ui-windows-refresh_persisted_data = Odśwież zapisane dane powtórek
 ui-windows-tactics_board = Tablica taktyczna
 ui-windows-minimize = Minimalizuj
 ui-windows-maximize = Maksymalizuj
@@ -109,7 +107,6 @@ ui-dialogs-download_plan_pending = Ustalanie, co należy pobrać...
 ui-dialogs-download_objects_to_fetch = Obiekty do pobrania dla zaznaczonych buildów: { $count }
 ui-dialogs-download_plan_failed = Nie udało się ustalić, co należy pobrać
 ui-dialogs-download_plan_no_cache_dir = Nie ustawiono katalogu pamięci podręcznej danych gry. Wybierz go w Ustawieniach i spróbuj ponownie.
-ui-dialogs-refresh_persisted_data_message = Ponownie przetwórz każdą powtórkę w katalogu powtórek i zapisz od nowa jej dane. Wpisy zapisane z mapowaniem danych powtórek niezgodnym z ich buildem gry pozostają bez zmian, z wyjątkiem osobistego ratingu i trybu gry, które są przeliczane dla każdej powtórki według bieżących wartości oczekiwanych. Może to potrwać.
 ui-dialogs-file_dialog_failed = Nie można otworzyć okna wyboru pliku: { $reason }
 
 ## ui.labels
@@ -388,7 +385,6 @@ ui-replay-open_manually = Ręcznie otwórz plik powtórki...
 ui-replay-open_directory = Otwórz katalog powtórek...
 ui-replay-search_these_replays = Przeszukaj te powtórki
 ui-replay-import_constants = Importuj plik constants.json...
-ui-replay-refresh_persisted_data = Odśwież zapisane dane powtórek...
 ui-replay-contributing = Wysyłanie { $done } z { $total ->
     [one] { $total } powtórki
     [few] { $total } powtórek

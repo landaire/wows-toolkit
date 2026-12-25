@@ -66,8 +66,6 @@ pub enum RootCommand {
     IndexAllReplays,
     /// Reads every listed replay again and rewrites its index entry, once confirmed.
     ReindexAll,
-    /// Reads every replay again and rewrites what the index holds, once confirmed.
-    RefreshPersistedData,
     /// Takes a result mapping the reader points at as the loaded build's.
     ImportConstants,
     /// Contributes every listed battle not sent yet, as the data-sharing setting asks.
@@ -107,7 +105,6 @@ impl RootCommand {
             Self::OpenReplayFile => "ui-replay-open_manually",
             Self::IndexAllReplays => "ui-settings-replay-index_all_replays",
             Self::ReindexAll => "ui-reindex-palette_all",
-            Self::RefreshPersistedData => "ui-replay-refresh_persisted_data",
             Self::Launcher(command) => command.label_key(),
             Self::ImportConstants => "ui-replay-import_constants",
             Self::SendAllReplays => "ui-palette-send_all_replays",
@@ -222,7 +219,6 @@ impl RootItem {
             Self::Command(RootCommand::IndexAllReplays) => 42,
             Self::Mode(PaletteMode::ReindexVersions) => 43,
             Self::Command(RootCommand::ReindexAll) => 44,
-            Self::Command(RootCommand::RefreshPersistedData) => 45,
             Self::Command(RootCommand::ImportConstants) => 46,
             Self::Command(RootCommand::SendAllReplays) => 47,
             Self::Command(RootCommand::SendAllReplaysAgain) => 48,
@@ -281,7 +277,6 @@ fn command_name(command: RootCommand) -> &'static str {
         RootCommand::OpenReplayFile => "open-replay-file",
         RootCommand::IndexAllReplays => "index-all-replays",
         RootCommand::ReindexAll => "reindex-all",
-        RootCommand::RefreshPersistedData => "refresh-persisted-data",
         RootCommand::ImportConstants => "import-constants",
         RootCommand::SendAllReplays => "send-all-replays",
         RootCommand::SendAllReplaysAgain => "send-all-replays-again",

@@ -63,7 +63,6 @@ ui-buttons-select_all = 全选
 ui-buttons-download = 下载
 ui-buttons-retry = 重试
 ui-buttons-clear = 清除
-ui-buttons-refresh_persisted_data_confirm = 刷新
 
 # -- 菜单项 --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = 下载游戏数据
 ui-windows-error = 错误
 ui-windows-software_encode = 没有 GPU 视频编码器
 ui-windows-about = 关于
-ui-windows-refresh_persisted_data = 刷新已保存的回放数据
 ui-windows-tactics_board = 战术板
 ui-windows-minimize = 最小化
 ui-windows-maximize = 最大化
@@ -116,7 +114,6 @@ ui-dialogs-download_plan_pending = 正在确定需要获取的内容...
 ui-dialogs-download_objects_to_fetch = 已勾选构建需要获取的对象数：{ $count }
 ui-dialogs-download_plan_failed = 无法确定需要获取的内容
 ui-dialogs-download_plan_no_cache_dir = 未设置游戏数据缓存目录。请在设置中选择一个，然后重试。
-ui-dialogs-refresh_persisted_data_message = 重新解析回放目录中的每个回放并重写其保存的数据。使用与其游戏构建不匹配的回放数据映射记录的条目将保持不变，但所有回放的个人评分和游戏模式都会按当前的期望值重新计算。这可能需要一些时间。
 ui-dialogs-file_dialog_failed = 无法打开文件对话框：{ $reason }
 
 # -- 标签 --
@@ -384,7 +381,6 @@ ui-replay-open_manually = 手动打开回放文件...
 ui-replay-open_directory = 打开回放目录...
 ui-replay-search_these_replays = 搜索这些回放
 ui-replay-import_constants = 导入 constants.json 文件...
-ui-replay-refresh_persisted_data = 刷新已保存的回放数据...
 ui-replay-contributing = 正在提交回放 { $done } / { $total }
 ui-replay-contributed = 已提交 { $sent } / { $total } 个回放
 ui-replay-contribute_nothing_shared = 请先在设置中选择要共享的内容

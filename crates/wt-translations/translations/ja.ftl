@@ -63,7 +63,6 @@ ui-buttons-reset = リセット
 ui-buttons-select_all = 全て選択
 ui-buttons-download = ダウンロード
 ui-buttons-retry = 再試行
-ui-buttons-refresh_persisted_data_confirm = 更新
 
 # -- メニュー項目 --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = ゲームデータのダウンロード
 ui-windows-error = エラー
 ui-windows-software_encode = GPU ビデオエンコーダーなし
 ui-windows-about = 情報
-ui-windows-refresh_persisted_data = 保存済みリプレイデータを更新
 ui-windows-tactics_board = 作戦ボード
 ui-windows-minimize = 最小化
 ui-windows-maximize = 最大化
@@ -116,7 +114,6 @@ ui-dialogs-download_plan_pending = 取得が必要なものを確認中...
 ui-dialogs-download_objects_to_fetch = チェックしたビルドで取得するオブジェクト数: { $count }
 ui-dialogs-download_plan_failed = 取得が必要なものを判別できませんでした
 ui-dialogs-download_plan_no_cache_dir = ゲームデータのキャッシュディレクトリが設定されていません。設定で選択してから再試行してください。
-ui-dialogs-refresh_persisted_data_message = リプレイディレクトリ内の全リプレイを再解析し、保存データを書き直します。ゲームビルドと一致しないリプレイデータマッピングで記録されたエントリはそのまま残りますが、Personal Rating とゲームモードは全リプレイについて現在の期待値から再計算されます。時間がかかる場合があります。
 ui-dialogs-file_dialog_failed = ファイルダイアログを開けませんでした: { $reason }
 
 # -- ラベル --
@@ -384,7 +381,6 @@ ui-replay-open_manually = リプレイファイルを手動で開く...
 ui-replay-open_directory = リプレイディレクトリを開く...
 ui-replay-search_these_replays = これらのリプレイを検索
 ui-replay-import_constants = constants.json ファイルをインポート...
-ui-replay-refresh_persisted_data = 保存済みリプレイデータを更新...
 ui-replay-contributing = { $total } 件中 { $done } 件のリプレイを提供中
 ui-replay-contributed = { $total } 件中 { $sent } 件のリプレイを提供しました
 ui-replay-contribute_nothing_shared = 先に設定で共有する内容を選択してください

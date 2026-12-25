@@ -63,7 +63,6 @@ ui-buttons-clear = Clear
 ui-buttons-select_all = Select All
 ui-buttons-download = Download
 ui-buttons-retry = Retry
-ui-buttons-refresh_persisted_data_confirm = Refresh
 
 # -- Menu items --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = Download Game Data
 ui-windows-error = Error
 ui-windows-software_encode = No GPU Video Encoder
 ui-windows-about = About
-ui-windows-refresh_persisted_data = Refresh Persisted Replay Data
 ui-windows-tactics_board = Tactics Board
 ui-windows-minimize = Minimize
 ui-windows-maximize = Maximize
@@ -119,7 +117,6 @@ ui-dialogs-download_plan_pending = Working out what needs fetching...
 ui-dialogs-download_objects_to_fetch = Objects to fetch for the ticked builds: { $count }
 ui-dialogs-download_plan_failed = Could not work out what needs fetching
 ui-dialogs-download_plan_no_cache_dir = No game data cache directory is set. Choose one in Settings, then try again.
-ui-dialogs-refresh_persisted_data_message = Re-parse every replay in your replays directory and rewrite its stored data. Entries recorded with a replay data mapping that does not match their game build are left as they are, except that Personal Rating and game mode are recomputed from today's expected values for every replay. This can take a while.
 ui-dialogs-file_dialog_failed = The file dialog could not be opened: { $reason }
 
 # -- Labels --
@@ -594,7 +591,6 @@ ui-replay-open_manually = Manually Open Replay File...
 ui-replay-open_directory = Open Replay Directory...
 ui-replay-search_these_replays = Search these replays
 ui-replay-import_constants = Import constants.json File...
-ui-replay-refresh_persisted_data = Refresh Persisted Replay Data...
 ui-replay-contributing = Contributing { $done } of { $total ->
     [one] { $total } replay
    *[other] { $total } replays

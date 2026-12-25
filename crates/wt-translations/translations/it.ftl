@@ -62,7 +62,6 @@ ui-buttons-reset = Reimposta
 ui-buttons-select_all = Seleziona tutto
 ui-buttons-download = Scarica
 ui-buttons-retry = Riprova
-ui-buttons-refresh_persisted_data_confirm = Aggiorna
 ui-buttons-clear = Cancella
 
 # -- Voci di menu --
@@ -85,7 +84,6 @@ ui-windows-download_game_data = Scarica dati di gioco
 ui-windows-error = Errore
 ui-windows-software_encode = Nessun encoder video GPU
 ui-windows-about = Informazioni
-ui-windows-refresh_persisted_data = Aggiorna dati replay salvati
 ui-windows-tactics_board = Tavola tattica
 ui-windows-minimize = Riduci a icona
 ui-windows-maximize = Ingrandisci
@@ -119,7 +117,6 @@ ui-dialogs-download_plan_pending = Calcolo di cosa serve scaricare...
 ui-dialogs-download_objects_to_fetch = Oggetti da scaricare per le build selezionate: { $count }
 ui-dialogs-download_plan_failed = Impossibile determinare cosa serve scaricare
 ui-dialogs-download_plan_no_cache_dir = Nessuna cartella di cache dei dati di gioco impostata. Scegline una nelle Impostazioni, poi riprova.
-ui-dialogs-refresh_persisted_data_message = Rianalizza ogni replay nella cartella dei replay e riscrive i dati salvati. Le voci registrate con una mappatura dati replay che non corrisponde alla loro build di gioco restano invariate, tranne che Personal Rating e modalità di gioco vengono ricalcolati per ogni replay in base ai valori attesi attuali. L'operazione può richiedere un po' di tempo.
 ui-dialogs-file_dialog_failed = Impossibile aprire la finestra di selezione file: { $reason }
 
 # -- Etichette --
@@ -408,7 +405,6 @@ ui-replay-open_manually = Apri file replay manualmente...
 ui-replay-open_directory = Apri cartella replay...
 ui-replay-search_these_replays = Cerca in questi replay
 ui-replay-import_constants = Importa file constants.json...
-ui-replay-refresh_persisted_data = Aggiorna dati replay salvati...
 ui-replay-contributing = Contributo di { $done } replay su { $total }
 ui-replay-contributed = { $sent ->
     [one] Inviato { $sent } replay su { $total }

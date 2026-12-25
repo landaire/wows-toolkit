@@ -63,7 +63,6 @@ ui-buttons-clear = Leeren
 ui-buttons-select_all = Alle auswählen
 ui-buttons-download = Herunterladen
 ui-buttons-retry = Erneut versuchen
-ui-buttons-refresh_persisted_data_confirm = Aktualisieren
 
 # -- Menüpunkte --
 
@@ -85,7 +84,6 @@ ui-windows-download_game_data = Spieldaten herunterladen
 ui-windows-error = Fehler
 ui-windows-software_encode = Kein GPU-Videoencoder
 ui-windows-about = Über
-ui-windows-refresh_persisted_data = Gespeicherte Replay-Daten aktualisieren
 ui-windows-tactics_board = Taktiktafel
 ui-windows-minimize = Minimieren
 ui-windows-maximize = Maximieren
@@ -119,7 +117,6 @@ ui-dialogs-download_plan_pending = Ermittle, was heruntergeladen werden muss...
 ui-dialogs-download_objects_to_fetch = Herunterzuladende Objekte für die markierten Builds: { $count }
 ui-dialogs-download_plan_failed = Konnte nicht ermitteln, was heruntergeladen werden muss
 ui-dialogs-download_plan_no_cache_dir = Es ist kein Cache-Verzeichnis für Spieldaten festgelegt. Wählen Sie eines in den Einstellungen und versuchen Sie es erneut.
-ui-dialogs-refresh_persisted_data_message = Jedes Replay in Ihrem Replay-Verzeichnis erneut auswerten und seine gespeicherten Daten neu schreiben. Einträge, die mit einer Replay-Datenzuordnung erfasst wurden, die nicht zu ihrem Spiel-Build passt, bleiben unverändert, mit der Ausnahme, dass persönliche Bewertung und Spielmodus für jedes Replay anhand der heutigen Erwartungswerte neu berechnet werden. Dies kann eine Weile dauern.
 ui-dialogs-file_dialog_failed = Der Dateidialog konnte nicht geöffnet werden: { $reason }
 
 # -- Beschriftungen --
@@ -408,7 +405,6 @@ ui-replay-open_manually = Replay-Datei manuell öffnen...
 ui-replay-open_directory = Replay-Verzeichnis öffnen...
 ui-replay-search_these_replays = Diese Replays durchsuchen
 ui-replay-import_constants = constants.json-Datei importieren...
-ui-replay-refresh_persisted_data = Gespeicherte Replay-Daten aktualisieren...
 ui-replay-contributing = { $done } von { $total ->
     [one] { $total } Replay
    *[other] { $total } Replays

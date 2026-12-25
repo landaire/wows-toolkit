@@ -57,7 +57,6 @@ ui-buttons-clear = Borrar
 ui-buttons-select_all = Seleccionar todo
 ui-buttons-download = Descargar
 ui-buttons-retry = Reintentar
-ui-buttons-refresh_persisted_data_confirm = Actualizar
 
 ## ui.menu
 ui-menu-file = Archivo
@@ -75,7 +74,6 @@ ui-windows-download_game_data = Descargar datos del juego
 ui-windows-error = Error
 ui-windows-software_encode = Sin codificador de video por GPU
 ui-windows-about = Acerca de
-ui-windows-refresh_persisted_data = Actualizar datos guardados de repeticiones
 ui-windows-tactics_board = Pizarra táctica
 ui-windows-minimize = Minimizar
 ui-windows-maximize = Maximizar
@@ -107,7 +105,6 @@ ui-dialogs-download_plan_pending = Calculando qué hay que descargar...
 ui-dialogs-download_objects_to_fetch = Objetos a descargar para las builds marcadas: { $count }
 ui-dialogs-download_plan_failed = No se pudo determinar qué hay que descargar
 ui-dialogs-download_plan_no_cache_dir = No hay un directorio de caché de datos del juego configurado. Elige uno en Configuración e inténtalo de nuevo.
-ui-dialogs-refresh_persisted_data_message = Vuelve a analizar cada repetición de tu directorio de repeticiones y reescribe sus datos guardados. Las entradas registradas con un mapeo de datos de repetición que no coincide con su build del juego se dejan como están, salvo que el rating personal y el modo de juego se recalculan con los valores esperados actuales para cada repetición. Esto puede tardar un rato.
 ui-dialogs-file_dialog_failed = No se pudo abrir el diálogo de archivos: { $reason }
 
 ## ui.labels
@@ -382,7 +379,6 @@ ui-replay-open_manually = Abrir archivo de repetición manualmente...
 ui-replay-open_directory = Abrir directorio de repeticiones...
 ui-replay-search_these_replays = Buscar en estas repeticiones
 ui-replay-import_constants = Importar archivo constants.json...
-ui-replay-refresh_persisted_data = Actualizar datos guardados de repeticiones...
 ui-replay-contributing = Aportando { $done } de { $total ->
     [one] { $total } repetición
    *[other] { $total } repeticiones
