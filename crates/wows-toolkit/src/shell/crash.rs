@@ -6,6 +6,7 @@ use zgui::reactive::RwSignal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::prelude::GetValue;
 use zgui::reactive::prelude::WithValue;
+use zgui::task::spawn_detached;
 use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::NodeRef;
@@ -28,6 +29,7 @@ use zgui_ui::DialogHeaderProps;
 use zgui_ui::DialogTitleProps;
 
 use crate::desktop;
+use crate::long_job::short_job;
 use crate::shell::HostedDialogProps;
 use crate::shell::Shell;
 use crate::shell::dialogs::focus_when_bound;
@@ -205,23 +207,37 @@ pub fn copy_bug_report_info(shell: Shell) {
 
 /// Puts the newest log file on the clipboard, for a bug report.
 pub fn copy_latest_log(shell: Shell) {
-    let Some(path) = wows_toolkit_services::logging::newest_log() else {
-        let dir = wows_toolkit_services::logging::log_dir().display().to_string();
-        shell.toasts().warn(t!("ui-messages-log_not_found", dir = dir).into_owned());
-        return;
-    };
-
-    match std::fs::read_to_string(&path) {
-        Ok(contents) => {
-            let bytes = contents.len() / 1024;
-            let named = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            shell.copy_text(contents);
-            shell.toasts().ok(t!("ui-messages-log_copied", bytes = bytes, file = named).into_owned());
+    let reading = short_job(|| {
+        wows_toolkit_services::logging::newest_log().map(|path| {
+            let contents = std::fs::read_to_string(&path);
+            (path, contents)
+        })
+    });
+    // Detached: the palette that asked has closed before the file is read.
+    spawn_detached(async move {
+        let read = reading.await;
+        if shell.is_unmounted() {
+            return;
         }
-        Err(err) => {
-            shell.toasts().failed(t!("ui-messages-log_copy_failed", error = err).into_owned());
+        match read {
+            Ok(Some((path, Ok(contents)))) => {
+                let bytes = contents.len() / 1024;
+                let named = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                shell.copy_text(contents);
+                shell.toasts().ok(t!("ui-messages-log_copied", bytes = bytes, file = named).into_owned());
+            }
+            Ok(Some((_, Err(err)))) => {
+                shell.toasts().failed(t!("ui-messages-log_copy_failed", error = err).into_owned());
+            }
+            Ok(None) => {
+                let dir = wows_toolkit_services::logging::log_dir().display().to_string();
+                shell.toasts().warn(t!("ui-messages-log_not_found", dir = dir).into_owned());
+            }
+            Err(err) => {
+                shell.toasts().failed(t!("ui-messages-log_copy_failed", error = err.to_string()).into_owned());
+            }
         }
-    }
+    });
 }
 
 #[cfg(test)]
@@ -277,11 +293,16 @@ mod tests {
         assert!(wows_toolkit_services::logging::newest_log().is_none(), "the test binary's directory holds no log");
 
         copy_latest_log(shell());
-        settle(&mut window);
 
         let dir = wows_toolkit_services::logging::log_dir().display().to_string();
-        let toasts = window.texts_by_class("zui-toast").concat();
-        assert!(toasts.contains(wt_translations::t!("ui-messages-log_not_found", dir = dir).as_ref()), "{toasts}");
+        let said = wt_translations::t!("ui-messages-log_not_found", dir = dir).into_owned();
+        // The directory is read on another thread, which the window's own clock does not wait for.
+        let shown = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            settle(&mut window);
+            window.texts_by_class("zui-toast").concat().contains(&said)
+        });
+        assert!(shown, "{:?}", window.texts_by_class("zui-toast"));
     }
 
     #[test]
