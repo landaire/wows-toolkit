@@ -422,23 +422,6 @@ pub async fn raw_upload_anchor(pool: &SqlitePool, path: &str) -> Result<Option<j
     Ok(seconds.and_then(|seconds| jiff::Timestamp::from_second(seconds).ok()))
 }
 
-/// Delete sent replays not in the given set.
-pub async fn delete_stale_sent_replays(pool: &SqlitePool, current: &[String]) -> Result<(), sqlx::Error> {
-    // Build a comma-separated list of placeholders.
-    if current.is_empty() {
-        sqlx::query("DELETE FROM sent_replays").execute(pool).await?;
-        return Ok(());
-    }
-    // SQLite doesn't support array binds, so use a temp approach:
-    // delete where NOT IN (select from json_each).
-    let json_array = serde_json::to_string(current).unwrap_or_else(|_| "[]".to_string());
-    sqlx::query("DELETE FROM sent_replays WHERE replay_path NOT IN (SELECT value FROM json_each(?1))")
-        .bind(&json_array)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
 /// Upsert a chart configuration (JSON blob).
 pub async fn upsert_chart_config(pool: &SqlitePool, chart_id: i64, config_json: &str) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -455,20 +438,6 @@ pub async fn upsert_chart_config(pool: &SqlitePool, chart_id: i64, config_json: 
 /// Load all chart configs.
 pub async fn get_all_chart_configs(pool: &SqlitePool) -> Result<Vec<(i64, String)>, sqlx::Error> {
     sqlx::query_as("SELECT chart_id, config FROM chart_configs").fetch_all(pool).await
-}
-
-/// Delete chart configs not in the given set of IDs.
-pub async fn delete_stale_chart_configs(pool: &SqlitePool, current_ids: &[i64]) -> Result<(), sqlx::Error> {
-    if current_ids.is_empty() {
-        sqlx::query("DELETE FROM chart_configs").execute(pool).await?;
-        return Ok(());
-    }
-    let json_array = serde_json::to_string(current_ids).unwrap_or_else(|_| "[]".to_string());
-    sqlx::query("DELETE FROM chart_configs WHERE chart_id NOT IN (SELECT value FROM json_each(?1))")
-        .bind(&json_array)
-        .execute(pool)
-        .await?;
-    Ok(())
 }
 
 /// A row from the armor_viewer_defaults table.
@@ -590,45 +559,6 @@ pub async fn save_render_options(pool: &SqlitePool, json: &str) -> Result<(), sq
 pub async fn get_render_options(pool: &SqlitePool) -> Result<Option<String>, sqlx::Error> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM render_options WHERE id = 1").fetch_optional(pool).await?;
-    Ok(row.map(|(d,)| d))
-}
-
-/// Save a dock layout by name.
-pub async fn save_dock_layout(pool: &SqlitePool, name: &str, layout_json: &str) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO dock_layouts (name, layout) VALUES (?1, ?2) \
-         ON CONFLICT(name) DO UPDATE SET layout = ?2",
-    )
-    .bind(name)
-    .bind(layout_json)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-/// Load a dock layout by name.
-pub async fn get_dock_layout(pool: &SqlitePool, name: &str) -> Result<Option<String>, sqlx::Error> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT layout FROM dock_layouts WHERE name = ?1").bind(name).fetch_optional(pool).await?;
-    Ok(row.map(|(l,)| l))
-}
-
-/// Save mod manager state as JSON blob.
-pub async fn save_mod_manager(pool: &SqlitePool, json: &str) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO mod_manager (id, data) VALUES (1, ?1) \
-         ON CONFLICT(id) DO UPDATE SET data = ?1",
-    )
-    .bind(json)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-/// Load mod manager state JSON blob.
-pub async fn get_mod_manager(pool: &SqlitePool) -> Result<Option<String>, sqlx::Error> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT data FROM mod_manager WHERE id = 1").fetch_optional(pool).await?;
     Ok(row.map(|(d,)| d))
 }
 

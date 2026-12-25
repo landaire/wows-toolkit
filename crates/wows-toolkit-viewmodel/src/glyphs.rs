@@ -12,9 +12,6 @@ pub const CROSSHAIR_SIMPLE: &str = "\u{E1D8}";
 /// Precedes a kill count.
 pub const SWORD: &str = "\u{E5BA}";
 
-/// Marks a battle played in a division.
-pub const USERS_THREE: &str = "\u{E68E}";
-
 /// A sunk ship. The drawn rows do not carry it (the hover text says "sunk" in
 /// words instead); the tests hold that line.
 pub const SKULL: &str = "\u{E916}";

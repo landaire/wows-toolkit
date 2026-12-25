@@ -19,8 +19,12 @@ async fn clearing_settings_keeps_the_migration_flag_the_kept_keys_and_the_tracke
     queries::upsert_chart_config(&pool, 1, "{}").await.expect("a chart saves");
     sqlx::query("INSERT INTO armor_viewer_defaults (id) VALUES (1)").execute(&pool).await.expect("the row saves");
     queries::save_render_options(&pool, "{}").await.expect("the options save");
-    queries::save_dock_layout(&pool, "stats", "{}").await.expect("the layout saves");
-    queries::save_mod_manager(&pool, "{}").await.expect("the record saves");
+    // Rows only earlier versions wrote.
+    sqlx::query("INSERT INTO dock_layouts (name, layout) VALUES ('stats', '{}')")
+        .execute(&pool)
+        .await
+        .expect("the layout saves");
+    sqlx::query("INSERT INTO mod_manager (id, data) VALUES (1, '{}')").execute(&pool).await.expect("the record saves");
     queries::insert_sent_replay(&pool, "a.wowsreplay").await.expect("the replay is recorded");
 
     queries::clear_settings(&pool, &["legacy_blob"]).await.expect("the clear commits");

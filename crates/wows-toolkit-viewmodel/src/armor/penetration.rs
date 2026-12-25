@@ -43,11 +43,6 @@ impl ComparisonShipIndex {
     pub fn new(index: usize) -> Self {
         ComparisonShipIndex(index)
     }
-
-    /// Slot this ship draws from in a fixed-size identity palette.
-    pub fn palette_slot(self, palette_len: usize) -> usize {
-        self.0 % palette_len
-    }
 }
 
 /// A ship added to the comparison list.
