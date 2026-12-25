@@ -1395,7 +1395,6 @@ ui-unpacker-dump_parameters_tooltip = 导出此构建的 GameParams.data
 ui-unpacker-load_a_build = 请先加载一个构建
 ui-unpacker-parameters_written = 参数已写入
 ui-unpacker-save_parameters_title = 保存游戏参数
-ui-unpacker-writing = 正在写入...
 ui-unpacker-prototype_written = 原型已写入
 ui-unpacker-whole_tree = 完整树
 ui-unpacker-base_only = 仅基础参数

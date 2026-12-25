@@ -1375,7 +1375,6 @@ ui-unpacker-dump_parameters_tooltip = ส่งออก GameParams.data ขอ�
 ui-unpacker-load_a_build = โหลดบิลด์ก่อน
 ui-unpacker-parameters_written = เขียนพารามิเตอร์แล้ว
 ui-unpacker-save_parameters_title = บันทึกพารามิเตอร์เกม
-ui-unpacker-writing = กำลังเขียน...
 ui-unpacker-prototype_written = เขียนต้นแบบแล้ว
 ui-unpacker-whole_tree = ทั้งแผนผัง
 ui-unpacker-base_only = เฉพาะพารามิเตอร์พื้นฐาน

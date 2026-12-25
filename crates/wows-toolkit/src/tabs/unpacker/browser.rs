@@ -358,6 +358,8 @@ fn Listing(model: UnpackerModel, pane: Pane) -> impl IntoView {
         let Some(entry) = pane.rows.with_untracked(|rows| rows.row(key.0)) else { return };
         if entry.is_dir {
             pane.select_dir(entry.path.as_str().to_string());
+        } else if !is_viewable(&entry.label) && decodable_prototype(&entry.label).is_some() {
+            model.open_json_viewer(entry.path);
         } else {
             model.open_viewer(entry.path);
         }
@@ -432,8 +434,9 @@ fn file_row_content(model: UnpackerModel, pane: Pane, ix: usize, entry: ListingE
     let path = entry.path.clone();
     let queued = {
         let path = path.clone();
-        Signal::derive_local(move || Checked::from(model.queue.with(|queue| queue.entries().contains(&path))))
+        Signal::derive_local(move || Checked::from(model.queue.with(|queue| queue.contains(&path))))
     };
+
     let toggle = {
         let path = path.clone();
         move |checked: Checked| {

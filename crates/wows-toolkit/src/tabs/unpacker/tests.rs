@@ -496,6 +496,29 @@ fn double_clicking_a_file_opens_it_in_a_viewer() {
     assert!(tab.shown("unpacker-viewer-text"), "the XML opens as text");
 }
 
+#[test]
+fn double_clicking_cfg_opens_and_unviewable_file_toasts() {
+    let root: VfsPath = MemoryFS::new().into();
+    write(&root, "prefs.cfg", "key = 1\n");
+    write(&root, "tex.dds", "dds");
+    let mut tab = UnpackerWindow::with_vfs(options(), root);
+
+    // Files sort alphabetically: row 0 is prefs.cfg, row 1 is tex.dds. The viewer covers the
+    // listing, so the file it opens for comes last.
+    let dds_row = tab.window.by_test_id("unpacker-pkg-row-1").expect("tex.dds has a row");
+    tab.window.double_click(dds_row).expect("the row can be pressed");
+    settle_in_real_time(&mut tab.window);
+    assert!(
+        tab.window.texts_by_class("lui-toasts").concat().contains("tex.dds"),
+        "an unviewable file reports why via toast"
+    );
+
+    let cfg_row = tab.window.by_test_id("unpacker-pkg-row-0").expect("prefs.cfg has a row");
+    tab.window.double_click(cfg_row).expect("the row can be pressed");
+    settle_in_real_time(&mut tab.window);
+    assert!(tab.shown("unpacker-viewer-text"), "prefs.cfg opens as text");
+}
+
 /// The shell with a file named `name` holding `body` open in a viewer.
 fn open_text(options: HeadlessOptions, name: &str, body: &str) -> UnpackerWindow {
     let root: VfsPath = MemoryFS::new().into();

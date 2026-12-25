@@ -198,15 +198,26 @@ pub enum FileKind {
     Opaque,
 }
 
-const IMAGE_FILE_TYPES: [&str; 3] = [".jpg", ".png", ".svg"];
-const PLAINTEXT_FILE_TYPES: [&str; 3] = [".xml", ".json", ".txt"];
-
 impl FileKind {
-    /// Case-sensitive suffix checks, including the dot.
+    /// Case-insensitive extension check; files with no extension are opaque.
     pub fn of(file_name: &str) -> Self {
-        if IMAGE_FILE_TYPES.iter().any(|ext| file_name.ends_with(ext)) {
+        let Some((_, ext)) = file_name.rsplit_once('.') else {
+            return Self::Opaque;
+        };
+        if ext.eq_ignore_ascii_case("jpg")
+            || ext.eq_ignore_ascii_case("jpeg")
+            || ext.eq_ignore_ascii_case("png")
+            || ext.eq_ignore_ascii_case("svg")
+        {
             Self::Image
-        } else if PLAINTEXT_FILE_TYPES.iter().any(|ext| file_name.ends_with(ext)) {
+        } else if ext.eq_ignore_ascii_case("xml")
+            || ext.eq_ignore_ascii_case("json")
+            || ext.eq_ignore_ascii_case("txt")
+            || ext.eq_ignore_ascii_case("cfg")
+            || ext.eq_ignore_ascii_case("log")
+            || ext.eq_ignore_ascii_case("csv")
+            || ext.eq_ignore_ascii_case("md")
+        {
             Self::Plaintext
         } else {
             Self::Opaque
@@ -653,9 +664,15 @@ mod tests {
     #[test]
     fn file_kind_follows_the_extension_lists() {
         assert_eq!(FileKind::of("ship.png"), FileKind::Image);
+        assert_eq!(FileKind::of("photo.jpeg"), FileKind::Image);
+        assert_eq!(FileKind::of("SHOUT.PNG"), FileKind::Image);
         assert_eq!(FileKind::of("data.xml"), FileKind::Plaintext);
+        assert_eq!(FileKind::of("prefs.cfg"), FileKind::Plaintext);
+        assert_eq!(FileKind::of("run.LOG"), FileKind::Plaintext);
+        assert_eq!(FileKind::of("notes.md"), FileKind::Plaintext);
+        assert_eq!(FileKind::of("table.csv"), FileKind::Plaintext);
         assert_eq!(FileKind::of("model.geometry"), FileKind::Opaque);
-        assert_eq!(FileKind::of("SHOUT.PNG"), FileKind::Opaque, "the extension lists are case-sensitive");
+        assert_eq!(FileKind::of("log"), FileKind::Opaque, "a bare name without a dot has no extension");
     }
 
     #[test]

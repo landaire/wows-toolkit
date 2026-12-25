@@ -4,6 +4,8 @@
 //! concern: the de-duplication and the
 //! rule about what "extract everything listed" means.
 
+use std::collections::HashSet;
+
 use wowsunpack::vfs::VfsPath;
 
 use super::listing::ListingEntry;
@@ -15,6 +17,8 @@ use super::listing::ListingEntry;
 #[derive(Debug, Clone, Default)]
 pub struct ExtractQueue {
     entries: Vec<VfsPath>,
+    /// Mirrors `entries` by path string so duplicate checks stay O(1) when queuing large listings.
+    seen: HashSet<String>,
 }
 
 impl ExtractQueue {
@@ -35,13 +39,13 @@ impl ExtractQueue {
     }
 
     pub fn contains(&self, path: &VfsPath) -> bool {
-        self.entries.iter().any(|queued| queued.as_str() == path.as_str())
+        self.seen.contains(path.as_str())
     }
 
     /// Queues `path` unless it is already there. Returns whether it was added,
     /// so a caller can tell a fresh queue from a repeat click.
     pub fn push(&mut self, path: VfsPath) -> bool {
-        if self.contains(&path) {
+        if !self.seen.insert(path.as_str().to_owned()) {
             return false;
         }
         self.entries.push(path);
@@ -60,15 +64,19 @@ impl ExtractQueue {
 
     /// Removes one entry by path, for the queue popover's per-row remove.
     pub fn remove(&mut self, path: &VfsPath) {
-        self.entries.retain(|queued| queued.as_str() != path.as_str());
+        if self.seen.remove(path.as_str()) {
+            self.entries.retain(|queued| queued.as_str() != path.as_str());
+        }
     }
 
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.seen.clear();
     }
 
     /// Takes the queue, leaving it empty, to hand to an extraction run.
     pub fn take(&mut self) -> Vec<VfsPath> {
+        self.seen.clear();
         std::mem::take(&mut self.entries)
     }
 }

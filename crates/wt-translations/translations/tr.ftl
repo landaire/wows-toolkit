@@ -1333,7 +1333,6 @@ ui-unpacker-dump_parameters_tooltip = Bu sürümün GameParams.data dosyasını 
 ui-unpacker-load_a_build = Önce bir sürüm yükleyin
 ui-unpacker-parameters_written = Parametreler yazıldı
 ui-unpacker-save_parameters_title = Oyun parametrelerini kaydet
-ui-unpacker-writing = Yazılıyor...
 ui-unpacker-prototype_written = Prototip yazıldı
 ui-unpacker-whole_tree = Tüm ağaç
 ui-unpacker-base_only = Yalnızca temel parametreler

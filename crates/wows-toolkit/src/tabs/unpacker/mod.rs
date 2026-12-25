@@ -105,7 +105,6 @@ const CSS: &str = css!(
     }
     .wt-unpacker-toolbar__label { font-size: 12px; color: var(--wt-color-text-dim); }
     .wt-unpacker-toolbar__build { width: 160px; }
-    .wt-unpacker-toolbar__status { font-size: 12px; color: var(--wt-color-text-dim); }
     .wt-unpacker-dump { display: flex; flex-direction: column; gap: 4px; padding: 4px; max-width: 220px; }
     .wt-unpacker-dump__heading { font-size: 12px; font-weight: 700; }
     .wt-unpacker-dock { display: flex; flex: 1 1 auto; min-height: 0; }"
@@ -366,10 +365,8 @@ fn Toolbar(model: UnpackerModel) -> impl IntoView {
                 Separator(orientation = SeparatorOrientation::Vertical)
             }
             DumpMenu(model = model, enabled = loaded)
-            text(class = "wt-unpacker-toolbar__status", attr:data-testid = "unpacker-dump-status") {
-                {move || model.dump_status.get().unwrap_or_default()}
-            }
         }
+
     }
 }
 

@@ -1529,7 +1529,6 @@ ui-unpacker-dump_parameters_tooltip = Esporta il GameParams.data di questa build
 ui-unpacker-load_a_build = Carica prima una build
 ui-unpacker-parameters_written = Parametri scritti
 ui-unpacker-save_parameters_title = Salva parametri di gioco
-ui-unpacker-writing = Scrittura in corso...
 ui-unpacker-prototype_written = Prototipo scritto
 ui-unpacker-whole_tree = Albero completo
 ui-unpacker-base_only = Solo parametri base

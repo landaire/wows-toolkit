@@ -1628,7 +1628,6 @@ ui-unpacker-dump_parameters_tooltip = Експортувати GameParams.data �
 ui-unpacker-load_a_build = Спочатку завантажте версію
 ui-unpacker-parameters_written = Параметри записано
 ui-unpacker-save_parameters_title = Зберегти параметри гри
-ui-unpacker-writing = Запис...
 ui-unpacker-prototype_written = Прототип записано
 ui-unpacker-whole_tree = Усе дерево
 ui-unpacker-base_only = Лише базові параметри

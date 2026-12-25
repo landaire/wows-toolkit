@@ -147,6 +147,26 @@ mod tests {
         let error = load(&fixture().join("res/nope.xml").unwrap()).expect_err("there is no such file");
         assert!(matches!(error, ViewerError::Read { .. }));
     }
+
+    #[test]
+    fn is_viewable_and_load_agree_across_extensions_and_case() {
+        let root: VfsPath = MemoryFS::new().into();
+        for (path, body) in [
+            ("prefs.cfg", b"k=v".as_slice()),
+            ("NOTES.MD", b"# hi".as_slice()),
+            ("PHOTO.JPEG", [0xff, 0xd8].as_slice()),
+            ("log", b"plain".as_slice()),
+        ] {
+            root.join(path).unwrap().create_file().unwrap().write_all(body).unwrap();
+        }
+
+        for viewable in ["prefs.cfg", "NOTES.MD", "PHOTO.JPEG"] {
+            assert!(is_viewable(viewable), "{viewable} is advertised as viewable");
+            assert!(load(&root.join(viewable).unwrap()).is_ok(), "{viewable} loads");
+        }
+        assert!(!is_viewable("log"), "a bare name without a dot is not viewable");
+        assert!(matches!(load(&root.join("log").unwrap()), Err(ViewerError::Unviewable { .. })));
+    }
 }
 
 #[cfg(test)]
@@ -174,32 +194,9 @@ mod prototype_tests {
     }
 }
 
-/// The highlighter grammar a file extension is read with.
-///
-/// `None` leaves the text unhighlighted, which is right for a format no
-/// grammar covers: a wrong grammar colours the file misleadingly. The game
-/// ships far more XML than anything else and no XML grammar exists, so that
-/// one is read as HTML, which shares the tag and attribute shapes the
-/// highlighting is for.
-pub fn highlight_language(extension: &str) -> Option<&'static str> {
-    match extension.trim_start_matches('.').to_ascii_lowercase().as_str() {
-        "json" => Some("json"),
-        "md" => Some("markdown"),
-        "xml" | "html" | "htm" | "svg" => Some("html"),
-        "js" => Some("javascript"),
-        "ts" => Some("typescript"),
-        "lua" => Some("lua"),
-        _ => None,
-    }
-}
-
-/// Whether the file viewer has anything to show for this name: the extensions the listing
-/// offers "View Contents" for. The viewer itself decides what it makes of the bytes.
+/// Whether the file viewer has anything to show for this name.
 pub fn is_viewable(file_name: &str) -> bool {
-    matches!(
-        extension(file_name).as_str(),
-        "xml" | "json" | "txt" | "cfg" | "log" | "csv" | "md" | "jpg" | "jpeg" | "png" | "svg"
-    )
+    FileKind::of(file_name) != FileKind::Opaque
 }
 
 /// The kind of glyph a listing row draws for a file, from the four the listing tells apart.
@@ -222,26 +219,7 @@ impl FileGlyph {
     }
 }
 
-/// The lowercased text after the last dot, or the whole name when it has none.
+/// The lowercased text after the last dot, or empty when the name has none.
 fn extension(file_name: &str) -> String {
-    file_name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase()
-}
-
-#[cfg(test)]
-mod highlight_tests {
-    use super::highlight_language;
-
-    #[test]
-    fn a_format_with_a_grammar_is_named_and_one_without_is_left_alone() {
-        assert_eq!(highlight_language(".json"), Some("json"));
-        assert_eq!(highlight_language("json"), Some("json"));
-        assert_eq!(highlight_language(".JSON"), Some("json"));
-        // XML has no grammar of its own; HTML shares its shapes.
-        assert_eq!(highlight_language(".xml"), Some("html"));
-        // A log or a bare text file is left unhighlighted rather than read
-        // with a grammar that does not describe it.
-        assert_eq!(highlight_language(".log"), None);
-        assert_eq!(highlight_language(".cfg"), None);
-        assert_eq!(highlight_language(""), None);
-    }
+    file_name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
 }

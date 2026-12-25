@@ -1614,7 +1614,6 @@ ui-unpacker-dump_parameters_tooltip = Eksportuj GameParams.data dla tego builda
 ui-unpacker-load_a_build = Najpierw wczytaj build
 ui-unpacker-parameters_written = Zapisano parametry
 ui-unpacker-save_parameters_title = Zapisz parametry gry
-ui-unpacker-writing = Zapisywanie...
 ui-unpacker-prototype_written = Zapisano prototyp
 ui-unpacker-whole_tree = Całe drzewo
 ui-unpacker-base_only = Tylko parametry bazowe

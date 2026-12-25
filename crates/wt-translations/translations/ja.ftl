@@ -1389,7 +1389,6 @@ ui-unpacker-dump_parameters_tooltip = このビルドの GameParams.data をエ�
 ui-unpacker-load_a_build = 先にビルドを読み込んでください
 ui-unpacker-parameters_written = パラメーターを書き出しました
 ui-unpacker-save_parameters_title = ゲームパラメーターを保存
-ui-unpacker-writing = 書き出し中...
 ui-unpacker-prototype_written = プロトタイプを書き出しました
 ui-unpacker-whole_tree = ツリー全体
 ui-unpacker-base_only = 基本パラメーターのみ

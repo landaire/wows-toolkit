@@ -12,7 +12,6 @@ use syntect::parsing::ScopeStack;
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 use wows_toolkit_viewmodel::unpacker::viewer::ViewerContent;
-use wows_toolkit_viewmodel::unpacker::viewer::highlight_language;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
@@ -135,12 +134,16 @@ pub fn plain_lines(text: &str) -> Vec<CodeLine> {
 /// `text` highlighted by the grammar its extension names, or `None` when no grammar covers the
 /// format or the text is too large.
 pub fn highlight(extension: &str, text: &str) -> Option<Vec<CodeLine>> {
-    highlight_language(extension)?;
     if text.len() > HIGHLIGHT_LIMIT {
         return None;
     }
+    let ext = extension.trim_start_matches('.').to_ascii_lowercase();
+    if ext.is_empty() {
+        return None;
+    }
     let set = &*SYNTAXES;
-    let syntax = set.find_syntax_by_extension(extension.trim_start_matches('.').to_ascii_lowercase().as_str())?;
+    let syntax = set.find_syntax_by_extension(&ext)?;
+
     let mut state = ParseState::new(syntax);
     let mut stack = ScopeStack::new();
     let mut lines = Vec::new();

@@ -1628,7 +1628,6 @@ ui-unpacker-dump_parameters_tooltip = Экспортировать GameParams.da
 ui-unpacker-load_a_build = Сначала загрузите версию игры
 ui-unpacker-parameters_written = Параметры записаны
 ui-unpacker-save_parameters_title = Сохранить параметры игры
-ui-unpacker-writing = Запись...
 ui-unpacker-prototype_written = Прототип записан
 ui-unpacker-whole_tree = Всё дерево
 ui-unpacker-base_only = Только базовые параметры

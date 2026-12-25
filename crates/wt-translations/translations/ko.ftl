@@ -1383,7 +1383,6 @@ ui-unpacker-dump_parameters_tooltip = 이 빌드의 GameParams.data 내보내기
 ui-unpacker-load_a_build = 먼저 빌드를 로드하세요
 ui-unpacker-parameters_written = 파라미터를 저장했습니다
 ui-unpacker-save_parameters_title = 게임 파라미터 저장
-ui-unpacker-writing = 저장 중...
 ui-unpacker-prototype_written = 프로토타입을 저장했습니다
 ui-unpacker-whole_tree = 전체 트리
 ui-unpacker-base_only = 기본 파라미터만

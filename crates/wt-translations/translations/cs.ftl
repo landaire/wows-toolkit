@@ -1550,7 +1550,6 @@ ui-unpacker-dump_parameters_tooltip = Exportovat GameParams.data tohoto buildu
 ui-unpacker-load_a_build = Nejprve načtěte build
 ui-unpacker-parameters_written = Parametry zapsány
 ui-unpacker-save_parameters_title = Uložit herní parametry
-ui-unpacker-writing = Zapisování...
 ui-unpacker-prototype_written = Prototyp zapsán
 ui-unpacker-whole_tree = Celý strom
 ui-unpacker-base_only = Pouze základní parametry

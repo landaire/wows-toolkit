@@ -223,6 +223,8 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Judge an overpenetrating shell in the armor viewer's incoming fire once, where it entered, and list only the attackers that hit
 - *(toolkit)* Place a splash burst where the hull was clicked when the armor viewer's ship is rolled
 - *(toolkit)* Save the armor viewer defaults from the pane whose settings changed
+- *(toolkit)* Open `.cfg`, `.log`, `.csv`, `.md` and `.jpeg` files and names in capitals in the Unpacker, and say why a file cannot be shown
+- *(toolkit)* Queue a large Unpacker listing without holding the window
 
 ### Performance
 

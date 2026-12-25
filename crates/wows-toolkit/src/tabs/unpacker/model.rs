@@ -103,8 +103,6 @@ pub struct UnpackerModel {
     load_job: StoredValue<Option<JobHandle>, LocalStorage>,
     /// The package VFS of the loaded build, for the parameters dump.
     pub package_vfs: RwSignal<Option<VfsPath>, LocalStorage>,
-    /// What the last parameters dump did, shown beside its button.
-    pub dump_status: RwSignal<Option<String>, LocalStorage>,
     pub pkg: Pane,
     pub assets: Pane,
     pub queue: RwSignal<ExtractQueue, LocalStorage>,
@@ -137,7 +135,6 @@ impl UnpackerModel {
             generation: StoredValue::new_local(0),
             load_job: StoredValue::new_local(None),
             package_vfs: RwSignal::new_local(None),
-            dump_status: RwSignal::new_local(None),
             pkg: Pane::new(BrowserSource::Pkg),
             assets: Pane::new(BrowserSource::AssetsBin),
             queue: RwSignal::new_local(ExtractQueue::new()),
@@ -508,23 +505,33 @@ impl UnpackerModel {
         }
     }
 
-    /// Opens a file in its viewer, or logs why it has none. The viewable files are the small text
-    /// and image ones, so they are read inline.
+    /// Opens a file in its viewer, or reports by toast why it cannot be shown. The viewable files
+    /// are the small text and image ones, so they are read inline.
     pub fn open_viewer(self, path: VfsPath) {
         match viewer::load(&path) {
             Ok(content) => self.show_viewer(path.as_str().trim_start_matches('/').to_string(), content),
-            Err(err) => tracing::warn!("unpacker: {err}"),
+            Err(err) => {
+                tracing::warn!("unpacker: {err}");
+                if let Some(toasts) = self.shell.try_toasts() {
+                    toasts.failed(err.to_string());
+                }
+            }
         }
     }
 
-    /// Decodes an assets.bin prototype and shows the JSON in a viewer.
+    /// Decodes an assets.bin prototype and shows the JSON in a viewer, reporting failures by toast.
     pub fn open_json_viewer(self, path: VfsPath) {
         match viewer::decode_to_json(&path) {
             Ok(json) => self.show_viewer(
                 format!("{} (JSON)", path.as_str().trim_start_matches('/')),
                 ViewerContent::Plaintext { extension: ".json".to_string(), text: json },
             ),
-            Err(err) => tracing::warn!("unpacker: {err}"),
+            Err(err) => {
+                tracing::warn!("unpacker: {err}");
+                if let Some(toasts) = self.shell.try_toasts() {
+                    toasts.failed(err.to_string());
+                }
+            }
         }
     }
 
@@ -558,17 +565,21 @@ impl UnpackerModel {
             })
             .await
             .unwrap_or_else(|panicked| Err(panicked.to_string()));
-            self.dump_status.set(Some(match written {
-                Ok(()) => t!("ui-unpacker-prototype_written").into_owned(),
-                Err(err) => err,
-            }));
+            if let Some(toasts) = self.shell.try_toasts() {
+                match written {
+                    Ok(()) => toasts.ok(t!("ui-unpacker-prototype_written").into_owned()),
+                    Err(err) => toasts.failed(err),
+                };
+            }
         });
     }
 
     /// Writes the loaded build's parameters out as `request` asks.
     pub fn dump_game_params(self, request: DumpRequest) {
         let (Some(vfs), Some(build)) = (self.package_vfs.get_untracked(), self.selected_build.get_untracked()) else {
-            self.dump_status.set(Some(t!("ui-unpacker-load_a_build").into_owned()));
+            if let Some(toasts) = self.shell.try_toasts() {
+                toasts.failed(t!("ui-unpacker-load_a_build").into_owned());
+            }
             return;
         };
         let title = t!("ui-unpacker-save_parameters_title");
@@ -576,7 +587,6 @@ impl UnpackerModel {
         let services = self.services;
         self.spawn(async move {
             let Some(path) = chosen(self.shell, asked).await else { return };
-            self.dump_status.set(Some(t!("ui-unpacker-writing").into_owned()));
             let _job =
                 services.jobs.start(Job { name: t!("ui-unpacker-dump_parameters").into_owned(), progress: None });
             let written = long_job(move || {
@@ -587,10 +597,12 @@ impl UnpackerModel {
             })
             .flattened()
             .await;
-            self.dump_status.set(Some(match written {
-                Ok(()) => t!("ui-unpacker-parameters_written").into_owned(),
-                Err(err) => err.to_string(),
-            }));
+            if let Some(toasts) = self.shell.try_toasts() {
+                match written {
+                    Ok(()) => toasts.ok(t!("ui-unpacker-parameters_written").into_owned()),
+                    Err(err) => toasts.failed(err.to_string()),
+                };
+            }
         });
     }
 
