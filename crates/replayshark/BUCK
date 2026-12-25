@@ -36,6 +36,7 @@ workspace_binary(
     deps = [
         ":replayshark",
         "//third-party/rust:clap",
+        "//third-party/rust:rustls-graviola",
     ],
 )
 

@@ -31,6 +31,7 @@ use zgui::reactive::prelude::WithValue;
 use zgui::task::spawn_detached;
 use zgui::task::spawn_local;
 
+use crate::http::USER_AGENT;
 use crate::i18n::LanguageCode;
 use crate::long_job::long_job;
 use crate::long_job::short_job;
@@ -286,11 +287,15 @@ fn check_published_constants(services: Services, shell: Shell) {
             return true;
         }
         let GameDataState::Ready(loaded) = services.game_data.state() else { return false };
-        let Some(known) = services.settings.read(|settings| settings.constants_commit.clone()) else { return false };
+        let read = services.settings.read(|settings| (settings.constants_commit.clone(), settings.proxy_url.clone()));
+        let Some((known, proxy_url)) = read else { return false };
 
         let installed =
             Wanted { build: loaded.build(), release: loaded.version().map(|version| version_said(&version)) };
-        let checked = services.on_tokio(wows_toolkit_services::constants::check_latest(loaded.build(), known));
+        let build = loaded.build();
+        let checked = services.on_tokio(async move {
+            wows_toolkit_services::constants::check_latest(USER_AGENT, &proxy_url, build, known).await
+        });
         spawn_local(async move {
             let outcome = checked.await.unwrap_or_else(|err| Checked::Failed(err.to_string()));
             constants_checked(services, shell, outcome);

@@ -12,6 +12,7 @@ wows-battle-world = { workspace = true }
 wows-core = { workspace = true, features = ["serde"] }
 wows-data-mgr = { workspace = true, features = ["constants"] }
 rootcause = { workspace = true }
+rustls-graviola = "0.4"
 clap = { workspace = true }
 thiserror = { workspace = true }
 walkdir = { workspace = true }

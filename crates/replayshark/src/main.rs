@@ -11,6 +11,9 @@ struct Cli {
 }
 
 fn main() -> ExitCode {
+    // Fails only when a provider is already installed.
+    let _ = rustls_graviola::default_provider().install_default();
+
     let cli = Cli::parse();
 
     match replayshark::cli::run(cli.args) {

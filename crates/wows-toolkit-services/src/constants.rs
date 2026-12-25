@@ -13,6 +13,8 @@
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::http::UserAgent;
+
 /// What a check of the published constants came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Checked {
@@ -21,20 +23,6 @@ pub enum Checked {
     /// The repository is where it was when the mapping was last written.
     UpToDate,
     /// The repository could not be asked, or what it gave could not be written.
-    Failed(String),
-}
-
-/// What a fetch of one build's mapping came to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Fetched {
-    /// The mapping for `build` is now on disk. `actual` is the build it was
-    /// published under, which differs when a version fallback served it.
-    Written {
-        build: u32,
-        actual: u32,
-    },
-    /// It was already there, so nothing was fetched.
-    AlreadyOnDisk,
     Failed(String),
 }
 
@@ -51,30 +39,21 @@ pub fn is_cached(build: u32) -> bool {
     cached_path(build).is_some_and(|path| path.exists())
 }
 
-/// Whether a mapping already on disk is fetched again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cached {
-    /// The cached mapping stands, and the repository is not asked about it.
-    Keep,
-    /// The cached mapping is replaced by whatever the repository publishes.
-    /// What is there decoded results through keys that moved, but it is only
-    /// dropped once there is something to put in its place: a reader's imported
-    /// file is the only mapping some builds will ever have.
-    Replace,
-}
-
 /// Asks whether the published mapping has moved since `known_commit`, and writes
 /// it for `build` when it has.
 ///
 /// `build` is the installed one, which is what the newest published mapping is
-/// for; an older replay's own build is fetched by [`fetch_for_builds`] instead.
-/// A future for the tokio runtime.
-pub async fn check_latest(build: u32, known_commit: Option<String>) -> Checked {
+/// for. A future for the tokio runtime.
+pub async fn check_latest(agent: UserAgent, proxy_url: &str, build: u32, known_commit: Option<String>) -> Checked {
+    let client = match crate::http::client(agent, proxy_url, reqwest::redirect::Policy::default()) {
+        Ok(client) => client,
+        Err(err) => return Checked::Failed(err.to_string()),
+    };
     // A build with no mapping at all is not up to date whatever the commit says,
     // so the shortcut is skipped for it.
     let known_commit = known_commit.filter(|_| is_cached(build));
 
-    match wows_data_mgr::constants::fetch_latest_constants(known_commit.as_deref()).await {
+    match wows_data_mgr::constants::fetch_latest_constants(&client, known_commit.as_deref()).await {
         Ok(Some(latest)) => match write_cached(build, &latest.data) {
             Ok(()) => Checked::Written { build, commit: latest.commit },
             Err(err) => Checked::Failed(err),
@@ -91,60 +70,6 @@ pub async fn check_latest(build: u32, known_commit: Option<String>) -> Checked {
 /// a sweep leaves is picked up by the next one, so a cold cache fills over a few
 /// scans rather than spending the whole allowance at once.
 pub const BUILDS_PER_SWEEP: usize = 8;
-
-/// Fetches the mappings for builds that have none, up to [`BUILDS_PER_SWEEP`].
-///
-/// Each build is paired with the version its replays name, which is what resolves
-/// a mapping across servers when the build numbers differ. One fetcher for the
-/// whole sweep, so the repository's manifest is read once rather than once per
-/// build, and the sweep stops at the first build the repository refuses: a refusal
-/// is nearly always the allowance running out, and asking again would only use
-/// what is left of it.
-///
-/// Returns what became of each build it reached, in the order it reached them.
-/// Blocks for as long as the requests take.
-pub fn fetch_for_builds(wanted: Vec<(u32, Option<String>)>, cached: Cached) -> Vec<(u32, Fetched)> {
-    let mut outcomes = Vec::new();
-    let mut fetcher = None;
-
-    for (build, version) in wanted.into_iter().take(BUILDS_PER_SWEEP) {
-        if cached == Cached::Keep && is_cached(build) {
-            outcomes.push((build, Fetched::AlreadyOnDisk));
-            continue;
-        }
-
-        // Built on the first build that actually needs one: a sweep where
-        // everything is already cached asks the repository nothing.
-        if fetcher.is_none() {
-            match wows_data_mgr::constants::ConstantsFetcher::new() {
-                Ok(built) => fetcher = Some(built),
-                Err(err) => {
-                    outcomes.push((build, Fetched::Failed(err.to_string())));
-                    break;
-                }
-            }
-        }
-        let Some(asking) = fetcher.as_ref() else { break };
-
-        let Some((data, actual)) = asking.fetch(build, version.as_deref()) else {
-            outcomes.push((build, Fetched::Failed("the repository published nothing for it".to_owned())));
-            break;
-        };
-        // Written under the build that asked, so the next read of that
-        // replay finds it whichever build it was published under.
-        let written =
-            serde_json::to_vec(&data).map_err(|err| err.to_string()).and_then(|bytes| write_cached(build, &bytes));
-        outcomes.push((
-            build,
-            match written {
-                Ok(()) => Fetched::Written { build, actual },
-                Err(err) => Fetched::Failed(err),
-            },
-        ));
-    }
-
-    outcomes
-}
 
 /// Takes a `constants.json` the reader points at as `build`'s mapping.
 ///
@@ -175,6 +100,28 @@ pub fn write_cached(build: u32, bytes: &[u8]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    /// The check goes out through the reader's proxy, not around it.
+    #[tokio::test]
+    async fn the_check_asks_through_the_proxy() {
+        use tokio::io::AsyncReadExt as _;
+
+        let proxy = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.expect("a local port");
+        let address = proxy.local_addr().expect("the port is bound").to_string();
+        let asked = tokio::spawn(async move {
+            let (mut stream, _) = proxy.accept().await.expect("the check connects");
+            let mut request = [0; 64];
+            let read = stream.read(&mut request).await.expect("the check asks");
+            String::from_utf8_lossy(&request[..read]).into_owned()
+        });
+
+        let agent = crate::http::UserAgent::new("wows-toolkit-test");
+        let checked = super::check_latest(agent, &address, 1, None).await;
+
+        let asked = asked.await.expect("the proxy ran");
+        assert!(asked.starts_with("CONNECT api.github.com:443"), "{asked}");
+        assert!(matches!(checked, super::Checked::Failed(_)), "the proxy answered nothing");
+    }
+
     /// A file that is not a mapping does not replace one that is.
     #[test]
     fn an_import_of_something_else_is_refused() {

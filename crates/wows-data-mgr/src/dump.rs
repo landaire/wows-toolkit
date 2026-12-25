@@ -345,7 +345,7 @@ pub fn dump_renderer_data(
 
     // Fetch and store versioned constants (non-fatal)
     #[cfg(feature = "constants")]
-    match crate::constants::ConstantsFetcher::new() {
+    match new_constants_fetcher() {
         Ok(fetcher) => {
             write_constants_for_build(&output_dir, build, Some(version_str), &fetcher);
         }
@@ -1014,7 +1014,7 @@ pub fn refresh_derived(output_base: &Path, only_build: Option<u32>) -> Result<Re
             false
         } else {
             if constants_fetcher.is_none() && !fetcher_failed {
-                match crate::constants::ConstantsFetcher::new() {
+                match new_constants_fetcher() {
                     Ok(f) => constants_fetcher = Some(f),
                     Err(e) => {
                         eprintln!("WARN: Could not initialize constants fetcher: {e:?}");
@@ -1077,6 +1077,11 @@ pub fn refresh_derived(output_base: &Path, only_build: Option<u32>) -> Result<Re
 
     println!("Refreshed {} build(s).", summary.builds);
     Ok(summary)
+}
+
+#[cfg(feature = "constants")]
+fn new_constants_fetcher() -> Result<crate::constants::ConstantsFetcher, Report> {
+    Ok(crate::constants::ConstantsFetcher::new(crate::constants::default_client()?)?)
 }
 
 /// Write `constants.json` into `build_dir` if upstream has constants for this

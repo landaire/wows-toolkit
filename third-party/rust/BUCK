@@ -2763,38 +2763,6 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "base16ct-0.2.0.crate",
-    sha256 = "4c7f02d4ea65f2c1853089ffd8d2787bdbc63de2f0d29dedbcf8ccdfa0ccd4cf",
-    size_bytes = 10240,
-    strip_prefix = "base16ct-0.2.0",
-    urls = ["https://static.crates.io/crates/base16ct/0.2.0/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "base16ct-0.2",
-    srcs = [":base16ct-0.2.0.crate"],
-    crate = "base16ct",
-    crate_root = "base16ct-0.2.0.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "base16ct",
-        "CARGO_MANIFEST_DIR": "base16ct-0.2.0.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of Base16 a.k.a hexadecimal (RFC 4648) which avoids any usages of data-dependent branches/LUTs and thereby provides portable \"best effort\" constant-time operation and embedded-friendly no_std support ",
-        "CARGO_PKG_NAME": "base16ct",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/formats/tree/master/base16ct",
-        "CARGO_PKG_VERSION": "0.2.0",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "2",
-        "CARGO_PKG_VERSION_PATCH": "0",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = ["alloc"],
-    visibility = [],
-)
-
-http_archive(
     name = "base16ct-1.0.0.crate",
     sha256 = "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6",
     size_bytes = 10594,
@@ -5039,32 +5007,27 @@ cargo.rust_library(
     },
     features = [
         "alloc",
-        "clock",
-        "iana-time-zone",
-        "js-sys",
         "now",
         "serde",
         "std",
-        "wasm-bindgen",
-        "wasmbind",
-        "winapi",
-        "windows-link",
     ],
     platform = {
-        "linux-x86_64": dict(
-            deps = [":iana-time-zone-0.1"],
-        ),
-        "macos-arm64": dict(
-            deps = [":iana-time-zone-0.1"],
-        ),
         "wasm32": dict(
-            features = ["oldtime"],
-            deps = [
-                ":js-sys-0.3",
-                ":wasm-bindgen-0.2",
+            features = [
+                "clock",
+                "iana-time-zone",
+                "oldtime",
+                "winapi",
+                "windows-link",
             ],
         ),
         "windows-msvc": dict(
+            features = [
+                "clock",
+                "iana-time-zone",
+                "winapi",
+                "windows-link",
+            ],
             deps = [":windows-link-0.2"],
         ),
     },
@@ -6838,48 +6801,6 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "crypto-bigint-0.5.5.crate",
-    sha256 = "0dc92fb57ca44df6db8059111ab3af99a63d5d0f8375d9972e319a379c6bab76",
-    size_bytes = 83384,
-    strip_prefix = "crypto-bigint-0.5.5",
-    urls = ["https://static.crates.io/crates/crypto-bigint/0.5.5/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "crypto-bigint-0.5",
-    srcs = [":crypto-bigint-0.5.5.crate"],
-    crate = "crypto_bigint",
-    crate_root = "crypto-bigint-0.5.5.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "crypto_bigint",
-        "CARGO_MANIFEST_DIR": "crypto-bigint-0.5.5.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of a big integer library which has been designed from the ground-up for use in cryptographic applications. Provides constant-time, no_std-friendly implementations of modern formulas using const generics. ",
-        "CARGO_PKG_NAME": "crypto-bigint",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/crypto-bigint",
-        "CARGO_PKG_VERSION": "0.5.5",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "5",
-        "CARGO_PKG_VERSION_PATCH": "5",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "generic-array",
-        "rand_core",
-        "zeroize",
-    ],
-    visibility = [],
-    deps = [
-        ":generic-array-0.14",
-        ":rand_core-0.6",
-        ":subtle-2",
-        ":zeroize-1",
-    ],
-)
-
-http_archive(
     name = "crypto-common-0.1.7.crate",
     sha256 = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a",
     size_bytes = 9619,
@@ -7206,116 +7127,6 @@ cargo.rust_library(
         "std",
     ],
     visibility = [],
-)
-
-http_archive(
-    name = "curve25519-dalek-4.1.3.crate",
-    sha256 = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be",
-    size_bytes = 306017,
-    strip_prefix = "curve25519-dalek-4.1.3",
-    urls = ["https://static.crates.io/crates/curve25519-dalek/4.1.3/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "curve25519-dalek-4",
-    srcs = [":curve25519-dalek-4.1.3.crate"],
-    crate = "curve25519_dalek",
-    crate_root = "curve25519-dalek-4.1.3.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "curve25519_dalek",
-        "CARGO_MANIFEST_DIR": "curve25519-dalek-4.1.3.crate",
-        "CARGO_PKG_AUTHORS": "Isis Lovecruft <isis@patternsinthevoid.net>:Henry de Valence <hdevalence@hdevalence.ca>",
-        "CARGO_PKG_DESCRIPTION": "A pure-Rust implementation of group operations on ristretto255 and Curve25519",
-        "CARGO_PKG_NAME": "curve25519-dalek",
-        "CARGO_PKG_REPOSITORY": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
-        "CARGO_PKG_VERSION": "4.1.3",
-        "CARGO_PKG_VERSION_MAJOR": "4",
-        "CARGO_PKG_VERSION_MINOR": "1",
-        "CARGO_PKG_VERSION_PATCH": "3",
-        "CARGO_PKG_VERSION_PRE": "",
-        "OUT_DIR": "$(location :curve25519-dalek-4-build-script-run[out_dir])",
-    },
-    features = [
-        "alloc",
-        "digest",
-        "precomputed-tables",
-        "zeroize",
-    ],
-    platform = {
-        "linux-x86_64": dict(
-            deps = [
-                ":cpufeatures-0.2",
-                ":curve25519-dalek-derive-0.1",
-            ],
-        ),
-        "windows-msvc": dict(
-            deps = [
-                ":cpufeatures-0.2",
-                ":curve25519-dalek-derive-0.1",
-            ],
-        ),
-    },
-    rustc_flags = ["@$(location :curve25519-dalek-4-build-script-run[rustc_flags])"],
-    visibility = [],
-    deps = [
-        ":cfg-if-1",
-        ":digest-0.10",
-        ":subtle-2",
-        ":zeroize-1",
-    ],
-)
-
-cargo.rust_binary(
-    name = "curve25519-dalek-4-build-script-build",
-    srcs = [":curve25519-dalek-4.1.3.crate"],
-    crate = "build_script_build",
-    crate_root = "curve25519-dalek-4.1.3.crate/build.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "build_script_build",
-        "CARGO_MANIFEST_DIR": "curve25519-dalek-4.1.3.crate",
-        "CARGO_PKG_AUTHORS": "Isis Lovecruft <isis@patternsinthevoid.net>:Henry de Valence <hdevalence@hdevalence.ca>",
-        "CARGO_PKG_DESCRIPTION": "A pure-Rust implementation of group operations on ristretto255 and Curve25519",
-        "CARGO_PKG_NAME": "curve25519-dalek",
-        "CARGO_PKG_REPOSITORY": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
-        "CARGO_PKG_VERSION": "4.1.3",
-        "CARGO_PKG_VERSION_MAJOR": "4",
-        "CARGO_PKG_VERSION_MINOR": "1",
-        "CARGO_PKG_VERSION_PATCH": "3",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "digest",
-        "precomputed-tables",
-        "zeroize",
-    ],
-    visibility = [],
-    deps = [":rustc_version-0.4"],
-)
-
-buildscript_run(
-    name = "curve25519-dalek-4-build-script-run",
-    package_name = "curve25519-dalek",
-    buildscript_rule = ":curve25519-dalek-4-build-script-build",
-    env = {
-        "CARGO_PKG_AUTHORS": "Isis Lovecruft <isis@patternsinthevoid.net>:Henry de Valence <hdevalence@hdevalence.ca>",
-        "CARGO_PKG_DESCRIPTION": "A pure-Rust implementation of group operations on ristretto255 and Curve25519",
-        "CARGO_PKG_REPOSITORY": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
-        "CARGO_PKG_VERSION_MAJOR": "4",
-        "CARGO_PKG_VERSION_MINOR": "1",
-        "CARGO_PKG_VERSION_PATCH": "3",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "digest",
-        "precomputed-tables",
-        "zeroize",
-    ],
-    version = "4.1.3",
 )
 
 http_archive(
@@ -9129,59 +8940,6 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "ecdsa-0.16.9.crate",
-    sha256 = "ee27f32b5c5292967d2d4a9d7f1e0b0aed2c15daded5a60300e4abb9d8020bca",
-    size_bytes = 31406,
-    strip_prefix = "ecdsa-0.16.9",
-    urls = ["https://static.crates.io/crates/ecdsa/0.16.9/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "ecdsa-0.16",
-    srcs = [":ecdsa-0.16.9.crate"],
-    crate = "ecdsa",
-    crate_root = "ecdsa-0.16.9.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "ecdsa",
-        "CARGO_MANIFEST_DIR": "ecdsa-0.16.9.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of the Elliptic Curve Digital Signature Algorithm (ECDSA) as specified in FIPS 186-4 (Digital Signature Standard), providing RFC6979 deterministic signatures as well as support for added entropy ",
-        "CARGO_PKG_NAME": "ecdsa",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/signatures/tree/master/ecdsa",
-        "CARGO_PKG_VERSION": "0.16.9",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "16",
-        "CARGO_PKG_VERSION_PATCH": "9",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "arithmetic",
-        "der",
-        "digest",
-        "hazmat",
-        "pem",
-        "pkcs8",
-        "rfc6979",
-        "signing",
-        "spki",
-        "std",
-        "verifying",
-    ],
-    visibility = [],
-    deps = [
-        ":der-0.7",
-        ":digest-0.10",
-        ":elliptic-curve-0.13",
-        ":rfc6979-0.4",
-        ":signature-2",
-        ":spki-0.7",
-    ],
-)
-
-http_archive(
     name = "ecolor-0.37.0.crate",
     sha256 = "31bcbef0d4263a63eb32c4834e5d711613035ce1333468e107d928923e21e6e2",
     size_bytes = 16234,
@@ -9214,46 +8972,6 @@ cargo.rust_library(
     deps = [
         ":bytemuck-1",
         ":emath-0.37",
-    ],
-)
-
-http_archive(
-    name = "ed25519-2.2.3.crate",
-    sha256 = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53",
-    size_bytes = 17802,
-    strip_prefix = "ed25519-2.2.3",
-    urls = ["https://static.crates.io/crates/ed25519/2.2.3/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "ed25519-2",
-    srcs = [":ed25519-2.2.3.crate"],
-    crate = "ed25519",
-    crate_root = "ed25519-2.2.3.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "ed25519",
-        "CARGO_MANIFEST_DIR": "ed25519-2.2.3.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Edwards Digital Signature Algorithm (EdDSA) over Curve25519 (as specified in RFC 8032) support library providing signature type definitions and PKCS#8 private key decoding/encoding support ",
-        "CARGO_PKG_NAME": "ed25519",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/signatures/tree/master/ed25519",
-        "CARGO_PKG_VERSION": "2.2.3",
-        "CARGO_PKG_VERSION_MAJOR": "2",
-        "CARGO_PKG_VERSION_MINOR": "2",
-        "CARGO_PKG_VERSION_PATCH": "3",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "pkcs8",
-        "std",
-    ],
-    visibility = [],
-    deps = [
-        ":pkcs8-0.10",
-        ":signature-2",
     ],
 )
 
@@ -9296,52 +9014,6 @@ cargo.rust_library(
         ":pkcs8-0.11",
         ":serdect-0.4",
         ":signature-3",
-    ],
-)
-
-http_archive(
-    name = "ed25519-dalek-2.2.0.crate",
-    sha256 = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9",
-    size_bytes = 98034,
-    strip_prefix = "ed25519-dalek-2.2.0",
-    urls = ["https://static.crates.io/crates/ed25519-dalek/2.2.0/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "ed25519-dalek-2",
-    srcs = [":ed25519-dalek-2.2.0.crate"],
-    crate = "ed25519_dalek",
-    crate_root = "ed25519-dalek-2.2.0.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "ed25519_dalek",
-        "CARGO_MANIFEST_DIR": "ed25519-dalek-2.2.0.crate",
-        "CARGO_PKG_AUTHORS": "isis lovecruft <isis@patternsinthevoid.net>:Tony Arcieri <bascule@gmail.com>:Michael Rosenberg <michael@mrosenberg.pub>",
-        "CARGO_PKG_DESCRIPTION": "Fast and efficient ed25519 EdDSA key generations, signing, and verification in pure Rust.",
-        "CARGO_PKG_NAME": "ed25519-dalek",
-        "CARGO_PKG_REPOSITORY": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek",
-        "CARGO_PKG_VERSION": "2.2.0",
-        "CARGO_PKG_VERSION_MAJOR": "2",
-        "CARGO_PKG_VERSION_MINOR": "2",
-        "CARGO_PKG_VERSION_PATCH": "0",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "default",
-        "fast",
-        "pkcs8",
-        "std",
-        "zeroize",
-    ],
-    visibility = [],
-    deps = [
-        ":curve25519-dalek-4",
-        ":ed25519-2",
-        ":sha2-0.10",
-        ":subtle-2",
-        ":zeroize-1",
     ],
 )
 
@@ -9844,65 +9516,6 @@ cargo.rust_library(
     ],
     visibility = [],
     deps = [":serde-1"],
-)
-
-http_archive(
-    name = "elliptic-curve-0.13.8.crate",
-    sha256 = "b5e6043086bf7973472e0c7dff2142ea0b680d30e18d9cc40f267efbf222bd47",
-    size_bytes = 63198,
-    strip_prefix = "elliptic-curve-0.13.8",
-    urls = ["https://static.crates.io/crates/elliptic-curve/0.13.8/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "elliptic-curve-0.13",
-    srcs = [":elliptic-curve-0.13.8.crate"],
-    crate = "elliptic_curve",
-    crate_root = "elliptic-curve-0.13.8.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "elliptic_curve",
-        "CARGO_MANIFEST_DIR": "elliptic-curve-0.13.8.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "General purpose Elliptic Curve Cryptography (ECC) support, including types and traits for representing various elliptic curve forms, scalars, points, and public/secret keys composed thereof. ",
-        "CARGO_PKG_NAME": "elliptic-curve",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/traits/tree/master/elliptic-curve",
-        "CARGO_PKG_VERSION": "0.13.8",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "13",
-        "CARGO_PKG_VERSION_PATCH": "8",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "arithmetic",
-        "digest",
-        "ecdh",
-        "ff",
-        "group",
-        "hazmat",
-        "pem",
-        "pkcs8",
-        "sec1",
-        "std",
-    ],
-    visibility = [],
-    deps = [
-        ":base16ct-0.2",
-        ":crypto-bigint-0.5",
-        ":digest-0.10",
-        ":ff-0.13",
-        ":generic-array-0.14",
-        ":group-0.13",
-        ":hkdf-0.12",
-        ":pem-rfc7468-0.7",
-        ":pkcs8-0.10",
-        ":rand_core-0.6",
-        ":sec1-0.7",
-        ":subtle-2",
-        ":zeroize-1",
-    ],
 )
 
 http_archive(
@@ -11192,42 +10805,6 @@ cargo.rust_library(
     },
     features = ["std"],
     visibility = [],
-)
-
-http_archive(
-    name = "ff-0.13.1.crate",
-    sha256 = "c0b50bfb653653f9ca9095b427bed08ab8d75a137839d9ad64eb11810d5b6393",
-    size_bytes = 18607,
-    strip_prefix = "ff-0.13.1",
-    urls = ["https://static.crates.io/crates/ff/0.13.1/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "ff-0.13",
-    srcs = [":ff-0.13.1.crate"],
-    crate = "ff",
-    crate_root = "ff-0.13.1.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "ff",
-        "CARGO_MANIFEST_DIR": "ff-0.13.1.crate",
-        "CARGO_PKG_AUTHORS": "Sean Bowe <ewillbefull@gmail.com>:Jack Grigg <thestr4d@gmail.com>",
-        "CARGO_PKG_DESCRIPTION": "Library for building and interfacing with finite fields",
-        "CARGO_PKG_NAME": "ff",
-        "CARGO_PKG_REPOSITORY": "https://github.com/zkcrypto/ff",
-        "CARGO_PKG_VERSION": "0.13.1",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "13",
-        "CARGO_PKG_VERSION_PATCH": "1",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = ["alloc"],
-    visibility = [],
-    deps = [
-        ":rand_core-0.6",
-        ":subtle-2",
-    ],
 )
 
 alias(
@@ -12671,15 +12248,9 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "7",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    features = [
-        "more_lengths",
-        "zeroize",
-    ],
+    features = ["more_lengths"],
     visibility = [],
-    deps = [
-        ":typenum-1",
-        ":zeroize-1",
-    ],
+    deps = [":typenum-1"],
 )
 
 http_archive(
@@ -12778,12 +12349,7 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "17",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    features = [
-        "js",
-        "js-sys",
-        "std",
-        "wasm-bindgen",
-    ],
+    features = ["std"],
     platform = {
         "linux-x86_64": dict(
             deps = [":libc-0.2"],
@@ -12792,6 +12358,11 @@ cargo.rust_library(
             deps = [":libc-0.2"],
         ),
         "wasm32": dict(
+            features = [
+                "js",
+                "js-sys",
+                "wasm-bindgen",
+            ],
             deps = [
                 ":js-sys-0.3",
                 ":wasm-bindgen-0.2",
@@ -13611,43 +13182,6 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "group-0.13.0.crate",
-    sha256 = "f0f9ef7462f7c099f518d754361858f86d8a07af53ba9af0fe635bbccb151a63",
-    size_bytes = 16526,
-    strip_prefix = "group-0.13.0",
-    urls = ["https://static.crates.io/crates/group/0.13.0/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "group-0.13",
-    srcs = [":group-0.13.0.crate"],
-    crate = "group",
-    crate_root = "group-0.13.0.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "group",
-        "CARGO_MANIFEST_DIR": "group-0.13.0.crate",
-        "CARGO_PKG_AUTHORS": "Sean Bowe <ewillbefull@gmail.com>:Jack Grigg <jack@z.cash>",
-        "CARGO_PKG_DESCRIPTION": "Elliptic curve group traits and utilities",
-        "CARGO_PKG_NAME": "group",
-        "CARGO_PKG_REPOSITORY": "https://github.com/zkcrypto/group",
-        "CARGO_PKG_VERSION": "0.13.0",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "13",
-        "CARGO_PKG_VERSION_PATCH": "0",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = ["alloc"],
-    visibility = [],
-    deps = [
-        ":ff-0.13",
-        ":rand_core-0.6",
-        ":subtle-2",
-    ],
-)
-
-http_archive(
     name = "guardian-1.3.0.crate",
     sha256 = "17e2ac29387b1aa07a1e448f7bb4f35b500787971e965b02842b900afa5c8f6f",
     size_bytes = 14892,
@@ -14273,7 +13807,6 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "1",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    features = ["reset"],
     visibility = [],
     deps = [":digest-0.10"],
 )
@@ -14697,72 +14230,21 @@ cargo.rust_library(
     },
     features = [
         "http1",
-        "log",
-        "logging",
+        "http2",
         "native-tokio",
         "ring",
         "rustls-native-certs",
         "tls12",
     ],
-    platform = {
-        "linux-x86_64": dict(
-            features = ["http2"],
-        ),
-        "macos-arm64": dict(
-            features = ["http2"],
-        ),
-        "windows-msvc": dict(
-            features = ["http2"],
-        ),
-    },
     visibility = [],
     deps = [
         ":http-1",
         ":hyper-1",
         ":hyper-util-0.1",
-        ":log-0.4",
         ":rustls-0.23",
         ":rustls-native-certs-0.8",
         ":tokio-1",
         ":tokio-rustls-0.26",
-        ":tower-service-0.3",
-    ],
-)
-
-http_archive(
-    name = "hyper-timeout-0.5.2.crate",
-    sha256 = "2b90d566bffbce6a75bd8b09a05aa8c2cb1fabb6cb348f8840c9e4c90a0d83b0",
-    size_bytes = 19222,
-    strip_prefix = "hyper-timeout-0.5.2",
-    urls = ["https://static.crates.io/crates/hyper-timeout/0.5.2/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "hyper-timeout-0.5",
-    srcs = [":hyper-timeout-0.5.2.crate"],
-    crate = "hyper_timeout",
-    crate_root = "hyper-timeout-0.5.2.crate/src/lib.rs",
-    edition = "2018",
-    env = {
-        "CARGO_CRATE_NAME": "hyper_timeout",
-        "CARGO_MANIFEST_DIR": "hyper-timeout-0.5.2.crate",
-        "CARGO_PKG_AUTHORS": "Herman J. Radtke III <herman@hermanradtke.com>",
-        "CARGO_PKG_DESCRIPTION": "A connect, read and write timeout aware connector to be used with hyper Client.",
-        "CARGO_PKG_NAME": "hyper-timeout",
-        "CARGO_PKG_REPOSITORY": "https://github.com/hjr3/hyper-timeout",
-        "CARGO_PKG_VERSION": "0.5.2",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "5",
-        "CARGO_PKG_VERSION_PATCH": "2",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    visibility = [],
-    deps = [
-        ":hyper-1",
-        ":hyper-util-0.1",
-        ":pin-project-lite-0.2",
-        ":tokio-1",
         ":tower-service-0.3",
     ],
 )
@@ -14883,43 +14365,6 @@ cargo.rust_library(
         ":tokio-1",
         ":tower-service-0.3",
     ],
-)
-
-http_archive(
-    name = "iana-time-zone-0.1.65.crate",
-    sha256 = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470",
-    size_bytes = 34079,
-    strip_prefix = "iana-time-zone-0.1.65",
-    urls = ["https://static.crates.io/crates/iana-time-zone/0.1.65/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "iana-time-zone-0.1",
-    srcs = [":iana-time-zone-0.1.65.crate"],
-    crate = "iana_time_zone",
-    crate_root = "iana-time-zone-0.1.65.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "iana_time_zone",
-        "CARGO_MANIFEST_DIR": "iana-time-zone-0.1.65.crate",
-        "CARGO_PKG_AUTHORS": "Andrew Straw <strawman@astraw.com>:René Kijewski <rene.kijewski@fu-berlin.de>:Ryan Lopopolo <rjl@hyperbo.la>",
-        "CARGO_PKG_DESCRIPTION": "get the IANA time zone for the current system",
-        "CARGO_PKG_NAME": "iana-time-zone",
-        "CARGO_PKG_REPOSITORY": "https://github.com/strawlab/iana-time-zone",
-        "CARGO_PKG_VERSION": "0.1.65",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "1",
-        "CARGO_PKG_VERSION_PATCH": "65",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = ["fallback"],
-    platform = {
-        "macos-arm64": dict(
-            deps = [":core-foundation-sys-0.8"],
-        ),
-    },
-    visibility = [],
 )
 
 http_archive(
@@ -17649,74 +17094,6 @@ cargo.rust_library(
         ":cfg-if-1",
         ":futures-util-0.3",
         ":wasm-bindgen-0.2",
-    ],
-)
-
-http_archive(
-    name = "jsonwebtoken-10.4.0.crate",
-    sha256 = "eba32bfb4ffdeaca3e34431072faf01745c9b26d25504aa7a6cf5684334fc4fc",
-    size_bytes = 65301,
-    strip_prefix = "jsonwebtoken-10.4.0",
-    urls = ["https://static.crates.io/crates/jsonwebtoken/10.4.0/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "jsonwebtoken-10",
-    srcs = [":jsonwebtoken-10.4.0.crate"],
-    crate = "jsonwebtoken",
-    crate_root = "jsonwebtoken-10.4.0.crate/src/lib.rs",
-    edition = "2024",
-    env = {
-        "CARGO_CRATE_NAME": "jsonwebtoken",
-        "CARGO_MANIFEST_DIR": "jsonwebtoken-10.4.0.crate",
-        "CARGO_PKG_AUTHORS": "Vincent Prouillet <hello@vincentprouillet.com>",
-        "CARGO_PKG_DESCRIPTION": "Create and decode JWTs in a strongly typed way.",
-        "CARGO_PKG_NAME": "jsonwebtoken",
-        "CARGO_PKG_REPOSITORY": "https://github.com/Keats/jsonwebtoken",
-        "CARGO_PKG_VERSION": "10.4.0",
-        "CARGO_PKG_VERSION_MAJOR": "10",
-        "CARGO_PKG_VERSION_MINOR": "4",
-        "CARGO_PKG_VERSION_PATCH": "0",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "ed25519-dalek",
-        "hmac",
-        "p256",
-        "p384",
-        "pem",
-        "rand",
-        "rsa",
-        "rust_crypto",
-        "sha2",
-        "simple_asn1",
-        "use_pem",
-    ],
-    platform = {
-        "wasm32": dict(
-            deps = [
-                ":getrandom-0.2",
-                ":js-sys-0.3",
-            ],
-        ),
-    },
-    visibility = [],
-    deps = [
-        ":base64-0.22",
-        ":ed25519-dalek-2",
-        ":hmac-0.12",
-        ":p256-0.13",
-        ":p384-0.13",
-        ":pem-3",
-        ":rand-0.8",
-        ":rsa-0.9",
-        ":serde-1",
-        ":serde_json-1",
-        ":sha2-0.10",
-        ":signature-2",
-        ":simple_asn1-0.6",
-        ":zeroize-1",
     ],
 )
 
@@ -24676,94 +24053,6 @@ buildscript_run(
     version = "0.37.3",
 )
 
-alias(
-    name = "octocrab",
-    actual = ":octocrab-0.49",
-    visibility = ["PUBLIC"],
-)
-
-http_archive(
-    name = "octocrab-0.49.9.crate",
-    sha256 = "4ddbc3bb87e8c680febf16f56855bbd8b44a38e18c913334213ab34908e71a09",
-    size_bytes = 470247,
-    strip_prefix = "octocrab-0.49.9",
-    urls = ["https://static.crates.io/crates/octocrab/0.49.9/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "octocrab-0.49",
-    srcs = [":octocrab-0.49.9.crate"],
-    crate = "octocrab",
-    crate_root = "octocrab-0.49.9.crate/src/lib.rs",
-    edition = "2018",
-    env = {
-        "CARGO_CRATE_NAME": "octocrab",
-        "CARGO_MANIFEST_DIR": "octocrab-0.49.9.crate",
-        "CARGO_PKG_AUTHORS": "XAMPPRocky <xampprocky@gmail.com>",
-        "CARGO_PKG_DESCRIPTION": "A modern, extensible GitHub API client.",
-        "CARGO_PKG_NAME": "octocrab",
-        "CARGO_PKG_REPOSITORY": "https://github.com/XAMPPRocky/octocrab.git",
-        "CARGO_PKG_VERSION": "0.49.9",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "49",
-        "CARGO_PKG_VERSION_PATCH": "9",
-        "CARGO_PKG_VERSION_PRE": "",
-        "OUT_DIR": "$(location //third-party/rust/fixups/octocrab:out_dir)/generated",
-    },
-    features = [
-        "default",
-        "default-client",
-        "follow-redirect",
-        "futures-util",
-        "hyper-rustls",
-        "hyper-timeout",
-        "jwt-rust-crypto",
-        "retry",
-        "rustls",
-        "rustls-ring",
-        "timeout",
-        "tokio",
-        "tracing",
-    ],
-    visibility = [],
-    deps = [
-        ":arc-swap-1",
-        ":async-trait-0.1",
-        ":base64-0.22",
-        ":bytes-1",
-        ":cfg-if-1",
-        ":chrono-0.4",
-        ":either-1",
-        ":futures-0.3",
-        ":futures-util-0.3",
-        ":getrandom-0.2",
-        ":http-1",
-        ":http-body-1",
-        ":http-body-util-0.1",
-        ":hyper-1",
-        ":hyper-rustls-0.27",
-        ":hyper-timeout-0.5",
-        ":hyper-util-0.1",
-        ":jsonwebtoken-10",
-        ":once_cell-1",
-        ":percent-encoding-2",
-        ":pin-project-1",
-        ":secrecy-0.10",
-        ":serde-1",
-        ":serde_json-1",
-        ":serde_path_to_error-0.1",
-        ":serde_urlencoded-0.7",
-        ":snafu-0.8",
-        ":tokio-1",
-        ":tower-0.5",
-        ":tower-http-0.6",
-        ":tracing-0.1",
-        ":url-2",
-        ":web-time-1",
-    ],
-)
-
 http_archive(
     name = "once_cell-1.21.4.crate",
     sha256 = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
@@ -25200,111 +24489,6 @@ cargo.rust_library(
     ],
     visibility = [],
     deps = [":ttf-parser-0.25"],
-)
-
-http_archive(
-    name = "p256-0.13.2.crate",
-    sha256 = "c9863ad85fa8f4460f9c48cb909d38a0d689dba1f6f6988a5e3e0d31071bcd4b",
-    size_bytes = 63434,
-    strip_prefix = "p256-0.13.2",
-    urls = ["https://static.crates.io/crates/p256/0.13.2/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "p256-0.13",
-    srcs = [":p256-0.13.2.crate"],
-    crate = "p256",
-    crate_root = "p256-0.13.2.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "p256",
-        "CARGO_MANIFEST_DIR": "p256-0.13.2.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of the NIST P-256 (a.k.a. secp256r1, prime256v1) elliptic curve as defined in SP 800-186, with support for ECDH, ECDSA signing/verification, and general purpose curve arithmetic ",
-        "CARGO_PKG_NAME": "p256",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/elliptic-curves/tree/master/p256",
-        "CARGO_PKG_VERSION": "0.13.2",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "13",
-        "CARGO_PKG_VERSION_PATCH": "2",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "arithmetic",
-        "default",
-        "digest",
-        "ecdsa",
-        "ecdsa-core",
-        "pem",
-        "pkcs8",
-        "sha2",
-        "sha256",
-        "std",
-    ],
-    named_deps = {
-        "ecdsa_core": ":ecdsa-0.16",
-    },
-    visibility = [],
-    deps = [
-        ":elliptic-curve-0.13",
-        ":primeorder-0.13",
-        ":sha2-0.10",
-    ],
-)
-
-http_archive(
-    name = "p384-0.13.1.crate",
-    sha256 = "fe42f1670a52a47d448f14b6a5c61dd78fce51856e68edaa38f7ae3a46b8d6b6",
-    size_bytes = 193022,
-    strip_prefix = "p384-0.13.1",
-    urls = ["https://static.crates.io/crates/p384/0.13.1/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "p384-0.13",
-    srcs = [":p384-0.13.1.crate"],
-    crate = "p384",
-    crate_root = "p384-0.13.1.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "p384",
-        "CARGO_MANIFEST_DIR": "p384-0.13.1.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers:Frank Denis <github@pureftpd.org>",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of the NIST P-384 (a.k.a. secp384r1) elliptic curve as defined in SP 800-186 with support for ECDH, ECDSA signing/verification, and general purpose curve arithmetic support. ",
-        "CARGO_PKG_NAME": "p384",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/elliptic-curves/tree/master/p384",
-        "CARGO_PKG_VERSION": "0.13.1",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "13",
-        "CARGO_PKG_VERSION_PATCH": "1",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "arithmetic",
-        "default",
-        "digest",
-        "ecdh",
-        "ecdsa",
-        "ecdsa-core",
-        "pem",
-        "pkcs8",
-        "sha2",
-        "sha384",
-        "std",
-    ],
-    named_deps = {
-        "ecdsa_core": ":ecdsa-0.16",
-    },
-    visibility = [],
-    deps = [
-        ":elliptic-curve-0.13",
-        ":primeorder-0.13",
-        ":sha2-0.10",
-    ],
 )
 
 http_archive(
@@ -25792,42 +24976,6 @@ cargo.rust_library(
         ":digest-0.10",
         ":hmac-0.12",
     ],
-)
-
-http_archive(
-    name = "pem-3.0.6.crate",
-    sha256 = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be",
-    size_bytes = 18362,
-    strip_prefix = "pem-3.0.6",
-    urls = ["https://static.crates.io/crates/pem/3.0.6/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "pem-3",
-    srcs = [":pem-3.0.6.crate"],
-    crate = "pem",
-    crate_root = "pem-3.0.6.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "pem",
-        "CARGO_MANIFEST_DIR": "pem-3.0.6.crate",
-        "CARGO_PKG_AUTHORS": "Jonathan Creekmore <jonathan@thecreekmores.org>",
-        "CARGO_PKG_DESCRIPTION": "Parse and encode PEM-encoded data.",
-        "CARGO_PKG_NAME": "pem",
-        "CARGO_PKG_REPOSITORY": "https://github.com/jcreekmore/pem-rs.git",
-        "CARGO_PKG_VERSION": "3.0.6",
-        "CARGO_PKG_VERSION_MAJOR": "3",
-        "CARGO_PKG_VERSION_MINOR": "0",
-        "CARGO_PKG_VERSION_PATCH": "6",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "default",
-        "std",
-    ],
-    visibility = [],
-    deps = [":base64-0.22"],
 )
 
 http_archive(
@@ -27423,38 +26571,6 @@ cargo.rust_library(
         ":proc-macro2-1",
         ":syn-3",
     ],
-)
-
-http_archive(
-    name = "primeorder-0.13.6.crate",
-    sha256 = "353e1ca18966c16d9deb1c69278edbc5f194139612772bd9537af60ac231e1e6",
-    size_bytes = 21296,
-    strip_prefix = "primeorder-0.13.6",
-    urls = ["https://static.crates.io/crates/primeorder/0.13.6/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "primeorder-0.13",
-    srcs = [":primeorder-0.13.6.crate"],
-    crate = "primeorder",
-    crate_root = "primeorder-0.13.6.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "primeorder",
-        "CARGO_MANIFEST_DIR": "primeorder-0.13.6.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of complete addition formulas for prime order elliptic curves (Renes-Costello-Batina 2015). Generic over field elements and curve equation coefficients ",
-        "CARGO_PKG_NAME": "primeorder",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/elliptic-curves/tree/master/primeorder",
-        "CARGO_PKG_VERSION": "0.13.6",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "13",
-        "CARGO_PKG_VERSION_PATCH": "6",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    visibility = [],
-    deps = [":elliptic-curve-0.13"],
 )
 
 http_archive(
@@ -30202,41 +29318,6 @@ cargo.rust_library(
     ],
 )
 
-http_archive(
-    name = "rfc6979-0.4.0.crate",
-    sha256 = "f8dd2a808d456c4a54e300a23e9f5a67e122c3024119acbfd73e3bf664491cb2",
-    size_bytes = 9140,
-    strip_prefix = "rfc6979-0.4.0",
-    urls = ["https://static.crates.io/crates/rfc6979/0.4.0/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "rfc6979-0.4",
-    srcs = [":rfc6979-0.4.0.crate"],
-    crate = "rfc6979",
-    crate_root = "rfc6979-0.4.0.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "rfc6979",
-        "CARGO_MANIFEST_DIR": "rfc6979-0.4.0.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of RFC6979: Deterministic Usage of the Digital Signature Algorithm (DSA) and Elliptic Curve Digital Signature Algorithm (ECDSA) ",
-        "CARGO_PKG_NAME": "rfc6979",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/signatures/tree/master/rfc6979",
-        "CARGO_PKG_VERSION": "0.4.0",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "4",
-        "CARGO_PKG_VERSION_PATCH": "0",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    visibility = [],
-    deps = [
-        ":hmac-0.12",
-        ":subtle-2",
-    ],
-)
-
 alias(
     name = "rfd",
     actual = ":rfd-0.17",
@@ -32748,88 +31829,6 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "sec1-0.7.3.crate",
-    sha256 = "d3e97a565f76233a6003f9f5c54be1d9c5bdfa3eccfb189469f11ec4901c47dc",
-    size_bytes = 17979,
-    strip_prefix = "sec1-0.7.3",
-    urls = ["https://static.crates.io/crates/sec1/0.7.3/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "sec1-0.7",
-    srcs = [":sec1-0.7.3.crate"],
-    crate = "sec1",
-    crate_root = "sec1-0.7.3.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "sec1",
-        "CARGO_MANIFEST_DIR": "sec1-0.7.3.crate",
-        "CARGO_PKG_AUTHORS": "RustCrypto Developers",
-        "CARGO_PKG_DESCRIPTION": "Pure Rust implementation of SEC1: Elliptic Curve Cryptography encoding formats including ASN.1 DER-serialized private keys as well as the Elliptic-Curve-Point-to-Octet-String encoding ",
-        "CARGO_PKG_NAME": "sec1",
-        "CARGO_PKG_REPOSITORY": "https://github.com/RustCrypto/formats/tree/master/sec1",
-        "CARGO_PKG_VERSION": "0.7.3",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "7",
-        "CARGO_PKG_VERSION_PATCH": "3",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "default",
-        "der",
-        "pem",
-        "pkcs8",
-        "point",
-        "std",
-        "subtle",
-        "zeroize",
-    ],
-    visibility = [],
-    deps = [
-        ":base16ct-0.2",
-        ":der-0.7",
-        ":generic-array-0.14",
-        ":pkcs8-0.10",
-        ":subtle-2",
-        ":zeroize-1",
-    ],
-)
-
-http_archive(
-    name = "secrecy-0.10.3.crate",
-    sha256 = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a",
-    size_bytes = 11303,
-    strip_prefix = "secrecy-0.10.3",
-    urls = ["https://static.crates.io/crates/secrecy/0.10.3/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "secrecy-0.10",
-    srcs = [":secrecy-0.10.3.crate"],
-    crate = "secrecy",
-    crate_root = "secrecy-0.10.3.crate/src/lib.rs",
-    edition = "2021",
-    env = {
-        "CARGO_CRATE_NAME": "secrecy",
-        "CARGO_MANIFEST_DIR": "secrecy-0.10.3.crate",
-        "CARGO_PKG_AUTHORS": "Tony Arcieri <tony@iqlusion.io>",
-        "CARGO_PKG_DESCRIPTION": "Wrapper types and traits for secret management which help ensure they aren't accidentally copied, logged, or otherwise exposed (as much as possible), and also ensure secrets are securely wiped from memory when dropped. ",
-        "CARGO_PKG_NAME": "secrecy",
-        "CARGO_PKG_REPOSITORY": "https://github.com/iqlusioninc/crates/tree/main/secrecy",
-        "CARGO_PKG_VERSION": "0.10.3",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "10",
-        "CARGO_PKG_VERSION_PATCH": "3",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    visibility = [],
-    deps = [":zeroize-1"],
-)
-
-http_archive(
     name = "security-framework-3.7.0.crate",
     sha256 = "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d",
     size_bytes = 89115,
@@ -33099,12 +32098,8 @@ cargo.rust_library(
     },
     features = [
         "default",
-        "serde",
         "std",
     ],
-    named_deps = {
-        "serde": ":serde_core-1",
-    },
     visibility = [],
 )
 
@@ -33488,7 +32483,6 @@ cargo.rust_library(
         "preserve_order",
         "raw_value",
         "std",
-        "unbounded_depth",
     ],
     rustc_flags = ["@$(location :serde_json-1-build-script-run[rustc_flags])"],
     visibility = [],
@@ -33527,7 +32521,6 @@ cargo.rust_binary(
         "preserve_order",
         "raw_value",
         "std",
-        "unbounded_depth",
     ],
     visibility = [],
 )
@@ -33552,7 +32545,6 @@ buildscript_run(
         "preserve_order",
         "raw_value",
         "std",
-        "unbounded_depth",
     ],
     version = "1.0.151",
 )
@@ -34012,7 +33004,6 @@ cargo.rust_library(
     },
     features = [
         "default",
-        "oid",
         "std",
     ],
     platform = {
@@ -34538,43 +33529,6 @@ cargo.rust_library(
 )
 
 http_archive(
-    name = "simple_asn1-0.6.4.crate",
-    sha256 = "0d585997b0ac10be3c5ee635f1bab02d512760d14b7c468801ac8a01d9ae5f1d",
-    size_bytes = 18842,
-    strip_prefix = "simple_asn1-0.6.4",
-    urls = ["https://static.crates.io/crates/simple_asn1/0.6.4/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "simple_asn1-0.6",
-    srcs = [":simple_asn1-0.6.4.crate"],
-    crate = "simple_asn1",
-    crate_root = "simple_asn1-0.6.4.crate/src/lib.rs",
-    edition = "2018",
-    env = {
-        "CARGO_CRATE_NAME": "simple_asn1",
-        "CARGO_MANIFEST_DIR": "simple_asn1-0.6.4.crate",
-        "CARGO_PKG_AUTHORS": "Adam Wick <awick@uhsure.com>",
-        "CARGO_PKG_DESCRIPTION": "A simple DER/ASN.1 encoding/decoding library.",
-        "CARGO_PKG_NAME": "simple_asn1",
-        "CARGO_PKG_REPOSITORY": "https://github.com/acw/simple_asn1",
-        "CARGO_PKG_VERSION": "0.6.4",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "6",
-        "CARGO_PKG_VERSION_PATCH": "4",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    visibility = [],
-    deps = [
-        ":num-bigint-0.4",
-        ":num-traits-0.2",
-        ":thiserror-2",
-        ":time-0.3",
-    ],
-)
-
-http_archive(
     name = "simplecss-0.2.2.crate",
     sha256 = "7a9c6883ca9c3c7c90e888de77b7a5c849c779d25d74a1269b0218b14e8b136c",
     size_bytes = 22136,
@@ -35013,84 +33967,6 @@ cargo.rust_library(
         "std",
     ],
     visibility = [],
-)
-
-http_archive(
-    name = "snafu-0.8.9.crate",
-    sha256 = "6e84b3f4eacbf3a1ce05eac6763b4d629d60cbc94d632e4092c54ade71f1e1a2",
-    size_bytes = 74002,
-    strip_prefix = "snafu-0.8.9",
-    urls = ["https://static.crates.io/crates/snafu/0.8.9/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "snafu-0.8",
-    srcs = [":snafu-0.8.9.crate"],
-    crate = "snafu",
-    crate_root = "snafu-0.8.9.crate/src/lib.rs",
-    edition = "2018",
-    env = {
-        "CARGO_CRATE_NAME": "snafu",
-        "CARGO_MANIFEST_DIR": "snafu-0.8.9.crate",
-        "CARGO_PKG_AUTHORS": "Jake Goulding <jake.goulding@gmail.com>",
-        "CARGO_PKG_DESCRIPTION": "An ergonomic error handling library",
-        "CARGO_PKG_NAME": "snafu",
-        "CARGO_PKG_REPOSITORY": "https://github.com/shepmaster/snafu",
-        "CARGO_PKG_VERSION": "0.8.9",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "8",
-        "CARGO_PKG_VERSION_PATCH": "9",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = [
-        "alloc",
-        "default",
-        "rust_1_61",
-        "rust_1_65",
-        "std",
-    ],
-    visibility = [],
-    deps = [":snafu-derive-0.8"],
-)
-
-http_archive(
-    name = "snafu-derive-0.8.9.crate",
-    sha256 = "c1c97747dbf44bb1ca44a561ece23508e99cb592e862f22222dcf42f51d1e451",
-    size_bytes = 29478,
-    strip_prefix = "snafu-derive-0.8.9",
-    urls = ["https://static.crates.io/crates/snafu-derive/0.8.9/download"],
-    visibility = [],
-)
-
-cargo.rust_library(
-    name = "snafu-derive-0.8",
-    srcs = [":snafu-derive-0.8.9.crate"],
-    crate = "snafu_derive",
-    crate_root = "snafu-derive-0.8.9.crate/src/lib.rs",
-    edition = "2018",
-    env = {
-        "CARGO_CRATE_NAME": "snafu_derive",
-        "CARGO_MANIFEST_DIR": "snafu-derive-0.8.9.crate",
-        "CARGO_PKG_AUTHORS": "Jake Goulding <jake.goulding@gmail.com>",
-        "CARGO_PKG_DESCRIPTION": "An ergonomic error handling library",
-        "CARGO_PKG_NAME": "snafu-derive",
-        "CARGO_PKG_REPOSITORY": "https://github.com/shepmaster/snafu",
-        "CARGO_PKG_VERSION": "0.8.9",
-        "CARGO_PKG_VERSION_MAJOR": "0",
-        "CARGO_PKG_VERSION_MINOR": "8",
-        "CARGO_PKG_VERSION_PATCH": "9",
-        "CARGO_PKG_VERSION_PRE": "",
-    },
-    features = ["rust_1_61"],
-    proc_macro = True,
-    visibility = [],
-    deps = [
-        ":heck-0.5",
-        ":proc-macro2-1",
-        ":quote-1",
-        ":syn-2",
-    ],
 )
 
 http_archive(
@@ -36723,10 +35599,7 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "1",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    features = [
-        "const-generics",
-        "i128",
-    ],
+    features = ["const-generics"],
     visibility = [],
 )
 
@@ -37978,26 +36851,33 @@ cargo.rust_library(
         "default",
         "formatting",
         "local-offset",
-        "macros",
         "parsing",
         "std",
     ],
     platform = {
         "linux-x86_64": dict(
+            features = ["macros"],
             deps = [
                 ":libc-0.2",
                 ":num_threads-0.1",
+                ":time-macros-0.2",
             ],
         ),
         "macos-arm64": dict(
+            features = ["macros"],
             deps = [
                 ":libc-0.2",
                 ":num_threads-0.1",
+                ":time-macros-0.2",
             ],
         ),
         "wasm32": dict(
             features = ["wasm-bindgen"],
             deps = [":js-sys-0.3"],
+        ),
+        "windows-msvc": dict(
+            features = ["macros"],
+            deps = [":time-macros-0.2"],
         ),
     },
     visibility = [],
@@ -38006,7 +36886,6 @@ cargo.rust_library(
         ":num-conv-0.2",
         ":powerfmt-0.2",
         ":time-core-0.1",
-        ":time-macros-0.2",
     ],
 )
 
@@ -38612,8 +37491,18 @@ cargo.rust_library(
     features = [
         "logging",
         "ring",
-        "tls12",
     ],
+    platform = {
+        "linux-x86_64": dict(
+            features = ["tls12"],
+        ),
+        "macos-arm64": dict(
+            features = ["tls12"],
+        ),
+        "windows-msvc": dict(
+            features = ["tls12"],
+        ),
+    },
     visibility = [],
     deps = [
         ":rustls-0.23",
@@ -39166,7 +38055,6 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PRE": "",
     },
     features = [
-        "buffer",
         "futures-core",
         "futures-util",
         "pin-project-lite",
@@ -39174,8 +38062,6 @@ cargo.rust_library(
         "sync_wrapper",
         "timeout",
         "tokio",
-        "tokio-util",
-        "tracing",
         "util",
     ],
     visibility = [],
@@ -39185,10 +38071,8 @@ cargo.rust_library(
         ":pin-project-lite-0.2",
         ":sync_wrapper-1",
         ":tokio-1",
-        ":tokio-util-0.7",
         ":tower-layer-0.3",
         ":tower-service-0.3",
-        ":tracing-0.1",
     ],
 )
 
@@ -39221,70 +38105,29 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PRE": "",
     },
     features = [
-        "default",
+        "decompression-gzip",
         "follow-redirect",
+        "futures-core",
         "futures-util",
-        "map-response-body",
+        "tokio-util",
         "tower",
-        "trace",
-        "tracing",
     ],
-    platform = {
-        "linux-x86_64": dict(
-            features = [
-                "decompression-gzip",
-                "futures-core",
-                "tokio-util",
-            ],
-            deps = [
-                ":async-compression-0.4",
-                ":futures-core-0.3",
-                ":http-body-util-0.1",
-                ":tokio-1",
-                ":tokio-util-0.7",
-            ],
-        ),
-        "macos-arm64": dict(
-            features = [
-                "decompression-gzip",
-                "futures-core",
-                "tokio-util",
-            ],
-            deps = [
-                ":async-compression-0.4",
-                ":futures-core-0.3",
-                ":http-body-util-0.1",
-                ":tokio-1",
-                ":tokio-util-0.7",
-            ],
-        ),
-        "windows-msvc": dict(
-            features = [
-                "decompression-gzip",
-                "futures-core",
-                "tokio-util",
-            ],
-            deps = [
-                ":async-compression-0.4",
-                ":futures-core-0.3",
-                ":http-body-util-0.1",
-                ":tokio-1",
-                ":tokio-util-0.7",
-            ],
-        ),
-    },
     visibility = [],
     deps = [
+        ":async-compression-0.4",
         ":bitflags-2",
         ":bytes-1",
+        ":futures-core-0.3",
         ":futures-util-0.3",
         ":http-1",
         ":http-body-1",
+        ":http-body-util-0.1",
         ":pin-project-lite-0.2",
+        ":tokio-1",
+        ":tokio-util-0.7",
         ":tower-0.5",
         ":tower-layer-0.3",
         ":tower-service-0.3",
-        ":tracing-0.1",
         ":url-2",
     ],
 )
@@ -43067,12 +41910,10 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "0",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    features = ["serde"],
     platform = {
         "wasm32": dict(
             deps = [
                 ":js-sys-0.3",
-                ":serde-1",
                 ":wasm-bindgen-0.2",
             ],
         ),

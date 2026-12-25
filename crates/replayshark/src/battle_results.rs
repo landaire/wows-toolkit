@@ -42,9 +42,11 @@ pub struct ConstantsResolver {
 }
 
 impl ConstantsResolver {
+    /// Install a process default crypto provider before calling this.
     pub fn new() -> Result<Self, ConstantsError> {
+        let client = wows_data_mgr::constants::default_client().map_err(|e| ConstantsError::Init(e.to_string()))?;
         let fetcher =
-            wows_data_mgr::constants::ConstantsFetcher::new().map_err(|e| ConstantsError::Init(e.to_string()))?;
+            wows_data_mgr::constants::ConstantsFetcher::new(client).map_err(|e| ConstantsError::Init(e.to_string()))?;
         Ok(Self { fetcher, memo: HashMap::new() })
     }
 

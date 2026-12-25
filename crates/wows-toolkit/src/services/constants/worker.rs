@@ -11,6 +11,7 @@ use std::time::Instant;
 use futures::channel::mpsc::UnboundedSender;
 use serde_json::Value;
 use wows_data_mgr::constants::ConstantsFetcher;
+use wows_toolkit_services::http;
 use wows_toolkit_services::supervision::WorkerStop;
 use wows_toolkit_services::supervision::queue::QueueClosed;
 use wows_toolkit_services::supervision::queue::SupervisedQueue;
@@ -23,6 +24,7 @@ use wowsdeob::constants::BuildNumber;
 use wowsdeob::constants::ClientBuild;
 use wowsdeob::constants::HostAccess;
 
+use crate::http::USER_AGENT;
 use crate::services::constants::acquire::GenerationError;
 use crate::services::constants::acquire::Missed;
 use crate::services::constants::acquire::Outcome;
@@ -39,6 +41,8 @@ pub struct ConstantsRequest {
     pub wanted: Wanted,
     /// The game install, whose client the constants are generated from.
     pub install: Option<PathBuf>,
+    /// The reader's proxy setting, which GitHub is asked through.
+    pub proxy_url: String,
     /// Where [`Step`]s are reported. Unbounded, so a report never holds up the work.
     pub steps: UnboundedSender<Step>,
 }
@@ -83,6 +87,8 @@ impl ConstantsWorker {
 /// made, kept between builds so a sweep asks for those once.
 struct Fetcher {
     made: Instant,
+    /// The proxy setting it was made with.
+    proxy_url: String,
     fetcher: Result<ConstantsFetcher, String>,
 }
 
@@ -100,7 +106,8 @@ impl Work for UpdateConstants {
     }
 
     fn run(&self, request: &ConstantsRequest) -> Outcome {
-        let mut sources = Installed { fetcher: &self.fetcher, install: request.install.as_deref() };
+        let mut sources =
+            Installed { fetcher: &self.fetcher, install: request.install.as_deref(), proxy_url: &request.proxy_url };
 
         acquire(&request.wanted, &mut sources, |step| {
             let _ = request.steps.unbounded_send(step);
@@ -119,6 +126,7 @@ impl Work for UpdateConstants {
 struct Installed<'a> {
     fetcher: &'a Mutex<Option<Fetcher>>,
     install: Option<&'a Path>,
+    proxy_url: &'a str,
 }
 
 impl Sources for Installed<'_> {
@@ -134,10 +142,11 @@ impl Sources for Installed<'_> {
 
         let mut held = self.fetcher.lock().unwrap_or_else(PoisonError::into_inner);
         let held = match held.take() {
-            Some(fresh) if fresh.made.elapsed() <= FRESH_FOR => held.insert(fresh),
+            Some(fresh) if fresh.made.elapsed() <= FRESH_FOR && fresh.proxy_url == self.proxy_url => held.insert(fresh),
             _ => held.insert(Fetcher {
                 made: Instant::now(),
-                fetcher: ConstantsFetcher::new().map_err(|err| err.to_string()),
+                proxy_url: self.proxy_url.to_owned(),
+                fetcher: new_fetcher(self.proxy_url),
             }),
         };
         let fetcher = held.fetcher.as_ref().map_err(Clone::clone)?;
@@ -174,6 +183,13 @@ impl Sources for Installed<'_> {
     fn store(&mut self, build: u32, bytes: &[u8]) -> Result<(), String> {
         wows_toolkit_services::constants::write_cached(build, bytes)
     }
+}
+
+fn new_fetcher(proxy_url: &str) -> Result<ConstantsFetcher, String> {
+    let client =
+        http::client(USER_AGENT, proxy_url, reqwest::redirect::Policy::default()).map_err(|err| err.to_string())?;
+
+    ConstantsFetcher::new(client).map_err(|err| err.to_string())
 }
 
 /// Whether the constants cached for `wanted` fit it. Reads a file, so not on the UI thread.
@@ -213,7 +229,7 @@ mod tests {
         let newest = ClientBuild::find(&install, None).expect("the install has a build with client scripts");
         let build = newest.build().get();
         let fetcher = Mutex::new(None);
-        let sources = Installed { fetcher: &fetcher, install: Some(&install) };
+        let sources = Installed { fetcher: &fetcher, install: Some(&install), proxy_url: "" };
         let client = sources.client(build).expect("the build has its executable");
 
         let mut sources = sources;

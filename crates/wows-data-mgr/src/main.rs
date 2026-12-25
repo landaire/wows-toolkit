@@ -809,6 +809,10 @@ fn unknown_build_manifest_entry(build: u32, version: &str) -> String {
 }
 
 fn main() -> Result<(), Report> {
+    // Fails only when a provider is already installed.
+    #[cfg(feature = "constants")]
+    let _ = rustls_graviola::default_provider().install_default();
+
     tracing_subscriber::fmt()
         .with_target(false)
         .with_writer(std::io::stderr)

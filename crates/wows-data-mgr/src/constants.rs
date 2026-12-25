@@ -1,9 +1,11 @@
 //! Fetch versioned game constants from the padtrack/wows-constants GitHub repo.
 //!
 //! This module is gated behind the `constants` feature to avoid pulling in
-//! octocrab/tokio when not needed.
+//! reqwest/tokio when not needed. As in `download_repo`, the caller installs a
+//! rustls crypto provider before building the `reqwest::Client` it passes in.
 
-use rootcause::prelude::*;
+use std::collections::BTreeMap;
+use std::time::Duration;
 
 /// One entry in the repo's root `manifest.json`: the friendly version a build
 /// maps to. `version` is `major.minor`; `patch` is the third component, written
@@ -24,8 +26,12 @@ impl ConstantsVersion {
     }
 }
 
-/// GitHub API host every fetch in this module talks to, for log context.
-const GITHUB_HOST: &str = "api.github.com";
+/// The constants repository, as GitHub's API serves it.
+const REPOSITORY: &str = "https://api.github.com/repos/padtrack/wows-constants";
+
+/// Asks for a file's own bytes rather than GitHub's description of it.
+const RAW_FILE: &str = "application/vnd.github.raw+json";
+const JSON: &str = "application/vnd.github+json";
 
 /// Why a constants fetch did not produce data.
 #[derive(Debug, thiserror::Error)]
@@ -41,6 +47,13 @@ pub enum ConstantsFetchError {
         #[source]
         source: serde_json::Error,
     },
+    #[error("the constants repository lists no commits")]
+    NoCommits,
+    #[error("no runtime to fetch on: {source}")]
+    Runtime {
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 impl ConstantsFetchError {
@@ -52,6 +65,20 @@ impl ConstantsFetchError {
             return Self::RateLimited;
         }
         Self::Http { status }
+    }
+
+    fn transport(error: reqwest::Error) -> Self {
+        // The path is logged with the error, and the address says nothing to a reader.
+        Self::Transport { message: error_chain(&error.without_url()) }
+    }
+
+    /// Whether asking again shortly may succeed.
+    fn is_transient(&self) -> bool {
+        match self {
+            Self::Transport { .. } => true,
+            Self::Http { status } => *status >= 500,
+            Self::RateLimited | Self::Malformed { .. } | Self::NoCommits | Self::Runtime { .. } => false,
+        }
     }
 }
 
@@ -75,64 +102,79 @@ fn error_chain(err: &dyn std::error::Error) -> String {
     message
 }
 
-/// Fetch the repo's root manifest.json mapping build number -> friendly version.
-pub async fn fetch_constants_manifest() -> Result<std::collections::BTreeMap<u32, ConstantsVersion>, ConstantsFetchError>
-{
-    let client = octocrab::instance();
-    fetch_constants_manifest_with(&client).await
+/// A client for a caller with no HTTP settings of its own. Honors the proxy
+/// environment variables.
+///
+/// Install a process default crypto provider before calling this.
+pub fn default_client() -> reqwest::Result<reqwest::Client> {
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+    const READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+    reqwest::Client::builder()
+        // GitHub refuses a request that names no agent.
+        .user_agent(concat!("wows-data-mgr/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
+        .build()
 }
 
-async fn fetch_constants_manifest_with(
-    client: &octocrab::Octocrab,
-) -> Result<std::collections::BTreeMap<u32, ConstantsVersion>, ConstantsFetchError> {
-    use http_body_util::BodyExt;
-    use octocrab::params::repos::Reference;
+/// GET `path` under [`REPOSITORY`], asking again when the failure may pass.
+async fn get(client: &reqwest::Client, path: &str, accept: &str) -> Result<Vec<u8>, ConstantsFetchError> {
+    const ATTEMPTS: u32 = 3;
+    const FIRST_DELAY: Duration = Duration::from_millis(500);
 
-    const PATH: &str = "manifest.json";
+    let mut attempt = 1;
+    loop {
+        let err = match get_once(client, path, accept).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(err) => err,
+        };
+        tracing::warn!(repository = REPOSITORY, path, attempt, %err, "asking GitHub for the constants");
+        if attempt == ATTEMPTS || !err.is_transient() {
+            return Err(err);
+        }
+        tokio::time::sleep(FIRST_DELAY * attempt).await;
+        attempt += 1;
+    }
+}
 
+async fn get_once(client: &reqwest::Client, path: &str, accept: &str) -> Result<Vec<u8>, ConstantsFetchError> {
     let response = client
-        .repos("padtrack", "wows-constants")
-        .raw_file(Reference::Branch("main".to_string()), PATH)
+        .get(format!("{REPOSITORY}/{path}"))
+        .header(reqwest::header::ACCEPT, accept)
+        .send()
         .await
-        .map_err(|e| {
-            let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-            tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "fetching constants manifest");
-            err
-        })?;
-
+        .map_err(ConstantsFetchError::transport)?;
     let status = response.status();
     if !status.is_success() {
         let rate_limit_remaining = response.headers().get("x-ratelimit-remaining").and_then(|v| v.to_str().ok());
-        let err = ConstantsFetchError::from_status(status.as_u16(), rate_limit_remaining);
-        tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "fetching constants manifest");
-        return Err(err);
+        return Err(ConstantsFetchError::from_status(status.as_u16(), rate_limit_remaining));
     }
 
-    let mut body = response.into_body();
-    let mut result = Vec::new();
+    Ok(response.bytes().await.map_err(ConstantsFetchError::transport)?.to_vec())
+}
 
-    while let Some(frame) = body.frame().await {
-        match frame {
-            Ok(frame) => {
-                if let Some(data) = frame.data_ref() {
-                    result.extend_from_slice(data);
-                }
-            }
-            Err(e) => {
-                let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-                tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "reading constants manifest body");
-                return Err(err);
-            }
-        }
-    }
+async fn get_json<T: serde::de::DeserializeOwned>(
+    client: &reqwest::Client,
+    path: &str,
+    accept: &str,
+) -> Result<T, ConstantsFetchError> {
+    let bytes = get(client, path, accept).await?;
 
+    serde_json::from_slice(&bytes).map_err(|source| {
+        let err = ConstantsFetchError::Malformed { source };
+        tracing::warn!(repository = REPOSITORY, path, %err, "reading the constants");
+        err
+    })
+}
+
+/// Fetch the repo's root manifest.json mapping build number -> friendly version.
+async fn fetch_constants_manifest(
+    client: &reqwest::Client,
+) -> Result<BTreeMap<u32, ConstantsVersion>, ConstantsFetchError> {
     // Manifest keys are build numbers as strings.
-    let raw: std::collections::BTreeMap<String, ConstantsVersion> =
-        serde_json::from_slice(&result).map_err(|source| {
-            let err = ConstantsFetchError::Malformed { source };
-            tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "parsing constants manifest");
-            err
-        })?;
+    let raw: BTreeMap<String, ConstantsVersion> = get_json(client, "contents/manifest.json?ref=main", RAW_FILE).await?;
+
     Ok(raw.into_iter().filter_map(|(k, v)| k.parse::<u32>().ok().map(|b| (b, v))).collect())
 }
 
@@ -142,7 +184,7 @@ async fn fetch_constants_manifest_with(
 pub fn resolve_manifest_build(
     target_build: u32,
     target_version: Option<&str>,
-    manifest: &std::collections::BTreeMap<u32, ConstantsVersion>,
+    manifest: &BTreeMap<u32, ConstantsVersion>,
 ) -> Option<u32> {
     if manifest.contains_key(&target_build) {
         return Some(target_build);
@@ -151,94 +193,23 @@ pub fn resolve_manifest_build(
     manifest.iter().filter(|(_, v)| v.friendly_version().as_deref() == Some(want)).map(|(b, _)| *b).max()
 }
 
-/// Fetch versioned constants for a specific build from GitHub.
-///
-/// Resolves the build to fetch via the repo manifest (friendly-version match,
-/// so cross-region replays find the matching build), then falls back to exact
-/// build match or the nearest older build. Returns `(json_data, actual_build_fetched)`.
-pub fn fetch_versioned_constants_blocking(
-    build: u32,
-    target_version: Option<&str>,
-) -> Result<(serde_json::Value, u32), rootcause::Report> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .attach_with(|| "Failed to create tokio runtime")?;
-    let client = runtime
-        .block_on(async { octocrab::Octocrab::builder().build() })
-        .attach_with(|| "Failed to create GitHub client")?;
-
-    runtime.block_on(fetch_versioned_constants_with(&client, build, target_version))
-}
-
-/// Async version of [`fetch_versioned_constants_blocking`].
-/// Use this when you already have a tokio runtime (e.g. from wows-toolkit's networking thread).
-pub async fn fetch_versioned_constants(
-    target_build: u32,
-    target_version: Option<&str>,
-) -> Result<(serde_json::Value, u32), rootcause::Report> {
-    let client = octocrab::instance();
-    fetch_versioned_constants_with(&client, target_build, target_version).await
-}
-
-async fn fetch_versioned_constants_with(
-    client: &octocrab::Octocrab,
-    target_build: u32,
-    target_version: Option<&str>,
-) -> Result<(serde_json::Value, u32), rootcause::Report> {
-    let manifest = match fetch_constants_manifest_with(client).await {
-        Ok(manifest) => Some(manifest),
-        Err(e) => {
-            tracing::warn!(
-                build = target_build,
-                "constants manifest unavailable, falling back to version-blind lookup: {e}"
-            );
-            None
-        }
-    };
-
-    if let Some(manifest) = manifest
-        && let Some(resolved) = resolve_manifest_build(target_build, target_version, &manifest)
-    {
-        match fetch_build_with(client, resolved).await {
-            Ok(data) => return Ok((data, resolved)),
-            Err(e) => {
-                tracing::warn!(
-                    build = resolved,
-                    "constants build fetch failed, falling back to version-blind lookup: {e}"
-                );
-            }
-        }
-    }
-
-    let available = list_available_builds_with(client).await?;
-    pick_constants_with(client, target_build, &available)
-        .await
-        .ok_or_else(|| report!("No constants found for build {target_build} or any older build"))
-}
-
 /// Select constants for `target_build` given a pre-fetched `available` list:
 /// exact match first, otherwise nearest older build. Returns `None` only when
 /// nothing usable is published upstream.
-async fn pick_constants_with(
-    client: &octocrab::Octocrab,
+async fn pick_constants(
+    client: &reqwest::Client,
     target_build: u32,
     available: &[u32],
 ) -> Option<(serde_json::Value, u32)> {
-    if available.contains(&target_build) {
-        match fetch_build_with(client, target_build).await {
-            Ok(data) => return Some((data, target_build)),
-            Err(e) => tracing::warn!(build = target_build, "constants build fetch failed: {e}"),
-        }
+    if available.contains(&target_build)
+        && let Ok(data) = fetch_build(client, target_build).await
+    {
+        return Some((data, target_build));
     }
 
-    for &build in available.iter().rev() {
-        if build >= target_build {
-            continue;
-        }
-        match fetch_build_with(client, build).await {
-            Ok(data) => return Some((data, build)),
-            Err(e) => tracing::warn!(build, "constants build fetch failed: {e}"),
+    for &build in available.iter().rev().filter(|build| **build < target_build) {
+        if let Ok(data) = fetch_build(client, build).await {
+            return Some((data, build));
         }
     }
     None
@@ -249,32 +220,27 @@ async fn pick_constants_with(
 /// for many builds in a row (e.g. backfilling via `wows-data-mgr refresh-derived`).
 pub struct ConstantsFetcher {
     runtime: tokio::runtime::Runtime,
-    client: octocrab::Octocrab,
-    manifest: Option<std::collections::BTreeMap<u32, ConstantsVersion>>,
+    client: reqwest::Client,
+    manifest: Option<BTreeMap<u32, ConstantsVersion>>,
     available: Vec<u32>,
 }
 
 impl ConstantsFetcher {
-    /// Create a fetcher and pre-load the manifest and list of available builds.
-    pub fn new() -> Result<Self, rootcause::Report> {
+    /// Create a fetcher that asks through `client`, and pre-load the manifest
+    /// and list of available builds.
+    pub fn new(client: reqwest::Client) -> Result<Self, ConstantsFetchError> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .attach_with(|| "Failed to create tokio runtime")?;
-        // Octocrab's buffered service is bound to the runtime active when the
-        // client is built. Keep both together so the worker cannot be left in
-        // the process-global client after this fetcher is dropped.
-        let client = runtime
-            .block_on(async { octocrab::Octocrab::builder().build() })
-            .attach_with(|| "Failed to create GitHub client")?;
-        let manifest = match runtime.block_on(fetch_constants_manifest_with(&client)) {
+            .map_err(|source| ConstantsFetchError::Runtime { source })?;
+        let manifest = match runtime.block_on(fetch_constants_manifest(&client)) {
             Ok(manifest) => Some(manifest),
             Err(e) => {
                 tracing::warn!("constants manifest unavailable, will use version-blind lookup: {e}");
                 None
             }
         };
-        let available = runtime.block_on(list_available_builds_with(&client))?;
+        let available = runtime.block_on(list_available_builds(&client))?;
         Ok(Self { runtime, client, manifest, available })
     }
 
@@ -284,39 +250,24 @@ impl ConstantsFetcher {
     pub fn fetch(&self, target_build: u32, target_version: Option<&str>) -> Option<(serde_json::Value, u32)> {
         if let Some(manifest) = self.manifest.as_ref()
             && let Some(resolved) = resolve_manifest_build(target_build, target_version, manifest)
+            && let Ok(data) = self.runtime.block_on(fetch_build(&self.client, resolved))
         {
-            match self.runtime.block_on(fetch_build_with(&self.client, resolved)) {
-                Ok(data) => return Some((data, resolved)),
-                Err(e) => {
-                    tracing::warn!(
-                        build = resolved,
-                        "constants build fetch failed, falling back to version-blind lookup: {e}"
-                    );
-                }
-            }
+            return Some((data, resolved));
         }
-        self.runtime.block_on(pick_constants_with(&self.client, target_build, &self.available))
+        self.runtime.block_on(pick_constants(&self.client, target_build, &self.available))
     }
 }
 
 /// List all available build numbers from the padtrack/wows-constants repo.
-pub async fn list_available_builds() -> Result<Vec<u32>, rootcause::Report> {
-    let client = octocrab::instance();
-    list_available_builds_with(&client).await
-}
+async fn list_available_builds(client: &reqwest::Client) -> Result<Vec<u32>, ConstantsFetchError> {
+    #[derive(serde::Deserialize)]
+    struct Item {
+        name: String,
+    }
 
-async fn list_available_builds_with(client: &octocrab::Octocrab) -> Result<Vec<u32>, rootcause::Report> {
-    let items = client
-        .repos("padtrack", "wows-constants")
-        .get_content()
-        .path("data/versions")
-        .r#ref("main")
-        .send()
-        .await
-        .attach_with(|| "Failed to list constants builds from GitHub")?;
-
+    let items: Vec<Item> = get_json(client, "contents/data/versions?ref=main", JSON).await?;
     let mut builds: Vec<u32> =
-        items.items.iter().filter_map(|item| item.name.strip_suffix(".json")?.parse::<u32>().ok()).collect();
+        items.iter().filter_map(|item| item.name.strip_suffix(".json")?.parse::<u32>().ok()).collect();
     builds.sort();
     Ok(builds)
 }
@@ -336,132 +287,31 @@ pub struct LatestConstants {
 /// commit is asked for first because that is one small request, where the file
 /// itself is the whole mapping.
 pub async fn fetch_latest_constants(
+    client: &reqwest::Client,
     known_commit: Option<&str>,
 ) -> Result<Option<LatestConstants>, ConstantsFetchError> {
-    use http_body_util::BodyExt;
-    use octocrab::params::repos::Reference;
+    #[derive(serde::Deserialize)]
+    struct Commit {
+        sha: String,
+    }
 
-    const PATH: &str = "data/latest.json";
-
-    // Asked for first because it is one small request, where the file itself is
-    // the whole mapping. A repository that cannot be asked is an error rather than
-    // an answer: reporting it as "up to date" would tell a caller its year-old
-    // mapping is the newest there is.
-    let latest_commit = octocrab::instance()
-        .repos("padtrack", "wows-constants")
-        .list_commits()
-        .per_page(1)
-        .send()
-        .await
-        .map_err(|e| {
-            let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-            tracing::warn!(host = GITHUB_HOST, %err, "asking which commit the constants are at");
-            err
-        })?
-        .take_items()
-        .pop()
-        .map(|commit| commit.sha)
-        .ok_or_else(|| {
-            let err = ConstantsFetchError::Transport { message: "the repository listed no commits".to_owned() };
-            tracing::warn!(host = GITHUB_HOST, %err, "asking which commit the constants are at");
-            err
-        })?;
-
-    // Nothing to do when the repository is where the caller last saw it.
-    if known_commit == Some(latest_commit.as_str()) {
+    // A repository that cannot be asked is an error rather than an answer:
+    // reporting it as "up to date" would tell a caller its year-old mapping is
+    // the newest there is.
+    let commits: Vec<Commit> = get_json(client, "commits?per_page=1", JSON).await?;
+    let commit = commits.into_iter().next().ok_or(ConstantsFetchError::NoCommits)?.sha;
+    if known_commit == Some(commit.as_str()) {
         return Ok(None);
     }
 
-    let response = octocrab::instance()
-        .repos("padtrack", "wows-constants")
-        .raw_file(Reference::Branch("main".to_string()), PATH)
-        .await
-        .map_err(|e| {
-            let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-            tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "fetching the latest constants");
-            err
-        })?;
+    let data = get(client, "contents/data/latest.json?ref=main", RAW_FILE).await?;
 
-    let status = response.status();
-    if !status.is_success() {
-        let rate_limit_remaining = response.headers().get("x-ratelimit-remaining").and_then(|v| v.to_str().ok());
-        let err = ConstantsFetchError::from_status(status.as_u16(), rate_limit_remaining);
-        tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "fetching the latest constants");
-        return Err(err);
-    }
-
-    let mut body = response.into_body();
-    let mut data = Vec::new();
-    while let Some(frame) = body.frame().await {
-        match frame {
-            Ok(frame) => {
-                if let Some(chunk) = frame.data_ref() {
-                    data.extend_from_slice(chunk);
-                }
-            }
-            Err(e) => {
-                let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-                tracing::warn!(host = GITHUB_HOST, path = PATH, %err, "reading the latest constants body");
-                return Err(err);
-            }
-        }
-    }
-
-    Ok(Some(LatestConstants { data, commit: latest_commit }))
+    Ok(Some(LatestConstants { data, commit }))
 }
 
 /// Fetch constants JSON for a specific build number.
-pub async fn fetch_build(build: u32) -> Result<serde_json::Value, ConstantsFetchError> {
-    let client = octocrab::instance();
-    fetch_build_with(&client, build).await
-}
-
-async fn fetch_build_with(client: &octocrab::Octocrab, build: u32) -> Result<serde_json::Value, ConstantsFetchError> {
-    use http_body_util::BodyExt;
-    use octocrab::params::repos::Reference;
-
-    let path = format!("data/versions/{build}.json");
-    let response = client
-        .repos("padtrack", "wows-constants")
-        .raw_file(Reference::Branch("main".to_string()), &path)
-        .await
-        .map_err(|e| {
-            let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-            tracing::warn!(host = GITHUB_HOST, path, %err, "fetching constants build");
-            err
-        })?;
-
-    let status = response.status();
-    if !status.is_success() {
-        let rate_limit_remaining = response.headers().get("x-ratelimit-remaining").and_then(|v| v.to_str().ok());
-        let err = ConstantsFetchError::from_status(status.as_u16(), rate_limit_remaining);
-        tracing::warn!(host = GITHUB_HOST, path, %err, "fetching constants build");
-        return Err(err);
-    }
-
-    let mut body = response.into_body();
-    let mut result = Vec::new();
-
-    while let Some(frame) = body.frame().await {
-        match frame {
-            Ok(frame) => {
-                if let Some(data) = frame.data_ref() {
-                    result.extend_from_slice(data);
-                }
-            }
-            Err(e) => {
-                let err = ConstantsFetchError::Transport { message: error_chain(&e) };
-                tracing::warn!(host = GITHUB_HOST, path, %err, "reading constants build body");
-                return Err(err);
-            }
-        }
-    }
-
-    serde_json::from_slice(&result).map_err(|source| {
-        let err = ConstantsFetchError::Malformed { source };
-        tracing::warn!(host = GITHUB_HOST, path, %err, "parsing constants build");
-        err
-    })
+async fn fetch_build(client: &reqwest::Client, build: u32) -> Result<serde_json::Value, ConstantsFetchError> {
+    get_json(client, &format!("contents/data/versions/{build}.json?ref=main"), RAW_FILE).await
 }
 
 #[cfg(test)]
@@ -488,11 +338,23 @@ mod tests {
 
     #[test]
     #[ignore = "requires GitHub"]
-    fn a_temporary_fetcher_does_not_close_the_process_github_worker() {
-        drop(ConstantsFetcher::new().expect("temporary fetcher"));
+    fn the_published_constants_are_read_through_one_client() {
+        // Fails only when a provider is already installed.
+        let _ = rustls_graviola::default_provider().install_default();
+        let client = default_client().expect("the client is built");
 
+        let fetcher = ConstantsFetcher::new(client.clone()).expect("the listings are read");
+        let newest = *fetcher.available.last().expect("the repository publishes builds");
+        assert_eq!(fetcher.fetch(newest, None).expect("the newest build is published").1, newest);
+        drop(fetcher);
+
+        // The fetcher's runtime is gone, and the client still works on another.
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("second tokio runtime");
-        runtime.block_on(fetch_latest_constants(None)).expect("the process GitHub client remains usable");
+        let latest = runtime.block_on(fetch_latest_constants(&client, None)).expect("GitHub answers");
+        let latest = latest.expect("no commit is known, so the newest is fetched");
+        assert!(serde_json::from_slice::<serde_json::Value>(&latest.data).is_ok_and(|data| data.is_object()));
+        let again = runtime.block_on(fetch_latest_constants(&client, Some(&latest.commit))).expect("GitHub answers");
+        assert!(again.is_none(), "the commit just read is the newest");
     }
 }
 

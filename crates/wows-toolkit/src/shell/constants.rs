@@ -69,10 +69,12 @@ pub async fn update(shell: Shell, wanted: Vec<Wanted>) -> Vec<(u32, Outcome)> {
         .read_untracked(|settings| settings.wows_dir.clone())
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from);
+    // Settings that could not be read name no proxy, as an empty setting does.
+    let proxy_url = services.settings.read_untracked(|settings| settings.proxy_url.clone()).unwrap_or_default();
 
     for claim in asking {
         let build = claim.wanted().build;
-        let outcome = follow(shell, &worker, claim.wanted().clone(), install.clone()).await;
+        let outcome = follow(shell, &worker, claim.wanted().clone(), install.clone(), proxy_url.clone()).await;
         outcomes.push((build, outcome));
     }
 
@@ -80,12 +82,18 @@ pub async fn update(shell: Shell, wanted: Vec<Wanted>) -> Vec<(u32, Outcome)> {
 }
 
 /// Asks the worker for `wanted`, naming a generation on the status bar while it runs.
-async fn follow(shell: Shell, worker: &ConstantsWorker, wanted: Wanted, install: Option<PathBuf>) -> Outcome {
+async fn follow(
+    shell: Shell,
+    worker: &ConstantsWorker,
+    wanted: Wanted,
+    install: Option<PathBuf>,
+    proxy_url: String,
+) -> Outcome {
     let services = shell.services();
     let build = wanted.build;
     let label = release_label(&wanted);
     let (steps, reported) = futures::channel::mpsc::unbounded();
-    let reply = worker.update(ConstantsRequest { wanted, install, steps });
+    let reply = worker.update(ConstantsRequest { wanted, install, proxy_url, steps });
 
     let mut generating: Option<JobHandle> = None;
     let outcome = progress::follow(reply, reported, |step| match step {

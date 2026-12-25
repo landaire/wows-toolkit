@@ -163,6 +163,11 @@ fn main() {
     // evaluates the filter and exits, before any argument is read.
     wows_query::jq_worker::init();
 
+    // `ring` and `aws_lc_rs` are both enabled in the dependency graph, so rustls cannot pick a
+    // provider by crate features and `ClientConfig::builder()` panics unless one is installed.
+    // Before the arguments, since a replayshark command may fetch.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     // Before anything is opened: an argument this build does not take is reported and the process
     // exits. The update's cleanup step runs first: the binary it replaced is only deletable once
     // the process that spawned this one has exited, and it has.
@@ -205,10 +210,6 @@ fn main() {
     // As early as the line above allows. Inert without `dhat-heap`.
     heap_profile::start();
     heap_profile::mark("main.begin");
-
-    // `ring` and `aws_lc_rs` are both enabled in the dependency graph, so rustls cannot pick a
-    // provider by crate features and `ClientConfig::builder()` panics unless one is installed.
-    let _ = rustls::crypto::ring::default_provider().install_default();
 
     // The log file is what a bug report is copied from, so it is started before anything that could
     // fail, with the setting read straight from the database. A database that cannot be read reads
