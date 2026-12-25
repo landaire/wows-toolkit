@@ -1595,6 +1595,7 @@ ui-search-bar-context_value = Value
 ui-search-bar-context_preset = Preset
 ui-search-bar-context_match = Match
 ui-search-bar-context_roster = Roster
+ui-search-bar-clear_selection = Clear selection
 
 ui-search-match_count_truncated = { $count }+ matches
 ui-search-outcome_win = Win
@@ -1618,7 +1619,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [one] { $count } indexed match has no game mode recorded. Re-index All Replays in Settings to fill it in.
    *[other] { $count } indexed matches have no game mode recorded. Re-index All Replays in Settings to fill them in.
 }
-ui-search-open = Open
 ui-search-open_missing = Replay file no longer exists
 ui-search-free_text = contains "{ $text }"
 ui-search-quant_any = any

@@ -1895,6 +1895,7 @@ ui-search-bar-context_value = Значення
 ui-search-bar-context_preset = Шаблон
 ui-search-bar-context_match = Бій
 ui-search-bar-context_roster = Склад
+ui-search-bar-clear_selection = Зняти виділення
 ui-search-match_count_truncated = боїв: { $count }+
 ui-search-outcome_win = Перемога
 ui-search-outcome_loss = Поразка
@@ -1921,7 +1922,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [many] { $count } проіндексованих боїв не мають записаного режиму гри. Виконайте переіндексацію всіх реплеїв у налаштуваннях, щоб заповнити їх.
    *[other] { $count } проіндексованих боїв не мають записаного режиму гри. Виконайте переіндексацію всіх реплеїв у налаштуваннях, щоб заповнити їх.
 }
-ui-search-open = Відкрити
 ui-search-open_missing = Файл реплею більше не існує
 ui-search-free_text = містить "{ $text }"
 ui-search-quant_any = будь-хто

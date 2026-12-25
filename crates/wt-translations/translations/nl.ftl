@@ -1802,6 +1802,7 @@ ui-search-bar-context_value = Waarde
 ui-search-bar-context_preset = Voorinstelling
 ui-search-bar-context_match = Wedstrijd
 ui-search-bar-context_roster = Spelerslijst
+ui-search-bar-clear_selection = Selectie wissen
 ui-search-match_count_truncated = { $count }+ wedstrijden
 ui-search-outcome_win = Winst
 ui-search-outcome_loss = Verlies
@@ -1824,7 +1825,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [one] Bij { $count } geïndexeerde wedstrijd is geen spelmodus vastgelegd. Gebruik Alle replays opnieuw indexeren in Instellingen om dit aan te vullen.
    *[other] Bij { $count } geïndexeerde wedstrijden is geen spelmodus vastgelegd. Gebruik Alle replays opnieuw indexeren in Instellingen om dit aan te vullen.
 }
-ui-search-open = Openen
 ui-search-open_missing = Replaybestand bestaat niet meer
 ui-search-free_text = bevat "{ $text }"
 ui-search-quant_any = een of meer

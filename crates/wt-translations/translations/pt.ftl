@@ -1757,6 +1757,7 @@ ui-search-bar-context_value = Valor
 ui-search-bar-context_preset = Predefinição
 ui-search-bar-context_match = Partida
 ui-search-bar-context_roster = Jogadores
+ui-search-bar-clear_selection = Limpar seleção
 ui-search-match_count_truncated = { $count }+ partidas
 ui-search-outcome_win = Vitória
 ui-search-outcome_loss = Derrota
@@ -1779,7 +1780,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [one] { $count } partida indexada não tem o modo de jogo registado. Utilize Reindexar todos os replays nas Definições para o preencher.
    *[other] { $count } partidas indexadas não têm o modo de jogo registado. Utilize Reindexar todos os replays nas Definições para os preencher.
 }
-ui-search-open = Abrir
 ui-search-open_missing = O ficheiro de replay já não existe
 ui-search-free_text = contém "{ $text }"
 ui-search-quant_any = qualquer

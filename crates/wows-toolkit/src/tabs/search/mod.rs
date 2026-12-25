@@ -5,6 +5,7 @@
 //! results table and their wiring.
 
 mod bar;
+mod lookup;
 mod model;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -528,7 +529,7 @@ fn ResultsTable(search: Search, layout: RwSignal<ColumnLayout, LocalStorage>) ->
     let open = move |position: usize| {
         let Some(row) = row_at(position) else { return };
         if row.exists {
-            shell.request_replay(ReplayRequest::OpenReplay(row.hit.replay_path.clone()));
+            shell.request_replay(ReplayRequest::OpenReplayInNewTab(row.hit.replay_path.clone()));
         }
     };
 
@@ -712,8 +713,9 @@ fn row_menu_items(shell: Shell, path: std::path::PathBuf, exists: bool, open: im
             MenuLabel {{t!("ui-search-open_missing").into_owned()}}
             MenuSeparator()
         }
-        MenuItem(inset = true, disabled = !exists, on_select = UnsyncCallback::new(move |()| open())) {
-            {t!("ui-search-open").into_owned()}
+        MenuItem(disabled = !exists, on_select = UnsyncCallback::new(move |()| open())) {
+            AppIcon(glyph = Glyph::AppWindow) {}
+            {t!("ui-replay-context-open_in_new_tab").into_owned()}
         }
         MenuItem(
             disabled = !exists,

@@ -118,6 +118,8 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Show the replay renderer's drawing tools in a bar above the map, which can be unpinned into the playback popover, and add a Select button to the tactics board toolbar
 - *(toolkit)* List the support consumables each player sent, with their recipients, and those each player received in the Replay Inspector
 - *(toolkit)* Collapse the Replay Inspector's chat to give the table the full width
+- *(toolkit)* Select search pills with the mouse, with Ctrl and Shift for several, and group, negate or delete them from a row of buttons. Click an and or an or to change it, and a bracket to change or dissolve its group
+- *(toolkit)* Pick a search pill's date from a calendar and its ship, player, map or replay group by name, and change its field, relation, operator or class from its menus
 - *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
 
 ### Bug Fixes
@@ -251,6 +253,8 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Share a replay in a collab session with the map art of its own build and the map's name in your language
 - *(toolkit)* Delete a rendered video's temporary files when the clipboard refuses them
 - *(toolkit)* Start on the software renderer after a launch that never drew its window, such as when a graphics driver hangs. A message says so and can switch back to the graphics card for the next start. An update tries the graphics card again
+- *(toolkit)* Open a replay from the Search tab in a new tab, or its open one, rather than in place of the replay being shown
+- *(toolkit)* Undo a search right after pressing Enter, and carry out Flip and/or and Ungroup from a pill's menu
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window

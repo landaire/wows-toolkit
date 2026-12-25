@@ -1812,6 +1812,7 @@ ui-search-bar-context_value = Hodnota
 ui-search-bar-context_preset = Předvolba
 ui-search-bar-context_match = Zápas
 ui-search-bar-context_roster = Soupiska
+ui-search-bar-clear_selection = Zrušit výběr
 ui-search-match_count_truncated = { $count }+ zápasů
 ui-search-outcome_win = Výhra
 ui-search-outcome_loss = Prohra
@@ -1836,7 +1837,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [few] U { $count } indexovaných zápasů není zaznamenán herní režim. Doplníte je volbou Znovu indexovat všechny záznamy v Nastavení.
    *[other] U { $count } indexovaných zápasů není zaznamenán herní režim. Doplníte je volbou Znovu indexovat všechny záznamy v Nastavení.
 }
-ui-search-open = Otevřít
 ui-search-open_missing = Soubor záznamu už neexistuje
 ui-search-free_text = obsahuje "{ $text }"
 ui-search-quant_any = kdokoli

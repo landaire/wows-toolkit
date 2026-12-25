@@ -1790,6 +1790,7 @@ ui-search-bar-context_value = Valore
 ui-search-bar-context_preset = Preimpostazione
 ui-search-bar-context_match = Partita
 ui-search-bar-context_roster = Giocatori
+ui-search-bar-clear_selection = Cancella selezione
 ui-search-match_count_truncated = { $count }+ partite
 ui-search-outcome_win = Vittoria
 ui-search-outcome_loss = Sconfitta
@@ -1812,7 +1813,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [one] { $count } partita indicizzata non ha la modalità di gioco registrata. Usa Reindicizza tutti i replay nelle Impostazioni per completarla.
    *[other] { $count } partite indicizzate non hanno la modalità di gioco registrata. Usa Reindicizza tutti i replay nelle Impostazioni per completarle.
 }
-ui-search-open = Apri
 ui-search-open_missing = Il file del replay non esiste più
 ui-search-free_text = contiene "{ $text }"
 ui-search-quant_any = qualsiasi

@@ -35,12 +35,14 @@ use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::game_params::types::Species;
 use zgui::geom::Device;
 use zgui::geom::DevicePx;
+use zgui::geom::Point;
 use zgui::geom::Rect;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
 use zgui::vocab::Modifiers;
 use zgui::vocab::NamedKey;
+use zgui::vocab::Role;
 
 use crate::game_art::testing::upright_class_icon;
 use crate::interaction_tests::REVIEW_SIZE;
@@ -51,6 +53,8 @@ use crate::interaction_tests::settle_in_real_time;
 use crate::interaction_tests::shell;
 use crate::shell::replay_index::follow_recordings_in_this_test;
 use crate::shell::tabs::TabKey;
+use crate::tabs::replays;
+use crate::tabs::replays::workspace::OpenTarget;
 use crate::tabs::search::model::Search;
 use crate::tabs::search::model::Status;
 
@@ -546,6 +550,231 @@ fn ending_a_value_edit_from_the_keyboard_returns_to_the_query_box() {
     assert!(focused(&mut window, "search-query"), "Enter returns to the query box");
 }
 
+/// Opens the Search tab holding `query` as pills.
+fn open_with_query(query: &str) -> (HeadlessWindow, Search) {
+    let mut window = open_search(HeadlessOptions::new(REVIEW_SIZE));
+    let search = built();
+    search.set_query_text(query.to_owned());
+    settle_in_real_time(&mut window);
+
+    (window, search)
+}
+
+/// A point on the pill `id` before its first segment.
+fn pill_edge(window: &HeadlessWindow, id: &str) -> Point<DevicePx, Device> {
+    let pill = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is drawn"));
+    let bounds = window.bounds(pill).unwrap_or_else(|| panic!("{id} has a box"));
+    Point::new(DevicePx(bounds.origin.x.0 + 4.0), DevicePx(bounds.origin.y.0 + bounds.size.height.0 / 2.0))
+}
+
+fn chosen_pills(window: &HeadlessWindow) -> usize {
+    window
+        .all_by_class("wt-search-pill")
+        .into_iter()
+        .filter(|pill| window.attribute(*pill, "data-chosen").is_some())
+        .count()
+}
+
+/// Takes `label` from the open menu of a pill segment.
+fn choose(window: &mut HeadlessWindow, label: &str) {
+    let item =
+        window.by_role_and_label(Role::MenuItemCheckBox, label).unwrap_or_else(|| panic!("{label} is on the menu"));
+    window.click(item).unwrap_or_else(|error| panic!("{label} can be clicked: {error:?}"));
+    settle(window);
+}
+
+/// A click selects a pill, a Ctrl click adds another, and the toolbar groups the two as one step.
+#[test]
+fn two_pills_selected_by_mouse_are_grouped() {
+    let query = "map:ocean and outcome=win and build>9000000";
+    let (mut window, search) = open_with_query(query);
+    assert!(window.by_test_id("search-selection").is_none(), "nothing is selected");
+
+    let first = pill_edge(&window, "search-pill-0");
+    window.click_at(first);
+    settle(&mut window);
+    assert_eq!(chosen_pills(&window), 1);
+    let group = window.by_test_id("search-selection-group-any").expect("the toolbar is shown");
+    assert!(window.a11y(group).is_some_and(|state| state.disabled), "one pill makes no group");
+
+    let second = pill_edge(&window, "search-pill-2");
+    window.click_at_with(second, Modifiers::PRIMARY);
+    settle(&mut window);
+    assert_eq!(chosen_pills(&window), 2);
+
+    click(&mut window, "search-selection-group-any");
+    assert_eq!(search.committed.get_untracked(), "(map:ocean or outcome=win) and build>9000000");
+    assert!(window.by_test_id("search-selection").is_none(), "the toolbar goes with the selection");
+
+    window.press_character('z', Modifiers::PRIMARY);
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), query, "one undo takes the group back");
+}
+
+/// A Shift click selects through to a pill, on its segments too, without opening their menus.
+#[test]
+fn a_shift_click_selects_a_run_of_pills() {
+    let (mut window, search) = open_with_query("map:ocean and outcome=win and build>9000000");
+    let first = pill_edge(&window, "search-pill-0");
+    window.click_at(first);
+    settle(&mut window);
+
+    let last = window.by_test_id("search-pill-4").expect("the last pill is drawn");
+    window.click_with(last, Modifiers::SHIFT).expect("the pill can be clicked");
+    settle(&mut window);
+    assert_eq!(chosen_pills(&window), 3);
+    assert!(window.by_test_id("search-pill-menu").is_none(), "no menu opened");
+
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert_eq!(chosen_pills(&window), 0, "Escape lets the selection go");
+
+    let last = pill_edge(&window, "search-pill-4");
+    window.click_at(last);
+    settle(&mut window);
+    click(&mut window, "search-selection-delete");
+    assert_eq!(search.committed.get_untracked(), "map:ocean and outcome=win");
+}
+
+/// Clicking the word between two pills flips it, in one undo step, and leaves a half-typed term
+/// in the box.
+#[test]
+fn a_connector_flips_and_undoes() {
+    let (mut window, search) = open_with_query("map:ocean and outcome=win");
+    click(&mut window, "search-query");
+    window.type_text("north");
+    settle(&mut window);
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+
+    click(&mut window, "search-connector-1");
+    assert_eq!(search.committed.get_untracked(), "map:ocean or outcome=win");
+    assert_eq!(search.pending.get_untracked(), "north");
+
+    window.press_character('z', Modifiers::PRIMARY);
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), "map:ocean and outcome=win");
+    assert_eq!(search.pending.get_untracked(), "north");
+}
+
+/// A date's box has a calendar under it. Paging it keeps the edit open, and a day picked is
+/// written.
+#[test]
+fn a_date_is_picked_from_the_calendar() {
+    let (mut window, search) = open_with_query("date>=2026-07-01");
+    click(&mut window, "search-pill-value");
+    let shown = window.by_attribute("data-date", "2026-07-01").expect("the calendar opens on the pill's month");
+    assert_eq!(window.attribute(shown, "data-selected").as_deref(), Some("true"), "on the pill's day");
+
+    let next = window.by_label("Next month").expect("the calendar pages");
+    window.click(next).expect("the button can be clicked");
+    settle(&mut window);
+    assert!(search.value_edit.get_untracked().is_some(), "paging is not moving on");
+
+    let day = window.by_attribute("data-date", "2026-08-14").expect("August is shown");
+    window.click(day).expect("the day can be clicked");
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), "date>=2026-08-14");
+    assert!(window.by_test_id("search-value-calendar").is_none(), "the edit is over");
+    assert!(focused(&mut window, "search-query"), "the caret is back in the query box");
+}
+
+/// A ship is found by typing part of its name in its pill, and the pill then reads the name.
+#[test]
+fn a_ship_is_picked_by_name_in_its_pill() {
+    let (mut window, search) = open_with_query("enemy.ship=1");
+    index_named_battle(AccountId(735_001_234), GameParamId::from(4_281_000_111_u64));
+
+    click(&mut window, "search-pill-value");
+    window.type_text("pill sh");
+    settle_in_real_time(&mut window);
+    click(&mut window, "search-value-row-0");
+    settle_in_real_time(&mut window);
+
+    assert_eq!(search.committed.get_untracked(), "enemy.ship=4281000111");
+    let pills = window.texts_by_class("wt-search-pill").join(" | ");
+    assert!(pills.contains("Pill Ship"), "{pills}");
+}
+
+/// Leaving the box keeps an id typed into it, and drops the start of a name.
+#[test]
+fn a_typed_id_is_kept_as_the_box_is_left() {
+    let (mut window, search) = open_with_query("enemy.ship=1");
+
+    click(&mut window, "search-pill-value");
+    window.type_text("4281000111");
+    search.leave_value_edit();
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), "enemy.ship=4281000111");
+
+    click(&mut window, "search-pill-value");
+    window.type_text("pill sh");
+    search.leave_value_edit();
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), "enemy.ship=4281000111", "half a name is no value");
+}
+
+/// A field that cannot carry the pill's value asks for a new one. The query stays as it was until
+/// one is chosen, Escape takes the field back, and field and value are one undo step.
+#[test]
+fn a_new_field_waits_for_its_value() {
+    let query = "enemy.damage>100000";
+    let (mut window, search) = open_with_query(query);
+    index_named_battle(AccountId(735_001_234), GameParamId::from(4_281_000_111_u64));
+
+    click(&mut window, "search-pill-field");
+    choose(&mut window, "Ship");
+    assert!(focused(&mut window, "search-value-input"), "the new field's box takes the caret");
+    assert_eq!(search.committed.get_untracked(), query, "no value is chosen yet");
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    let pills = window.texts_by_class("wt-search-pill").join(" | ");
+    assert!(pills.contains("damage"), "the old field is back: {pills}");
+
+    click(&mut window, "search-pill-field");
+    choose(&mut window, "Ship");
+    window.type_text("pill sh");
+    settle_in_real_time(&mut window);
+    window.press_key(NamedKey::Enter, Modifiers::NONE);
+    settle(&mut window);
+    assert!(search.committed.get_untracked().ends_with("4281000111"), "{}", search.committed.get_untracked());
+
+    window.press_character('z', Modifiers::PRIMARY);
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), query);
+}
+
+/// A field whose values are a set opens their menu, and closing it with nothing picked takes the
+/// field back.
+#[test]
+fn a_new_field_with_set_values_opens_their_menu() {
+    let query = "build>9000000";
+    let (mut window, search) = open_with_query(query);
+
+    click(&mut window, "search-pill-field");
+    choose(&mut window, "Result");
+    assert!(window.by_test_id("search-pill-menu").is_some(), "the results are offered");
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    settle(&mut window);
+    assert_eq!(search.committed.get_untracked(), query);
+    let pills = window.texts_by_class("wt-search-pill").join(" | ");
+    assert!(pills.contains("Build"), "the old field is back: {pills}");
+
+    click(&mut window, "search-pill-field");
+    choose(&mut window, "Result");
+    choose(&mut window, "Win");
+    assert_eq!(search.committed.get_untracked(), "outcome=win");
+}
+
+/// The field menu of a roster pill also moves it between the enemies, the allies and the rest.
+#[test]
+fn a_roster_pill_moves_to_another_relation() {
+    let (mut window, search) = open_with_query("enemy.damage>100000");
+    click(&mut window, "search-pill-field");
+    choose(&mut window, "Ally damage");
+    assert_eq!(search.committed.get_untracked(), "ally.damage>100000");
+}
+
 /// Each completion row marks the letters of its label the typed fragment matched.
 #[test]
 fn a_completion_marks_what_was_typed() {
@@ -605,6 +834,35 @@ fn double_clicking_a_result_opens_it() {
     window.double_click(row).expect("the row can be double clicked");
     settle(&mut window);
     assert!(tab_selected(&mut window, "replay-inspector"), "the replays tab is shown");
+}
+
+/// A result opens beside the replay being shown, and its row menu brings the open tab forward
+/// rather than opening it twice.
+#[test]
+fn a_result_opens_beside_the_replay_being_shown() {
+    let (mut window, _search) = open_with_hits(HeadlessOptions::new(REVIEW_SIZE), sample_hits());
+    let workspace = replays::BUILT.with(Cell::get).expect("the replays tab made its workspace");
+    workspace.open(PathBuf::from("/replays/other.wowsreplay"), OpenTarget::ShowingTab).expect("a replay opens");
+    settle(&mut window);
+
+    let row = window.by_attribute("data-outcome", "draw").expect("the third row is drawn");
+    window.double_click(row).expect("the row can be double clicked");
+    settle(&mut window);
+    for name in ["other", "three"] {
+        assert!(window.by_role_and_label(Role::Tab, name).is_some(), "{name} has a tab");
+    }
+
+    // The missing files raise toasts, which would cover the results.
+    shell().toasts().clear();
+    click(&mut window, "search");
+    let row = window.by_attribute("data-outcome", "draw").expect("the third row is drawn");
+    window.right_click(row).expect("the row can be right clicked");
+    settle(&mut window);
+    let open = window.by_role_and_label(Role::MenuItem, "Open in New Tab").expect("the menu names the new tab");
+    window.click(open).expect("the item can be clicked");
+    settle(&mut window);
+    assert!(tab_selected(&mut window, "replay-inspector"), "the replays tab is shown");
+    assert_eq!(workspace.open_replays().len(), 2, "the open replay is not opened again");
 }
 
 /// Whether the tab strip shows the tab `name` as the selected one.

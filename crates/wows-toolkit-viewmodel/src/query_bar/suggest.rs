@@ -80,6 +80,10 @@ pub enum Scope {
     Anyone,
 }
 
+impl Scope {
+    pub const ALL: [Scope; 5] = [Scope::SelfPlayer, Scope::Ally, Scope::Enemy, Scope::Division, Scope::Anyone];
+}
+
 /// A named shape the dropdown expands in one pick. The label is not here: a
 /// `static` array cannot hold a runtime translation, so `static_suggestions`
 /// looks one up by `key`.
@@ -309,7 +313,8 @@ fn lowercase_first(s: &str) -> String {
     }
 }
 
-fn composed_label(field: RosterField, scope: Scope) -> String {
+/// `field` read under `scope`: "Enemy damage", "Any player ship".
+pub fn composed_label(field: RosterField, scope: Scope) -> String {
     format!("{} {}", scope_word(scope), lowercase_first(&roster_field_label(field)))
 }
 

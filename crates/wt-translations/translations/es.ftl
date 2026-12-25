@@ -1759,6 +1759,7 @@ ui-search-bar-context_value = Valor
 ui-search-bar-context_preset = Preajuste
 ui-search-bar-context_match = Partida
 ui-search-bar-context_roster = Jugadores
+ui-search-bar-clear_selection = Borrar selección
 ui-search-match_count_truncated = { $count }+ partidas
 ui-search-outcome_win = Victoria
 ui-search-outcome_loss = Derrota
@@ -1781,7 +1782,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [one] { $count } partida indexada no tiene modo de juego registrado. Use Reindexar todas las repeticiones en Configuración para completarlo.
    *[other] { $count } partidas indexadas no tienen modo de juego registrado. Use Reindexar todas las repeticiones en Configuración para completarlos.
 }
-ui-search-open = Abrir
 ui-search-open_missing = El archivo de repetición ya no existe
 ui-search-free_text = contiene "{ $text }"
 ui-search-quant_any = alguno

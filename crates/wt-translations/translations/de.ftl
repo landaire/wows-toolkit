@@ -1805,6 +1805,7 @@ ui-search-bar-context_value = Wert
 ui-search-bar-context_preset = Vorlage
 ui-search-bar-context_match = Gefecht
 ui-search-bar-context_roster = Aufstellung
+ui-search-bar-clear_selection = Auswahl aufheben
 ui-search-match_count_truncated = { $count }+ Gefechte
 ui-search-outcome_win = Sieg
 ui-search-outcome_loss = Niederlage
@@ -1827,7 +1828,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [one] Bei { $count } indexierten Gefecht ist kein Spielmodus erfasst. Führen Sie in den Einstellungen "Alle Replays neu indexieren" aus, um ihn nachzutragen.
    *[other] Bei { $count } indexierten Gefechten ist kein Spielmodus erfasst. Führen Sie in den Einstellungen "Alle Replays neu indexieren" aus, um ihn nachzutragen.
 }
-ui-search-open = Öffnen
 ui-search-open_missing = Replay-Datei existiert nicht mehr
 ui-search-free_text = enthält "{ $text }"
 ui-search-quant_any = beliebige

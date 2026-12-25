@@ -276,6 +276,8 @@ const CSS: &str = css!(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplayRequest {
     OpenReplay(PathBuf),
+    /// Opens the replay beside those already open, or brings its tab forward.
+    OpenReplayInNewTab(PathBuf),
     /// Lists replays dropped together in a folder tab of their own.
     ListReplays(Vec<PathBuf>),
     /// Lists the directory in a folder tab of the replays tab.

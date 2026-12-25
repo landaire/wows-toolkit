@@ -12,8 +12,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::SqlitePool;
-use wows_core::pseudonym::NameDisplay;
 use wows_replays::types::AccountId;
 use wows_replays::types::GameParamId;
 use wows_toolkit_config::index::query;
@@ -21,6 +19,7 @@ use wows_toolkit_config::index::query::SortColumn;
 use wows_toolkit_config::index::query::SortSpec;
 use wows_toolkit_config::index::query_ast::MatchExpr;
 use wows_toolkit_config::index::query_ast::OperatorPreferences;
+use wows_toolkit_config::index::query_ast::Value;
 use wows_toolkit_config::index::query_ast::ValueKind;
 use wows_toolkit_config::index::query_sql::CompileCtx;
 use wows_toolkit_config::index::query_text;
@@ -30,21 +29,21 @@ use wows_toolkit_viewmodel::query_bar::label::NameCache;
 use wows_toolkit_viewmodel::query_bar::label::PillIds;
 use wows_toolkit_viewmodel::query_bar::picker;
 use wows_toolkit_viewmodel::query_bar::picker::Completion;
+use wows_toolkit_viewmodel::query_bar::picker::SelectionEdit;
 use wows_toolkit_viewmodel::query_bar::picker::StructuralEdit;
+use wows_toolkit_viewmodel::query_bar::picker::TermEdit;
+use wows_toolkit_viewmodel::query_bar::picker::ValueRow;
 use wows_toolkit_viewmodel::query_bar::select;
 use wows_toolkit_viewmodel::query_bar::select::Selection;
 use wows_toolkit_viewmodel::query_bar::suggest;
+use wows_toolkit_viewmodel::query_bar::suggest::TermField;
+use wows_toolkit_viewmodel::query_bar::suggest::ValueEditor;
 use wows_toolkit_viewmodel::query_bar::suggest::ValueOption;
-use wows_toolkit_viewmodel::query_bar::suggest::ValueRequest;
 use wows_toolkit_viewmodel::query_bar::tokens;
 use wows_toolkit_viewmodel::query_bar::tokens::NodePath;
 use wows_toolkit_viewmodel::search::try_resolve_ship_name;
-use wows_toolkit_viewmodel::search_results::NameList;
 use wows_toolkit_viewmodel::search_results::RESULT_LIMIT;
-use wows_toolkit_viewmodel::search_results::ValueNames;
-use wows_toolkit_viewmodel::search_results::look_up_maps;
 use wows_toolkit_viewmodel::search_results::look_up_pill_names;
-use wows_toolkit_viewmodel::search_results::look_up_sources;
 use wows_toolkit_viewmodel::search_settings;
 use wows_toolkit_viewmodel::search_settings::SEARCH_SETTINGS_KEY;
 use wows_toolkit_viewmodel::search_settings::SavedSearch;
@@ -59,26 +58,25 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::UpdateValue;
+use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::task::spawn_local;
 use zgui::view::TimeoutHandle;
 use zgui::view::Timers;
+use zgui::vocab::Modifiers;
 
 use crate::long_job::long_job;
 use crate::long_job::short_job;
 use crate::services::Services;
-use crate::services::TokioError;
 use crate::shell::tabs::SearchedQuery;
+use crate::tabs::search::lookup::ValueLookup;
 
 /// How many structural edits can be stepped back through.
 const UNDO_DEPTH: usize = 64;
 
 /// How long a typed edit waits before the results follow it.
 const RERUN_DELAY: Duration = Duration::from_millis(250);
-
-/// How long the caret sits still before its value lookup is sent.
-const VALUE_DEBOUNCE: Duration = Duration::from_millis(150);
 
 /// Whether replacing the box's text is something the reader may want completions for.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,14 +105,76 @@ pub(crate) enum Status {
     Done,
 }
 
-/// A free value being retyped in its pill.
+/// What a click on a pill does to the selection, by the modifiers held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PillClick {
+    /// Selects the pill alone.
+    Only,
+    /// Adds the pill to the selection, or takes it out again.
+    Toggle,
+    /// Selects every pill from the one last selected through this one.
+    Through,
+}
+
+impl PillClick {
+    pub fn of(modifiers: Modifiers) -> Self {
+        if modifiers.shift() {
+            Self::Through
+        } else if modifiers.primary() {
+            Self::Toggle
+        } else {
+            Self::Only
+        }
+    }
+}
+
+/// A value being changed in its pill.
 #[derive(Clone)]
 pub(crate) struct ValueEdit {
     pub path: NodePath,
     leaf: NodePath,
     seed: MatchExpr,
     tail: NodePath,
-    kind: ValueKind,
+    field: TermField,
+    /// The text the box opened with, so a box left untouched is told apart.
+    opened_with: String,
+    /// The query to go back to if no value is chosen. Set while the pill was just given a field
+    /// its old value does not fit, so the value it holds is one nobody chose.
+    before: Option<MatchExpr>,
+}
+
+impl ValueEdit {
+    /// Whether the pill waits for a value to go with its new field.
+    pub fn awaits_value(&self) -> bool {
+        self.before.is_some()
+    }
+
+    /// Whether the box holds a name to look up rather than the value itself, as a ship's does. A
+    /// map's name is its value.
+    fn holds_name(&self) -> bool {
+        self.field.value_kind() != ValueKind::Text && matches!(suggest::value_editor(self.field), ValueEditor::Lookup)
+    }
+
+    /// What `text` asks the lookup for. The value the box opened with is not a search.
+    fn needle<'a>(&self, text: &'a str) -> &'a str {
+        if text == self.opened_with { "" } else { text.trim() }
+    }
+
+    /// The value `text` spells for the field. Text is taken as it stands, since quoting belongs to
+    /// the grammar and not to the box.
+    fn read(&self, text: &str) -> Option<Value> {
+        match self.field.value_kind() {
+            ValueKind::Text => (!text.trim().is_empty()).then(|| Value::Text(text.to_owned())),
+            kind => query_text::parse_roster_value(kind, text.trim()),
+        }
+    }
+}
+
+/// What the bar holds: the finished terms, and the one still being typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BarText {
+    committed: String,
+    pending: String,
 }
 
 /// One run's results.
@@ -158,13 +218,6 @@ pub(crate) struct FailedWrite {
 struct HistoryWalk {
     at: usize,
     started_from: String,
-}
-
-/// The names a player or ship field ranks, read for one list and labelled for one display.
-struct FieldNames {
-    list: NameList,
-    display: NameDisplay,
-    names: Arc<ValueNames>,
 }
 
 /// The ids a name lookup was sent for, found or not, so an id the index does not know is not asked
@@ -218,8 +271,8 @@ pub(crate) struct Search {
     pub selection: RwSignal<Selection, LocalStorage>,
     selection_anchor: StoredValue<Option<NodePath>, LocalStorage>,
     selection_focus: StoredValue<Option<NodePath>, LocalStorage>,
-    undo: StoredValue<Vec<String>, LocalStorage>,
-    redo: StoredValue<Vec<String>, LocalStorage>,
+    undo: StoredValue<Vec<BarText>, LocalStorage>,
+    redo: StoredValue<Vec<BarText>, LocalStorage>,
     pub history: RwSignal<Vec<String>, LocalStorage>,
     history_walk: StoredValue<Option<HistoryWalk>, LocalStorage>,
     pub completions: RwSignal<Vec<Completion>, LocalStorage>,
@@ -230,17 +283,15 @@ pub(crate) struct Search {
     /// The dropdown row the keyboard is on. `None` while the caret is being typed at, so Enter
     /// runs the query rather than taking whatever row happened to be first.
     pub cursor: RwSignal<Option<usize>, LocalStorage>,
-    value_request: StoredValue<Option<ValueRequest>, LocalStorage>,
-    pub value_options: RwSignal<Vec<ValueOption>, LocalStorage>,
-    pub value_lookup_running: RwSignal<bool, LocalStorage>,
-    value_asked: StoredValue<u64>,
-    /// The names the caret's player or ship field ranks, read once while it stays in that field.
-    value_names: StoredValue<Option<FieldNames>, LocalStorage>,
-    /// Counts visits to a player or ship field, with the list the current one ranks.
-    value_field: StoredValue<(u64, Option<NameList>)>,
+    /// The values the index offers the term being typed.
+    pub typed_values: ValueLookup,
     pub value_edit: RwSignal<Option<ValueEdit>, LocalStorage>,
     pub value_text: RwSignal<String, LocalStorage>,
     pub value_error: RwSignal<bool, LocalStorage>,
+    /// The values the index offers the pill being edited.
+    pub pill_values: ValueLookup,
+    /// The row under the pill's box the keyboard is on.
+    pub value_cursor: RwSignal<Option<usize>, LocalStorage>,
     pub sort: RwSignal<SortSpec, LocalStorage>,
     pub operator_preferences: RwSignal<OperatorPreferences, LocalStorage>,
     pub results: RwSignal<Results, LocalStorage>,
@@ -267,7 +318,6 @@ pub(crate) struct Search {
     /// to be cancelled with the tab.
     owner: StoredValue<Option<Owner>, LocalStorage>,
     rerun: StoredValue<Option<TimeoutHandle>, LocalStorage>,
-    value_pause: StoredValue<Option<TimeoutHandle>, LocalStorage>,
 }
 
 impl Search {
@@ -291,15 +341,12 @@ impl Search {
             completion_source: RwSignal::new_local(String::new()),
             completions_open: RwSignal::new_local(false),
             cursor: RwSignal::new_local(None),
-            value_request: StoredValue::new_local(None),
-            value_options: RwSignal::new_local(Vec::new()),
-            value_lookup_running: RwSignal::new_local(false),
-            value_asked: StoredValue::new(0),
-            value_names: StoredValue::new_local(None),
-            value_field: StoredValue::new((0, None)),
+            typed_values: ValueLookup::new(services),
             value_edit: RwSignal::new_local(None),
             value_text: RwSignal::new_local(String::new()),
             value_error: RwSignal::new_local(false),
+            pill_values: ValueLookup::new(services),
+            value_cursor: RwSignal::new_local(None),
             sort: RwSignal::new_local(SortSpec::default()),
             operator_preferences: RwSignal::new_local(OperatorPreferences::default()),
             results: RwSignal::new_local(Results::default()),
@@ -320,7 +367,6 @@ impl Search {
             timers: StoredValue::new_local(Timers::current()),
             owner: StoredValue::new_local(Owner::current()),
             rerun: StoredValue::new_local(None),
-            value_pause: StoredValue::new_local(None),
         }
     }
 
@@ -338,31 +384,27 @@ impl Search {
     /// What the dropdown offers: the values the caret's own field takes once the index has
     /// answered, and otherwise the vocabulary a new term may start with. Reactive.
     pub fn offered(self) -> Vec<Completion> {
-        let options = self.value_options.get();
+        let options = self.typed_values.options.get();
         if options.is_empty() {
             return self.completions.get();
         }
-        self.value_request
-            .with_value(|request| picker::value_completions(&self.completion_source.get(), request.as_ref(), &options))
+        self.typed_values
+            .with_request(|request| picker::value_completions(&self.completion_source.get(), request, &options))
     }
 
     /// Runs `work` in the tab's scope, so it is cancelled with the tab wherever it was started.
     fn spawn(self, work: impl Future<Output = ()> + 'static) {
-        let owner = self.owner.with_value(Clone::clone);
-        match owner {
-            Some(owner) => owner.with(|| spawn_local(work)),
-            None => spawn_local(work),
-        };
+        spawn_under(self.owner, work);
     }
 
     /// [`Self::offered`], for a listener.
     pub fn offered_untracked(self) -> Vec<Completion> {
-        let options = self.value_options.get_untracked();
+        let options = self.typed_values.options.get_untracked();
         if options.is_empty() {
             return self.completions.get_untracked();
         }
-        self.value_request.with_value(|request| {
-            picker::value_completions(&self.completion_source.get_untracked(), request.as_ref(), &options)
+        self.typed_values.with_request(|request| {
+            picker::value_completions(&self.completion_source.get_untracked(), request, &options)
         })
     }
 
@@ -389,7 +431,7 @@ impl Search {
         self.completion_source.set(text.to_string());
         self.cursor.set(None);
         self.completions_open.set(focused);
-        self.refresh_value_options(text);
+        self.typed_values.ask(suggest::value_request_for(text));
 
         self.dirty.update_value(|dirty| dirty.query = true);
         let whole = self.full_query();
@@ -413,105 +455,6 @@ impl Search {
         }
     }
 
-    /// Asks the index for the values the caret's field takes, when it takes any, once the caret
-    /// has sat still for a moment. A player or ship field's names are read once and ranked for
-    /// each value typed into it.
-    fn refresh_value_options(self, text: &str) {
-        let request = suggest::value_request_for(text);
-        if self.value_request.with_value(|asked| *asked == request) {
-            return;
-        }
-        self.value_request.set_value(request.clone());
-        self.value_options.set(Vec::new());
-        self.value_pause.set_value(None);
-        self.value_asked.update_value(|asked| *asked += 1);
-        // Leaving a player or ship field ends its visit, and the names read for it.
-        let list = request.as_ref().and_then(name_list);
-        if self.value_field.with_value(|(_, held)| *held != list) {
-            self.value_names.set_value(None);
-            self.value_field.update_value(|(visit, held)| {
-                *visit += 1;
-                *held = list;
-            });
-        }
-        let Some(request) = request else {
-            self.value_lookup_running.set(false);
-            return;
-        };
-        let Some(pool) = self.services.settings.pool() else { return };
-
-        self.value_lookup_running.set(true);
-        let asked = self.value_asked.get_value();
-        let send = move || {
-            self.spawn(async move {
-                let options = self.look_up_values(pool, request).await;
-                // The caret has moved on to another field since.
-                if self.value_asked.get_value() != asked {
-                    return;
-                }
-                self.value_lookup_running.set(false);
-                self.value_options.set(options);
-            });
-        };
-        let timer = self
-            .timers
-            .with_value(|timers| timers.as_ref().map(|timers| timers.set_timeout(VALUE_DEBOUNCE, send.clone())));
-        match timer {
-            Some(timer) => self.value_pause.set_value(Some(timer)),
-            None => send(),
-        }
-    }
-
-    /// The values `request` offers. A failed lookup offers nothing and is logged: the bar still
-    /// works without completions.
-    async fn look_up_values(self, pool: SqlitePool, request: ValueRequest) -> Vec<ValueOption> {
-        let services = self.services;
-        let (list, needle) = match request {
-            ValueRequest::Players { needle } => (NameList::Players, needle),
-            ValueRequest::Ships { needle } => (NameList::Ships, needle),
-            ValueRequest::Maps => return finished(services.on_tokio(async move { look_up_maps(&pool).await }).await),
-            ValueRequest::Sources => {
-                return finished(services.on_tokio(async move { look_up_sources(&pool).await }).await);
-            }
-        };
-        let Some(names) = self.field_names(list, pool).await else { return Vec::new() };
-
-        finished(services.on_tokio(async move { names.options(&needle) }).await)
-    }
-
-    /// The names `list` ranks: those held for the caret's field, or a read of them made now and
-    /// held while the caret stays in a field of that list.
-    async fn field_names(self, list: NameList, pool: SqlitePool) -> Option<Arc<ValueNames>> {
-        let display = self.services.settings.name_display_untracked();
-        let held = self.value_names.with_value(|held| {
-            held.as_ref()
-                .filter(|held| held.list == list && held.display == display)
-                .map(|held| Arc::clone(&held.names))
-        });
-        if held.is_some() {
-            return held;
-        }
-
-        let started = self.value_field.with_value(|(visit, _)| *visit);
-        let names = match self.services.on_tokio(async move { list.load(&pool).await }).await {
-            Ok(Ok(names)) => Arc::new(names.with_display(display)),
-            Ok(Err(err)) => {
-                tracing::warn!(?list, %err, "search: the name lookup failed");
-                return None;
-            }
-            Err(err) => {
-                tracing::warn!(?list, %err, "search: the name lookup did not finish");
-                return None;
-            }
-        };
-        // A read that outlived its field visit is not kept for a later one.
-        if self.value_field.with_value(|(visit, _)| *visit == started) {
-            self.value_names.set_value(Some(FieldNames { list, display, names: Arc::clone(&names) }));
-        }
-
-        Some(names)
-    }
-
     /// Enter in the box: the query runs, is remembered, and the typed term becomes a pill.
     pub fn press_enter(self) {
         self.dirty.update_value(|dirty| dirty.query = true);
@@ -526,15 +469,19 @@ impl Search {
     /// Enter rather than following each keystroke.
     pub fn commit_typed(self) {
         let whole = self.full_query();
-        if query_text::parse_query(&whole).is_err() {
-            // Not a query yet: it stays in the box with its error showing.
+        let parsed = query_text::parse_query(&whole);
+        // Nothing typed adds no term, and text that is not a query yet stays in the box with its
+        // error showing.
+        if parsed.is_err() || self.pending.with_untracked(|pending| pending.trim().is_empty()) {
             self.run();
             return;
         }
         self.remember_for_undo();
-        self.committed.set(whole.clone());
+        // The pills' places in the query shift as a term joins them.
+        self.clear_pill_selection();
+        self.committed.set(whole);
         self.set_bar_text("", Offer::Nothing);
-        self.reading.set(query_text::parse_query(&whole).ok());
+        self.reading.set(parsed.ok());
         self.run();
     }
 
@@ -562,8 +509,8 @@ impl Search {
     }
 
     fn restore_query_text(self, text: String) {
-        self.value_edit.set(None);
-        self.value_error.set(false);
+        self.end_value_edit();
+        self.clear_pill_selection();
         let reading = query_text::parse_query(&text).ok();
         if reading.is_some() {
             self.committed.set(text);
@@ -576,9 +523,27 @@ impl Search {
         self.reading.set(reading);
     }
 
+    fn bar_text(self) -> BarText {
+        BarText { committed: self.committed.get_untracked(), pending: self.pending.get_untracked() }
+    }
+
+    /// Puts back what the bar held and runs it.
+    fn restore_bar_text(self, held: BarText) {
+        let BarText { committed, pending } = held;
+        self.history_walk.set_value(None);
+        self.restore_query_text(committed);
+        // Committed text that does not parse went to the box instead of the pills.
+        if self.pending.with_untracked(String::is_empty) {
+            self.set_bar_text(&pending, Offer::Nothing);
+        }
+        self.dirty.update_value(|dirty| dirty.query = true);
+        self.rerun.set_value(None);
+        self.run();
+    }
+
     /// Puts the query as it stands on the undo stack.
     fn remember_for_undo(self) {
-        let current = self.full_query();
+        let current = self.bar_text();
         if self.undo.with_value(|undo| undo.last() == Some(&current)) {
             return;
         }
@@ -605,21 +570,42 @@ impl Search {
     /// Steps back to the query before the last structural edit.
     pub fn undo_edit(self) {
         let Some(previous) = self.undo.try_update_value(Vec::pop).flatten() else { return };
-        let current = self.full_query();
+        let current = self.bar_text();
         self.redo.update_value(|redo| redo.push(current));
-        self.history_walk.set_value(None);
-        self.clear_pill_selection();
-        self.set_query_text(previous);
+        self.restore_bar_text(previous);
     }
 
     /// Steps forward again to a query that was undone.
     pub fn redo_edit(self) {
         let Some(next) = self.redo.try_update_value(Vec::pop).flatten() else { return };
-        let current = self.full_query();
+        let current = self.bar_text();
         self.undo.update_value(|undo| undo.push(current));
+        self.restore_bar_text(next);
+    }
+
+    /// The query as its reader means it: what the pills show, less a value nobody has chosen yet.
+    fn settled(self) -> Option<MatchExpr> {
+        let before = self.value_edit.with_untracked(|edit| edit.as_ref().and_then(|edit| edit.before.clone()));
+
+        before.or_else(|| self.reading.get_untracked())
+    }
+
+    /// Makes `expr` the pills' query, as one undo step, and runs it. The term being typed stays in
+    /// the box. An edit that changed nothing takes no step.
+    fn commit_edit(self, expr: MatchExpr) {
+        if self.settled().as_ref() == Some(&expr) {
+            self.cancel_value_edit();
+            return;
+        }
+        self.remember_for_undo();
         self.history_walk.set_value(None);
+        self.end_value_edit();
         self.clear_pill_selection();
-        self.set_query_text(next);
+        self.committed.set(query_text::print_query(&expr));
+        self.reading.set(Some(expr));
+        self.dirty.update_value(|dirty| dirty.query = true);
+        self.rerun.set_value(None);
+        self.run();
     }
 
     /// Applies one of a pill menu's edits.
@@ -634,33 +620,100 @@ impl Search {
             return;
         }
 
-        let Some(expr) = self.reading.get_untracked() else { return };
-        let expr =
-            self.selection.with_untracked(|selection| picker::apply_structural_edit(expr, &path, edit, selection));
-        self.remember_for_undo();
-        self.clear_pill_selection();
-        self.set_query_text(query_text::print_query(&expr));
+        let Some(expr) = self.settled() else { return };
+        self.commit_edit(
+            self.selection.with_untracked(|selection| picker::apply_structural_edit(expr, &path, edit, selection)),
+        );
     }
 
-    /// Takes a choice from a pill segment's picker.
-    pub fn take_choice(self, taken: String) {
-        self.remember_for_undo();
-        self.set_query_text(taken);
+    /// Applies a toolbar button's edit to every selected pill.
+    pub fn edit_selection(self, edit: SelectionEdit) {
+        let Some(expr) = self.settled() else { return };
+        self.commit_edit(self.selection.with_untracked(|selection| picker::edit_selection(expr, selection, edit)));
+    }
+
+    /// Swaps the and/or joining the group at `group`.
+    pub fn flip_connector(self, group: &NodePath) {
+        let Some(expr) = self.settled() else { return };
+        self.commit_edit(picker::with_connector_flipped(expr, group));
+    }
+
+    /// Lifts the members of the group at `group` into the one above it.
+    pub fn ungroup(self, group: &NodePath) {
+        let Some(mut expr) = self.settled() else { return };
+        if select::ungroup(&mut expr, group) {
+            select::canonicalise(&mut expr);
+            self.commit_edit(expr);
+        }
+    }
+
+    /// Makes a change taken from a pill's menu. A field the old value does not fit opens an editor
+    /// for a new value, and the query stays as it was until one is chosen.
+    pub fn edit_term(self, path: &NodePath, edit: &TermEdit) {
+        let Some(expr) = self.reading.get_untracked() else { return };
+        let edited =
+            self.operator_preferences.with_untracked(|prefs| picker::apply_term_edit(&expr, path, edit, prefs));
+        let Some(edited) = edited else { return };
+        if edited.value_chosen {
+            self.commit_edit(edited.expr);
+            return;
+        }
+
+        let before = self.settled();
+        self.end_value_edit();
+        self.clear_pill_selection();
+        self.reading.set(Some(edited.expr));
+        self.open_value_edit(path.clone(), before);
     }
 
     /// Puts the caret back in the text, with no pill under it.
-    fn clear_pill_selection(self) {
-        self.selection.set(Selection::default());
+    pub fn clear_pill_selection(self) {
+        // Left alone when empty, so what follows the selection does not run for nothing.
+        if self.has_pill_selection() {
+            self.selection.set(Selection::default());
+        }
         self.selection_anchor.set_value(None);
         self.selection_focus.set_value(None);
+    }
+
+    /// Selects with the pointer. A pill inside a quantifier's bracket is passed over: the query
+    /// holds the quantifier as a whole, so nothing could be done to the pill alone.
+    pub fn click_pill(self, path: NodePath, click: PillClick) {
+        let Some(expr) = self.reading.get_untracked() else { return };
+        if !select::addresses_match_node(&expr, &path) {
+            return;
+        }
+        self.close_completions();
+        match click {
+            PillClick::Only => self.select_only(path),
+            PillClick::Toggle => self.apply_structural_edit(path, StructuralEdit::ToggleSelected),
+            PillClick::Through => self.select_through(&self.selectable_paths(&expr), path),
+        }
+    }
+
+    fn selectable_paths(self, expr: &MatchExpr) -> Vec<NodePath> {
+        select::selectable_paths(expr, &self.names.with_untracked(|names| tokens::tokenize(expr, names)))
+    }
+
+    fn select_only(self, path: NodePath) {
+        self.selection.update(|selection| selection.set_one(path.clone()));
+        self.selection_anchor.set_value(Some(path.clone()));
+        self.selection_focus.set_value(Some(path));
+    }
+
+    /// Selects the pills of `paths` from the anchor through `target`.
+    fn select_through(self, paths: &[NodePath], target: NodePath) {
+        let anchor = self.selection_anchor.get_value().unwrap_or_else(|| target.clone());
+        self.selection.update(|selection| selection.set_many(select::range(paths, &anchor, &target)));
+        self.selection_anchor.set_value(Some(anchor));
+        self.selection_focus.set_value(Some(target));
     }
 
     /// Moves the selection onto the pill beside the one it is on, or onto the last pill when the
     /// caret is still in the text. `extend` grows the selection from its anchor.
     pub fn step_pill_selection(self, back: bool, extend: bool) {
         let Some(expr) = self.reading.get_untracked() else { return };
-        let stream = self.names.with_untracked(|names| tokens::tokenize(&expr, names));
-        let paths = select::selectable_paths(&expr, &stream);
+        let paths = self.selectable_paths(&expr);
         let from = self.selection_focus.get_value();
         let Some(target) = select::step(&paths, from.as_deref(), back) else {
             // Stepping forward off the last pill puts the caret back in the text.
@@ -671,19 +724,15 @@ impl Search {
         };
 
         if extend {
-            let anchor = self.selection_anchor.get_value().unwrap_or_else(|| target.clone());
-            self.selection.update(|selection| selection.set_many(select::range(&paths, &anchor, &target)));
-            self.selection_anchor.set_value(Some(anchor));
+            self.select_through(&paths, target);
         } else {
-            self.selection.update(|selection| selection.set_one(target.clone()));
-            self.selection_anchor.set_value(Some(target.clone()));
+            self.select_only(target);
         }
-        self.selection_focus.set_value(Some(target));
     }
 
     /// Takes the pill before the caret, or the selection where there is one.
     pub fn delete_at_caret(self) {
-        let Some(mut expr) = self.reading.get_untracked() else { return };
+        let Some(mut expr) = self.settled() else { return };
         if self.selection.with_untracked(Selection::is_empty) {
             let stream = self.names.with_untracked(|names| tokens::tokenize(&expr, names));
             let Some(target) = select::step(&select::pill_paths(&stream), None, true) else { return };
@@ -697,9 +746,7 @@ impl Search {
             self.selection.with_untracked(|selection| select::delete(&mut expr, selection));
         }
         select::canonicalise(&mut expr);
-        self.remember_for_undo();
-        self.clear_pill_selection();
-        self.set_query_text(query_text::print_query(&expr));
+        self.commit_edit(expr);
     }
 
     pub fn has_pill_selection(self) -> bool {
@@ -709,15 +756,17 @@ impl Search {
     /// Moves the dropdown highlight `delta` rows, out of `offered`. The first press lands on the
     /// first row whichever way it went: Down opens at the top and Up at the bottom.
     pub fn move_cursor(self, delta: isize, offered: usize) {
-        if offered == 0 {
-            return;
+        if let Some(next) = stepped(self.cursor.get_untracked(), delta, offered) {
+            self.cursor.set(Some(next));
         }
-        let next = match self.cursor.get_untracked() {
-            None if delta > 0 => 0,
-            None => offered - 1,
-            Some(at) => (at as isize + delta).rem_euclid(offered as isize) as usize,
-        };
-        self.cursor.set(Some(next));
+    }
+
+    /// [`Self::move_cursor`], for the rows under the pill's box.
+    pub fn move_value_cursor(self, delta: isize) {
+        let offered = self.value_rows_untracked().len();
+        if let Some(next) = stepped(self.value_cursor.get_untracked(), delta, offered) {
+            self.value_cursor.set(Some(next));
+        }
     }
 
     pub fn close_completions(self) {
@@ -731,7 +780,7 @@ impl Search {
     /// rather than after the typing delay, so a search still running for the old text cannot land.
     pub fn clear_typed(self) {
         self.set_bar_text("", Offer::Nothing);
-        self.refresh_value_options("");
+        self.typed_values.ask(None);
         self.dirty.update_value(|dirty| dirty.query = true);
         self.rerun.set_value(None);
         self.run();
@@ -761,6 +810,8 @@ impl Search {
         };
 
         self.remember_for_undo();
+        self.end_value_edit();
+        self.clear_pill_selection();
         self.committed.set(text.clone());
         self.set_bar_text("", Offer::Nothing);
         self.reading.set(query_text::parse_query(&text).ok());
@@ -782,46 +833,175 @@ impl Search {
         self.save_field("history", serde_json::json!(history));
     }
 
-    /// Starts retyping the free value of the pill at `path`.
+    /// Starts changing the value of the pill at `path`.
     pub fn begin_value_edit(self, path: NodePath) {
+        self.clear_pill_selection();
+        self.open_value_edit(path, None);
+    }
+
+    /// Opens the editor on the value of the pill at `path`. `before` is the query to go back to
+    /// when the value it holds is one nobody chose, and the box then opens empty.
+    fn open_value_edit(self, path: NodePath, before: Option<MatchExpr>) {
         let Some(expr) = self.reading.get_untracked() else { return };
         let Some(term_path) = select::segment_path(&expr, &path) else { return };
         let Some((field, _, value)) = select::term_at(&expr, &term_path) else { return };
-        let kind = field.value_kind();
-        let literal = query_text::print_value(value);
         let Some((leaf, seed, tail)) = select::leaf_seed(&expr, &term_path) else { return };
-        self.value_text.set(literal);
+
+        let mut edit = ValueEdit { path, leaf, seed, tail, field, opened_with: String::new(), before };
+        if !edit.awaits_value() && !edit.holds_name() {
+            edit.opened_with = match value {
+                Value::Text(text) => text.clone(),
+                value => query_text::print_value(value),
+            };
+        }
+        self.value_text.set(edit.opened_with.clone());
         self.value_error.set(false);
+        self.value_cursor.set(None);
         self.close_completions();
-        self.value_edit.set(Some(ValueEdit { path, leaf, seed, tail, kind }));
+        self.value_edit.set(Some(edit));
+        self.ask_pill_values();
     }
 
-    /// Writes the retyped value into its pill. A value the field cannot read stays in the box,
-    /// marked, until it is corrected or the edit is cancelled.
-    pub fn commit_value_edit(self) {
+    /// Follows the text of the pill's box after an edit.
+    pub fn value_typed(self) {
+        self.value_error.set(false);
+        self.value_cursor.set(None);
+        self.ask_pill_values();
+    }
+
+    fn ask_pill_values(self) {
+        let request = self.value_edit.with_untracked(|edit| {
+            let edit = edit.as_ref()?;
+            self.value_text.with_untracked(|text| suggest::segment_value_request(edit.field, edit.needle(text)))
+        });
+        self.pill_values.ask(request);
+    }
+
+    /// The rows under the pill's box. Reactive.
+    pub fn value_rows(self) -> Vec<ValueRow> {
+        self.value_edit.with(|edit| {
+            self.value_text
+                .with(|text| self.pill_values.options.with(|options| self.rows_for(edit.as_ref(), text, options)))
+        })
+    }
+
+    /// [`Self::value_rows`], for a listener.
+    fn value_rows_untracked(self) -> Vec<ValueRow> {
+        self.value_edit.with_untracked(|edit| {
+            self.value_text.with_untracked(|text| {
+                self.pill_values.options.with_untracked(|options| self.rows_for(edit.as_ref(), text, options))
+            })
+        })
+    }
+
+    fn rows_for(self, edit: Option<&ValueEdit>, text: &str, options: &[ValueOption]) -> Vec<ValueRow> {
+        let Some(edit) = edit else { return Vec::new() };
+
+        self.pill_values
+            .with_request(|request| Some(picker::value_rows(request?, edit.needle(text), options)))
+            .unwrap_or_default()
+    }
+
+    /// Whether the text typed in the pill's box matches nothing the index offers. Reactive.
+    pub fn value_unmatched(self) -> bool {
+        let searching = self
+            .value_edit
+            .with(|edit| edit.as_ref().is_some_and(|edit| self.value_text.with(|text| !edit.needle(text).is_empty())));
+
+        searching && !self.pill_values.running.get() && self.value_rows().is_empty()
+    }
+
+    /// The day the text of a date's box names, for its calendar to show. Reactive.
+    pub fn value_day(self) -> Option<jiff::civil::Date> {
+        let read = self.value_text.with(|text| query_text::parse_roster_value(ValueKind::Timestamp, text.trim()));
+        match read {
+            Some(Value::Timestamp(at)) => Some(query_text::local_date(at)),
+            _ => None,
+        }
+    }
+
+    /// Enter in the pill's box: takes the highlighted row, else the best match for a name, else
+    /// what is typed.
+    pub fn enter_value(self) {
         let Some(edit) = self.value_edit.get_untracked() else { return };
-        let literal = self.value_text.get_untracked();
-        let Some(value) = query_text::parse_roster_value(edit.kind, &literal) else {
-            self.value_error.set(true);
-            return;
-        };
-        let Some(mut expr) = self.reading.get_untracked() else { return };
-        if !select::commit_value(&mut expr, &edit.leaf, &edit.seed, &edit.tail, value) {
-            self.value_edit.set(None);
+        let mut rows = self.value_rows_untracked();
+        let highlighted = self.value_cursor.get_untracked().filter(|at| *at < rows.len());
+        if let Some(at) = highlighted {
+            self.take_value(&rows.swap_remove(at).token);
             return;
         }
-        self.remember_for_undo();
-        self.value_edit.set(None);
-        self.value_error.set(false);
-        self.committed.set(query_text::print_query(&expr));
-        self.reading.set(Some(expr));
-        self.dirty.update_value(|dirty| dirty.query = true);
-        self.run();
+        if !edit.holds_name() {
+            self.commit_typed_value(&edit);
+            return;
+        }
+
+        if self.value_text.with_untracked(|text| text.trim().is_empty()) {
+            self.cancel_value_edit();
+        } else if !rows.is_empty() {
+            self.take_value(&rows.swap_remove(0).token);
+        } else if !self.pill_values.running.get_untracked() {
+            // An id no name in the index stands for is still a value.
+            self.commit_typed_value(&edit);
+        }
     }
 
+    /// Takes a value offered under the pill's box, spelled as the grammar spells it.
+    pub fn take_value(self, token: &str) {
+        let Some(edit) = self.value_edit.get_untracked() else { return };
+        match query_text::parse_roster_value(edit.field.value_kind(), token) {
+            Some(value) => self.write_value(&edit, value),
+            None => self.value_error.set(true),
+        }
+    }
+
+    /// Writes the typed value into its pill. A value the field cannot read stays in the box,
+    /// marked, until it is corrected or the edit is cancelled.
+    fn commit_typed_value(self, edit: &ValueEdit) {
+        match self.value_text.with_untracked(|text| edit.read(text)) {
+            Some(value) => self.write_value(edit, value),
+            None => self.value_error.set(true),
+        }
+    }
+
+    fn write_value(self, edit: &ValueEdit, value: Value) {
+        let Some(mut expr) = self.reading.get_untracked() else { return };
+        if select::commit_value(&mut expr, &edit.leaf, &edit.seed, &edit.tail, value) {
+            self.commit_edit(expr);
+        } else {
+            self.cancel_value_edit();
+        }
+    }
+
+    /// Moving on from the pill's box: a typed value is kept, an id among them. A box left untouched,
+    /// or holding a name still being looked up, holds no value to keep.
+    pub fn leave_value_edit(self) {
+        let Some(edit) = self.value_edit.get_untracked() else { return };
+        let nothing_to_keep = self
+            .value_text
+            .with_untracked(|text| *text == edit.opened_with || (edit.holds_name() && edit.read(text).is_none()));
+        if nothing_to_keep {
+            self.cancel_value_edit();
+        } else {
+            self.commit_typed_value(&edit);
+        }
+    }
+
+    /// Gives the edit up. A pill waiting for the value of its new field goes back to its old one.
     pub fn cancel_value_edit(self) {
+        if let Some(before) = self.end_value_edit().and_then(|edit| edit.before) {
+            self.reading.set(Some(before));
+        }
+    }
+
+    /// Closes the editor, leaving the pills as they are.
+    fn end_value_edit(self) -> Option<ValueEdit> {
+        let edit = self.value_edit.get_untracked()?;
         self.value_edit.set(None);
         self.value_error.set(false);
+        self.value_cursor.set(None);
+        self.pill_values.ask(None);
+
+        Some(edit)
     }
 
     /// A header press re-sorts, which re-runs: the ordering is the query's, not the page's.
@@ -1177,19 +1357,23 @@ impl Search {
     }
 }
 
-/// Which names `request` ranks; none for a field whose values are offered entire.
-fn name_list(request: &ValueRequest) -> Option<NameList> {
-    match request {
-        ValueRequest::Players { .. } => Some(NameList::Players),
-        ValueRequest::Ships { .. } => Some(NameList::Ships),
-        ValueRequest::Maps | ValueRequest::Sources => None,
+/// The row `delta` from `at`, wrapping over `offered` rows. `None` when there are none.
+fn stepped(at: Option<usize>, delta: isize, offered: usize) -> Option<usize> {
+    if offered == 0 {
+        return None;
     }
+
+    Some(match at {
+        None if delta > 0 => 0,
+        None => offered - 1,
+        Some(at) => (at as isize + delta).rem_euclid(offered as isize) as usize,
+    })
 }
 
-/// The values a lookup on the runtime found; none, logged, when it did not finish.
-fn finished(read: Result<Vec<ValueOption>, TokioError>) -> Vec<ValueOption> {
-    read.unwrap_or_else(|err| {
-        tracing::warn!(%err, "search: the value lookup did not finish");
-        Vec::new()
-    })
+/// Runs `work` in the tab's scope, so it is cancelled with the tab wherever it was started.
+pub(super) fn spawn_under(owner: StoredValue<Option<Owner>, LocalStorage>, work: impl Future<Output = ()> + 'static) {
+    match owner.with_value(Clone::clone) {
+        Some(owner) => owner.with(|| spawn_local(work)),
+        None => spawn_local(work),
+    };
 }

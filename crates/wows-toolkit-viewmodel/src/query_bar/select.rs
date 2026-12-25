@@ -214,17 +214,73 @@ pub fn append_query(expr: &mut MatchExpr, parsed: MatchExpr) {
     }
 }
 
-/// Switches the `All`/`Any` node at `path` to the other connector, keeping its
-/// children in place. A node that is neither is left alone.
+/// Whether the node at `path` joins its children with `or`. `None` for a node
+/// that joins nothing. A path to a roster quantifier, or into one, names a node
+/// of its predicate, as the connectors drawn inside its bracket do.
+pub fn connector_at(expr: &MatchExpr, path: &[usize]) -> Option<bool> {
+    match split_at_leaf(expr, path) {
+        Some((MatchTerm::Roster { pred, .. }, rest)) => connector_of(expr_at(pred, rest)?),
+        Some(_) => None,
+        None => connector_of(expr_at(expr, path)?),
+    }
+}
+
+fn connector_of<L>(node: &Expr<L>) -> Option<bool> {
+    match node {
+        Expr::All(_) => Some(false),
+        Expr::Any(_) => Some(true),
+        Expr::Not(_) | Expr::Leaf(_) => None,
+    }
+}
+
+/// Switches the `All`/`Any` node at `path`, addressed as [`connector_at`] reads
+/// it, to the other connector, keeping its children in place. A node that is
+/// neither is left alone.
 pub fn set_connector(expr: &mut MatchExpr, path: &[usize], is_or: bool) {
-    let Some(node) = node_at_mut(expr, path) else {
+    if split_at_leaf(expr, path).is_none() {
+        if let Some(node) = expr_at_mut(expr, path) {
+            join_children_with(node, is_or);
+        }
         return;
-    };
+    }
+    if let Some((MatchTerm::Roster { pred, .. }, rest)) = split_at_leaf_mut(expr, path)
+        && let Some(node) = expr_at_mut(pred, rest)
+    {
+        join_children_with(node, is_or);
+    }
+}
+
+fn join_children_with<L>(node: &mut Expr<L>, is_or: bool) {
     let children = match node {
         Expr::All(cs) | Expr::Any(cs) => std::mem::take(cs),
-        _ => return,
+        Expr::Not(_) | Expr::Leaf(_) => return,
     };
     *node = if is_or { Expr::Any(children) } else { Expr::All(children) };
+}
+
+/// The nearest group holding the pill at `path`, past any `not` in front of the
+/// pill. `None` for the only pill of a query.
+pub fn enclosing_group(expr: &MatchExpr, path: &[usize]) -> Option<NodePath> {
+    (0..path.len())
+        .rev()
+        .map(|len| &path[..len])
+        .find(|ancestor| connector_at(expr, ancestor).is_some())
+        .map(<[usize]>::to_vec)
+}
+
+/// Whether [`ungroup`] would take the node at `path`.
+pub fn can_ungroup(expr: &MatchExpr, path: &[usize]) -> bool {
+    match split_at_leaf(expr, path) {
+        Some((MatchTerm::Roster { pred, .. }, rest)) => holds_group(pred, rest),
+        Some(_) => false,
+        None => holds_group(expr, path),
+    }
+}
+
+/// Whether the node at `path` is a group whose parent can take its children.
+fn holds_group<L>(expr: &Expr<L>, path: &[usize]) -> bool {
+    let is_group = |path: &[usize]| matches!(expr_at(expr, path), Some(Expr::All(_) | Expr::Any(_)));
+    parent_and_index(path).is_some_and(|(parent, _)| is_group(parent)) && is_group(path)
 }
 
 /// The operators a pill's term allows, and the one it currently carries.
@@ -476,6 +532,35 @@ pub fn set_field(expr: &mut MatchExpr, path: &NodePath, field: TermField, prefs:
     }
 }
 
+/// Moves the term of the collapsed roster pill at `path` to `scope`, keeping its
+/// field, operator, and value. Reports whether it took: a pill that shows no
+/// scope beside its field has none to change.
+pub fn set_scope(expr: &mut MatchExpr, path: &[usize], scope: Scope) -> bool {
+    let Some(Expr::Leaf(MatchTerm::Roster { quant, pred })) = node_at_mut(expr, path) else {
+        return false;
+    };
+    let Some(Expr::Leaf(term)) = label::sugar_inner_path(*quant, pred).and_then(|inner| expr_at(pred, &inner)) else {
+        return false;
+    };
+    // Minted, so the parser stays the one place that says what a scope expands to.
+    let field = TermField::Roster(term.field);
+    let Some(Expr::Leaf(MatchTerm::Roster { quant: scoped_quant, pred: mut scoped })) =
+        new_term(field, Some(scope), &OperatorPreferences::default())
+    else {
+        return false;
+    };
+    let term = term.clone();
+    let Some(inner) = label::sugar_inner_path(scoped_quant, &scoped) else {
+        return false;
+    };
+    let Some(slot) = expr_at_mut(&mut scoped, &inner) else {
+        return false;
+    };
+    *slot = Expr::Leaf(term);
+    *pred = scoped;
+    true
+}
+
 /// Brings an operator/value pair back into a field's own rules after the
 /// field itself changed underneath them.
 ///
@@ -696,37 +781,33 @@ pub fn group(expr: &mut MatchExpr, sel: &Selection, is_or: bool) {
     children.insert(insert_at, new_node);
 }
 
-/// Splices the children of the `All`/`Any` node at `path` into its parent, in
-/// place of that node. Reports whether it took, so a caller does not report an
-/// edit that did not happen.
+/// Splices the children of the `All`/`Any` node at `path`, addressed as
+/// [`connector_at`] reads it, into its parent, in place of that node. Reports
+/// whether it took, so a caller does not report an edit that did not happen.
 ///
 /// The root is refused: it has no parent to splice into, and the printer
 /// already suppresses its brackets, so there is no group there to dissolve.
 /// A node whose parent is a `Not` is refused for the same reason in reverse --
 /// a `Not` holds exactly one operand and cannot absorb several.
 pub fn ungroup(expr: &mut MatchExpr, path: &NodePath) -> bool {
-    let Some((parent_path, index)) = parent_and_index(path) else {
-        return false;
-    };
-    // Checked before the children are taken, so a parent that cannot absorb
-    // them leaves the group exactly as it was rather than emptied.
-    if children_mut(expr, parent_path).is_none() {
+    if !can_ungroup(expr, path) {
         return false;
     }
-    let Some(node) = node_at_mut(expr, path) else {
-        return false;
-    };
-    let taken = match node {
-        Expr::All(cs) | Expr::Any(cs) => std::mem::take(cs),
-        _ => return false,
-    };
-    let Some(children) = children_mut(expr, parent_path) else {
-        return false;
-    };
-    children.remove(index);
-    for (offset, child) in taken.into_iter().enumerate() {
-        children.insert(index + offset, child);
+    if split_at_leaf(expr, path).is_none() {
+        return splice_group(expr, path);
     }
+    match split_at_leaf_mut(expr, path) {
+        Some((MatchTerm::Roster { pred, .. }, rest)) => splice_group(pred, rest),
+        _ => false,
+    }
+}
+
+fn splice_group<L>(expr: &mut Expr<L>, path: &[usize]) -> bool {
+    let Some((parent, index)) = parent_and_index(path) else { return false };
+    let Some(Expr::All(siblings) | Expr::Any(siblings)) = expr_at_mut(expr, parent) else { return false };
+    let Some(Expr::All(taken) | Expr::Any(taken)) = siblings.get_mut(index) else { return false };
+    let taken = std::mem::take(taken);
+    siblings.splice(index..=index, taken);
     true
 }
 
@@ -734,12 +815,24 @@ pub fn ungroup(expr: &mut MatchExpr, path: &NodePath) -> bool {
 /// when an inverse exists that the field still allows, unwraps an existing
 /// `Not`, and otherwise wraps the node in `Not`.
 ///
+/// A leaf with no inverse is negated by the `Not` around it, so negating it
+/// again takes that `Not` off rather than adding a second.
+///
 /// Resolved through `node_at_mut` rather than through the parent's children,
 /// because every branch here rewrites the node itself and needs no sibling.
 /// That is also what lets the root be negated: a canonical one-pill query is a
 /// bare `Leaf` whose path is empty, and a query that is only a `Not` gives its
 /// pill the path `[0]`, neither of which names a child of an `All`/`Any`.
 pub fn negate(expr: &mut MatchExpr, path: &NodePath) {
+    if let Some((parent, _)) = parent_and_index(path)
+        && node_at(expr, path).is_some_and(lacks_inverse)
+        && let Some(around) = node_at_mut(expr, parent)
+        && let Expr::Not(inner) = around
+    {
+        let inner = std::mem::replace(inner.as_mut(), Expr::All(Vec::new()));
+        *around = inner;
+        return;
+    }
     let Some(node) = node_at_mut(expr, path) else {
         return;
     };
@@ -767,6 +860,17 @@ pub fn negate(expr: &mut MatchExpr, path: &NodePath) {
             let taken = std::mem::replace(node, Expr::All(Vec::new()));
             *node = Expr::Not(Box::new(taken));
         }
+    }
+}
+
+/// True for a leaf with no operator or quantifier that states its opposite.
+fn lacks_inverse(node: &MatchExpr) -> bool {
+    match node {
+        Expr::Leaf(MatchTerm::Field(field, op, _)) => {
+            !op.inverse().is_some_and(|inverse| field.allowed_ops().contains(&inverse))
+        }
+        Expr::Leaf(MatchTerm::FreeText(_)) => true,
+        Expr::Leaf(MatchTerm::Roster { .. }) | Expr::All(_) | Expr::Any(_) | Expr::Not(_) => false,
     }
 }
 
@@ -1311,6 +1415,20 @@ mod tests {
     }
 
     #[test]
+    fn a_bracket_inside_a_quantifier_dissolves_into_it() {
+        let mut e = query_text::parse_query("any(relation:enemy and (class:destroyer or class:cruiser))")
+            .expect("the query parses");
+        assert!(can_ungroup(&e, &[1]), "the inner bracket has a group around it");
+        assert!(ungroup(&mut e, &vec![1]));
+        assert!(!can_ungroup(&e, &[]), "the predicate itself has none");
+        assert_eq!(
+            e,
+            query_text::parse_query("any(relation:enemy and class:destroyer and class:cruiser)")
+                .expect("the query parses")
+        );
+    }
+
+    #[test]
     fn pill_paths_lists_only_pills_in_stream_order() {
         use crate::query_bar::label::NameCache;
         use crate::query_bar::tokens::tokenize;
@@ -1412,6 +1530,48 @@ mod tests {
         let mut e = Expr::All(vec![leaf(1)]);
         append_query(&mut e, Expr::Any(vec![leaf(2), leaf(3)]));
         assert_eq!(e, Expr::All(vec![leaf(1), Expr::Any(vec![leaf(2), leaf(3)])]));
+    }
+
+    /// The connectors drawn inside a quantifier's bracket carry paths into its
+    /// predicate, and flip there.
+    #[test]
+    fn a_connector_inside_a_quantifier_flips_in_its_predicate() {
+        let mut e = Expr::All(vec![leaf(1), roster(Expr::All(vec![rleaf(8), rleaf(9)]))]);
+        assert_eq!(connector_at(&e, &[1]), Some(false));
+        set_connector(&mut e, &[1], true);
+        assert_eq!(e, Expr::All(vec![leaf(1), roster(Expr::Any(vec![rleaf(8), rleaf(9)]))]));
+    }
+
+    /// `contains` has no inverse, so its negation is the `not` in front of it.
+    #[test]
+    fn negating_a_negated_contains_takes_the_not_off() {
+        let ocean = || Expr::Leaf(MatchTerm::Field(MatchField::Map, Op::Contains, Value::Text("ocean".into())));
+        let mut e = Expr::All(vec![leaf(1), ocean()]);
+        negate(&mut e, &vec![1]);
+        assert_eq!(e, Expr::All(vec![leaf(1), Expr::Not(Box::new(ocean()))]));
+        negate(&mut e, &vec![1, 0]);
+        assert_eq!(e, Expr::All(vec![leaf(1), ocean()]));
+    }
+
+    /// Every scope reaches every other, whatever the term it is moved under.
+    #[test]
+    fn a_collapsed_pill_moves_between_scopes_and_keeps_its_term() {
+        let tier = RosterTerm { field: RosterField::Tier, op: Op::Ge, value: Value::Int(9) };
+        let scope_and_term = |e: &MatchExpr| match e {
+            Expr::Leaf(MatchTerm::Roster { quant, pred }) => {
+                let inner = label::sugar_inner_path(*quant, pred).expect("the pill stays collapsed");
+                (label::sugar_scope(*quant, pred), expr_at(pred, &inner).cloned())
+            }
+            other => panic!("got {other:?}"),
+        };
+        let mut e: MatchExpr = Expr::Leaf(MatchTerm::Roster { quant: Quant::Any, pred: Expr::Leaf(tier.clone()) });
+        for scope in Scope::ALL.into_iter().chain(Scope::ALL.into_iter().rev()) {
+            assert!(set_scope(&mut e, &[], scope), "{scope:?}");
+            assert_eq!(scope_and_term(&e), (Some(scope), Some(Expr::Leaf(tier.clone()))));
+        }
+
+        let mut bracketed = roster(rleaf(8));
+        assert!(!set_scope(&mut bracketed, &[], Scope::Enemy), "a counted quantifier shows no scope");
     }
 
     #[test]

@@ -1,27 +1,31 @@
 //! The query bar: the committed query drawn as pills, the box the next term is typed in, and the
 //! completions or calendar hanging under it.
 
+use std::ops::Range;
+
 use landaire_ui::EscapeClears;
+use landaire_ui::FocusText;
 use landaire_ui::LoadingLineProps;
 use landaire_ui::MarkedTextProps;
 use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
-use wows_toolkit_config::index::query_ast::MatchExpr;
-use wows_toolkit_config::index::query_ast::OperatorPreferences;
+use landaire_ui::focus_when;
+use wows_toolkit_config::index::query_text;
 use wows_toolkit_icons::Glyph;
-use wows_toolkit_viewmodel::query_bar::label::NameCache;
 use wows_toolkit_viewmodel::query_bar::label::SegmentRole;
 use wows_toolkit_viewmodel::query_bar::picker;
 use wows_toolkit_viewmodel::query_bar::picker::Choice;
-use wows_toolkit_viewmodel::query_bar::picker::EditablePart;
 use wows_toolkit_viewmodel::query_bar::picker::PillMenuState;
+use wows_toolkit_viewmodel::query_bar::picker::SegmentEditor;
+use wows_toolkit_viewmodel::query_bar::picker::SelectionEdit;
 use wows_toolkit_viewmodel::query_bar::picker::StructuralEdit;
+use wows_toolkit_viewmodel::query_bar::picker::ValueAid;
 use wows_toolkit_viewmodel::query_bar::select;
-use wows_toolkit_viewmodel::query_bar::select::Selection;
 use wows_toolkit_viewmodel::query_bar::suggest;
 use wows_toolkit_viewmodel::query_bar::tokens;
 use wows_toolkit_viewmodel::query_bar::tokens::NodePath;
+use wows_toolkit_viewmodel::query_bar::tokens::Token;
 use wows_toolkit_viewmodel::query_bar::tokens::TokenKind;
 use wt_translations::t;
 use zgui::component;
@@ -36,20 +40,22 @@ use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::GetValue;
-use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::SetValue;
 use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::EventCx;
+use zgui::view::ForProps;
 use zgui::view::IntoView;
 use zgui::view::NodeRef;
 use zgui::view::ShowProps;
 use zgui::view::events;
+use zgui::view::focused_node;
 use zgui::view::install_stylesheet;
 use zgui::vocab::Key;
 use zgui::vocab::NamedKey;
+use zgui::vocab::PointerButton;
 use zgui_ui::AnchoredSurfaceProps;
 use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
@@ -65,11 +71,13 @@ use zgui_ui::DropdownMenuTriggerProps;
 use zgui_ui::InputProps;
 use zgui_ui::MenuCheckboxItemProps;
 use zgui_ui::MenuItemProps;
+use zgui_ui::MenuLabelProps;
 use zgui_ui::MenuSeparatorProps;
 use zgui_ui::OverlayState;
 use zgui_ui_icons::IconProps;
 use zgui_ui_icons::set::ui::SEARCH;
 use zgui_ui_primitives::Align;
+use zgui_ui_primitives::Binding;
 use zgui_ui_primitives::Placement;
 use zgui_ui_primitives::Side;
 
@@ -78,6 +86,7 @@ use crate::services::GameDataState;
 use crate::services::Services;
 use crate::shell::Shell;
 use crate::tabs::search::model::Offer;
+use crate::tabs::search::model::PillClick;
 use crate::tabs::search::model::Search;
 
 const SHEET: &str = "wt-search-bar";
@@ -123,16 +132,24 @@ const CSS: &str = css!(
         flex-direction: row;
         align-items: center;
         gap: 2px;
-        padding: 1px 6px;
+        padding: 1px 8px;
         border-radius: 10px;
         background-color: var(--lui-color-widget);
         border: 1px solid var(--lui-color-border);
+        cursor: pointer;
     }
     .wt-search-pill[data-chosen] {
         border-color: var(--lui-color-accent);
         background-color: color-mix(in srgb, var(--lui-color-accent) 20%, transparent);
     }
     .wt-search-pill .zui-button { height: 20px; padding: 0 4px; }
+    .wt-search-pill__segment {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 2px;
+    }
+    .wt-search-pill__editor { display: flex; flex-direction: row; align-items: center; }
     .wt-search-pill__divider {
         flex: none;
         width: 1px;
@@ -144,6 +161,20 @@ const CSS: &str = css!(
     .wt-search-token { font-size: var(--zui-type-size-xs); color: var(--lui-color-text-dim); }
     .wt-search-token--not { color: var(--lui-color-accent); }
     .wt-search-token--bracket { color: var(--lui-color-text-faint); }
+    .wt-search-pills .wt-search-joint {
+        height: 20px;
+        padding: 0 4px;
+        font-size: var(--zui-type-size-xs);
+        color: var(--lui-color-text-dim);
+    }
+    .wt-search-toolbar {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        padding: 0 24px;
+    }
     .wt-search-value-error { font-size: var(--zui-type-size-xs); color: var(--lui-color-accent); }
     .wt-search-completions {
         display: flex;
@@ -171,6 +202,11 @@ const CSS: &str = css!(
     .wt-search-completion__label { font-size: var(--zui-type-size-sm); }
     .wt-search-completion__context { font-size: var(--zui-type-size-xs); color: var(--lui-color-text-dim); }
     .wt-search-looking-up { padding: 4px 8px; }
+    .wt-search-no-values {
+        padding: 4px 8px;
+        font-size: var(--zui-type-size-sm);
+        color: var(--lui-color-text-dim);
+    }
     .wt-search-calendar { padding: 4px; }
     .wt-search-parse-error {
         display: flex;
@@ -216,14 +252,11 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
         }
         escape.key_down(ev);
     };
-    let strip = move || {
-        let expr = search.reading.get()?;
-        let selection = search.selection.get();
-        let preferences = search.operator_preferences.get();
-        let path = search.value_edit.with(|edit| edit.as_ref().map(|edit| edit.path.clone()));
-        let editing = path.as_ref().map(|path| Editing { path, query: input });
-        Some(pill_strip(search, &expr, &search.pill_names(), &selection, &preferences, editing))
-    };
+    let stream = Memo::new(move |_| {
+        search.reading.with(|reading| {
+            reading.as_ref().map(|expr| tokens::tokenize(expr, &search.pill_names())).unwrap_or_default()
+        })
+    });
     let shell = Shell::current();
     let services = Services::current();
     let locale = services.locale;
@@ -250,7 +283,9 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
             row(class = "wt-search-entry") {
                 Icon(icon = SEARCH)
                 row(class = "wt-search-pills", node_ref = pills, attr:data-testid = "search-pills") {
-                    {strip}
+                    for drawn in move || stream.with(|stream| drawn_tokens(stream)), key = |drawn: &Drawn| drawn.clone() {
+                        {drawn_token(search, input, stream, drawn)}
+                    }
                     box(
                         class = "wt-search-caret",
                         on:key_down:capture = on_key,
@@ -300,6 +335,9 @@ pub(crate) fn QueryBar(search: Search) -> impl IntoView {
                     TooltipContent {{stats_tip}}
                 }
             }
+            Show(when = move || search.selection.with(|selection| !selection.is_empty())) {
+                SelectionToolbar(search = search, query = input)
+            }
             Show(when = move || search.value_error.get()) {
                 text(class = "wt-search-value-error") {
                     {t!("ui-search-invalid_value").into_owned()}
@@ -345,6 +383,7 @@ fn handle_key(search: Search, input: NodeRef, key: &Key, modifiers: zgui::vocab:
         NamedKey::ArrowUp => search.walk_history(1),
         NamedKey::ArrowDown => search.walk_history(-1),
         NamedKey::Escape if open => search.close_completions(),
+        NamedKey::Escape if search.has_pill_selection() => search.clear_pill_selection(),
         NamedKey::ArrowLeft if at_start => search.step_pill_selection(true, modifiers.shift()),
         NamedKey::ArrowRight if at_end && search.has_pill_selection() => {
             search.step_pill_selection(false, modifiers.shift());
@@ -365,166 +404,342 @@ fn handle_key(search: Search, input: NodeRef, key: &Key, modifiers: zgui::vocab:
     true
 }
 
-/// The free value being retyped, and the query box the caret goes back to afterwards.
-#[derive(Clone, Copy)]
-struct Editing<'a> {
-    path: &'a NodePath,
-    query: NodeRef,
+/// One token of the pill row, as it is told from the others. A pill's text is no part of it, so a
+/// pill stays built, and a menu open on it stays open, while its text changes.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Drawn {
+    index: usize,
+    path: NodePath,
+    shape: Shape,
 }
 
-/// The parsed query as a row of pills, with the connectors, negations and brackets between them.
-fn pill_strip(
-    search: Search,
-    expr: &MatchExpr,
-    names: &NameCache,
-    selection: &Selection,
-    preferences: &OperatorPreferences,
-    editing: Option<Editing<'_>>,
-) -> Vec<AnyView> {
-    tokens::tokenize(expr, names)
-        .into_iter()
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Shape {
+    Pill,
+    Connector { is_or: bool },
+    Not,
+    GroupOpen,
+    GroupClose,
+    QuantOpen { prefix: String },
+    QuantClose,
+}
+
+fn drawn_tokens(stream: &[Token]) -> Vec<Drawn> {
+    stream
+        .iter()
         .enumerate()
-        .map(|(index, token)| match token.kind {
-            TokenKind::Pill { segments } => {
-                let mut cells = Vec::new();
-                for (slot, segment) in segments.into_iter().enumerate() {
-                    if slot > 0 {
-                        cells.push(AnyView::new(view! { box(class = "wt-search-pill__divider") {} }));
-                    }
-                    let part = EditablePart::of(segment.role);
-                    let offered = picker::choices_with_operator_preferences(expr, &token.path, part, preferences);
-                    cells.push(segment_view(search, expr, &token.path, segment.role, segment.text, offered, editing));
-                }
-                let chosen = selection.contains(&token.path);
-                let menu = PillMenuState::new(expr, &token.path, selection);
-                pill_with_menu(search, index, token.path, chosen, menu, cells)
-            }
-            TokenKind::Connector { is_or } => {
-                AnyView::new(view! { text(class = "wt-search-token") {{if is_or { "or" } else { "and" }}} })
-            }
-            TokenKind::NotPrefix => {
-                AnyView::new(view! { text(class = "wt-search-token wt-search-token--not") {"not"} })
-            }
-            TokenKind::GroupOpen { .. } => {
-                AnyView::new(view! { text(class = "wt-search-token wt-search-token--bracket") {"("} })
-            }
-            TokenKind::GroupClose => {
-                AnyView::new(view! { text(class = "wt-search-token wt-search-token--bracket") {")"} })
-            }
-            TokenKind::QuantOpen { prefix } => AnyView::new(view! {
-                row {
-                    text(class = "wt-search-token") {{prefix}}
-                    text(class = "wt-search-token wt-search-token--bracket") {"["}
-                }
-            }),
-            TokenKind::QuantClose => {
-                AnyView::new(view! { text(class = "wt-search-token wt-search-token--bracket") {"]"} })
-            }
-            // The box the next term is typed in sits after the pills, where it keeps its focus
-            // while the pills are built again.
-            TokenKind::Caret => AnyView::new(()),
+        .filter_map(|(index, token)| {
+            let shape = match &token.kind {
+                TokenKind::Pill { .. } => Shape::Pill,
+                TokenKind::Connector { is_or } => Shape::Connector { is_or: *is_or },
+                TokenKind::NotPrefix => Shape::Not,
+                TokenKind::GroupOpen { .. } => Shape::GroupOpen,
+                TokenKind::GroupClose => Shape::GroupClose,
+                TokenKind::QuantOpen { prefix } => Shape::QuantOpen { prefix: prefix.clone() },
+                TokenKind::QuantClose => Shape::QuantClose,
+                // The box the next term is typed in sits after the pills, outside this row.
+                TokenKind::Caret => return None,
+            };
+            Some(Drawn { index, path: token.path.clone(), shape })
         })
         .collect()
 }
 
-/// One segment of a pill: a picker where there is something to pick, a button that retypes a
-/// free value, or plain text.
-fn segment_view(
-    search: Search,
-    expr: &MatchExpr,
-    path: &NodePath,
-    role: SegmentRole,
-    label: String,
-    offered: Vec<Choice>,
-    editing: Option<Editing<'_>>,
-) -> AnyView {
-    if !offered.is_empty() {
-        return AnyView::new(view! {
-            DropdownMenu {
-                DropdownMenuTrigger(variant = ButtonVariant::Ghost, size = ButtonSize::Xs, attr:data-testid = "search-pill-segment") {
-                    {label}
-                }
-                DropdownMenuContent {
-                    {offered
-                        .clone()
-                        .into_iter()
-                        .map(|choice| {
-                            let taken = choice.taken.clone();
-                            AnyView::new(view! {
-                                MenuCheckboxItem(
-                                    default_checked = choice.current,
-                                    on_change = UnsyncCallback::new(move |_| search.take_choice(taken.clone()))
-                                ) {
-                                    {choice.label}
-                                }
-                            })
-                        })
-                        .collect::<Vec<_>>()}
-                }
+/// A pill, or the connector, negation or bracket between two. `query` is the box the caret goes
+/// back to after a click, so the keyboard carries on from it.
+fn drawn_token(search: Search, query: NodeRef, stream: Memo<Vec<Token>>, drawn: Drawn) -> AnyView {
+    let Drawn { index, path, shape } = drawn;
+    match shape {
+        Shape::Pill => pill(search, query, stream, index, path),
+        Shape::Connector { is_or } => joint(
+            query,
+            if is_or { "or" } else { "and" },
+            format!("search-connector-{index}"),
+            t!("ui-search-pill_flip_connector").into_owned(),
+            move || search.flip_connector(&path),
+        ),
+        Shape::Not => AnyView::new(view! { text(class = "wt-search-token wt-search-token--not") {"not"} }),
+        Shape::GroupOpen => joint(
+            query,
+            "(",
+            format!("search-group-{index}"),
+            t!("ui-search-pill_flip_connector").into_owned(),
+            move || search.flip_connector(&path),
+        ),
+        Shape::GroupClose => {
+            let dissolves = search
+                .reading
+                .with_untracked(|reading| reading.as_ref().is_some_and(|expr| select::can_ungroup(expr, &path)));
+            if !dissolves {
+                return AnyView::new(view! { text(class = "wt-search-token wt-search-token--bracket") {")"} });
             }
-        });
-    }
-
-    if matches!(role, SegmentRole::Value) && select::segment_path(expr, path).is_some() {
-        if let Some(editing) = editing.filter(|editing| editing.path == path) {
-            return AnyView::new(view! { ValueEditor(search = search, query = editing.query) });
+            joint(query, ")", format!("search-ungroup-{index}"), t!("ui-search-pill_ungroup").into_owned(), move || {
+                search.ungroup(&path)
+            })
         }
-        let path = path.clone();
-        return AnyView::new(view! {
-            Tooltip {
-                TooltipTrigger {
-                    Button(
-                        variant = ButtonVariant::Ghost,
-                        size = ButtonSize::Xs,
-                        on:click = move |_| search.begin_value_edit(path.clone()),
-                        attr:data-testid = "search-pill-value"
-                    ) {
-                        {label}
-                    }
-                }
-                TooltipContent {{t!("ui-search-edit_value").into_owned()}}
+        Shape::QuantOpen { prefix } => AnyView::new(view! {
+            row {
+                text(class = "wt-search-token") {{prefix}}
+                text(class = "wt-search-token wt-search-token--bracket") {"["}
             }
-        });
+        }),
+        Shape::QuantClose => AnyView::new(view! { text(class = "wt-search-token wt-search-token--bracket") {"]"} }),
     }
-
-    AnyView::new(view! { text(class = "wt-search-pill__text") {{label}} })
 }
 
-/// A drawn pill inside the menu that acts on the query's shape. Every item stays listed, greyed
-/// out where it does not apply.
-fn pill_with_menu(
-    search: Search,
-    index: usize,
-    path: NodePath,
-    chosen: bool,
-    menu: PillMenuState,
-    cells: Vec<AnyView>,
-) -> AnyView {
+/// A connector or bracket that changes the group it belongs to when clicked. `tip` says how.
+fn joint(query: NodeRef, label: &'static str, test_id: String, tip: String, edit: impl Fn() + 'static) -> AnyView {
+    let name = format!("{label}: {tip}");
+    AnyView::new(view! {
+        Tooltip {
+            TooltipTrigger {
+                Button(
+                    variant = ButtonVariant::Ghost,
+                    size = ButtonSize::Xs,
+                    class = "wt-search-joint",
+                    a11y:label = name,
+                    on:click = move |_| {
+                        edit();
+                        query.focus();
+                    },
+                    attr:data-testid = test_id
+                ) {
+                    {label}
+                }
+            }
+            TooltipContent {{tip.clone()}}
+        }
+    })
+}
+
+/// A pill, inside the menu that acts on the query's shape. A click between its segments selects
+/// it; with a modifier held, a click anywhere on it does.
+fn pill(search: Search, query: NodeRef, stream: Memo<Vec<Token>>, index: usize, path: NodePath) -> AnyView {
+    let select = move |path: &NodePath, click: PillClick| {
+        search.click_pill(path.clone(), click);
+        query.focus();
+    };
+    let (chosen, clicked, reached, menu) = (path.clone(), path.clone(), path.clone(), path.clone());
+    let segments = Memo::new(move |_| {
+        stream.with(|stream| match stream.get(index).map(|token| &token.kind) {
+            Some(TokenKind::Pill { segments }) => {
+                segments.iter().enumerate().map(|(at, segment)| (at, segment.role)).collect::<Vec<_>>()
+            }
+            _ => Vec::new(),
+        })
+    });
+
     AnyView::new(view! {
         ContextMenu {
             ContextMenuTrigger {
                 row(
                     class = "wt-search-pill",
-                    attr:data-chosen = chosen.then(String::new),
+                    attr:data-chosen = move || {
+                        search.selection.with(|selection| selection.contains(&chosen)).then(String::new)
+                    },
+                    // A segment's menu opens on the press, which a press with a modifier is not for.
+                    on:pointer_down:capture = |ev: &mut EventCx<'_, events::PointerDown>| {
+                        if ev.button == Some(PointerButton::Primary) && PillClick::of(ev.modifiers) != PillClick::Only {
+                            ev.stop_propagation();
+                        }
+                    },
+                    on:click:capture = move |ev: &mut EventCx<'_, events::Click>| {
+                        let click = PillClick::of(ev.modifiers);
+                        if click != PillClick::Only {
+                            ev.stop_propagation();
+                            select(&reached, click);
+                        }
+                    },
+                    on:click = move |ev: &mut EventCx<'_, events::Click>| {
+                        if PillClick::of(ev.modifiers) == PillClick::Only {
+                            select(&clicked, PillClick::Only);
+                        }
+                    },
                     attr:data-testid = format!("search-pill-{index}")
                 ) {
-                    {cells}
+                    for segment in move || segments.get(), key = |segment: &(usize, SegmentRole)| *segment {
+                        {segment_view(search, query, stream, index, path.clone(), segment)}
+                    }
                 }
             }
             ContextMenuContent {
-                {pill_menu_items(search, &path, menu)}
+                {pill_menu_items(search, query, &menu)}
             }
         }
     })
 }
 
-fn pill_menu_items(search: Search, path: &NodePath, menu: PillMenuState) -> Vec<AnyView> {
+/// One segment of a pill: a menu where there is something to pick, a button that opens a box for a
+/// typed value, or plain text.
+fn segment_view(
+    search: Search,
+    query: NodeRef,
+    stream: Memo<Vec<Token>>,
+    index: usize,
+    path: NodePath,
+    (at, role): (usize, SegmentRole),
+) -> AnyView {
+    let label = Signal::derive_local(move || {
+        stream.with(|stream| match stream.get(index).map(|token| &token.kind) {
+            Some(TokenKind::Pill { segments }) => {
+                segments.get(at).map(|segment| segment.text.clone()).unwrap_or_default()
+            }
+            _ => String::new(),
+        })
+    });
+    let term = path.clone();
+    let editor = Memo::new(move |_| {
+        search.reading.with(|reading| {
+            reading.as_ref().map_or(SegmentEditor::Nothing, |expr| picker::segment_editor(expr, &term, role))
+        })
+    });
+    let edited = path.clone();
+    let editing = Memo::new(move |_| {
+        role == SegmentRole::Value
+            && search.value_edit.with(|edit| edit.as_ref().is_some_and(|edit| edit.path == edited))
+    });
+    let body = move || match editor.get() {
+        SegmentEditor::Menu => choice_menu(search, query, path.clone(), role, label, editing.get()),
+        SegmentEditor::Box(aid) if editing.get() => {
+            // The name of a value nobody chose would be offered as if it had been.
+            let awaits_value =
+                search.value_edit.with_untracked(|edit| edit.as_ref().is_some_and(|edit| edit.awaits_value()));
+            let placeholder = if awaits_value { value_word() } else { label.get_untracked() };
+            AnyView::new(view! { ValueEditor(search = search, query = query, aid = aid, placeholder = placeholder) })
+        }
+        SegmentEditor::Box(_) => value_button(search, path.clone(), label),
+        SegmentEditor::Nothing => AnyView::new(view! { text(class = "wt-search-pill__text") {{move || label.get()}} }),
+    };
+
+    AnyView::new(view! {
+        row(class = "wt-search-pill__segment") {
+            {(at > 0).then(|| view! { box(class = "wt-search-pill__divider") {} })}
+            box(
+                class = "wt-search-pill__editor",
+                // A click on something that edits the segment is not a click on the pill.
+                on:click = move |ev: &mut EventCx<'_, events::Click>| {
+                    if editor.get_untracked() != SegmentEditor::Nothing {
+                        ev.stop_propagation();
+                    }
+                }
+            ) {
+                {body}
+            }
+        }
+    })
+}
+
+fn value_word() -> String {
+    t!("ui-search-bar-context_value").into_owned()
+}
+
+/// The button that opens the box a typed value is changed in.
+fn value_button(search: Search, path: NodePath, label: Signal<String, LocalStorage>) -> AnyView {
+    AnyView::new(view! {
+        Tooltip {
+            TooltipTrigger {
+                Button(
+                    variant = ButtonVariant::Ghost,
+                    size = ButtonSize::Xs,
+                    on:click = move |_| search.begin_value_edit(path.clone()),
+                    attr:data-testid = "search-pill-value"
+                ) {
+                    {move || label.get()}
+                }
+            }
+            TooltipContent {{t!("ui-search-edit_value").into_owned()}}
+        }
+    })
+}
+
+/// A segment picked from a menu. `awaiting` is set on the value of a field just changed to: its
+/// menu opens by itself, and closing it with nothing picked takes the change back.
+fn choice_menu(
+    search: Search,
+    query: NodeRef,
+    path: NodePath,
+    role: SegmentRole,
+    label: Signal<String, LocalStorage>,
+    awaiting: bool,
+) -> AnyView {
+    let test_id = match role {
+        SegmentRole::Filter => "search-pill-field",
+        SegmentRole::Operator => "search-pill-operator",
+        SegmentRole::Value => "search-pill-choice",
+    };
+    AnyView::new(view! {
+        DropdownMenu(
+            default_open = awaiting,
+            on_open_change = UnsyncCallback::new(move |open: bool| {
+                if awaiting && !open {
+                    search.cancel_value_edit();
+                }
+            })
+        ) {
+            DropdownMenuTrigger(variant = ButtonVariant::Ghost, size = ButtonSize::Xs, attr:data-testid = test_id) {
+                {move || if awaiting { value_word() } else { label.get() }}
+            }
+            DropdownMenuContent(attr:data-testid = "search-pill-menu") {
+                {choice_items(search, query, &path, role, awaiting)}
+            }
+        }
+    })
+}
+
+/// What a segment's menu lists, read from the query as the menu opens. The field of a scoped
+/// roster pill lists whose field it may be above the fields.
+fn choice_items(search: Search, query: NodeRef, path: &NodePath, role: SegmentRole, awaiting: bool) -> Vec<AnyView> {
+    let (scopes, choices) = search.reading.with_untracked(|reading| {
+        let Some(expr) = reading else { return (Vec::new(), Vec::new()) };
+        let scopes = if role == SegmentRole::Filter { picker::scope_choices(expr, path) } else { Vec::new() };
+        (scopes, picker::choices(expr, path, role))
+    });
+    let item = |choice: Choice| {
+        let Choice { label, edit, current } = choice;
+        let path = path.clone();
+        AnyView::new(view! {
+            MenuCheckboxItem(
+                default_checked = current && !awaiting,
+                on_change = UnsyncCallback::new(move |_| {
+                    // Asked first: an editor the choice opens takes the caret after it.
+                    query.focus();
+                    search.edit_term(&path, &edit);
+                })
+            ) {
+                {label}
+            }
+        })
+    };
+
+    let mut items = Vec::with_capacity(scopes.len() + choices.len() + 2);
+    if !scopes.is_empty() {
+        items.push(AnyView::new(view! {
+            MenuLabel(inset = true) {{t!("ui-search-field-relation").into_owned()}}
+        }));
+        items.extend(scopes.into_iter().map(item));
+        items.push(AnyView::new(view! { MenuSeparator() }));
+    }
+    items.extend(choices.into_iter().map(item));
+
+    items
+}
+
+/// The menu on a pill as a whole. Every item stays listed, greyed out where it does not apply.
+fn pill_menu_items(search: Search, query: NodeRef, path: &NodePath) -> Vec<AnyView> {
+    let menu = search.reading.with_untracked(|reading| {
+        let expr = reading.as_ref()?;
+        Some(search.selection.with_untracked(|selection| PillMenuState::new(expr, path, selection)))
+    });
+    let Some(menu) = menu else { return Vec::new() };
     let item = |label: String, edit: StructuralEdit, enabled: bool| {
         let path = path.clone();
         AnyView::new(view! {
             MenuItem(
                 disabled = !enabled,
-                on_select = UnsyncCallback::new(move |()| search.apply_structural_edit(path.clone(), edit))
+                on_select = UnsyncCallback::new(move |()| {
+                    search.apply_structural_edit(path.clone(), edit);
+                    query.focus();
+                })
             ) {
                 {label}
             }
@@ -533,64 +748,259 @@ fn pill_menu_items(search: Search, path: &NodePath, menu: PillMenuState) -> Vec<
     let separator = || AnyView::new(view! { MenuSeparator() });
     let select_label = t!(if menu.selected { "ui-search-pill_deselect" } else { "ui-search-pill_select" }).into_owned();
     vec![
-        item(select_label, StructuralEdit::ToggleSelected, true),
+        item(select_label, StructuralEdit::ToggleSelected, menu.stands_alone),
         separator(),
         item(t!("ui-search-pill_group_all").into_owned(), StructuralEdit::Group { is_or: false }, menu.can_group),
         item(t!("ui-search-pill_group_any").into_owned(), StructuralEdit::Group { is_or: true }, menu.can_group),
         item(t!("ui-search-pill_ungroup").into_owned(), StructuralEdit::Ungroup, menu.can_ungroup),
         separator(),
-        item(t!("ui-search-pill_negate").into_owned(), StructuralEdit::Negate, true),
-        item(t!("ui-search-pill_flip_connector").into_owned(), StructuralEdit::FlipConnector, true),
+        item(t!("ui-search-pill_negate").into_owned(), StructuralEdit::Negate, menu.stands_alone),
+        item(t!("ui-search-pill_flip_connector").into_owned(), StructuralEdit::FlipConnector, menu.can_flip),
         separator(),
         item(t!("ui-search-pill_delete").into_owned(), StructuralEdit::Delete, true),
     ]
 }
 
-/// The box a free value is retyped in, inside its pill. Enter or leaving the box writes it;
-/// Escape cancels. Once the edit ends from the keyboard, the caret goes back to `query`.
+/// What can be done to the selected pills together, shown while there are any.
 #[component]
-fn ValueEditor(search: Search, query: NodeRef) -> impl IntoView {
-    let input = NodeRef::new();
-    let focusing = RenderEffect::new(move |focused: Option<bool>| {
-        if focused == Some(true) {
-            return true;
-        }
-        let bound = input.get().is_some();
-        if bound {
-            input.focus();
-        }
-        bound
+fn SelectionToolbar(search: Search, query: NodeRef) -> impl IntoView {
+    let ungroupable = Signal::derive_local(move || {
+        !search.selection.with(|selection| {
+            search.reading.with(|reading| reading.as_ref().is_some_and(|expr| select::can_group(expr, selection)))
+        })
     });
-    on_cleanup_local(move || drop(focusing));
+    let edit = move |edit: SelectionEdit| {
+        search.edit_selection(edit);
+        query.focus();
+    };
 
     view! {
-        box(
-            class = "wt-search-pill__value",
-            on:key_down = move |ev: &mut EventCx<'_, events::KeyDown>| match ev.key {
-                Key::Named(NamedKey::Enter) => {
-                    search.commit_value_edit();
-                    // A value the field cannot read keeps the box open for correcting.
-                    if search.value_edit.with_untracked(Option::is_none) {
-                        query.focus();
-                    }
-                    ev.stop_propagation();
-                }
-                Key::Named(NamedKey::Escape) => {
-                    search.cancel_value_edit();
+        row(class = "wt-search-toolbar", attr:data-testid = "search-selection") {
+            Button(
+                variant = ButtonVariant::Outline,
+                size = ButtonSize::Xs,
+                disabled = ungroupable,
+                on:click = move |_| edit(SelectionEdit::Group { is_or: false }),
+                attr:data-testid = "search-selection-group-all"
+            ) {
+                {t!("ui-search-pill_group_all").into_owned()}
+            }
+            Button(
+                variant = ButtonVariant::Outline,
+                size = ButtonSize::Xs,
+                disabled = ungroupable,
+                on:click = move |_| edit(SelectionEdit::Group { is_or: true }),
+                attr:data-testid = "search-selection-group-any"
+            ) {
+                {t!("ui-search-pill_group_any").into_owned()}
+            }
+            Button(
+                variant = ButtonVariant::Outline,
+                size = ButtonSize::Xs,
+                on:click = move |_| edit(SelectionEdit::Negate),
+                attr:data-testid = "search-selection-negate"
+            ) {
+                {t!("ui-search-pill_negate").into_owned()}
+            }
+            Button(
+                variant = ButtonVariant::Outline,
+                size = ButtonSize::Xs,
+                on:click = move |_| edit(SelectionEdit::Delete),
+                attr:data-testid = "search-selection-delete"
+            ) {
+                {t!("ui-search-pill_delete").into_owned()}
+            }
+            Button(
+                variant = ButtonVariant::Ghost,
+                size = ButtonSize::Xs,
+                on:click = move |_| {
+                    search.clear_pill_selection();
                     query.focus();
-                    ev.stop_propagation();
+                },
+                attr:data-testid = "search-selection-clear"
+            ) {
+                {t!("ui-search-bar-clear_selection").into_owned()}
+            }
+        }
+    }
+}
+
+/// The box a value is changed in, inside its pill, with the names or the calendar its field calls
+/// for hung under it. Enter or moving on writes a typed value; Escape cancels. Once the edit ends
+/// from the keyboard or by picking, the caret goes back to `query`.
+#[component]
+fn ValueEditor(search: Search, query: NodeRef, aid: ValueAid, placeholder: String) -> impl IntoView {
+    let input = NodeRef::new();
+    let anchor = NodeRef::new();
+    let surface = NodeRef::new();
+    let focused = focused_node();
+    focus_when(input, || true, FocusText::Keep, || ());
+
+    let shown = Memo::new(move |_| match aid {
+        ValueAid::Nothing => false,
+        ValueAid::Calendar => true,
+        ValueAid::Lookup => {
+            search.pill_values.running.get() || !search.value_rows().is_empty() || search.value_unmatched()
+        }
+    });
+    let give_up = move || {
+        search.cancel_value_edit();
+        query.focus();
+    };
+    let on_key = move |ev: &mut EventCx<'_, events::KeyDown>| {
+        match ev.key {
+            Key::Named(NamedKey::Enter) => {
+                search.enter_value();
+                // A value the field cannot read keeps the box open for correcting.
+                if search.value_edit.with_untracked(Option::is_none) {
+                    query.focus();
                 }
-                _ => {}
-            },
-            on:focus_out = move |_| search.commit_value_edit()
-        ) {
+            }
+            Key::Named(NamedKey::Escape) => give_up(),
+            Key::Named(NamedKey::ArrowDown) if aid == ValueAid::Lookup => search.move_value_cursor(1),
+            Key::Named(NamedKey::ArrowUp) if aid == ValueAid::Lookup => search.move_value_cursor(-1),
+            _ => return,
+        }
+        ev.prevent_default();
+        ev.stop_propagation();
+    };
+    // Paging the calendar moves the focus into it, which is not moving on.
+    let left_box = move |_: &mut EventCx<'_, events::FocusOut>| {
+        if focused.get_untracked().is_none_or(|node| !surface.contains(node)) {
+            search.leave_value_edit();
+        }
+    };
+    let left_surface = move |_: &mut EventCx<'_, events::FocusOut>| {
+        // Nothing holds the focus while a new month's days are built.
+        if focused.get_untracked().is_some_and(|node| !surface.contains(node) && !input.contains(node)) {
+            search.leave_value_edit();
+        }
+    };
+    let surface_key = move |ev: &mut EventCx<'_, events::KeyDown>| {
+        if ev.key == Key::Named(NamedKey::Escape) {
+            give_up();
+            ev.prevent_default();
+            ev.stop_propagation();
+        }
+    };
+    let placement: Signal<Placement, LocalStorage> = Signal::stored_local(Placement::new(Side::Bottom, Align::Start));
+    let hanging = move || {
+        if !shown.get() {
+            return None;
+        }
+        // Open for as long as the edit is, so a press elsewhere ends the edit rather than hiding
+        // what it offers.
+        let open = Binding::controlled(Signal::stored_local(true), move |open: bool| {
+            if !open {
+                search.leave_value_edit();
+            }
+        });
+        let state = OverlayState::new(open, true, None).anchored_to(anchor);
+        Some(AnyView::new(view! {
+            AnchoredSurface(
+                state = state,
+                placement = placement,
+                dismiss_on_escape = false,
+                class = "wt-search-dropdown"
+            ) {
+                box(
+                    node_ref = surface,
+                    // A press in here keeps the caret in the box, so it does not end the edit
+                    // before the value is taken.
+                    on:pointer_down = |ev: &mut EventCx<'_, events::PointerDown>| ev.prevent_default(),
+                    on:focus_out = left_surface,
+                    on:key_down = surface_key
+                ) {
+                    {match aid {
+                        ValueAid::Nothing => AnyView::new(()),
+                        ValueAid::Calendar => value_calendar(search, query),
+                        ValueAid::Lookup => AnyView::new(view! { ValueRows(search = search, query = query) }),
+                    }}
+                }
+            }
+        }))
+    };
+
+    view! {
+        box(class = "wt-search-pill__value", node_ref = anchor, on:key_down = on_key, on:focus_out = left_box) {
+            {hanging}
             Input(
                 node_ref = input,
                 value = search.value_text,
-                on_change = UnsyncCallback::new(move |_| search.value_error.set(false)),
+                placeholder = placeholder,
+                label = value_word(),
+                on_change = UnsyncCallback::new(move |_| search.value_typed()),
                 invalid = Signal::derive_local(move || search.value_error.get()),
                 attr:data-testid = "search-value-input"
             )
+        }
+    }
+}
+
+/// The calendar under a date's box. It shows the day the box spells, and a picked day is written
+/// as that day typed would be.
+fn value_calendar(search: Search, query: NodeRef) -> AnyView {
+    let shown = Signal::derive_local(move || search.value_day().and_then(calendar_date));
+    let picked = move |day: Option<Date>| {
+        match day {
+            Some(day) => search.take_value(&day.to_iso()),
+            // Pressing the day the box already spells asks for that day.
+            None => search.enter_value(),
+        }
+        query.focus();
+    };
+    AnyView::new(view! {
+        box(class = "wt-search-calendar", attr:data-testid = "search-value-calendar") {
+            Calendar(value = Binding::controlled(shown, picked), today = {today()})
+        }
+    })
+}
+
+/// `day` as the calendar holds it.
+fn calendar_date(day: jiff::civil::Date) -> Option<Date> {
+    Date::from_iso(&day.to_string())
+}
+
+/// The local day, which a calendar with no day chosen opens on.
+fn today() -> Option<Date> {
+    calendar_date(query_text::local_date(query_text::start_of_today()))
+}
+
+/// The names under a pill's box, best first, with a line while the index is still being asked.
+#[component]
+fn ValueRows(search: Search, query: NodeRef) -> impl IntoView {
+    let rows = move || {
+        let cursor = search.value_cursor.get();
+        search
+            .value_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| {
+                let token = row.token;
+                let row = ListRow {
+                    test_id: format!("search-value-row-{index}"),
+                    label: row.label,
+                    marks: row.marks,
+                    context: None,
+                    highlighted: cursor == Some(index),
+                };
+                list_row(row, move || {
+                    search.take_value(&token);
+                    query.focus();
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+
+    view! {
+        box(class = "wt-search-completions", attr:data-testid = "search-value-rows") {
+            Show(when = move || search.pill_values.running.get()) {
+                LoadingLine(label = t!("ui-search-looking_up_values").into_owned(), class = "wt-search-looking-up")
+            }
+            Show(when = move || search.value_unmatched()) {
+                text(class = "wt-search-no-values") {{t!("ui-search-no_matches").into_owned()}}
+            }
+            {rows}
         }
     }
 }
@@ -601,7 +1011,7 @@ fn Dropdown(search: Search, anchor: NodeRef) -> impl IntoView {
     let calendar = Memo::new(move |_| search.pending.with(|text| suggest::date_value_at_caret(text).is_some()));
     let shown = Memo::new(move |_| {
         search.completions_open.get()
-            && (calendar.get() || search.value_lookup_running.get() || !search.offered().is_empty())
+            && (calendar.get() || search.typed_values.running.get() || !search.offered().is_empty())
     });
     let placement: Signal<Placement, LocalStorage> = Signal::stored_local(Placement::new(Side::Bottom, Align::Start));
 
@@ -622,11 +1032,14 @@ fn Dropdown(search: Search, anchor: NodeRef) -> impl IntoView {
             if calendar.get() {
                 AnyView::new(view! {
                     box(class = "wt-search-calendar", attr:data-testid = "search-calendar") {
-                        Calendar(on_change = UnsyncCallback::new(move |day: Option<Date>| {
-                            if let Some(day) = day {
-                                search.take_date(&day.to_iso());
-                            }
-                        }))
+                        Calendar(
+                            today = {today()},
+                            on_change = UnsyncCallback::new(move |day: Option<Date>| {
+                                if let Some(day) = day {
+                                    search.take_date(&day.to_iso());
+                                }
+                            })
+                        )
                     }
                 })
             } else {
@@ -641,6 +1054,38 @@ fn Dropdown(search: Search, anchor: NodeRef) -> impl IntoView {
     }
 }
 
+/// One row of a list hung under a text box.
+struct ListRow {
+    test_id: String,
+    label: String,
+    /// The parts of `label` the typed text matched, as byte ranges.
+    marks: Vec<Range<usize>>,
+    /// The breadcrumb after the label.
+    context: Option<String>,
+    /// Whether the keyboard is on it.
+    highlighted: bool,
+}
+
+fn list_row(row: ListRow, take: impl Fn() + 'static) -> AnyView {
+    let ListRow { test_id, label, marks, context, highlighted } = row;
+    let named = label.clone();
+    let label = AnyView::new(view! {
+        MarkedText(class = "wt-search-completion__label", text = label, ranges = marks.into())
+    });
+    AnyView::new(view! {
+        row(
+            class = "wt-search-completion",
+            attr:data-highlighted = highlighted.then(String::new),
+            attr:data-testid = test_id,
+            a11y:label = named,
+            on:click = move |_| take()
+        ) {
+            {label}
+            {context.map(|context| view! { text(class = "wt-search-completion__context") {{context}} })}
+        }
+    })
+}
+
 /// The completion rows, best first, with a line while the index is still being asked.
 #[component]
 fn CompletionRows(search: Search) -> impl IntoView {
@@ -651,23 +1096,15 @@ fn CompletionRows(search: Search) -> impl IntoView {
             .into_iter()
             .enumerate()
             .map(|(index, completion)| {
-                let replacement = completion.replacement.clone();
-                AnyView::new(view! {
-                    row(
-                        class = "wt-search-completion",
-                        attr:data-highlighted = (cursor == Some(index)).then(String::new),
-                        attr:data-testid = format!("search-completion-{index}"),
-                        a11y:label = completion.label.clone(),
-                        on:click = move |_| search.take_completion(replacement.clone(), Offer::WhatFollows)
-                    ) {
-                        MarkedText(
-                            class = "wt-search-completion__label",
-                            text = completion.label,
-                            ranges = completion.marks.into()
-                        )
-                        text(class = "wt-search-completion__context") {{completion.context}}
-                    }
-                })
+                let replacement = completion.replacement;
+                let row = ListRow {
+                    test_id: format!("search-completion-{index}"),
+                    label: completion.label,
+                    marks: completion.marks,
+                    context: Some(completion.context),
+                    highlighted: cursor == Some(index),
+                };
+                list_row(row, move || search.take_completion(replacement.clone(), Offer::WhatFollows))
             })
             .collect::<Vec<_>>()
     };
@@ -680,7 +1117,7 @@ fn CompletionRows(search: Search) -> impl IntoView {
             on:pointer_down = |ev: &mut EventCx<'_, events::PointerDown>| ev.prevent_default(),
             attr:data-testid = "search-completions"
         ) {
-            Show(when = move || search.value_lookup_running.get()) {
+            Show(when = move || search.typed_values.running.get()) {
                 LoadingLine(label = t!("ui-search-looking_up_values").into_owned(), class = "wt-search-looking-up")
             }
             {rows}
@@ -690,7 +1127,7 @@ fn CompletionRows(search: Search) -> impl IntoView {
 
 /// The parse error: the message, and the query with the run the parser objected to marked. An
 /// empty or out-of-range span marks nothing.
-fn parse_error_strip(reason: &str, span: std::ops::Range<usize>, text: &str) -> AnyView {
+fn parse_error_strip(reason: &str, span: Range<usize>, text: &str) -> AnyView {
     let message = t!("ui-search-parse_failed", reason = reason).into_owned();
     let marked = text.get(span.clone()).filter(|marked| !marked.is_empty()).map(|marked| {
         let before = text[..span.start].to_string();

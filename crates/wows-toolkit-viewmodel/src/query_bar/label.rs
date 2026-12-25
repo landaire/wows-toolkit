@@ -10,6 +10,8 @@ use wowsunpack::game_types::GameMode;
 use wowsunpack::game_types::PersonalRatingCategory;
 use wt_translations::t;
 
+use crate::query_bar::suggest::Scope;
+use crate::query_bar::tokens::NodePath;
 use wows_toolkit_config::index::query_ast::CmpOp;
 use wows_toolkit_config::index::query_ast::DivisionScope;
 use wows_toolkit_config::index::query_ast::Expr;
@@ -24,7 +26,6 @@ use wows_toolkit_config::index::query_ast::RosterTerm;
 use wows_toolkit_config::index::query_ast::ShipClass;
 use wows_toolkit_config::index::query_ast::Value;
 // Reached by the test module's `sample_value` through `use super::*`.
-use crate::query_bar::tokens::NodePath;
 #[cfg(test)]
 use wows_toolkit_config::index::query_ast::ValueKind;
 use wows_toolkit_config::index::query_text::local_date;
@@ -130,7 +131,7 @@ pub struct PillNames {
 
 /// Which part of a term a segment renders. Each role carries its own click
 /// target and its own autocomplete source.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SegmentRole {
     /// The field, including any scope prefix.
     Filter,
@@ -218,9 +219,9 @@ fn field_op_value_segments(field_label: String, op: Op, value: &Value, cache: &N
 /// for it.
 fn roster_term_segments(quant: Quant, pred: &Expr<RosterTerm>, cache: &NameCache) -> Vec<PillSegment> {
     match sugar_shape(quant, pred) {
-        Some((scope_label, _, inner)) => {
+        Some((scope, _, inner)) => {
             let field_label = roster_field_label(inner.field);
-            let filter_text = match scope_label {
+            let filter_text = match scope_label(scope) {
                 Some(scope) => format!("{scope} {}", lowercase_first(&field_label)),
                 None => format!("{} {field_label}", quant_prefix(quant)),
             };
@@ -368,7 +369,7 @@ fn value_text(value: &Value, cache: &NameCache) -> String {
 /// the second is a single `Leaf`. Returns `None` for any other shape; callers
 /// render those as a bracketed `QuantOpen`/tokens/`QuantClose` group instead.
 ///
-/// Each accepting arm yields the scope label, **the path to the term it
+/// Each accepting arm yields the scope, **the path to the term it
 /// collapses**, and that term. The path travels with the term rather than being
 /// recomputed beside it, so a new accepting arm cannot compile without stating
 /// where its own inner term lives -- an arm that inherited another's index
@@ -377,7 +378,7 @@ fn value_text(value: &Value, cache: &NameCache) -> String {
 /// Keep this in sync with `wows-toolkit-config`'s `query_text::try_print_sugar`:
 /// any shape that prints as sugar there must render compactly here, or a
 /// bracketed group would show text whose one-line form the user never sees.
-fn sugar_shape(quant: Quant, pred: &Expr<RosterTerm>) -> Option<(Option<String>, NodePath, &RosterTerm)> {
+fn sugar_shape(quant: Quant, pred: &Expr<RosterTerm>) -> Option<(Scope, NodePath, &RosterTerm)> {
     if quant != Quant::Any {
         return None;
     }
@@ -385,26 +386,38 @@ fn sugar_shape(quant: Quant, pred: &Expr<RosterTerm>) -> Option<(Option<String>,
         Expr::All(cs) if cs.len() == 2 => {
             let Expr::Leaf(first) = &cs[0] else { return None };
             let Expr::Leaf(inner) = &cs[1] else { return None };
-            let scope_label: String = match (first.field, &first.value, first.op) {
-                (RosterField::Relation, Value::Relation(VehicleRelation::SelfPlayer), Op::Is) => {
-                    t!("ui-search-scope_self").into()
-                }
-                (RosterField::Relation, Value::Relation(VehicleRelation::Ally), Op::Is) => {
-                    t!("ui-search-scope_ally").into()
-                }
-                (RosterField::Relation, Value::Relation(VehicleRelation::Enemy), Op::Is) => {
-                    t!("ui-search-scope_enemy").into()
-                }
-                (RosterField::Division, Value::Division(DivisionScope::Mine), Op::Is) => {
-                    t!("ui-search-scope_div").into()
-                }
+            let scope = match (first.field, &first.value, first.op) {
+                (RosterField::Relation, Value::Relation(VehicleRelation::SelfPlayer), Op::Is) => Scope::SelfPlayer,
+                (RosterField::Relation, Value::Relation(VehicleRelation::Ally), Op::Is) => Scope::Ally,
+                (RosterField::Relation, Value::Relation(VehicleRelation::Enemy), Op::Is) => Scope::Enemy,
+                (RosterField::Division, Value::Division(DivisionScope::Mine), Op::Is) => Scope::Division,
                 _ => return None,
             };
-            Some((Some(scope_label), vec![1], inner))
+            Some((scope, vec![1], inner))
         }
-        Expr::Leaf(inner) => Some((None, Vec::new(), inner)),
+        Expr::Leaf(inner) => Some((Scope::Anyone, Vec::new(), inner)),
         _ => None,
     }
+}
+
+/// The word a collapsed pill leads with. `None` for a term about anyone, whose
+/// pill leads with its quantifier instead.
+fn scope_label(scope: Scope) -> Option<String> {
+    let key = match scope {
+        Scope::SelfPlayer => "ui-search-scope_self",
+        Scope::Ally => "ui-search-scope_ally",
+        Scope::Enemy => "ui-search-scope_enemy",
+        Scope::Division => "ui-search-scope_div",
+        Scope::Anyone => return None,
+    };
+
+    Some(t!(key).into_owned())
+}
+
+/// Whose row of the roster a collapsed pill is about. `None` for a shape that
+/// does not collapse.
+pub fn sugar_scope(quant: Quant, pred: &Expr<RosterTerm>) -> Option<Scope> {
+    sugar_shape(quant, pred).map(|(scope, _, _)| scope)
 }
 
 /// Where inside a sugar-shaped predicate the term a collapsed pill renders
@@ -423,8 +436,8 @@ pub fn sugar_inner_path(quant: Quant, pred: &Expr<RosterTerm>) -> Option<NodePat
 /// the caller renders those as a bracketed `QuantOpen`/tokens/`QuantClose`
 /// group instead.
 pub fn roster_sugar_pill_text(quant: Quant, pred: &Expr<RosterTerm>, cache: &NameCache) -> Option<String> {
-    let (scope_label, _, inner) = sugar_shape(quant, pred)?;
-    match scope_label {
+    let (scope, _, inner) = sugar_shape(quant, pred)?;
+    match scope_label(scope) {
         Some(scope_label) => Some(format!("{scope_label} {}", lowercase_first(&roster_pill_text(inner, cache)))),
         None => Some(format!("{} {}", quant_prefix(Quant::Any), roster_pill_text(inner, cache))),
     }

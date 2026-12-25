@@ -1881,6 +1881,7 @@ ui-search-bar-context_value = Wartość
 ui-search-bar-context_preset = Predefiniowane
 ui-search-bar-context_match = Mecz
 ui-search-bar-context_roster = Skład
+ui-search-bar-clear_selection = Wyczyść zaznaczenie
 ui-search-match_count_truncated = mecze: { $count }+
 ui-search-outcome_win = Zwycięstwo
 ui-search-outcome_loss = Porażka
@@ -1907,7 +1908,6 @@ ui-search-game_mode_gap_hint = { $count ->
     [many] { $count } zindeksowanych meczów nie ma zapisanego trybu gry. Użyj opcji Zindeksuj ponownie wszystkie powtórki w Ustawieniach, aby je uzupełnić.
    *[other] { $count } zindeksowanego meczu nie ma zapisanego trybu gry. Użyj opcji Zindeksuj ponownie wszystkie powtórki w Ustawieniach, aby je uzupełnić.
 }
-ui-search-open = Otwórz
 ui-search-open_missing = Plik powtórki już nie istnieje
 ui-search-free_text = zawiera "{ $text }"
 ui-search-quant_any = dowolny

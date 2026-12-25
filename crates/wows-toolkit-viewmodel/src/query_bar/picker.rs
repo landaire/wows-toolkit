@@ -1,6 +1,6 @@
 //! What a query bar's pills and completions offer: the choices behind a pill's field, operator and
-//! value segments, the edits its menu makes to the query's shape, and the completions for the
-//! fragment under the caret.
+//! value segments, the edits its menu and the selection toolbar make to the query's shape, and the
+//! completions for the fragment under the caret.
 //!
 //! The bar draws these; deciding them here keeps the rules for what a query may be changed to
 //! testable without a UI.
@@ -9,9 +9,11 @@ use std::ops::Range;
 
 use wows_toolkit_config::index::query_ast::Expr;
 use wows_toolkit_config::index::query_ast::MatchExpr;
-use wows_toolkit_config::index::query_ast::MatchField;
+use wows_toolkit_config::index::query_ast::MatchTerm;
 use wows_toolkit_config::index::query_ast::Op;
 use wows_toolkit_config::index::query_ast::OperatorPreferences;
+use wows_toolkit_config::index::query_ast::Value;
+use wows_toolkit_config::index::query_ast::ValueKind;
 use wows_toolkit_config::index::query_text;
 use wt_translations::t;
 
@@ -20,8 +22,10 @@ use crate::query_bar::label::SegmentRole;
 use crate::query_bar::select;
 use crate::query_bar::select::Selection;
 use crate::query_bar::suggest;
+use crate::query_bar::suggest::Scope;
 use crate::query_bar::suggest::SuggestionKind;
 use crate::query_bar::suggest::TermField;
+use crate::query_bar::suggest::ValueEditor;
 use crate::query_bar::suggest::ValueOption;
 use crate::query_bar::suggest::ValueRequest;
 use crate::query_bar::tokens::NodePath;
@@ -30,148 +34,190 @@ use crate::text_filter::FilterQuery;
 /// How many completions the dropdown offers at once.
 pub const MAX_SUGGESTIONS: usize = 8;
 
-/// Which part of a term a picker is editing.
-///
-/// The value segment only opens a picker for a field whose values enumerate; a free number or a
-/// name is typed in the bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditablePart {
-    Field,
-    Operator,
-    Value,
+/// What a click on one segment of a pill opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SegmentEditor {
+    /// A menu of [`choices`].
+    Menu,
+    /// A box the value is typed in, with what is offered under it.
+    Box(ValueAid),
+    /// Nothing. Free text and a quantifier drawn whole name no single term.
+    Nothing,
 }
 
-impl EditablePart {
-    pub fn of(role: SegmentRole) -> Self {
-        match role {
-            SegmentRole::Filter => Self::Field,
-            SegmentRole::Operator => Self::Operator,
-            SegmentRole::Value => Self::Value,
-        }
+/// What the box a value is typed in offers under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueAid {
+    Nothing,
+    Calendar,
+    /// The names the index holds for the field.
+    Lookup,
+}
+
+/// What a click on the `role` segment of the pill at `pill` opens.
+pub fn segment_editor(expr: &MatchExpr, pill: &NodePath, role: SegmentRole) -> SegmentEditor {
+    let Some((field, _, _)) = term_of(expr, pill) else { return SegmentEditor::Nothing };
+
+    match role {
+        SegmentRole::Filter | SegmentRole::Operator => SegmentEditor::Menu,
+        SegmentRole::Value => match suggest::value_editor(field) {
+            ValueEditor::Enum(_) => SegmentEditor::Menu,
+            ValueEditor::Lookup => SegmentEditor::Box(ValueAid::Lookup),
+            ValueEditor::Plain if field.value_kind() == ValueKind::Timestamp => SegmentEditor::Box(ValueAid::Calendar),
+            ValueEditor::Plain => SegmentEditor::Box(ValueAid::Nothing),
+        },
     }
 }
 
-/// One choice a picker offers, and the query text taking it produces.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The term a pill shows: a collapsed roster pill's own term, past its scope.
+fn term_of<'a>(expr: &'a MatchExpr, pill: &NodePath) -> Option<(TermField, Op, &'a Value)> {
+    select::term_at(expr, &select::segment_path(expr, pill)?)
+}
+
+/// A change a pill's menu makes to its term.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TermEdit {
+    Field(TermField),
+    /// Whose row of the roster the term is about.
+    Scope(Scope),
+    Operator(Op),
+    Value(Value),
+}
+
+/// One choice a pill's menu offers.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
     pub label: String,
-    pub taken: String,
+    pub edit: TermEdit,
     /// Whether this is what the term already says.
     pub current: bool,
 }
 
-/// An operator a pill's operator segment may be changed to.
-pub struct OperatorChoice {
-    pub op: Op,
-    pub label: String,
-}
+/// What the menu on the `role` segment of the pill at `pill` offers. Empty for a segment that
+/// opens no menu.
+pub fn choices(expr: &MatchExpr, pill: &NodePath, role: SegmentRole) -> Vec<Choice> {
+    let Some((field, op, value)) = term_of(expr, pill) else { return Vec::new() };
 
-/// The operators the term at `path` accepts, and which one it currently carries.
-///
-/// `None` for a path that names no single term, which is every path stopping on a roster
-/// quantifier with more than one leaf: there is no one operator to change.
-pub fn operator_choices(expr: &MatchExpr, path: &[usize]) -> Option<(Vec<OperatorChoice>, Op)> {
-    let (allowed, current) = select::term_op_at(expr, path)?;
-    let choices = allowed
-        .iter()
-        .copied()
-        .filter(|op| select::can_set_op(expr, path, *op))
-        .map(|op| OperatorChoice { op, label: label::op_label(op) })
-        .collect();
-    Some((choices, current))
-}
-
-/// `expr` with the operator at `path` changed, printed back as query text.
-///
-/// `None` when the edit does not apply, which is what `can_set_op` refuses: the bar then leaves
-/// the text alone rather than writing a query that says something else.
-pub fn with_operator(expr: &MatchExpr, path: &[usize], op: Op) -> Option<String> {
-    let mut edited = expr.clone();
-    select::set_op(&mut edited, path, op).then(|| query_text::print_query(&edited))
-}
-
-/// What the picker for `part` of the term at `path` offers, with no operator remembered per
-/// field.
-pub fn choices(expr: &MatchExpr, path: &[usize], part: EditablePart) -> Vec<Choice> {
-    choices_with_operator_preferences(expr, path, part, &OperatorPreferences::default())
-}
-
-/// What the picker for `part` of the term at `path` offers.
-///
-/// Empty when that part has nothing to pick from, which is a value that is typed rather than
-/// chosen; the bar then opens no picker at all rather than an empty one.
-pub fn choices_with_operator_preferences(
-    expr: &MatchExpr,
-    path: &[usize],
-    part: EditablePart,
-    operator_preferences: &OperatorPreferences,
-) -> Vec<Choice> {
-    match part {
-        EditablePart::Operator => operator_choices(expr, path)
-            .map(|(choices, current)| {
-                choices
-                    .into_iter()
-                    .filter_map(|choice| {
-                        Some(Choice {
-                            label: choice.label,
-                            taken: with_operator(expr, path, choice.op)?,
-                            current: choice.op == current,
-                        })
-                    })
-                    .collect()
+    match role {
+        SegmentRole::Filter => suggest::field_options(field)
+            .into_iter()
+            .map(|option| Choice {
+                label: option.label,
+                current: option.field == field,
+                edit: TermEdit::Field(option.field),
             })
-            .unwrap_or_default(),
-        EditablePart::Field => field_choices(expr, path, operator_preferences),
-        EditablePart::Value => value_choices(expr, path),
+            .collect(),
+        SegmentRole::Operator => {
+            let Some(term) = select::segment_path(expr, pill) else { return Vec::new() };
+            suggest::operator_options(field)
+                .into_iter()
+                .filter(|option| select::can_set_op(expr, &term, option.op))
+                .map(|option| Choice {
+                    label: option.label,
+                    current: option.op == op,
+                    edit: TermEdit::Operator(option.op),
+                })
+                .collect()
+        }
+        SegmentRole::Value => suggest::enum_values(field.value_kind())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|option| {
+                let offered = query_text::parse_roster_value(field.value_kind(), &option.token)?;
+                Some(Choice { label: option.label, current: offered == *value, edit: TermEdit::Value(offered) })
+            })
+            .collect(),
     }
 }
 
-/// Every match-level field this term could be instead.
-///
-/// Roster terms are left alone: their field list is a different one and changing it reshapes the
-/// quantifier around it.
-fn field_choices(expr: &MatchExpr, path: &[usize], operator_preferences: &OperatorPreferences) -> Vec<Choice> {
-    let Some((current, _, _)) = select::term_at(expr, path) else { return Vec::new() };
-    if !matches!(current, TermField::Match(_)) {
-        return Vec::new();
-    }
+/// Whose row of the roster the pill at `pill` may be about instead, worded with its field. Empty
+/// for a pill that shows no scope beside its field.
+pub fn scope_choices(expr: &MatchExpr, pill: &NodePath) -> Vec<Choice> {
+    let Some(Expr::Leaf(MatchTerm::Roster { quant, pred })) = select::node_at(expr, pill) else { return Vec::new() };
+    let Some(current) = label::sugar_scope(*quant, pred) else { return Vec::new() };
+    let Some((TermField::Roster(field), _, _)) = term_of(expr, pill) else { return Vec::new() };
 
-    // The operator a field was last given, so switching to it lands on the same operator the user
-    // chose before rather than the field's default.
-    let mut prefs = operator_preferences.clone();
-    select::record_operators(expr, &mut prefs);
-
-    MatchField::ALL
-        .iter()
-        .copied()
-        .filter_map(|field| {
-            let mut edited = expr.clone();
-            select::set_field(&mut edited, &path.to_vec(), TermField::Match(field), &prefs).then(|| Choice {
-                label: label::match_field_label(field),
-                taken: query_text::print_query(&edited),
-                current: current == TermField::Match(field),
-            })
+    Scope::ALL
+        .into_iter()
+        .map(|scope| Choice {
+            label: suggest::composed_label(field, scope),
+            current: scope == current,
+            edit: TermEdit::Scope(scope),
         })
         .collect()
 }
 
-/// The values this term's field enumerates, when it enumerates any.
-fn value_choices(expr: &MatchExpr, path: &[usize]) -> Vec<Choice> {
-    let Some((field, _, current)) = select::term_at(expr, path) else { return Vec::new() };
-    let Some(offered) = query_text::enumerable_values(field.value_kind()) else { return Vec::new() };
+/// A query after a [`TermEdit`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditedTerm {
+    pub expr: MatchExpr,
+    /// Whether the term holds a value someone chose. A field that cannot carry the old value gets
+    /// an arbitrary one of its own kind, which the reader is then asked to replace.
+    pub value_chosen: bool,
+}
 
-    let current_text = query_text::print_value(current);
-    offered
-        .into_iter()
-        .filter_map(|raw| {
-            let value = query_text::parse_roster_value(field.value_kind(), &raw)?;
-            let is_current = query_text::print_value(&value) == current_text;
-            let mut edited = expr.clone();
-            select::set_value(&mut edited, path, value).then(|| Choice {
-                label: raw,
-                taken: query_text::print_query(&edited),
-                current: is_current,
-            })
+/// `expr` with `edit` made to the pill at `pill`. `None` when the term does not take the edit.
+///
+/// A new field that refuses the term's operator takes the one `operator_preferences` remembers
+/// for it.
+pub fn apply_term_edit(
+    expr: &MatchExpr,
+    pill: &NodePath,
+    edit: &TermEdit,
+    operator_preferences: &OperatorPreferences,
+) -> Option<EditedTerm> {
+    let term = select::segment_path(expr, pill)?;
+    let mut edited = expr.clone();
+    let applied = match edit {
+        TermEdit::Field(field) => select::set_field(&mut edited, &term, *field, operator_preferences),
+        TermEdit::Scope(scope) => select::set_scope(&mut edited, pill, *scope),
+        TermEdit::Operator(op) => select::set_op(&mut edited, &term, *op),
+        TermEdit::Value(value) => select::set_value(&mut edited, &term, value.clone()),
+    };
+    if !applied {
+        return None;
+    }
+
+    // The values rather than the fields' kinds: leaving an operator that takes no value for one
+    // that does also makes a value up, whatever the kinds.
+    let value_chosen = match edit {
+        TermEdit::Field(_) => {
+            let value = |expr| select::term_at(expr, &term).map(|(_, _, value)| value);
+            value(&edited) == value(expr)
+        }
+        TermEdit::Scope(_) | TermEdit::Operator(_) | TermEdit::Value(_) => true,
+    };
+
+    Some(EditedTerm { expr: edited, value_chosen })
+}
+
+/// One value offered under the box a pill's value is typed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValueRow {
+    pub label: String,
+    /// The literal the grammar reads as this value.
+    pub token: String,
+    /// Where the typed text matched `label`, as byte ranges.
+    pub marks: Vec<Range<usize>>,
+}
+
+/// The values the index answered for `request`, as rows under a pill's box holding `needle`.
+///
+/// Players and ships arrive ranked for the needle. Maps and sources arrive entire and are narrowed
+/// here.
+pub fn value_rows(request: &ValueRequest, needle: &str, options: &[ValueOption]) -> Vec<ValueRow> {
+    let typed = FilterQuery::new(needle);
+    let arrives_entire = matches!(request, ValueRequest::Maps | ValueRequest::Sources);
+
+    options
+        .iter()
+        .filter_map(|option| {
+            let marks = match typed.ranges(&option.label) {
+                Some(marks) => marks,
+                None if arrives_entire => return None,
+                None => Vec::new(),
+            };
+            Some(ValueRow { label: option.label.clone(), token: option.token.clone(), marks })
         })
         .collect()
 }
@@ -191,11 +237,6 @@ pub enum StructuralEdit {
     Delete,
     /// Swap the connector joining this pill to its siblings.
     FlipConnector,
-}
-
-/// The path of `path`'s parent. The root's parent is the root.
-pub fn parent_of(path: &[usize]) -> NodePath {
-    path.iter().copied().take(path.len().saturating_sub(1)).collect()
 }
 
 /// `expr` after `edit`, made from the pill at `path`'s menu, canonicalised.
@@ -222,14 +263,48 @@ pub fn apply_structural_edit(
         StructuralEdit::ToggleSelected => return expr,
         StructuralEdit::Group { is_or } => select::group(&mut expr, &target, is_or),
         StructuralEdit::Ungroup => {
-            select::ungroup(&mut expr, path);
+            if let Some(group) = select::enclosing_group(&expr, path) {
+                select::ungroup(&mut expr, &group);
+            }
         }
         StructuralEdit::Negate => select::negate(&mut expr, path),
         StructuralEdit::Delete => select::delete(&mut expr, &target),
         StructuralEdit::FlipConnector => {
-            let is_or = matches!(select::node_at(&expr, &parent_of(path)), Some(Expr::Any(_)));
-            select::set_connector(&mut expr, path, !is_or);
+            if let Some(group) = select::enclosing_group(&expr, path) {
+                expr = with_connector_flipped(expr, &group);
+            }
         }
+    }
+    select::canonicalise(&mut expr);
+    expr
+}
+
+/// `expr` with the and/or joining the children of the node at `group` swapped for the other.
+pub fn with_connector_flipped(mut expr: MatchExpr, group: &[usize]) -> MatchExpr {
+    if let Some(is_or) = select::connector_at(&expr, group) {
+        select::set_connector(&mut expr, group, !is_or);
+    }
+    expr
+}
+
+/// What the selection toolbar does to every selected pill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionEdit {
+    Group { is_or: bool },
+    Negate,
+    Delete,
+}
+
+/// `expr` with `edit` made to every pill of `selection`, canonicalised.
+pub fn edit_selection(mut expr: MatchExpr, selection: &Selection, edit: SelectionEdit) -> MatchExpr {
+    match edit {
+        SelectionEdit::Group { is_or } => select::group(&mut expr, selection, is_or),
+        SelectionEdit::Negate => {
+            for path in &selection.nodes {
+                select::negate(&mut expr, path);
+            }
+        }
+        SelectionEdit::Delete => select::delete(&mut expr, selection),
     }
     select::canonicalise(&mut expr);
     expr
@@ -242,16 +317,23 @@ pub fn apply_structural_edit(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PillMenuState {
     pub selected: bool,
+    /// Whether the pill can be selected and negated. One inside a quantifier's bracket cannot:
+    /// the query holds the quantifier as a whole.
+    pub stands_alone: bool,
     pub can_group: bool,
     pub can_ungroup: bool,
+    pub can_flip: bool,
 }
 
 impl PillMenuState {
     pub fn new(expr: &MatchExpr, path: &[usize], selection: &Selection) -> Self {
+        let group = select::enclosing_group(expr, path);
         Self {
             selected: selection.contains(path),
-            can_group: select::can_group(expr, selection) && !selection.is_empty(),
-            can_ungroup: path.len() > 1,
+            stands_alone: select::addresses_match_node(expr, path),
+            can_group: select::can_group(expr, selection),
+            can_ungroup: group.as_ref().is_some_and(|group| select::can_ungroup(expr, group)),
+            can_flip: group.is_some(),
         }
     }
 }
@@ -348,28 +430,61 @@ fn category_label(category: suggest::SuggestionCategory) -> String {
 
 #[cfg(test)]
 mod tests {
+    use wows_toolkit_config::index::query_ast::MatchExpr;
+    use wows_toolkit_config::index::query_ast::MatchField;
     use wows_toolkit_config::index::query_ast::Op;
     use wows_toolkit_config::index::query_ast::OperatorPreferences;
+    use wows_toolkit_config::index::query_ast::RosterField;
     use wows_toolkit_config::index::query_text;
 
-    use super::EditablePart;
+    use super::Choice;
+    use super::EditedTerm;
+    use super::SegmentEditor;
+    use super::SelectionEdit;
     use super::StructuralEdit;
+    use super::TermEdit;
+    use super::ValueAid;
     use super::apply_structural_edit;
+    use super::apply_term_edit;
     use super::choices;
     use super::completions;
-    use super::operator_choices;
+    use super::edit_selection;
+    use super::scope_choices;
+    use super::segment_editor;
     use super::value_completions;
-    use super::with_operator;
+    use super::value_rows;
     use crate::query_bar::label::NameCache;
+    use crate::query_bar::label::SegmentRole;
     use crate::query_bar::select;
     use crate::query_bar::select::Selection;
     use crate::query_bar::suggest;
+    use crate::query_bar::suggest::Scope;
+    use crate::query_bar::suggest::TermField;
     use crate::query_bar::suggest::ValueOption;
     use crate::query_bar::suggest::ValueRequest;
     use crate::query_bar::tokens;
+    use crate::query_bar::tokens::NodePath;
 
-    fn first_pill(expr: &wows_toolkit_config::index::query_ast::MatchExpr) -> Vec<usize> {
-        select::pill_paths(&tokens::tokenize(expr, &NameCache::default())).first().cloned().expect("one pill")
+    fn parsed(query: &str) -> MatchExpr {
+        query_text::parse_query(query).expect("the fixture parses")
+    }
+
+    fn pills(expr: &MatchExpr) -> Vec<NodePath> {
+        select::pill_paths(&tokens::tokenize(expr, &NameCache::default()))
+    }
+
+    fn first_pill(expr: &MatchExpr) -> NodePath {
+        pills(expr).first().cloned().expect("one pill")
+    }
+
+    /// `query` with `edit` made to its first pill.
+    fn edited(query: &str, edit: TermEdit) -> EditedTerm {
+        let expr = parsed(query);
+        apply_term_edit(&expr, &first_pill(&expr), &edit, &OperatorPreferences::default()).expect("the edit applies")
+    }
+
+    fn currents(offered: &[Choice]) -> Vec<&TermEdit> {
+        offered.iter().filter(|choice| choice.current).map(|choice| &choice.edit).collect()
     }
 
     /// The fragment under the caret is what gets completed; the finished part of the query in front
@@ -407,59 +522,94 @@ mod tests {
         assert!(damage.replacement.ends_with("<="), "expected recorded <= operator, got {:?}", damage.replacement);
     }
 
-    /// The operator picker offers what the term accepts, and taking one rewrites only that
-    /// operator.
+    /// Taking an operator from a pill's menu rewrites only that operator, on a match pill and on a
+    /// roster pill that shows a scope.
     #[test]
     fn an_operator_can_be_changed_from_its_pill() {
-        let expr = query_text::parse_query("build>9000000").expect("the fixture parses");
-        let path = first_pill(&expr);
+        for (query, expected) in [("build>9000000", "build<=9000000"), ("enemy.damage>100000", "enemy.damage<=100000")]
+        {
+            let expr = parsed(query);
+            let offered = choices(&expr, &first_pill(&expr), SegmentRole::Operator);
+            assert_eq!(currents(&offered), [&TermEdit::Operator(Op::Gt)], "{query}");
+            assert!(offered.iter().any(|choice| choice.edit == TermEdit::Operator(Op::Le)), "{query}");
 
-        let (offered, current) = operator_choices(&expr, &path).expect("a single term has an operator");
-        assert!(offered.len() > 1, "there is something to change it to");
-        assert!(offered.iter().all(|choice| !choice.label.is_empty()), "every choice reads as something");
-
-        let other = offered.iter().find(|choice| choice.op != current).expect("another operator");
-        let rewritten = with_operator(&expr, &path, other.op).expect("the edit applies");
-
-        assert_ne!(rewritten, query_text::print_query(&expr), "the query changed");
-        assert!(rewritten.contains("build"), "and it is still the same term");
-        let reparsed = query_text::parse_query(&rewritten).expect("what it prints, it can read back");
-        let (_, op, _) = select::term_at(&reparsed, &path).expect("still one term");
-        assert_eq!(op, other.op, "the operator is the one taken");
+            let EditedTerm { expr, value_chosen } = edited(query, TermEdit::Operator(Op::Le));
+            assert_eq!(query_text::print_query(&expr), expected);
+            assert!(value_chosen);
+        }
     }
 
-    /// The field segment offers every match field, and taking one keeps the term.
+    /// The field menu offers the fields of the pill's own level, and a value the new field can
+    /// carry stays.
     #[test]
-    fn a_field_can_be_changed_from_its_pill() {
-        let expr = query_text::parse_query("map:ocean").expect("the fixture parses");
-        let path = first_pill(&expr);
+    fn a_field_keeps_a_value_it_can_carry() {
+        let expr = parsed("map:ocean");
+        let offered = choices(&expr, &first_pill(&expr), SegmentRole::Filter);
+        assert_eq!(currents(&offered), [&TermEdit::Field(TermField::Match(MatchField::Map))]);
+        assert_eq!(offered.len(), MatchField::ALL.len());
 
-        let offered = choices(&expr, &path, EditablePart::Field);
-        assert!(offered.len() > 1, "there are other fields to choose");
-        assert_eq!(offered.iter().filter(|choice| choice.current).count(), 1, "exactly one is the current field");
+        let expr = parsed("enemy.damage>100000");
+        let offered = choices(&expr, &first_pill(&expr), SegmentRole::Filter);
+        assert_eq!(currents(&offered), [&TermEdit::Field(TermField::Roster(RosterField::Damage))]);
+        assert_eq!(offered.len(), RosterField::ALL.len());
 
-        let other = offered.iter().find(|choice| !choice.current).expect("another field");
-        let reparsed = query_text::parse_query(&other.taken).expect("what it prints, it reads back");
-        let (field, _, _) = select::term_at(&reparsed, &path).expect("still one term");
-        let (before, _, _) = select::term_at(&expr, &path).expect("a term");
-        assert_ne!(field, before, "the field changed");
+        let kept = edited("enemy.damage>100000", TermEdit::Field(TermField::Roster(RosterField::Spotting)));
+        assert_eq!(query_text::print_query(&kept.expr), "enemy.spotting>100000");
+        assert!(kept.value_chosen);
     }
 
-    /// A field whose values enumerate offers them; one that is typed offers nothing, so the bar
-    /// opens no picker for it.
+    /// A field that cannot carry the value says the one it holds was not chosen, whether the kinds
+    /// differ or the old operator took no value.
     #[test]
-    fn only_an_enumerable_value_offers_a_picker() {
-        let enumerated = query_text::parse_query("outcome=win").expect("the fixture parses");
-        let path = first_pill(&enumerated);
-        let offered = choices(&enumerated, &path, EditablePart::Value);
-        assert!(offered.len() > 1, "every outcome is offered");
-        assert!(offered.iter().any(|choice| choice.current), "one of them is the current value");
-        let other = offered.iter().find(|choice| !choice.current).expect("another outcome");
-        assert!(query_text::parse_query(&other.taken).is_ok(), "taking it parses: {:?}", other.taken);
+    fn a_field_says_when_its_value_is_made_up() {
+        for query in ["enemy.damage>100000", "enemy.damage is-set"] {
+            let moved = edited(query, TermEdit::Field(TermField::Roster(RosterField::Ship)));
+            assert!(!moved.value_chosen, "{query}");
+        }
+    }
 
-        let typed = query_text::parse_query("build>9000000").expect("the fixture parses");
-        let path = first_pill(&typed);
-        assert!(choices(&typed, &path, EditablePart::Value).is_empty(), "a free number offers no picker");
+    /// A pill that shows a scope offers the others, and moving keeps the rest of the term.
+    #[test]
+    fn a_scoped_pill_moves_to_another_scope() {
+        let expr = parsed("enemy.damage>100000");
+        let offered = scope_choices(&expr, &first_pill(&expr));
+        assert_eq!(offered.len(), Scope::ALL.len());
+        assert_eq!(currents(&offered), [&TermEdit::Scope(Scope::Enemy)]);
+
+        let moved = edited("enemy.damage>100000", TermEdit::Scope(Scope::Ally));
+        assert_eq!(query_text::print_query(&moved.expr), "ally.damage>100000");
+
+        let expr = parsed("map:ocean");
+        assert!(scope_choices(&expr, &first_pill(&expr)).is_empty(), "a fact of the match has no scope");
+    }
+
+    /// A value opens what its field calls for: a menu where the values enumerate, roster relations
+    /// included, and otherwise a box with a lookup, a calendar or nothing under it.
+    #[test]
+    fn a_value_opens_the_editor_its_field_calls_for() {
+        let opened = |query: &str| {
+            let expr = parsed(query);
+            segment_editor(&expr, &first_pill(&expr), SegmentRole::Value)
+        };
+        assert_eq!(opened("outcome=win"), SegmentEditor::Menu);
+        assert_eq!(opened("anyone.relation=enemy"), SegmentEditor::Menu);
+        assert_eq!(opened("date>=2026-07-01"), SegmentEditor::Box(ValueAid::Calendar));
+        assert_eq!(opened("enemy.ship=4281000111"), SegmentEditor::Box(ValueAid::Lookup));
+        assert_eq!(opened("map:ocean"), SegmentEditor::Box(ValueAid::Lookup));
+        assert_eq!(opened("build>9000000"), SegmentEditor::Box(ValueAid::Nothing));
+        assert_eq!(opened("ocean"), SegmentEditor::Nothing, "free text names no field");
+    }
+
+    #[test]
+    fn a_relation_can_be_changed_from_its_pill() {
+        let expr = parsed("none(relation=enemy and class=aircarrier)");
+        let pill = first_pill(&expr);
+        let offered = choices(&expr, &pill, SegmentRole::Value);
+        assert_eq!(offered.len(), 3, "self, ally and enemy");
+        let ally = offered.iter().find(|choice| choice.label == "Ally").expect("an ally is offered");
+
+        let moved = apply_term_edit(&expr, &pill, &ally.edit, &OperatorPreferences::default()).expect("it applies");
+        assert!(query_text::print_query(&moved.expr).contains("relation=ally"));
     }
 
     #[test]
@@ -486,6 +636,48 @@ mod tests {
         assert_ne!(printed, query_text::print_query(&expr), "negating changes the query");
         let twice = apply_structural_edit(negated, &paths[1], StructuralEdit::Negate, &Selection::default());
         assert_eq!(query_text::print_query(&twice), query_text::print_query(&expr), "and negating again undoes it");
+    }
+
+    /// Flipping and ungrouping act on the group the pill is in, past the `not` in front of it.
+    #[test]
+    fn a_pill_menu_flips_and_dissolves_its_group() {
+        let expr = parsed("outcome=win and (map:ocean or not map:north)");
+        let paths = pills(&expr);
+        let after = |path: &NodePath, edit| {
+            query_text::print_query(&apply_structural_edit(expr.clone(), path, edit, &Selection::default()))
+        };
+
+        assert_eq!(after(&paths[2], StructuralEdit::FlipConnector), "outcome=win and (map:ocean and not map:north)");
+        assert_eq!(after(&paths[0], StructuralEdit::FlipConnector), "outcome=win or (map:ocean or not map:north)");
+        assert_eq!(after(&paths[2], StructuralEdit::Ungroup), "outcome=win and map:ocean and not map:north");
+    }
+
+    /// The toolbar's edits reach every selected pill.
+    #[test]
+    fn a_toolbar_edit_reaches_every_selected_pill() {
+        let expr = parsed("outcome=win and build>9000000 and map:ocean");
+        let mut selection = Selection::default();
+        selection.set_many(pills(&expr)[..2].to_vec());
+        let after = |edit| query_text::print_query(&edit_selection(expr.clone(), &selection, edit));
+
+        assert_eq!(after(SelectionEdit::Group { is_or: true }), "(outcome=win or build>9000000) and map:ocean");
+        assert_eq!(after(SelectionEdit::Delete), "map:ocean");
+        let negated = after(SelectionEdit::Negate);
+        assert_eq!(parsed(&negated), parsed("outcome!=win and build<=9000000 and map:ocean"));
+    }
+
+    /// A map catalogue is narrowed by the typed text; ships arrive ranked for it, and one found by
+    /// another of its names stays.
+    #[test]
+    fn value_rows_narrow_only_what_arrives_entire() {
+        let options = ["Ocean", "North"].map(|name| ValueOption { label: name.to_string(), token: name.to_string() });
+        let labels = |request: &ValueRequest, needle: &str| {
+            value_rows(request, needle, &options).into_iter().map(|row| row.label).collect::<Vec<_>>()
+        };
+
+        assert_eq!(labels(&ValueRequest::Maps, "oce"), ["Ocean"]);
+        assert_eq!(labels(&ValueRequest::Maps, ""), ["Ocean", "North"]);
+        assert_eq!(labels(&ValueRequest::Ships { needle: "oce".to_string() }, "oce"), ["Ocean", "North"]);
     }
 
     /// Each completion marks the letters of its label the fragment matched; an empty fragment
