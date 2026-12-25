@@ -25,6 +25,8 @@ use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::Update;
 use zgui::view;
 use zgui::view::IntoView;
+use zgui::vocab::Modifiers;
+use zgui::vocab::NamedKey;
 use zgui::vocab::Role;
 
 const SIZE: WindowSize = WindowSize { width: 600.0, height: 120.0 };
@@ -134,6 +136,33 @@ fn closing_a_tab_does_not_choose_it() {
 
     assert_eq!(controls.closed.get_untracked(), 1, "the tab was asked to close");
     assert_eq!(controls.value.get_untracked(), "alpha", "the selection stayed where it was");
+}
+
+/// The keys that move along the strip choose the tab they reach, and no other focus does.
+#[test]
+fn only_a_key_that_moves_along_the_strip_chooses_a_tab_by_its_focus() {
+    let (mut window, controls) = open_strip();
+    let [alpha, bravo, _charlie] = tabs(&mut window)[..] else {
+        panic!("three tabs are announced");
+    };
+    window.click(alpha).expect("the tab has a box");
+    for (key, reached) in [
+        (NamedKey::ArrowRight, "bravo"),
+        (NamedKey::End, "charlie"),
+        (NamedKey::ArrowRight, "alpha"),
+        (NamedKey::ArrowLeft, "charlie"),
+        (NamedKey::Home, "alpha"),
+    ] {
+        window.press_key(key, Modifiers::NONE);
+        window.advance(SETTLE);
+        assert_eq!(controls.value.get_untracked(), reached, "{key:?} chooses the tab it reaches");
+    }
+
+    // On the first tab already, Home moves nothing, and the press after it is its own.
+    window.press_key(NamedKey::Home, Modifiers::NONE);
+    window.right_click(bravo).expect("the tab has a box");
+    window.advance(SETTLE);
+    assert_eq!(controls.value.get_untracked(), "alpha", "asking for a tab's menu does not choose it");
 }
 
 #[component]

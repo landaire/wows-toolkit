@@ -49,6 +49,7 @@ use zgui_ui::ContextMenuPlace;
 use zgui_ui::ContextMenuProps;
 use zgui_ui::ContextMenuTriggerProps;
 use zgui_ui::MenuItemProps;
+use zgui_ui::TabsActivation;
 use zgui_ui::TabsContext;
 use zgui_ui::TabsListProps;
 use zgui_ui::TabsProps;
@@ -225,6 +226,9 @@ struct StripContext {
     /// Whether a tab named itself the target of the menu being asked for. A request over the
     /// strip's empty end opens nothing.
     menu_claimed: StoredValue<bool, LocalStorage>,
+    /// The tab a key that moves along the strip was last pressed on, until another tab takes the
+    /// focus or something else is pressed.
+    moved_from: StoredValue<Option<String>, LocalStorage>,
 }
 
 impl StripContext {
@@ -370,6 +374,7 @@ pub fn TabStrip(
         serials: StoredValue::new_local(TabSerial(0)),
         menu_target: RwSignal::new_local(None),
         menu_claimed: StoredValue::new_local(false),
+        moved_from: StoredValue::new_local(None),
     };
     provide_local_context(strip);
 
@@ -464,7 +469,9 @@ pub fn TabStrip(
     };
 
     view! {
-        Tabs(value = value, a11y:label = move || label.get(), class = class, {..attrs}) {
+        // Each tab selects itself as a key moves to it. Selecting on any focus would also select the
+        // tab a closing menu gives the focus back to, over the tab the menu's item opened.
+        Tabs(value = value, activation = TabsActivation::Manual, a11y:label = move || label.get(), class = class, {..attrs}) {
             {bar}
             {panels}
         }
@@ -531,18 +538,24 @@ pub fn TabStripTab(
     let on_pointer_down = {
         let value = value.clone();
         let middle_pressed = Rc::clone(&middle_pressed);
-        move |ev: &mut EventCx<'_, events::PointerDown>| match ev.button {
-            Some(PointerButton::Middle) if on_close.is_some() => {
-                // Neither a focus nor a choice of the tab.
-                ev.prevent_default();
-                middle_pressed.set(true);
+        move |ev: &mut EventCx<'_, events::PointerDown>| {
+            // A key at the end of the strip moved nothing, and the focus a press gives is not its.
+            if let Some(strip) = strip {
+                strip.moved_from.set_value(None);
             }
-            Some(PointerButton::Secondary) => {
-                if let Some(strip) = strip {
-                    strip.claim_menu(&value);
+            match ev.button {
+                Some(PointerButton::Middle) if on_close.is_some() => {
+                    // Neither a focus nor a choice of the tab.
+                    ev.prevent_default();
+                    middle_pressed.set(true);
                 }
+                Some(PointerButton::Secondary) => {
+                    if let Some(strip) = strip {
+                        strip.claim_menu(&value);
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
     };
     // A release away from the tab is not the end of a click on it.
@@ -591,6 +604,14 @@ pub fn TabStripTab(
                 return;
             }
 
+            if let Some(strip) = strip {
+                let moves = moves_along(&ev.key);
+                strip.moved_from.set_value(moves.then(|| value.clone()));
+                if moves {
+                    return;
+                }
+            }
+
             if ev.key != Key::Named(NamedKey::Delete) {
                 return;
             }
@@ -601,6 +622,18 @@ pub fn TabStripTab(
             on_close.run(());
             ev.prevent_default();
             ev.stop_propagation();
+        }
+    };
+    let on_focus_in = {
+        let value = value.clone();
+        move |_: &mut EventCx<'_, events::FocusIn>| {
+            let (Some(strip), Some(tabs)) = (strip, tabs) else {
+                return;
+            };
+            let moved_from = strip.moved_from.try_update_value(Option::take).flatten();
+            if moved_from.is_some_and(|from| from != value) {
+                tabs.select(&value);
+            }
         }
     };
     let class = Classes::from("lui-tab-strip__tab").merged(class);
@@ -614,6 +647,7 @@ pub fn TabStripTab(
             on:pointer_leave = on_pointer_leave,
             on:context_menu = on_context_menu,
             on:key_down = on_key_down,
+            on:focus_in = on_focus_in,
             {..attrs}
         ) {
             {mark}
@@ -621,6 +655,11 @@ pub fn TabStripTab(
             {close}
         }
     }
+}
+
+/// Whether `key` moves the focus along the strip.
+fn moves_along(key: &Key) -> bool {
+    matches!(key, Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Home | NamedKey::End))
 }
 
 /// The context menu for the tab it was last asked for over: close it, close the other tabs, or

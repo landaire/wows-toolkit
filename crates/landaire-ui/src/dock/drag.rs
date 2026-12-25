@@ -447,8 +447,8 @@ pub(crate) fn draggable(state: DockState, panel: PanelId, label: Signal<String, 
             let from = spot(ev.position);
             let grab = Spot { x: from.x - tab.left, y: from.y - tab.top };
             press.set_value(Some(Press { from, grab, lifted: false }));
-            // The press neither focuses the tab nor, through that, selects it. A release that
-            // did not lift it does, so a drag leaves the selection as it was.
+            // The press neither focuses nor selects the tab. A release that did not lift it does
+            // both, so a drag leaves the selection as it was.
             ev.prevent_default();
             // Held, so the drag goes on once the pointer leaves the tab.
             ev.capture_pointer();
@@ -494,6 +494,8 @@ pub(crate) fn draggable(state: DockState, panel: PanelId, label: Signal<String, 
             if drag.tab_area(&panel).is_some_and(|tab| tab.contains(spot(ev.position))) {
                 let tab = ev.current;
                 ev.request_focus(tab);
+                // The held pointer keeps a press on the tab's title from arriving as a click.
+                tabs.select(panel.as_str());
             }
         }
     };

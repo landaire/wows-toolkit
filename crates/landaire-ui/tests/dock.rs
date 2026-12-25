@@ -418,6 +418,12 @@ fn a_click_on_a_tab_chooses_it_and_a_drag_that_moves_nothing_does_not() {
     assert!(is_selected(&mut window, "a"));
     let a = tab(&mut window, "a");
     assert!(window.a11y(a).is_some_and(|state| state.focused), "the clicked tab takes the focus");
+
+    // The middle of a tab is its title, not the tab's own padding.
+    let c = tab(&mut window, "c");
+    window.click(c).expect("the tab can be clicked");
+    window.advance(FRAME);
+    assert!(is_selected(&mut window, "c"), "a click on the title chooses the tab");
 }
 
 #[test]
