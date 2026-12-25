@@ -85,7 +85,26 @@ pub struct AuthClient {
 
 impl AuthClient {
     pub fn new(realm: AccountRealm, tracking_id: TrackingId) -> AuthClient {
-        let http = reqwest::Client::builder()
+        AuthClient::from_builder(realm, tracking_id, reqwest::Client::builder())
+    }
+
+    /// A client whose requests all go through `proxy_url`, where one is given.
+    pub fn with_proxy(
+        realm: AccountRealm,
+        tracking_id: TrackingId,
+        proxy_url: Option<&str>,
+    ) -> Result<AuthClient, AuthError> {
+        let mut builder = reqwest::Client::builder();
+        if let Some(proxy_url) = proxy_url {
+            let proxy = reqwest::Proxy::all(proxy_url).map_err(|source| AuthError::ProxyAddress { source })?;
+            builder = builder.proxy(proxy);
+        }
+
+        Ok(AuthClient::from_builder(realm, tracking_id, builder))
+    }
+
+    fn from_builder(realm: AccountRealm, tracking_id: TrackingId, builder: reqwest::ClientBuilder) -> AuthClient {
+        let http = builder
             .user_agent(USER_AGENT)
             // The challenge response sets a short-lived session cookie
             // (npprod_wgni_sessionid); the token POST must carry it back so the
@@ -964,6 +983,29 @@ mod tests {
             client.origin = server.origin.clone();
             client.game_token1 = timing;
             client
+        }
+
+        #[tokio::test]
+        async fn a_sign_in_request_goes_through_the_proxy() {
+            let proxy = ScriptedServer::start(vec![Reply::Respond { status: 503, location: None, body: "{}" }]).await;
+            let tracking_id = TrackingId::parse("1700000000000000000").expect("valid");
+            let mut client =
+                AuthClient::with_proxy(AccountRealm::Na, tracking_id, Some(&proxy.origin)).expect("a usable proxy");
+            // Plain HTTP, so the proxy sees the request itself rather than a tunnel to the host.
+            client.origin = "http://wgni.invalid".to_owned();
+
+            client.request_challenge().await.expect_err("the proxy refuses the request");
+
+            let requests = proxy.requests();
+            assert!(requests.iter().any(|request| request.contains("http://wgni.invalid/")), "{requests:?}");
+        }
+
+        #[test]
+        fn an_unusable_proxy_address_is_refused() {
+            let tracking_id = TrackingId::parse("1700000000000000000").expect("valid");
+            let built = AuthClient::with_proxy(AccountRealm::Na, tracking_id, Some("http://"));
+
+            assert!(matches!(built, Err(AuthError::ProxyAddress { .. })));
         }
 
         fn fast_timing() -> Token1Timing {

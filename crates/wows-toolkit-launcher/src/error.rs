@@ -97,6 +97,8 @@ pub enum LaunchFailure {
     Relay(#[from] wgc_ipc::IpcError),
     #[error("could not start the game: {0}")]
     Spawn(#[from] wgc_launch::SpawnError),
+    #[error("could not set up the connection that signs in to the game: {0}")]
+    SignInClient(#[source] wgc_auth::AuthError),
     #[error("could not lay the Game Center files over the install: {0}")]
     WgcLayer(#[from] WgcLayerError),
     #[error("could not start Steam: {0}")]

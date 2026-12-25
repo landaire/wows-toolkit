@@ -63,6 +63,7 @@ pub(crate) struct SignIn {
     pub(crate) session: Arc<wgc_auth::StoredSession>,
     pub(crate) tracking_id: wgc_core::TrackingId,
     pub(crate) credentials: wgc_auth::CredentialStore,
+    pub(crate) proxy_url: Option<String>,
 }
 
 struct ReplayResponder {
@@ -192,7 +193,7 @@ async fn start(
             let observer = account_observer(launch, sign_in.key, sender);
             #[cfg(all(debug_assertions, target_os = "linux", target_arch = "x86_64"))]
             let observer = sign_in_trigger.observe(observer);
-            let responder = account_responder(sign_in, language, observer);
+            let responder = account_responder(sign_in, language, observer)?;
             let serving = tokio::spawn(async move {
                 if let Err(err) = listener.serve(Arc::new(responder)).await {
                     tracing::warn!("the Game Center relay listener stopped: {err}");
@@ -298,11 +299,16 @@ fn account_observer(launch: LaunchId, key: AccountKey, sender: &EventSender) -> 
     })
 }
 
-fn account_responder(sign_in: SignIn, language: GameLanguage, observer: AccountObserver) -> AccountResponder {
-    let SignIn { key, session, tracking_id, credentials } = sign_in;
-    let client = wgc_auth::AuthClient::new(key.realm, tracking_id);
+fn account_responder(
+    sign_in: SignIn,
+    language: GameLanguage,
+    observer: AccountObserver,
+) -> Result<AccountResponder, LaunchFailure> {
+    let SignIn { key, session, tracking_id, credentials, proxy_url } = sign_in;
+    let client = wgc_auth::AuthClient::with_proxy(key.realm, tracking_id, proxy_url.as_deref())
+        .map_err(LaunchFailure::SignInClient)?;
 
-    AccountResponder::new(session, client, credentials, language, observer)
+    Ok(AccountResponder::new(session, client, credentials, language, observer))
 }
 
 /// Reports the client once the stub has started it, which means WGC checks passed.

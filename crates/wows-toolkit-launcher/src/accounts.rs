@@ -228,7 +228,7 @@ impl SignInFailure {
             E::TwoFactorLoginLocked | E::RateLimited => SignInFailure::RateLimited,
             E::CaptchaRequired => SignInFailure::CaptchaRequired,
             E::AccountBanned | E::TwoFactorBanned => SignInFailure::AccountBanned,
-            E::Request { .. } => SignInFailure::NetworkUnreachable,
+            E::Request { .. } | E::ProxyAddress { .. } => SignInFailure::NetworkUnreachable,
             E::ServiceUnavailable { .. } | E::ProofOfWorkTimeout => SignInFailure::ServiceUnavailable,
             E::SessionExpired => SignInFailure::SessionExpired,
             E::KeyringLocked => SignInFailure::KeyringLocked,
@@ -421,10 +421,12 @@ impl Launcher {
             .collect();
         let sender = self.sender(env);
         let credentials = env.credentials.clone();
+        let proxy_url = env.proxy_url.clone();
         // One after another, so a locked store prompts once rather than once per account.
         env.runtime.spawn(async move {
             for (key, restore) in restores {
-                let outcome = restore_session(key, tracking_id.clone(), credentials.clone()).await;
+                let outcome =
+                    restore_session(key, tracking_id.clone(), credentials.clone(), proxy_url.as_deref()).await;
                 sender.send(Event::SessionRestored { key, restore, outcome });
             }
         });
@@ -536,9 +538,12 @@ impl Launcher {
         }
         let store = env.credentials.clone();
         let writes = self.credential_writes.clone();
+        let proxy_url = env.proxy_url.clone();
         env.runtime.spawn(async move {
-            let client = wgc_auth::AuthClient::new(realm, tracking_id);
-            let result = client.login(wgc_auth::AccountCredentials { username, password }).await;
+            let result = match wgc_auth::AuthClient::with_proxy(realm, tracking_id, proxy_url.as_deref()) {
+                Ok(client) => client.login(wgc_auth::AccountCredentials { username, password }).await,
+                Err(err) => Err(rootcause::report!(err)),
+            };
             sender.send(Event::Login(login_result(result, store, writes).await));
         });
 
@@ -581,9 +586,12 @@ impl Launcher {
         }
         let store = env.credentials.clone();
         let writes = self.credential_writes.clone();
+        let proxy_url = env.proxy_url.clone();
         env.runtime.spawn(async move {
-            let client = wgc_auth::AuthClient::new(realm, tracking_id);
-            let result = client.login_with_two_factor(credentials, twofactor_token, code).await;
+            let result = match wgc_auth::AuthClient::with_proxy(realm, tracking_id, proxy_url.as_deref()) {
+                Ok(client) => client.login_with_two_factor(credentials, twofactor_token, code).await,
+                Err(err) => Err(rootcause::report!(err)),
+            };
             sender.send(Event::Login(login_result(result, store, writes).await));
         });
 
@@ -602,6 +610,7 @@ impl Launcher {
         };
         let (tracking_id, _) = settings.ensure_tracking_id();
         let credentials = env.credentials.clone();
+        let proxy_url = env.proxy_url.clone();
         // Queued now, so a sign-in that saves after this returns waits for the delete.
         let mut turn = self.credential_writes.queue(key);
         env.runtime.spawn(async move {
@@ -617,8 +626,11 @@ impl Launcher {
                 warn!("could not delete the stored session: {e}");
             }
             if let Some(session) = session {
-                let client = wgc_auth::AuthClient::new(key.realm, tracking_id);
-                if let Err(report) = client.logout(&session.tokens).await {
+                let revoked = match wgc_auth::AuthClient::with_proxy(key.realm, tracking_id, proxy_url.as_deref()) {
+                    Ok(client) => client.logout(&session.tokens).await,
+                    Err(err) => Err(rootcause::report!(err)),
+                };
+                if let Err(report) = revoked {
                     warn!("server-side session revoke failed (signed out locally anyway): {}", ascii(&report));
                 }
             }
@@ -660,6 +672,7 @@ async fn restore_session(
     key: AccountKey,
     tracking_id: wgc_core::TrackingId,
     credentials: wgc_auth::CredentialStore,
+    proxy_url: Option<&str>,
 ) -> RestoreOutcome {
     let loaded = tokio::task::spawn_blocking(move || credentials.load_session(key.realm, key.account_id)).await;
     let wgc_auth::Stored { value: session, backend } = match loaded {
@@ -676,8 +689,10 @@ async fn restore_session(
         }
     };
 
-    let client = wgc_auth::AuthClient::new(key.realm, tracking_id);
-    let verified = client.verify(&session.tokens).await;
+    let verified = match wgc_auth::AuthClient::with_proxy(key.realm, tracking_id, proxy_url) {
+        Ok(client) => client.verify(&session.tokens).await,
+        Err(err) => Err(rootcause::report!(err)),
+    };
     let verified = match &verified {
         Ok((account_id, nickname)) => Ok((*account_id, nickname.clone())),
         Err(report) => {
@@ -1097,7 +1112,7 @@ mod tests {
         let mut settings = LauncherSettings::default();
         let (tracking_id, _) = settings.ensure_tracking_id();
 
-        let outcome = runtime.block_on(restore_session(eu, tracking_id, credentials));
+        let outcome = runtime.block_on(restore_session(eu, tracking_id, credentials, None));
 
         assert!(matches!(outcome, RestoreOutcome::Unreadable));
     }

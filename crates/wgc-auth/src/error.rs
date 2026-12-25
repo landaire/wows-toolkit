@@ -54,6 +54,12 @@ pub enum AuthError {
         source: reqwest::Error,
     },
 
+    #[error("the proxy address cannot be used: {source}")]
+    ProxyAddress {
+        #[source]
+        source: reqwest::Error,
+    },
+
     #[error("WGNI rejected the request: {0}")]
     Rejected(TokenRejection),
 

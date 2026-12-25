@@ -296,7 +296,13 @@ impl Launcher {
             install: path,
             delta,
             args: settings.launch_args(safe_mode),
-            program: Program::SignIn(SignIn { key, session, tracking_id, credentials: env.credentials.clone() }),
+            program: Program::SignIn(SignIn {
+                key,
+                session,
+                tracking_id,
+                credentials: env.credentials.clone(),
+                proxy_url: env.proxy_url.clone(),
+            }),
         };
         self.spawn_launch(plan, prepare, env);
 

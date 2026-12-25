@@ -501,6 +501,7 @@ pub fn report_launch_failure(shell: Shell, failure: &LaunchFailure) {
             shell.settings_drawer.open_at(Setting::GameRunner);
         }
         LaunchFailure::View(_) | LaunchFailure::WgcLayer(_) => shell.settings_drawer.open_at(Setting::GameInstalls),
+        LaunchFailure::SignInClient(_) => shell.settings_drawer.open_at(Setting::Proxy),
         // Nothing in the settings changes these.
         LaunchFailure::Lock(_)
         | LaunchFailure::RelayPrefix(_)

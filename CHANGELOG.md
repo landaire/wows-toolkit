@@ -249,6 +249,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Clear a shared tactics board when the peer who shared it closes it
 - *(toolkit)* Share a replay in a collab session with the map art of its own build and the map's name in your language
 - *(toolkit)* Delete a rendered video's temporary files when the clipboard refuses them
+- *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 
 ### Performance
 
