@@ -635,6 +635,7 @@ pub fn StatsBody(
     });
     let limit_disabled = Signal::derive_local(move || !matches!(filters.get().limit, GameLimit::Recent(_)));
 
+    let locale = services.locale;
     let division_toggle = move |division: DivisionFilter, test_id: &'static str| {
         let pressed =
             Binding::controlled(Signal::derive_local(move || filters.get().division == division), move |_: bool| {
@@ -643,7 +644,12 @@ pub fn StatsBody(
                 }
             });
         view! {
-            Toggle(pressed = pressed, size = ToggleSize::Sm, attr:data-testid = test_id) {{division.label()}}
+            Toggle(pressed = pressed, size = ToggleSize::Sm, attr:data-testid = test_id) {
+                {move || {
+                    locale.track();
+                    t!(division.translation_key()).into_owned()
+                }}
+            }
         }
     };
 
@@ -702,7 +708,6 @@ pub fn StatsBody(
         })
     };
 
-    let locale = services.locale;
     let shared = services.session;
     let since_opened = Signal::derive_local(move || shared.scope() == SessionScope::SinceAppOpened);
     let clear_button = move || {

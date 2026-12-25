@@ -15,6 +15,7 @@ use wows_replays::types::ArenaId;
 use wows_replays::types::GameParamId;
 use wowsunpack::rating_scope::RatedBattle;
 use wowsunpack::rating_scope::RatingScope;
+use wt_translations::t;
 
 /// A region the stats service covers. The service holds no data for any other
 /// realm, so a roster from one is never sent.
@@ -194,6 +195,12 @@ pub enum MatchStatsError {
     Encode(String),
     #[error("could not decode the response: {0}")]
     Decode(String),
+}
+
+/// A rate-limit wait in whole minutes, never zero, in the active locale.
+pub fn rate_limit_message(retry_after: Duration) -> String {
+    let minutes = retry_after.as_secs().div_ceil(60).max(1);
+    t!("ui-player_tracker-stats_rate_limited", minutes = minutes).into_owned()
 }
 
 /// Turn a scanned roster into a request, or say why it cannot be one.

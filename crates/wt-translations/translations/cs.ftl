@@ -212,6 +212,7 @@ chart-rolling_average_suffix = (Klouzavý průměr)
 ## confirm
 confirm-open_in_game = Tím se spustí World of Warships. Pokračovat?
 confirm-clear_all_session_stats = Tím se vymažou všechny statistiky relace. Pokračovat?
+confirm-clear_player_tracker = Tím se smažou všichni sledovaní hráči včetně všech zaznamenaných setkání, dřívějších jmen, přezdívek a poznámek. Tuto akci nelze vrátit zpět.
 confirm-set_as_session_stats = Tím se nahradí vaše aktuální statistiky relace. Pokračovat?
 
 ## error
@@ -332,6 +333,7 @@ ui-settings-twitch-paste_token_tooltip = Načte přihlašovací údaj ze schrán
 ui-settings-twitch-paste_token_valid = Vložit token (token platný)
 ui-settings-twitch-paste_token_unvalidated = Ověřování tokenu
 ui-settings-twitch-paste_token_invalid = Vložit token (token neplatný / vypršel)
+ui-settings-twitch-paste_token_unavailable = Vložit token (nelze ověřit)
 ui-settings-twitch-monitored_channel = Sledovaný kanál (výchozí vlastní)
 ui-settings-twitch-signed_in_as = Přihlášen jako { $who }
 
@@ -1219,6 +1221,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Max
 ui-stats-table-total = Celkem
 ui-stats-table-average = Průměr
+ui-stats-chart_line = Čárový
+ui-stats-chart_bar = Sloupcový
 
 ## ui.player_tracker
 ui-player_tracker-clear_stats = Vymazat statistiky
@@ -1235,6 +1239,7 @@ ui-player_tracker-live_no_directory = Nastavte adresář World of Warships pro s
 ui-player_tracker-live_checking = Kontrola probíhající bitvy...
 ui-player_tracker-live_none = Žádná bitva neprobíhá
 ui-player_tracker-live_loading_build = Načítání dat lodí pro tento build; názvy a třídy se doplní po načtení.
+ui-player_tracker-live_build_load_failed = Herní data této bitvy se nepodařilo načíst: { $reason }
 ui-player_tracker-session_matches = Zápasy relace
 ui-player_tracker-session_match_none = Vyberte zápas relace
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1298,10 +1303,13 @@ ui-player_tracker-ship_stats = Statistiky lodi
 ui-player_tracker-stats_mode_random = Statistiky náhodných bitev
 ui-player_tracker-stats_mode_random_hover = Míry výher, bitvy, poškození a hodnoty lodí pocházejí z náhodných bitev hráčů, ne z bitev tohoto typu.
 ui-player_tracker-stats_resolving = Načítání soupisky zápasu...
+ui-player_tracker-roster_unavailable = Ze záznamu se nepodařilo načíst soupisku zápasu
 ui-player_tracker-stats_fetching = Získávání statistik hráčů...
 ui-player_tracker-stats_unavailable = Statistiky nedostupné: { $reason }
+ui-player_tracker-stats_rate_limited = Omezení počtu dotazů, další pokus za { $minutes } min
 ui-player_tracker-stats_hidden = Profil tohoto hráče je skrytý
 ui-player_tracker-stats_no_data = Pro tohoto hráče nejsou žádné statistiky
+ui-player_tracker-stats_unplayed_ship = V této lodi nejsou zaznamenány žádné bitvy
 ui-player_tracker-pr_overall_hover = PR účtu napříč všemi loděmi
 ui-player_tracker-pr_ship_hover = PR v této lodi
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } za { $count ->

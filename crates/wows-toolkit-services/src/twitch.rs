@@ -10,8 +10,11 @@ use std::time::Duration;
 
 use sqlx::sqlite::SqlitePool;
 use twitch_api::HelixClient;
+use twitch_api::helix::ClientRequestError;
+use twitch_api::helix::HelixRequestGetError;
 use twitch_api::helix::chat::get_chatters;
 use twitch_api::twitch_oauth2::AccessToken;
+use twitch_api::twitch_oauth2::TwitchToken as _;
 use twitch_api::twitch_oauth2::UserToken;
 use twitch_api::twitch_oauth2::tokens::errors::ValidationError;
 use twitch_api::types::UserId;
@@ -53,19 +56,16 @@ impl Session {
         let channel = if channel.is_empty() {
             token.user_id.clone()
         } else {
-            // A channel that cannot be found watches the credential's own.
+            // A channel that cannot be found watches the credential's own; a failed lookup is
+            // returned so the caller retries instead of silently polling the wrong channel.
             match client.get_user_from_login(channel, &token).await {
                 Ok(Some(user)) => user.id,
                 Ok(None) => {
                     tracing::warn!("twitch: no channel {channel:?}; watching the credential's own");
                     token.user_id.clone()
                 }
-                Err(err) => {
-                    tracing::warn!(
-                        "twitch: channel {channel:?} could not be looked up: {err}; watching the credential's own"
-                    );
-                    token.user_id.clone()
-                }
+                Err(err) if request_is_unauthorized(&err) => return Err(PollError::Credential(err.to_string())),
+                Err(err) => return Err(PollError::Unchecked(err.to_string())),
             }
         };
 
@@ -78,9 +78,23 @@ impl Session {
     /// so a viewer who stays in chat across polls is recorded once per
     /// distinct second rather than accumulating duplicates.
     pub async fn poll_once(&self, pool: &SqlitePool, now: jiff::Timestamp) -> Result<usize, PollError> {
+        if self.token.expires_in().is_zero() {
+            return Err(PollError::Credential("access token has expired".to_owned()));
+        }
+
         let request = get_chatters::GetChattersRequest::new(&self.channel, &self.token.user_id);
-        let chatters =
-            self.client.req_get(request, &self.token).await.map_err(|err| PollError::Chatters(err.to_string()))?.data;
+        let chatters = self
+            .client
+            .req_get(request, &self.token)
+            .await
+            .map_err(|err| {
+                if request_is_unauthorized(&err) {
+                    PollError::Credential(err.to_string())
+                } else {
+                    PollError::Chatters(err.to_string())
+                }
+            })?
+            .data;
 
         let seen_at = now.as_second();
         let observations: Vec<(String, i64)> =
@@ -101,6 +115,19 @@ impl Session {
 
         Ok(observations.len())
     }
+}
+
+/// Whether a Helix GET request failed because Twitch refused the OAuth token (HTTP 401).
+fn request_is_unauthorized<RE>(err: &ClientRequestError<RE>) -> bool
+where
+    RE: std::error::Error + Send + Sync + 'static,
+{
+    matches!(
+        err,
+        ClientRequestError::HelixRequestGetError(
+            HelixRequestGetError::Error { status, .. } | HelixRequestGetError::InvalidResponse { status, .. }
+        ) if status.as_u16() == 401
+    )
 }
 
 /// Whether Twitch refused the credential, or could not be asked about it.

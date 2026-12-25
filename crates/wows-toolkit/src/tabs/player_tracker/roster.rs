@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use jiff::Timestamp;
 use landaire_ui::LoadingLineProps;
@@ -134,19 +135,21 @@ pub fn sniper_hover_text(candidates: &[SniperCandidate]) -> String {
     out
 }
 
-/// What every row of the roster reads from.
-#[derive(Clone)]
+/// What every row of the roster reads from, shared across both teams and every row via `Arc`.
 struct RosterContext {
     stats: Option<HashMap<AccountId, PlayerStatsOut>>,
+    /// Tracked history for the accounts on this roster only.
     met: HashMap<AccountId, TrackedPlayer>,
-    /// The reader's nicknames and notes, by account.
+    /// The reader's nicknames and notes for the accounts on this roster only.
     annotations: HashMap<AccountId, PlayerAnnotation>,
     count_division_mates: bool,
+    /// Lower bound of the tracker's selected time period, for in-range encounter counts and severity.
+    period_since: Option<Timestamp>,
     twitch: HashMap<String, Vec<SniperCandidate>>,
     /// The earlier battles' Twitch chat matches, by account.
     twitch_history: HashMap<AccountId, TwitchHistory>,
     view_mode: CurrentMatchViewMode,
-    /// The selected scope. It colours the rows and picks the team averages in either view.
+    /// The selected scope. It colors the rows and picks the team averages in either view.
     mode: WinRateMode,
     class_icons: HashMap<ClassIconKey, ImageBytes>,
     names: NameDisplay,
@@ -506,11 +509,35 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
     let teams = move || {
         locale.track();
         let roster = live.roster()?;
-        let context = RosterContext {
+        // Project only the accounts on this roster so large tracker databases are not cloned whole.
+        let met = model.tracked.with(|tracked| {
+            roster
+                .friendly
+                .iter()
+                .chain(&roster.enemy)
+                .filter_map(|row| {
+                    let id = row.tracked?;
+                    tracked.get(&id).cloned().map(|player| (id, player))
+                })
+                .collect()
+        });
+        let annotations = model.services.annotations.with(|annotations| {
+            roster
+                .friendly
+                .iter()
+                .chain(&roster.enemy)
+                .filter_map(|row| {
+                    let id = row.account_id.or(row.tracked)?;
+                    annotations.get(&id).cloned().map(|annotation| (id, annotation))
+                })
+                .collect()
+        });
+        let context = Arc::new(RosterContext {
             stats: live.stats.with(|stats| stats.players().cloned()),
-            met: model.tracked.get(),
-            annotations: model.services.annotations.with(Clone::clone),
+            met,
+            annotations,
             count_division_mates: model.show_division_mates.get(),
+            period_since: model.period.get().earliest(Timestamp::now()),
             twitch: live.twitch.get(),
             twitch_history: live.twitch_history.get(),
             view_mode: model.view_mode.get(),
@@ -518,7 +545,7 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
             class_icons: live.class_icons.get(),
             names: model.names.get(),
             rating_scope: roster.rating_scope,
-        };
+        });
         Some(
             view! {
                 row(class = "wt-tracker-teams") {
@@ -526,7 +553,7 @@ fn Roster(model: TrackerModel, shell: Shell, live: MatchModel) -> impl IntoView 
                         title = t!("ui-player_tracker-allies").into_owned(),
                         side = "ally",
                         rows = roster.friendly.clone(),
-                        context = context.clone(),
+                        context = Arc::clone(&context),
                         shell = shell
                     )
                     box(class = "wt-tracker-teams__rule")
@@ -568,7 +595,7 @@ fn TeamColumn(
     title: String,
     side: &'static str,
     rows: Vec<LiveRosterRow>,
-    context: RosterContext,
+    context: Arc<RosterContext>,
     shell: Shell,
 ) -> impl IntoView {
     // The averages are the shared ones, over the selected scope that also colours the rows, so the
@@ -638,7 +665,7 @@ fn TeamColumn(
                 box(class = "wt-tracker-roster-col--chip")
             }
             for entry in move || indexed.clone(), key = |entry: &(usize, LiveRosterRow)| entry.0 {
-                RosterRow(side = side, index = entry.0, row = entry.1, context = context.clone(), shell = shell)
+                RosterRow(side = side, index = entry.0, row = entry.1, context = Arc::clone(&context), shell = shell)
             }
         }
     }
@@ -650,9 +677,10 @@ fn RosterRow(
     side: &'static str,
     index: usize,
     row: LiveRosterRow,
-    context: RosterContext,
+    context: Arc<RosterContext>,
     shell: Shell,
 ) -> impl IntoView {
+    let locale = wt_translations::locale();
     // The scan's account, else the tracker's join by name, names whose annotation applies.
     let account = row.account_id.or(row.tracked);
     let annotation = account.and_then(|account| context.annotations.get(&account));
@@ -666,23 +694,24 @@ fn RosterRow(
     let player = row.account_id.and_then(|id| context.stats.as_ref()?.get(&id));
     let pending = context.stats.is_none();
     let status = player.map_or(PlayerStatsStatus::Ok, |player| player.status);
-    let both_scopes = win_rate_hover(player, None);
+    let both_scopes = win_rate_hover(player, Some(locale));
     // The selected scope's band, far fainter than a chip, so a screen of rows reads as bands first.
     let band = row_stats(player, context.mode, context.rating_scope).band.map(rating_band_name);
     let detailed = context.is_detailed();
-    let cells = stat_columns(side, index, player, status, pending, &context, both_scopes);
+    let cells = stat_columns(side, index, player, status, pending, &context, both_scopes, locale);
 
-    // How often this player has been met, counted the way the tables count.
+    // How often this player has been met, counted the way the Players table counts.
     let tracked = row.tracked.and_then(|account| context.met.get(&account));
-    let met = tracked.map_or(0, |tracked| tracked.visible_arena_ids(context.count_division_mates).count());
+    let total = tracked.map_or(0, |tracked| tracked.visible_arena_ids(context.count_division_mates).count());
+    let in_range = tracked
+        .map_or(0, |tracked| history::encounters_in_range(tracked, context.period_since, context.count_division_mates));
     let met_hover = match tracked {
-        Some(tracked) if met > 0 => {
+        Some(tracked) if total > 0 => {
             let last = tracked
                 .last_visible_timestamp(context.count_division_mates)
                 .map(|at| history::last_seen_text(Some(at), Timestamp::now()))
                 .unwrap_or_else(|| t!("ui-player_tracker-never_encountered").into_owned());
-            t!("ui-player_tracker-encounters_hover", total = tracked.arena_ids.len(), range = met, last = last)
-                .into_owned()
+            t!("ui-player_tracker-encounters_hover", total = total, range = in_range, last = last).into_owned()
         }
         _ => t!("ui-player_tracker-never_encountered").into_owned(),
     };
@@ -715,9 +744,9 @@ fn RosterRow(
                         class = "wt-tracker-small",
                         class = TABULAR_CLASS,
                         attr:data-testid = format!("tracker-roster-{side}-{index}-met"),
-                        attr:data-severity = severity(met),
+                        attr:data-severity = severity(in_range),
                         a11y:label = met_hover.get_value()
-                    ) {{if met == 0 { String::new() } else { separate_number(met as i64, None) }}}
+                    ) {{if total == 0 { String::new() } else { separate_number(total as i64, Some(locale)) }}}
                 }
                 TooltipContent {{met_hover.get_value()}}
             }
@@ -790,8 +819,8 @@ struct LoginChip {
 
 /// The possible-stream-sniper chip. One candidate copies on click; several open a picker,
 /// because copying an arbitrary one of them would be a guess. A player this battle's chat did not
-/// name, but earlier battles' chat did, carries the logo with a clock, which copies the same way;
-/// its logins follow `names`, as the Players list's do.
+/// name, but earlier battles' chat did, carries the logo with a clock, which copies the same way.
+/// Both chips' logins follow `names`, as the Players list's do.
 fn twitch_chip(
     side: &'static str,
     index: usize,
@@ -801,12 +830,21 @@ fn twitch_chip(
     shell: Shell,
 ) -> AnyView {
     let chip = match (candidates, history) {
-        (Some(candidates), _) => LoginChip {
-            logins: candidates.iter().map(|candidate| candidate.login.clone()).collect(),
-            glyph: Glyph::Twitch,
-            kind: "twitch",
-            hover: sniper_hover_text(&candidates),
-        },
+        (Some(candidates), _) => {
+            let shown: Vec<SniperCandidate> = candidates
+                .into_iter()
+                .map(|candidate| SniperCandidate {
+                    login: names.player_name(&candidate.login).into_owned(),
+                    minutes: candidate.minutes,
+                })
+                .collect();
+            LoginChip {
+                logins: shown.iter().map(|candidate| candidate.login.clone()).collect(),
+                glyph: Glyph::Twitch,
+                kind: "twitch",
+                hover: sniper_hover_text(&shown),
+            }
+        }
         (None, Some(history)) => {
             let shown = twitch::shown_history(&history, names);
             LoginChip {
@@ -880,15 +918,45 @@ fn twitch_chip(
     })
 }
 
-/// A roster row's menu: where to read more about this player. Both links need an account id and
-/// a region, which only the identity scan supplies; a row it never named has no menu.
+/// A roster row's menu: external profile links when the scan named an account and region, and
+/// match search whenever an account is known from the scan or the tracker.
 fn row_menu(side: &'static str, index: usize, row: &LiveRosterRow, label: &str, shell: Shell) -> AnyView {
-    let Some((account, region)) = row.account_id.zip(row.region) else {
+    let profile = row.account_id.zip(row.region);
+    let find_account = row.account_id.or(row.tracked);
+    if profile.is_none() && find_account.is_none() {
         // The column holds its width, so a row with no menu does not pull the others out of line.
         return AnyView::new(view! { box(class = "wt-tracker-roster-col--chip") });
+    }
+    let links = profile.map(|(account, region)| {
+        (
+            StoredValue::new(wows_numbers_player_url(region, account, &row.name)),
+            StoredValue::new(shipbuilds_player_url(region, account, &row.name)),
+        )
+    });
+    let profile_links = move || {
+        links.map(|(numbers, builds)| {
+            AnyView::new(view! {
+                MenuItem(on_select = UnsyncCallback::new(move |()| desktop::open_url(&numbers.get_value()))) {
+                    AppIcon(glyph = Glyph::SquareArrowOutUpRight)
+                    text {{t!("ui-player_tracker-open_wows_numbers").into_owned()}}
+                }
+                MenuItem(on_select = UnsyncCallback::new(move |()| desktop::open_url(&builds.get_value()))) {
+                    AppIcon(glyph = Glyph::SquareArrowOutUpRight)
+                    text {{t!("ui-player_tracker-open_shipbuilds").into_owned()}}
+                }
+            })
+        })
     };
-    let numbers = StoredValue::new(wows_numbers_player_url(region, account, &row.name));
-    let builds = StoredValue::new(shipbuilds_player_url(region, account, &row.name));
+    let find_matches = move || {
+        find_account.map(|account| {
+            AnyView::new(view! {
+                MenuItem(on_select = UnsyncCallback::new(move |()| TrackerModel::find_player_matches(shell, account))) {
+                    AppIcon(glyph = Glyph::Search)
+                    text {{t!("ui-player_tracker-find_matches").into_owned()}}
+                }
+            })
+        })
+    };
     let name = StoredValue::new(label.to_owned());
 
     AnyView::new(view! {
@@ -903,18 +971,8 @@ fn row_menu(side: &'static str, index: usize, row: &LiveRosterRow, label: &str, 
                     Icon(icon = ELLIPSIS, size = IconSize::Sm)
                 }
                 DropdownMenuContent {
-                    MenuItem(on_select = UnsyncCallback::new(move |()| desktop::open_url(&numbers.get_value()))) {
-                        AppIcon(glyph = Glyph::SquareArrowOutUpRight)
-                        text {{t!("ui-player_tracker-open_wows_numbers").into_owned()}}
-                    }
-                    MenuItem(on_select = UnsyncCallback::new(move |()| desktop::open_url(&builds.get_value()))) {
-                        AppIcon(glyph = Glyph::SquareArrowOutUpRight)
-                        text {{t!("ui-player_tracker-open_shipbuilds").into_owned()}}
-                    }
-                    MenuItem(on_select = UnsyncCallback::new(move |()| TrackerModel::find_player_matches(shell, account))) {
-                        AppIcon(glyph = Glyph::Search)
-                        text {{t!("ui-player_tracker-find_matches").into_owned()}}
-                    }
+                    {profile_links()}
+                    {find_matches()}
                 }
             }
         }
@@ -963,6 +1021,7 @@ fn ship_cell(side: &'static str, index: usize, row: &LiveRosterRow, detailed: bo
 
 /// The four stat columns, each with one line per scope in the context's modes: the selected scope
 /// alone in Compact, Overall over Ship in Detailed.
+#[allow(clippy::too_many_arguments)]
 fn stat_columns(
     side: &'static str,
     index: usize,
@@ -971,12 +1030,23 @@ fn stat_columns(
     pending: bool,
     context: &RosterContext,
     both_scopes: Option<String>,
+    locale: &str,
 ) -> Vec<AnyView> {
     let mut columns: [Vec<AnyView>; 4] = Default::default();
     for mode in context.modes() {
         let id = format!("tracker-roster-{side}-{index}-status-{}", mode as usize);
         let stats = row_stats(player, mode, context.rating_scope);
-        let lines = scope_lines(id, stats, status, pending, mode, context.rating_scope, both_scopes.clone());
+        let lines = scope_lines(
+            id,
+            stats,
+            player.is_some(),
+            status,
+            pending,
+            mode,
+            context.rating_scope,
+            both_scopes.clone(),
+            locale,
+        );
         for (column, line) in columns.iter_mut().zip(lines) {
             column.push(AnyView::new(view! { row(class = "wt-tracker-roster-line") { {line} } }));
         }
@@ -991,14 +1061,17 @@ fn stat_columns(
 }
 
 /// One scope's line in each of the four stat columns.
+#[allow(clippy::too_many_arguments)]
 fn scope_lines(
     id: String,
     stats: RowStats,
+    has_entry: bool,
     status: PlayerStatsStatus,
     pending: bool,
     mode: WinRateMode,
     rating_scope: RatingScope,
     both_scopes: Option<String>,
+    locale: &str,
 ) -> [AnyView; 4] {
     // A hidden profile, a service with nothing, and a service out of reach are three answers.
     if !matches!(status, PlayerStatsStatus::Ok) {
@@ -1033,9 +1106,20 @@ fn scope_lines(
                 HoverText(text = win_rate.clone(), hover = both_scopes.clone().unwrap_or_default(), class = "wt-tracker-small")
             }
         }),
-        None => AnyView::new(view! {
-            HoverText(text = win_rate, hover = both_scopes.unwrap_or_default(), class = "wt-tracker-small")
-        }),
+        None => {
+            // An answered `Ok` row with no rate for this scope has no recorded battles in it.
+            let hover = if !pending && has_entry {
+                match mode {
+                    WinRateMode::Ship => t!("ui-player_tracker-stats_unplayed_ship").into_owned(),
+                    WinRateMode::Overall => t!("ui-player_tracker-stats_no_data").into_owned(),
+                }
+            } else {
+                both_scopes.unwrap_or_default()
+            };
+            AnyView::new(view! {
+                HoverText(text = win_rate, hover = hover, class = "wt-tracker-small")
+            })
+        }
     };
 
     let rating = match stats.pr {
@@ -1072,8 +1156,8 @@ fn scope_lines(
     [
         rate_cell,
         rating,
-        stat_line(stats.avg_damage.map(|damage| separate_number(damage, None)), pending),
-        stat_line(stats.battles.map(|battles| separate_number(battles, None)), pending),
+        stat_line(stats.avg_damage.map(|damage| separate_number(damage, Some(locale))), pending),
+        stat_line(stats.battles.map(|battles| separate_number(battles, Some(locale))), pending),
     ]
 }
 

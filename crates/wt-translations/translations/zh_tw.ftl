@@ -212,6 +212,7 @@ chart-rolling_average_suffix = (移動平均)
 ## confirm
 confirm-open_in_game = 這將啟動 World of Warships。是否繼續？
 confirm-clear_all_session_stats = 這將清除所有工作階段統計。是否繼續？
+confirm-clear_player_tracker = 這將刪除所有已追蹤的玩家，包括全部相遇紀錄、曾用名、暱稱和備註。此操作無法復原。
 confirm-set_as_session_stats = 這將取代您目前的工作階段統計。是否繼續？
 
 # -- 錯誤訊息 --
@@ -324,6 +325,7 @@ ui-settings-twitch-paste_token_tooltip = 從剪貼簿讀取憑據
 ui-settings-twitch-paste_token_valid = 貼上權杖（權杖有效）
 ui-settings-twitch-paste_token_unvalidated = 正在檢查權杖
 ui-settings-twitch-paste_token_invalid = 貼上權杖（權杖無效 / 已過期）
+ui-settings-twitch-paste_token_unavailable = 貼上權杖（無法檢查）
 ui-settings-twitch-monitored_channel = 監控的頻道（預設為自己）
 ui-settings-twitch-signed_in_as = 已登入為 { $who }
 
@@ -1100,6 +1102,8 @@ ui-stats-table-min = 最小
 ui-stats-table-max = 最大
 ui-stats-table-total = 總計
 ui-stats-table-average = 平均
+ui-stats-chart_line = 折線圖
+ui-stats-chart_bar = 長條圖
 
 # -- 玩家追蹤 --
 
@@ -1118,6 +1122,7 @@ ui-player_tracker-live_no_directory = 請設定 World of Warships 目錄以監�
 ui-player_tracker-live_checking = 正在檢查是否有進行中的戰鬥...
 ui-player_tracker-live_none = 沒有進行中的戰鬥
 ui-player_tracker-live_loading_build = 正在載入此組建的艦船資料，載入完成後將補全名稱和艦種。
+ui-player_tracker-live_build_load_failed = 無法載入本場戰鬥的遊戲資料：{ $reason }
 ui-player_tracker-session_matches = 本次工作階段的對戰
 ui-player_tracker-session_match_none = 選擇工作階段對戰
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1165,10 +1170,13 @@ ui-player_tracker-ship_stats = 艦船統計
 ui-player_tracker-stats_mode_random = 隨機戰統計
 ui-player_tracker-stats_mode_random_hover = 勝率、戰鬥場數、傷害和艦船數據來自玩家的隨機戰，而非此類型的戰鬥。
 ui-player_tracker-stats_resolving = 正在讀取比賽名單...
+ui-player_tracker-roster_unavailable = 無法從回放中讀取比賽名單
 ui-player_tracker-stats_fetching = 正在取得玩家統計...
 ui-player_tracker-stats_unavailable = 統計不可用：{ $reason }
+ui-player_tracker-stats_rate_limited = 已達速率限制，{ $minutes } 分鐘後重試
 ui-player_tracker-stats_hidden = 此玩家的個人檔案已隱藏
 ui-player_tracker-stats_no_data = 此玩家沒有統計資料
+ui-player_tracker-stats_unplayed_ship = 沒有此艦船的戰鬥記錄
 ui-player_tracker-pr_overall_hover = 所有艦船的帳號 PR
 ui-player_tracker-pr_ship_hover = 此艦船的 PR
 ui-player_tracker-win_rate_hover_line = { $label }：{ $rate }，共 { $battles } 場戰鬥

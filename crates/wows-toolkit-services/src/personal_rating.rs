@@ -17,9 +17,9 @@ use crate::http::UserAgent;
 /// When the last refresh failed, or `None` when it has not failed since the
 /// process started or since the last refresh that succeeded.
 ///
-/// Held across a refresh. A caller arriving meanwhile reads the cache as it
-/// stands rather than waiting: while the endpoint stalls, waiting would hold
-/// the caller's thread for the client's timeouts.
+/// Held across a refresh. A caller arriving meanwhile reads any usable cached
+/// table at once rather than waiting on a stalled endpoint; without a cache it
+/// waits for the refresh in flight to finish.
 static LAST_FAILURE: Mutex<Option<Instant>> = Mutex::const_new(None);
 
 #[derive(Debug, thiserror::Error)]
@@ -68,8 +68,10 @@ async fn fetch_and_cache(agent: UserAgent, proxy_url: &str) -> Result<(), Refres
 /// a third party, and a stalled answer holds a test for the client's whole
 /// read timeout.
 pub async fn load_refreshed(agent: UserAgent, proxy_url: &str) -> Option<PersonalRatingData> {
-    if cfg!(not(feature = "test-support")) {
-        refresh_if_stale(agent, proxy_url).await;
+    if cfg!(not(feature = "test-support"))
+        && let Some(cached) = refresh_if_stale(agent, proxy_url).await
+    {
+        return Some(cached);
     }
 
     match personal_rating::load_cached() {
@@ -82,22 +84,50 @@ pub async fn load_refreshed(agent: UserAgent, proxy_url: &str) -> Option<Persona
 }
 
 /// Refreshes the cache when it is missing or stale, unless a refresh is under
-/// way or one failed within the last `RETRY_AFTER`.
+/// way with a usable cache on disk or one failed within the last `RETRY_AFTER`.
 ///
 /// While wows-numbers stalls, each attempt waits out the client's timeouts,
 /// and every indexed replay asks for the table.
-async fn refresh_if_stale(agent: UserAgent, proxy_url: &str) {
+async fn refresh_if_stale(agent: UserAgent, proxy_url: &str) -> Option<PersonalRatingData> {
+    refresh_with(&LAST_FAILURE, personal_rating::load_cached, personal_rating::needs_update, || {
+        fetch_and_cache(agent, proxy_url)
+    })
+    .await
+}
+
+async fn refresh_with<L, N, F, Fut>(
+    gate: &Mutex<Option<Instant>>,
+    load_cached: L,
+    needs_update: N,
+    fetch: F,
+) -> Option<PersonalRatingData>
+where
+    L: Fn() -> Result<PersonalRatingData, personal_rating::ExpectedValuesError>,
+    N: Fn() -> bool,
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<(), RefreshError>>,
+{
     const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
 
-    let Ok(mut last_failure) = LAST_FAILURE.try_lock() else { return };
-    if !personal_rating::needs_update() {
-        return;
+    let mut last_failure = match gate.try_lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            // Return an existing cache immediately so a stalled download does not block callers;
+            // without a cache, wait for the in-flight refresh to populate it.
+            if let Ok(cached) = load_cached() {
+                return Some(cached);
+            }
+            gate.lock().await
+        }
+    };
+    if !needs_update() {
+        return None;
     }
     if last_failure.is_some_and(|failed| failed.elapsed() < RETRY_AFTER) {
-        return;
+        return None;
     }
 
-    match fetch_and_cache(agent, proxy_url).await {
+    match fetch().await {
         Ok(()) => {
             *last_failure = None;
             tracing::info!("personal rating: refreshed the expected values");
@@ -107,14 +137,87 @@ async fn refresh_if_stale(agent: UserAgent, proxy_url: &str) {
             tracing::warn!("personal rating: could not refresh the expected values: {err}");
         }
     }
+
+    None
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+
+    use tokio::sync::Mutex;
     use wows_toolkit_viewmodel::personal_rating;
+    use wows_toolkit_viewmodel::personal_rating::ExpectedValuesError;
+    use wows_toolkit_viewmodel::personal_rating::PersonalRatingData;
 
     use super::fetch;
+    use super::refresh_with;
     use crate::http::UserAgent;
+
+    fn sample_table() -> PersonalRatingData {
+        let mut data = PersonalRatingData::new();
+        data.load_from_bytes(
+            br#"{"time":1,"data":{"1":{"average_damage_dealt":1.0,"average_frags":1.0,"win_rate":50.0}}}"#,
+        )
+        .expect("sample expected values parse");
+        data
+    }
+
+    #[tokio::test]
+    async fn a_caller_with_a_cache_does_not_wait_for_a_refresh_in_flight() {
+        let gate = Mutex::new(None);
+        let _in_flight = gate.lock().await;
+        let fetched = AtomicBool::new(false);
+
+        let cached = refresh_with(
+            &gate,
+            || Ok(sample_table()),
+            || true,
+            || async {
+                fetched.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+
+        assert!(cached.is_some(), "the cached table is returned without waiting");
+        assert!(!fetched.load(Ordering::SeqCst), "no second refresh starts");
+    }
+
+    #[tokio::test]
+    async fn a_caller_without_a_cache_waits_for_a_refresh_in_flight() {
+        let gate = Arc::new(Mutex::new(None));
+        let ready = Arc::new(AtomicBool::new(false));
+        let fetched = Arc::new(AtomicBool::new(false));
+
+        let guard = Arc::clone(&gate).lock_owned().await;
+        let ready_writer = Arc::clone(&ready);
+        let releaser = tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            ready_writer.store(true, Ordering::SeqCst);
+            drop(guard);
+        });
+
+        let ready_check = Arc::clone(&ready);
+        let fetched_flag = Arc::clone(&fetched);
+        let early = refresh_with(
+            &gate,
+            || Err(ExpectedValuesError::NotCached),
+            move || !ready_check.load(Ordering::SeqCst),
+            move || async move {
+                fetched_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+
+        releaser.await.expect("the in-flight refresh finishes");
+        assert!(early.is_none());
+        assert!(ready.load(Ordering::SeqCst), "the caller waited until the in-flight refresh finished");
+        assert!(!fetched.load(Ordering::SeqCst), "once refreshed, the waiter does not fetch again");
+    }
 
     /// Hits the live wows-numbers endpoint. Ignored because it needs the
     /// network; it writes nothing, so it cannot disturb the real cache. Run

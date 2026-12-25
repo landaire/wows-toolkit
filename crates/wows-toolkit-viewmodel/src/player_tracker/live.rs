@@ -96,14 +96,6 @@ impl PlayerTint {
             Self::Enemy
         }
     }
-
-    /// Applies the abuser override on top of this (row) tint: abuser beats
-    /// everything else, including DivisionMate. This is the role the player's
-    /// name renders with; the row's other colours (stats, icon) use the tint
-    /// as-is, without this override.
-    pub fn with_abuser_override(self, is_abuser: bool) -> Self {
-        if is_abuser { Self::Abuser } else { self }
-    }
 }
 
 /// One rendered roster entry: the live player joined to game data and to

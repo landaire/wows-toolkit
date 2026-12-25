@@ -212,6 +212,7 @@ chart-rolling_average_suffix = (ค่าเฉลี่ยเคลื่อน
 ## confirm
 confirm-open_in_game = การดำเนินการนี้จะเปิด World of Warships ดำเนินการต่อหรือไม่?
 confirm-clear_all_session_stats = การดำเนินการนี้จะล้างสถิติเซสชันทั้งหมด ดำเนินการต่อหรือไม่?
+confirm-clear_player_tracker = การดำเนินการนี้จะลบผู้เล่นที่ติดตามทั้งหมด รวมถึงประวัติการพบ ชื่อเดิม ชื่อเล่น และบันทึกทั้งหมด ไม่สามารถย้อนกลับได้
 confirm-set_as_session_stats = การดำเนินการนี้จะแทนที่สถิติเซสชันปัจจุบันของคุณ ดำเนินการต่อหรือไม่?
 
 # -- ข้อความผิดพลาด --
@@ -324,6 +325,7 @@ ui-settings-twitch-paste_token_tooltip = อ่านข้อมูลรับ
 ui-settings-twitch-paste_token_valid = วางโทเค็น (โทเค็นถูกต้อง)
 ui-settings-twitch-paste_token_unvalidated = กำลังตรวจสอบโทเค็น
 ui-settings-twitch-paste_token_invalid = วางโทเค็น (โทเค็นไม่ถูกต้อง / หมดอายุ)
+ui-settings-twitch-paste_token_unavailable = วางโทเค็น (ตรวจสอบไม่ได้)
 ui-settings-twitch-monitored_channel = ช่องที่ติดตาม (ค่าเริ่มต้นเป็นตัวเอง)
 ui-settings-twitch-signed_in_as = ลงชื่อเข้าใช้เป็น { $who }
 
@@ -1082,6 +1084,8 @@ ui-stats-table-min = ต่ำสุด
 ui-stats-table-max = สูงสุด
 ui-stats-table-total = รวม
 ui-stats-table-average = เฉลี่ย
+ui-stats-chart_line = เส้น
+ui-stats-chart_bar = แท่ง
 
 # -- ติดตามผู้เล่น --
 
@@ -1100,6 +1104,7 @@ ui-player_tracker-live_no_directory = ตั้งค่าไดเรกทอ
 ui-player_tracker-live_checking = กำลังตรวจสอบการรบที่กำลังดำเนินอยู่...
 ui-player_tracker-live_none = ไม่มีการรบที่กำลังดำเนินอยู่
 ui-player_tracker-live_loading_build = กำลังโหลดข้อมูลเรือของบิลด์นี้ ชื่อและประเภทจะแสดงเมื่อโหลดเสร็จ
+ui-player_tracker-live_build_load_failed = โหลดข้อมูลเกมของการรบนี้ไม่สำเร็จ: { $reason }
 ui-player_tracker-session_matches = แมตช์ในเซสชัน
 ui-player_tracker-session_match_none = เลือกแมตช์ในเซสชัน
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1147,10 +1152,13 @@ ui-player_tracker-ship_stats = สถิติเรือ
 ui-player_tracker-stats_mode_random = สถิติการรบแบบสุ่ม
 ui-player_tracker-stats_mode_random_hover = อัตราชนะ จำนวนการรบ ความเสียหาย และตัวเลขของเรือมาจากการรบแบบสุ่มของผู้เล่น ไม่ใช่จากการรบประเภทนี้
 ui-player_tracker-stats_resolving = กำลังอ่านรายชื่อผู้เล่นในแมตช์...
+ui-player_tracker-roster_unavailable = ไม่สามารถอ่านรายชื่อผู้เล่นในแมตช์จากรีเพลย์ได้
 ui-player_tracker-stats_fetching = กำลังดึงสถิติผู้เล่น...
 ui-player_tracker-stats_unavailable = สถิติไม่พร้อมใช้งาน: { $reason }
+ui-player_tracker-stats_rate_limited = ถูกจำกัดอัตราคำขอ ลองใหม่ใน { $minutes } นาที
 ui-player_tracker-stats_hidden = โปรไฟล์ของผู้เล่นคนนี้เป็นส่วนตัว
 ui-player_tracker-stats_no_data = ไม่มีสถิติสำหรับผู้เล่นคนนี้
+ui-player_tracker-stats_unplayed_ship = ไม่มีบันทึกการรบด้วยเรือลำนี้
 ui-player_tracker-pr_overall_hover = PR ของบัญชีจากเรือทุกลำ
 ui-player_tracker-pr_ship_hover = PR ของเรือลำนี้
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } จาก { $battles } การรบ

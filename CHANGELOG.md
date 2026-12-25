@@ -225,6 +225,12 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Save the armor viewer defaults from the pane whose settings changed
 - *(toolkit)* Open `.cfg`, `.log`, `.csv`, `.md` and `.jpeg` files and names in capitals in the Unpacker, and say why a file cannot be shown
 - *(toolkit)* Queue a large Unpacker listing without holding the window
+- *(toolkit)* Say that Clear in the Player Tracker deletes every tracked player with their encounters, nicknames and notes, rather than the session stats
+- *(toolkit)* Find a tracked player by a former name
+- *(toolkit)* Color Current Match's Seen count by the encounters in the chosen time period
+- *(toolkit)* Hide the Twitch login of a player seen in chat in Current Match while player names are anonymized
+- *(toolkit)* Stop watching Twitch chat and say so when the token expires, and try a channel lookup that failed again rather than watching your own channel
+- *(toolkit)* Draw the Personal Rating and Win Rate line charts saved by the egui app rather than leaving them empty
 
 ### Performance
 

@@ -21,8 +21,6 @@ use crate::http::UserAgent;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StatsError {
-    #[error("the roster could not be read from the live replay")]
-    NoRoster,
     #[error(transparent)]
     Refused(#[from] MatchStatsError),
     #[error(transparent)]
@@ -189,12 +187,7 @@ pub fn refusal_text(error: &StatsError) -> String {
     match error {
         StatsError::Refused(MatchStatsError::RateLimited { retry_after })
         | StatsError::Refused(MatchStatsError::RecentlyFailed { retry_after }) => {
-            let minutes = retry_after.as_secs().div_ceil(60).max(1);
-            if minutes == 1 {
-                "rate limited, try again in 1 minute".to_string()
-            } else {
-                format!("rate limited, try again in {minutes} minutes")
-            }
+            match_stats::rate_limit_message(*retry_after)
         }
         other => other.to_string(),
     }

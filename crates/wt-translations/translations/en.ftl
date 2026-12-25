@@ -227,6 +227,7 @@ chart-rolling_average_suffix = (Rolling Average)
 ## confirm
 confirm-open_in_game = This will launch World of Warships. Continue?
 confirm-clear_all_session_stats = This will clear all session stats. Continue?
+confirm-clear_player_tracker = This will delete every tracked player, including all recorded encounters, aliases, nicknames, and notes. This cannot be undone.
 confirm-set_as_session_stats = This will replace your current session stats. Continue?
 
 # -- Error messages --
@@ -522,6 +523,7 @@ ui-settings-twitch-paste_token_tooltip = Reads the credential from the clipboard
 ui-settings-twitch-paste_token_valid = Paste Token (Token Valid)
 ui-settings-twitch-paste_token_unvalidated = Checking token
 ui-settings-twitch-paste_token_invalid = Paste Token (Token Invalid / Expired)
+ui-settings-twitch-paste_token_unavailable = Paste Token (Unable to Check)
 ui-settings-twitch-monitored_channel = Monitored Channel (Default to Self)
 ui-settings-twitch-signed_in_as = Signed in as { $who }
 
@@ -1440,6 +1442,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Max
 ui-stats-table-total = Total
 ui-stats-table-average = Average
+ui-stats-chart_line = Line
+ui-stats-chart_bar = Bar
 
 # -- Player Tracker --
 
@@ -1458,6 +1462,7 @@ ui-player_tracker-live_no_directory = Set the World of Warships directory to wat
 ui-player_tracker-live_checking = Checking for a battle in progress...
 ui-player_tracker-live_none = No battle in progress
 ui-player_tracker-live_loading_build = Loading this build's ship data; names and classes fill in when it lands.
+ui-player_tracker-live_build_load_failed = This battle's game data did not load: { $reason }
 ui-player_tracker-session_matches = Session matches
 ui-player_tracker-session_match_none = Choose a session match
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1517,10 +1522,13 @@ ui-player_tracker-ship_stats = Ship Stats
 ui-player_tracker-stats_mode_random = Random battle statistics
 ui-player_tracker-stats_mode_random_hover = Win rates, battles, damage and ship figures are from the players' Random battles, not from battles of this type.
 ui-player_tracker-stats_resolving = Reading the match roster...
+ui-player_tracker-roster_unavailable = Could not read the match roster from the replay
 ui-player_tracker-stats_fetching = Fetching player stats...
 ui-player_tracker-stats_unavailable = Stats unavailable: { $reason }
+ui-player_tracker-stats_rate_limited = Rate limited, retry in { $minutes } min
 ui-player_tracker-stats_hidden = This player's profile is private
 ui-player_tracker-stats_no_data = No stats for this player
+ui-player_tracker-stats_unplayed_ship = No battles recorded in this ship
 ui-player_tracker-pr_overall_hover = Account PR across every ship
 ui-player_tracker-pr_ship_hover = PR in this ship
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } over { $count ->

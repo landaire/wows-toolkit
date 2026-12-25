@@ -227,6 +227,7 @@ chart-rolling_average_suffix = (Gleitender Durchschnitt)
 ## confirm
 confirm-open_in_game = Dies wird World of Warships starten. Fortfahren?
 confirm-clear_all_session_stats = Dies wird alle Sitzungsstatistiken löschen. Fortfahren?
+confirm-clear_player_tracker = Dies löscht alle erfassten Spieler, einschließlich aller aufgezeichneten Begegnungen, früheren Namen, Spitznamen und Notizen. Dies kann nicht rückgängig gemacht werden.
 confirm-set_as_session_stats = Dies wird Ihre aktuellen Sitzungsstatistiken ersetzen. Fortfahren?
 
 # -- Fehlermeldungen --
@@ -348,6 +349,7 @@ ui-settings-twitch-paste_token_tooltip = Liest die Anmeldedaten aus der Zwischen
 ui-settings-twitch-paste_token_valid = Token einfügen (Token gültig)
 ui-settings-twitch-paste_token_unvalidated = Token wird geprüft
 ui-settings-twitch-paste_token_invalid = Token einfügen (Token ungültig / abgelaufen)
+ui-settings-twitch-paste_token_unavailable = Token einfügen (Prüfung nicht möglich)
 ui-settings-twitch-monitored_channel = Überwachter Kanal (Standard: eigener Kanal)
 ui-settings-twitch-signed_in_as = Angemeldet als { $who }
 
@@ -1217,6 +1219,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Max
 ui-stats-table-total = Gesamt
 ui-stats-table-average = Durchschnitt
+ui-stats-chart_line = Linie
+ui-stats-chart_bar = Balken
 
 # -- Spieler-Tracker --
 
@@ -1235,6 +1239,7 @@ ui-player_tracker-live_no_directory = Legen Sie das World of Warships Verzeichni
 ui-player_tracker-live_checking = Suche nach laufendem Gefecht...
 ui-player_tracker-live_none = Kein Gefecht im Gange
 ui-player_tracker-live_loading_build = Schiffsdaten dieses Builds werden geladen. Namen und Klassen erscheinen, sobald sie verfügbar sind.
+ui-player_tracker-live_build_load_failed = Die Spieldaten dieses Gefechts konnten nicht geladen werden: { $reason }
 ui-player_tracker-session_matches = Gefechte der Sitzung
 ui-player_tracker-session_match_none = Gefecht der Sitzung wählen
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1294,10 +1299,13 @@ ui-player_tracker-ship_stats = Schiffsstatistiken
 ui-player_tracker-stats_mode_random = Statistiken aus Zufallsgefechten
 ui-player_tracker-stats_mode_random_hover = Siegraten, Gefechte, Schaden und Schiffswerte stammen aus den Zufallsgefechten der Spieler, nicht aus Gefechten dieser Art.
 ui-player_tracker-stats_resolving = Gefechtsaufstellung wird gelesen...
+ui-player_tracker-roster_unavailable = Gefechtsaufstellung konnte nicht aus dem Replay gelesen werden
 ui-player_tracker-stats_fetching = Spielerstatistiken werden abgerufen...
 ui-player_tracker-stats_unavailable = Statistiken nicht verfügbar: { $reason }
+ui-player_tracker-stats_rate_limited = Ratenbegrenzung, erneuter Versuch in { $minutes } Min.
 ui-player_tracker-stats_hidden = Das Profil dieses Spielers ist privat
 ui-player_tracker-stats_no_data = Keine Statistiken für diesen Spieler
+ui-player_tracker-stats_unplayed_ship = Keine Gefechte mit diesem Schiff aufgezeichnet
 ui-player_tracker-pr_overall_hover = Account-PR über alle Schiffe
 ui-player_tracker-pr_ship_hover = PR mit diesem Schiff
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } über { $count ->

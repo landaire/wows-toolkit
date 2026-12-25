@@ -615,7 +615,7 @@ fn confirm_clear(shell: Shell, model: TrackerModel) {
                 AlertDialogContent(attr:data-testid = "tracker-clear-dialog") {
                     AlertDialogHeader {
                         AlertDialogTitle {{t!("ui-player_tracker-clear_stats").into_owned()}}
-                        AlertDialogDescription {{t!("confirm-clear_all_session_stats").into_owned()}}
+                        AlertDialogDescription {{t!("confirm-clear_player_tracker").into_owned()}}
                     }
                     AlertDialogFooter {
                         AlertDialogCancel {{t!("ui-buttons-cancel").into_owned()}}

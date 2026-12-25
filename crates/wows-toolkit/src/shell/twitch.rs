@@ -43,6 +43,10 @@ pub enum TwitchStatus {
     },
     /// Expired, revoked, or never valid.
     Refused,
+    /// The HTTP client could not be built, so the credential cannot be checked.
+    Unavailable {
+        reason: String,
+    },
 }
 
 /// What the last paste of a credential made of the clipboard.
@@ -142,6 +146,7 @@ impl Shell {
                 Ok(client) => client,
                 Err(err) => {
                     tracing::warn!("twitch: no client to poll with: {err}");
+                    let _ = twitch.status.try_set(TwitchStatus::Unavailable { reason: err.to_string() });
                     return;
                 }
             };
@@ -168,8 +173,10 @@ impl Shell {
                     return;
                 }
             };
-            twitch.status.set(TwitchStatus::Accepted { who });
-            self.toasts().withdraw(&ToastKey::new(STUCK_TWITCH_TOKEN));
+            let _ = twitch.status.try_set(TwitchStatus::Accepted { who });
+            if let Some(toasts) = self.try_toasts() {
+                toasts.withdraw(&ToastKey::new(STUCK_TWITCH_TOKEN));
+            }
 
             loop {
                 let polling = Arc::clone(&session);
@@ -179,6 +186,11 @@ impl Shell {
                         .await;
                 match polled {
                     Ok(Ok(seen)) => tracing::debug!("twitch: recorded {seen} chat observation(s)"),
+                    Ok(Err(err @ PollError::Credential(_))) => {
+                        tracing::warn!("twitch: the stored credential is no longer usable: {err}");
+                        self.twitch_refused();
+                        return;
+                    }
                     // A poll that fails says nothing about the next one: the channel may simply
                     // have gone offline.
                     Ok(Err(err)) => tracing::warn!("twitch: a chat poll failed: {err}"),
@@ -254,7 +266,7 @@ impl Shell {
     /// Twitch would not take the stored credential. Said out loud rather than only logged: the
     /// credential goes stale on its own schedule, and nothing else on screen would show it.
     pub(crate) fn twitch_refused(self) {
-        self.twitch.status.set(TwitchStatus::Refused);
+        let _ = self.twitch.status.try_set(TwitchStatus::Refused);
         let Some(toasts) = self.try_toasts() else { return };
         let open = self.settings_drawer;
         toasts.show(

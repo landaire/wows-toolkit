@@ -192,6 +192,7 @@ chart-rolling_average_suffix = (Hareketli Ortalama)
 ## confirm
 confirm-open_in_game = Bu işlem World of Warships'i başlatacak. Devam edilsin mi?
 confirm-clear_all_session_stats = Bu işlem tüm oturum istatistiklerini temizleyecek. Devam edilsin mi?
+confirm-clear_player_tracker = Bu işlem, kaydedilen tüm karşılaşmalar, eski adlar, takma adlar ve notlar dahil olmak üzere izlenen tüm oyuncuları silecek. Bu işlem geri alınamaz.
 confirm-set_as_session_stats = Bu işlem mevcut oturum istatistiklerinizi değiştirecek. Devam edilsin mi?
 
 ## error
@@ -300,6 +301,7 @@ ui-settings-twitch-paste_token_tooltip = Kimlik bilgisini panodan okur
 ui-settings-twitch-paste_token_valid = Jeton Yapıştır (Jeton Geçerli)
 ui-settings-twitch-paste_token_unvalidated = Jeton kontrol ediliyor
 ui-settings-twitch-paste_token_invalid = Jeton Yapıştır (Jeton Geçersiz / Süresi Dolmuş)
+ui-settings-twitch-paste_token_unavailable = Jeton Yapıştır (Kontrol Edilemedi)
 ui-settings-twitch-monitored_channel = İzlenen Kanal (Varsayılan Kendi)
 ui-settings-twitch-signed_in_as = { $who } olarak oturum açıldı
 
@@ -1048,6 +1050,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Maks
 ui-stats-table-total = Toplam
 ui-stats-table-average = Ortalama
+ui-stats-chart_line = Çizgi
+ui-stats-chart_bar = Çubuk
 
 ## ui.player_tracker
 ui-player_tracker-clear_stats = İstatistikleri Temizle
@@ -1064,6 +1068,7 @@ ui-player_tracker-live_no_directory = Savaşları izlemek için World of Warship
 ui-player_tracker-live_checking = Devam eden savaş denetleniyor...
 ui-player_tracker-live_none = Devam eden savaş yok
 ui-player_tracker-live_loading_build = Bu sürümün gemi verisi yükleniyor; adlar ve sınıflar yüklendiğinde doldurulacak.
+ui-player_tracker-live_build_load_failed = Bu savaşın oyun verileri yüklenemedi: { $reason }
 ui-player_tracker-session_matches = Oturum maçları
 ui-player_tracker-session_match_none = Bir oturum maçı seçin
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1111,10 +1116,13 @@ ui-player_tracker-ship_stats = Gemi İstatistikleri
 ui-player_tracker-stats_mode_random = Rastgele savaş istatistikleri
 ui-player_tracker-stats_mode_random_hover = Kazanma oranları, savaşlar, hasar ve gemi değerleri bu türdeki savaşlardan değil, oyuncuların Rastgele savaşlarından alınır.
 ui-player_tracker-stats_resolving = Maç kadrosu okunuyor...
+ui-player_tracker-roster_unavailable = Maç kadrosu tekrardan okunamadı
 ui-player_tracker-stats_fetching = Oyuncu istatistikleri alınıyor...
 ui-player_tracker-stats_unavailable = İstatistikler kullanılamıyor: { $reason }
+ui-player_tracker-stats_rate_limited = İstek sınırına ulaşıldı, yeniden deneme: { $minutes } dk
 ui-player_tracker-stats_hidden = Bu oyuncunun profili gizli
 ui-player_tracker-stats_no_data = Bu oyuncu için istatistik yok
+ui-player_tracker-stats_unplayed_ship = Bu gemide kayıtlı savaş yok
 ui-player_tracker-pr_overall_hover = Tüm gemilerdeki hesap PR'ı
 ui-player_tracker-pr_ship_hover = Bu gemideki PR
 ui-player_tracker-win_rate_hover_line = { $label }: { $battles } savaşta { $rate }

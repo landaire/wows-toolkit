@@ -252,6 +252,14 @@ impl ChartMode {
             Self::Bar => "Bar",
         }
     }
+
+    /// The catalogue key this mode's name lives under.
+    pub const fn translation_key(self) -> &'static str {
+        match self {
+            Self::Line => "ui-stats-chart_line",
+            Self::Bar => "ui-stats-chart_bar",
+        }
+    }
 }
 
 /// One plotted value with the label its axis shows.
@@ -398,9 +406,6 @@ fn hue_distance(a: f32, b: f32) -> f32 {
 /// The colour of the one line drawn when the ships are combined.
 pub const COMBINED_COLOR: Rgb = Rgb { r: 100, g: 180, b: 255 };
 
-/// The name shown for the combined line.
-pub const COMBINED_LABEL: &str = "Combined";
-
 /// One plotted line: what the legend calls it, the colour it is drawn in, and
 /// its points in play order.
 #[derive(Debug, Clone, PartialEq)]
@@ -449,7 +454,7 @@ pub fn line_chart_series(
         if points.is_empty() {
             return Vec::new();
         }
-        return vec![ChartSeries { name: COMBINED_LABEL.to_string(), color: COMBINED_COLOR, points }];
+        return vec![ChartSeries { name: t!("chart-combined").into_owned(), color: COMBINED_COLOR, points }];
     }
 
     let played = ships_played(&chosen);
@@ -840,7 +845,7 @@ mod tests {
         let series = super::line_chart_series(&refs, ChartableStat::Damage, &selected, None, false, true);
 
         assert_eq!(series.len(), 1);
-        assert_eq!(series[0].name, super::COMBINED_LABEL);
+        assert_eq!(series[0].name, wt_translations::t!("chart-combined").as_ref());
         assert_eq!(series[0].points[0].value, 10_000.0);
         assert_eq!(series[0].points[1].value, 20_000.0, "the average of both games, not the second's own figure");
     }

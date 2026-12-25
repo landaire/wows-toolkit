@@ -217,6 +217,7 @@ chart-rolling_average_suffix = (Ковзне середнє)
 ## confirm
 confirm-open_in_game = Це запустить World of Warships. Продовжити?
 confirm-clear_all_session_stats = Це очистить усю статистику сесії. Продовжити?
+confirm-clear_player_tracker = Це видалить усіх відстежуваних гравців, включно з усіма записаними зустрічами, колишніми іменами, прізвиськами та нотатками. Цю дію не можна скасувати.
 confirm-set_as_session_stats = Це замінить вашу поточну статистику сесії. Продовжити?
 
 ## error
@@ -340,6 +341,7 @@ ui-settings-twitch-paste_token_tooltip = Зчитує облікові дані 
 ui-settings-twitch-paste_token_valid = Вставити токен (токен дійсний)
 ui-settings-twitch-paste_token_unvalidated = Перевірка токена
 ui-settings-twitch-paste_token_invalid = Вставити токен (токен недійсний / закінчився)
+ui-settings-twitch-paste_token_unavailable = Вставити токен (не вдалося перевірити)
 ui-settings-twitch-monitored_channel = Відстежуваний канал (за замовчуванням — свій)
 ui-settings-twitch-signed_in_as = Вхід виконано як { $who }
 
@@ -1285,6 +1287,8 @@ ui-stats-table-min = Мін
 ui-stats-table-max = Макс
 ui-stats-table-total = Усього
 ui-stats-table-average = Середнє
+ui-stats-chart_line = Лінійний
+ui-stats-chart_bar = Стовпчастий
 
 ## ui.player_tracker
 ui-player_tracker-clear_stats = Очистити статистику
@@ -1301,6 +1305,7 @@ ui-player_tracker-live_no_directory = Задайте каталог World of War
 ui-player_tracker-live_checking = Перевірка поточного бою...
 ui-player_tracker-live_none = Немає поточного бою
 ui-player_tracker-live_loading_build = Завантаження даних кораблів цієї версії; назви та класи з'являться після завершення.
+ui-player_tracker-live_build_load_failed = Не вдалося завантажити ігрові дані цього бою: { $reason }
 ui-player_tracker-session_matches = Бої сесії
 ui-player_tracker-session_match_none = Оберіть бій сесії
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1368,10 +1373,13 @@ ui-player_tracker-ship_stats = Статистика корабля
 ui-player_tracker-stats_mode_random = Статистика випадкових боїв
 ui-player_tracker-stats_mode_random_hover = Відсоток перемог, бої, шкода та показники кораблів узято з випадкових боїв гравців, а не з боїв цього типу.
 ui-player_tracker-stats_resolving = Читання складу бою...
+ui-player_tracker-roster_unavailable = Не вдалося прочитати склад бою з реплею
 ui-player_tracker-stats_fetching = Отримання статистики гравців...
 ui-player_tracker-stats_unavailable = Статистика недоступна: { $reason }
+ui-player_tracker-stats_rate_limited = Обмеження частоти запитів, повтор через { $minutes } хв
 ui-player_tracker-stats_hidden = Профіль цього гравця прихований
 ui-player_tracker-stats_no_data = Немає статистики для цього гравця
+ui-player_tracker-stats_unplayed_ship = На цьому кораблі боїв не записано
 ui-player_tracker-pr_overall_hover = PR акаунта по всіх кораблях
 ui-player_tracker-pr_ship_hover = PR на цьому кораблі
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } за { $count ->

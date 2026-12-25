@@ -227,6 +227,7 @@ chart-rolling_average_suffix = (Voortschrijdend gemiddelde)
 ## confirm
 confirm-open_in_game = Dit start World of Warships. Doorgaan?
 confirm-clear_all_session_stats = Dit wist alle sessiestatistieken. Doorgaan?
+confirm-clear_player_tracker = Dit verwijdert alle gevolgde spelers, inclusief alle vastgelegde ontmoetingen, eerdere namen, bijnamen en notities. Dit kan niet ongedaan worden gemaakt.
 confirm-set_as_session_stats = Dit vervangt uw huidige sessiestatistieken. Doorgaan?
 
 # -- Foutmeldingen --
@@ -348,6 +349,7 @@ ui-settings-twitch-paste_token_tooltip = Leest de inloggegevens van het klembord
 ui-settings-twitch-paste_token_valid = Token plakken (token geldig)
 ui-settings-twitch-paste_token_unvalidated = Token controleren
 ui-settings-twitch-paste_token_invalid = Token plakken (token ongeldig / verlopen)
+ui-settings-twitch-paste_token_unavailable = Token plakken (controle niet mogelijk)
 ui-settings-twitch-monitored_channel = Bewaakt kanaal (standaard: uzelf)
 ui-settings-twitch-signed_in_as = Aangemeld als { $who }
 
@@ -1217,6 +1219,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Max
 ui-stats-table-total = Totaal
 ui-stats-table-average = Gemiddelde
+ui-stats-chart_line = Lijn
+ui-stats-chart_bar = Staaf
 
 # -- Spelersvolger --
 
@@ -1235,6 +1239,7 @@ ui-player_tracker-live_no_directory = Stel de World of Warships-map in om gevech
 ui-player_tracker-live_checking = Controleren op een lopend gevecht...
 ui-player_tracker-live_none = Geen gevecht bezig
 ui-player_tracker-live_loading_build = Scheepsgegevens van deze build laden; namen en klassen worden ingevuld zodra ze binnen zijn.
+ui-player_tracker-live_build_load_failed = De spelgegevens van dit gevecht konden niet worden geladen: { $reason }
 ui-player_tracker-session_matches = Sessiewedstrijden
 ui-player_tracker-session_match_none = Kies een sessiewedstrijd
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1291,10 +1296,13 @@ ui-player_tracker-ship_stats = Scheepsstatistieken
 ui-player_tracker-stats_mode_random = Statistieken uit willekeurige gevechten
 ui-player_tracker-stats_mode_random_hover = Winstpercentages, gevechten, schade en scheepscijfers komen uit de willekeurige gevechten van de spelers, niet uit gevechten van dit type.
 ui-player_tracker-stats_resolving = De spelerslijst van de wedstrijd lezen...
+ui-player_tracker-roster_unavailable = Kan de spelerslijst van de wedstrijd niet uit de replay lezen
 ui-player_tracker-stats_fetching = Spelersstatistieken ophalen...
 ui-player_tracker-stats_unavailable = Statistieken niet beschikbaar: { $reason }
+ui-player_tracker-stats_rate_limited = Snelheidslimiet bereikt, opnieuw proberen over { $minutes } min.
 ui-player_tracker-stats_hidden = Het profiel van deze speler is privé
 ui-player_tracker-stats_no_data = Geen statistieken voor deze speler
+ui-player_tracker-stats_unplayed_ship = Geen gevechten vastgelegd in dit schip
 ui-player_tracker-pr_overall_hover = Account-PR over alle schepen
 ui-player_tracker-pr_ship_hover = PR in dit schip
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } over { $count ->

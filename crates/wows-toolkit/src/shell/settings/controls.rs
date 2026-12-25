@@ -1649,6 +1649,7 @@ fn TwitchTokenButton(shell: Shell) -> impl IntoView {
                 TwitchStatus::Checking => "ui-settings-twitch-paste_token_unvalidated",
                 TwitchStatus::Accepted { .. } => "ui-settings-twitch-paste_token_valid",
                 TwitchStatus::Refused => "ui-settings-twitch-paste_token_invalid",
+                TwitchStatus::Unavailable { .. } => "ui-settings-twitch-paste_token_unavailable",
             }
         };
         t!(key).into_owned()
@@ -1659,7 +1660,7 @@ fn TwitchTokenButton(shell: Shell) -> impl IntoView {
             return (Glyph::CircleX, "error");
         }
         match twitch.status() {
-            TwitchStatus::Unset => (Glyph::TriangleAlert, "warn"),
+            TwitchStatus::Unset | TwitchStatus::Unavailable { .. } => (Glyph::TriangleAlert, "warn"),
             // Nothing has been proven either way yet, so nothing is claimed.
             TwitchStatus::Checking => (Glyph::Clock, "dim"),
             TwitchStatus::Accepted { .. } => (Glyph::CircleCheck, "ok"),

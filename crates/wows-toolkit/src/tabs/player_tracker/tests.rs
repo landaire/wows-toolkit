@@ -849,6 +849,30 @@ fn anonymized_names_hide_the_earlier_twitch_login() {
     assert_eq!(tracker.window.clipboard_text(), Some(pseudonym), "a press copies the pseudonym");
 }
 
+/// Under pseudonyms the live Twitch chip names, and copies, its login's pseudonym.
+#[test]
+fn anonymized_names_hide_the_live_twitch_login() {
+    let mut tracker = TrackerWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let settings = tracker.model.services.settings;
+    // The setting is written to a database of this test's own, so other windows keep real names.
+    settings.use_private_database_for_test();
+    let live = tracker.seed_battle();
+    tracker.show_current_match();
+    tracker.model.live.seed_chat(vec![("harvey_635".to_owned(), live.started_at)]);
+    settings.edit(wows_toolkit_viewmodel::settings::keys::REPLAY_SETTINGS, |settings| {
+        settings.replay.anonymize_player_names = true;
+        settings.replay.clone()
+    });
+    tracker.settle();
+
+    let pseudonym = wows_core::pseudonym::player_name("harvey_635");
+    let label = tracker.label("tracker-twitch-ally-0");
+    assert!(!label.contains("harvey_635"), "the chip hides the login: {label}");
+    assert!(label.contains(&pseudonym), "and names its pseudonym: {label}");
+    tracker.press("tracker-twitch-ally-0");
+    assert_eq!(tracker.window.clipboard_text(), Some(pseudonym), "a press copies the pseudonym");
+}
+
 /// Takes a game directory whose replays directory holds `files` as the settings' own, without
 /// saving it, and reloads the game data from it. Nothing is installed there, so no build loads.
 fn adopt_install(files: &[(&str, &[u8])]) -> tempfile::TempDir {

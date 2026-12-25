@@ -44,6 +44,7 @@ use wows_toolkit_viewmodel::player_tracker::live::TrackedIndex;
 use wows_toolkit_viewmodel::player_tracker::live::resolve_roster;
 use wows_toolkit_viewmodel::twitch;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
+use wt_translations::t;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::Memo;
 use zgui::reactive::Owner;
@@ -391,7 +392,7 @@ impl MatchModel {
             }
         });
         if self.stats.with_untracked(|stats| matches!(stats, StatsState::Scanning)) {
-            self.stats.set(StatsState::Failed(StatsError::NoRoster.to_string()));
+            self.stats.set(StatsState::Failed(t!("ui-player_tracker-roster_unavailable").into_owned()));
         }
     }
 
@@ -645,7 +646,9 @@ impl MatchModel {
                 // have nothing to resolve against, which is a failure rather than a wait.
                 Err(err) => {
                     tracing::warn!("live match: build {build} did not load: {err}");
-                    self.stats.set(StatsState::Failed(format!("this battle's game data did not load: {err}")));
+                    self.stats.set(StatsState::Failed(
+                        t!("ui-player_tracker-live_build_load_failed", reason = err.to_string()).into_owned(),
+                    ));
                 }
             }
         });
@@ -834,7 +837,7 @@ impl MatchModel {
             .live_scan
             .with_value(|cancelled| cancelled.as_ref().is_some_and(|cancelled| cancelled.load(Ordering::Relaxed)))
         {
-            self.stats.set(StatsState::Failed(StatsError::NoRoster.to_string()));
+            self.stats.set(StatsState::Failed(t!("ui-player_tracker-roster_unavailable").into_owned()));
             return;
         }
         self.stats.set(StatsState::Scanning);
@@ -855,7 +858,7 @@ impl MatchModel {
             let state = match state {
                 Ok(Some(state)) => state,
                 Ok(None) => {
-                    self.stats.set(StatsState::Failed(StatsError::NoRoster.to_string()));
+                    self.stats.set(StatsState::Failed(t!("ui-player_tracker-roster_unavailable").into_owned()));
                     return;
                 }
                 Err(err) => {

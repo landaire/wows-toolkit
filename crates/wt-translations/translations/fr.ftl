@@ -227,6 +227,7 @@ chart-rolling_average_suffix = (Moyenne glissante)
 ## confirm
 confirm-open_in_game = Cela va lancer World of Warships. Continuer ?
 confirm-clear_all_session_stats = Cela va effacer toutes les statistiques de session. Continuer ?
+confirm-clear_player_tracker = Cela supprimera tous les joueurs suivis, y compris toutes les rencontres enregistrées, les anciens noms, les surnoms et les notes. Cette action est irréversible.
 confirm-set_as_session_stats = Cela va remplacer vos statistiques de session actuelles. Continuer ?
 
 # -- Messages d'erreur --
@@ -348,6 +349,7 @@ ui-settings-twitch-paste_token_tooltip = Lit l'identifiant depuis le presse-papi
 ui-settings-twitch-paste_token_valid = Coller le jeton (Jeton valide)
 ui-settings-twitch-paste_token_unvalidated = Vérification du jeton
 ui-settings-twitch-paste_token_invalid = Coller le jeton (Jeton invalide / Expiré)
+ui-settings-twitch-paste_token_unavailable = Coller le jeton (Vérification impossible)
 ui-settings-twitch-monitored_channel = Chaîne surveillée (Par défaut : soi-même)
 ui-settings-twitch-signed_in_as = Connecté en tant que { $who }
 
@@ -1217,6 +1219,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Max
 ui-stats-table-total = Total
 ui-stats-table-average = Moyenne
+ui-stats-chart_line = Ligne
+ui-stats-chart_bar = Barres
 
 # -- Suivi des joueurs --
 
@@ -1235,6 +1239,7 @@ ui-player_tracker-live_no_directory = Définissez le répertoire de World of War
 ui-player_tracker-live_checking = Recherche d'une bataille en cours...
 ui-player_tracker-live_none = Aucune bataille en cours
 ui-player_tracker-live_loading_build = Chargement des données des navires de cette version ; les noms et classes s'afficheront une fois chargées.
+ui-player_tracker-live_build_load_failed = Les données de jeu de cette bataille n'ont pas pu être chargées : { $reason }
 ui-player_tracker-session_matches = Matchs de la session
 ui-player_tracker-session_match_none = Choisir un match de la session
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1294,10 +1299,13 @@ ui-player_tracker-ship_stats = Stats du navire
 ui-player_tracker-stats_mode_random = Statistiques des batailles aléatoires
 ui-player_tracker-stats_mode_random_hover = Les taux de victoire, batailles, dégâts et valeurs des navires proviennent des batailles aléatoires des joueurs, et non des batailles de ce type.
 ui-player_tracker-stats_resolving = Lecture de la liste des joueurs du match...
+ui-player_tracker-roster_unavailable = Impossible de lire la liste des joueurs depuis le replay
 ui-player_tracker-stats_fetching = Récupération des stats des joueurs...
 ui-player_tracker-stats_unavailable = Stats indisponibles : { $reason }
+ui-player_tracker-stats_rate_limited = Limite de requêtes atteinte, nouvelle tentative dans { $minutes } min
 ui-player_tracker-stats_hidden = Le profil de ce joueur est privé
 ui-player_tracker-stats_no_data = Aucune stat pour ce joueur
+ui-player_tracker-stats_unplayed_ship = Aucune bataille enregistrée avec ce navire
 ui-player_tracker-pr_overall_hover = PR du compte sur tous les navires
 ui-player_tracker-pr_ship_hover = PR avec ce navire
 ui-player_tracker-win_rate_hover_line = { $label } : { $rate } sur { $count ->

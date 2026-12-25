@@ -39,11 +39,13 @@ struct EguiChartConfig {
 
 impl From<EguiChartConfig> for ChartSettings {
     fn from(config: EguiChartConfig) -> Self {
+        // A statistic with no per-game value plots as a line only as a running average.
+        let running = config.rolling_average || (config.mode == ChartMode::Line && !config.selected_stat.is_per_game());
         Self {
             id: None,
             stat: config.selected_stat,
             mode: config.mode,
-            running: config.rolling_average,
+            running,
             combined: config.combined,
             show_values: config.show_labels,
             own_filters: None,
@@ -154,5 +156,19 @@ mod tests {
         let pool = wows_toolkit_config::test_pool().await;
 
         assert_eq!(load(&pool).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_legacy_non_per_game_line_chart_imports_as_a_running_average() {
+        const PR_LINE: &str = r#"{"selected_stat":"PersonalRating","mode":"Line",
+            "selected_ships_manually_changed":false,"rolling_average":false,"show_labels":false}"#;
+        let pool = wows_toolkit_config::test_pool().await;
+        queries::upsert_chart_config(&pool, 1, PR_LINE).await.unwrap();
+
+        let imported = load(&pool).await.unwrap().expect("the egui chart is imported");
+        assert_eq!(imported.len(), 1);
+        assert_eq!(imported[0].stat, ChartableStat::PersonalRating);
+        assert_eq!(imported[0].mode, ChartMode::Line);
+        assert!(imported[0].running, "a Personal Rating line chart imports as a running average");
     }
 }

@@ -227,6 +227,7 @@ chart-rolling_average_suffix = (Media mobile)
 ## confirm
 confirm-open_in_game = Questo avvierà World of Warships. Continuare?
 confirm-clear_all_session_stats = Questo cancellerà tutte le statistiche di sessione. Continuare?
+confirm-clear_player_tracker = Questa operazione eliminerà tutti i giocatori tracciati, compresi gli incontri registrati, gli alias, i soprannomi e le note. L'operazione non può essere annullata.
 confirm-set_as_session_stats = Questo sostituirà le tue statistiche di sessione attuali. Continuare?
 
 # -- Messaggi di errore --
@@ -348,6 +349,7 @@ ui-settings-twitch-paste_token_tooltip = Legge la credenziale dagli appunti
 ui-settings-twitch-paste_token_valid = Incolla token (token valido)
 ui-settings-twitch-paste_token_unvalidated = Verifica del token
 ui-settings-twitch-paste_token_invalid = Incolla token (token non valido / scaduto)
+ui-settings-twitch-paste_token_unavailable = Incolla token (verifica non riuscita)
 ui-settings-twitch-monitored_channel = Canale monitorato (predefinito: sé stesso)
 ui-settings-twitch-signed_in_as = Accesso effettuato come { $who }
 
@@ -1205,6 +1207,8 @@ ui-stats-table-min = Min
 ui-stats-table-max = Max
 ui-stats-table-total = Totale
 ui-stats-table-average = Media
+ui-stats-chart_line = Linea
+ui-stats-chart_bar = Barre
 
 # -- Tracciamento giocatori --
 
@@ -1223,6 +1227,7 @@ ui-player_tracker-live_no_directory = Imposta la cartella di World of Warships p
 ui-player_tracker-live_checking = Ricerca di una battaglia in corso...
 ui-player_tracker-live_none = Nessuna battaglia in corso
 ui-player_tracker-live_loading_build = Caricamento dei dati navi di questa build; nomi e classi compariranno al termine.
+ui-player_tracker-live_build_load_failed = Impossibile caricare i dati di gioco di questa battaglia: { $reason }
 ui-player_tracker-session_matches = Partite della sessione
 ui-player_tracker-session_match_none = Scegli una partita della sessione
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1282,10 +1287,13 @@ ui-player_tracker-ship_stats = Statistiche nave
 ui-player_tracker-stats_mode_random = Statistiche delle battaglie casuali
 ui-player_tracker-stats_mode_random_hover = Percentuali di vittoria, battaglie, danni e valori delle navi provengono dalle battaglie casuali dei giocatori, non da battaglie di questo tipo.
 ui-player_tracker-stats_resolving = Lettura dell'elenco giocatori...
+ui-player_tracker-roster_unavailable = Impossibile leggere l'elenco giocatori dal replay
 ui-player_tracker-stats_fetching = Recupero delle statistiche dei giocatori...
 ui-player_tracker-stats_unavailable = Statistiche non disponibili: { $reason }
+ui-player_tracker-stats_rate_limited = Limite di richieste raggiunto, riprova tra { $minutes } min
 ui-player_tracker-stats_hidden = Il profilo di questo giocatore è privato
 ui-player_tracker-stats_no_data = Nessuna statistica per questo giocatore
+ui-player_tracker-stats_unplayed_ship = Nessuna battaglia registrata con questa nave
 ui-player_tracker-pr_overall_hover = PR dell'account su tutte le navi
 ui-player_tracker-pr_ship_hover = PR con questa nave
 ui-player_tracker-win_rate_hover_line = { $label }: { $rate } su { $count ->

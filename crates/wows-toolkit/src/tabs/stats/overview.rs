@@ -349,11 +349,19 @@ fn summary_line(computed: &Computed) -> AnyView {
     let match_contribution = computed.match_contribution.map(|mc| {
         let category = McStats::category(mc.average);
         let chip = format!("{:.0} ({})", mc.average, category.name());
+        let rule = separator(led);
+        led = true;
+        let hover = t!("ui-rating-match_contribution").into_owned();
         AnyView::new(view! {
             row(class = "wt-stats-summary__fact", attr:data-testid = "stats-overview-battle-impact") {
-                box(class = "wt-stats-rule") {}
+                {rule}
                 text {{t!("ui-stats-mc").into_owned()}}
-                RatingChip(text = chip, category = category)
+                Tooltip {
+                    TooltipTrigger {
+                        RatingChip(text = chip, category = category)
+                    }
+                    TooltipContent {{hover.clone()}}
+                }
             }
         })
     });

@@ -212,6 +212,7 @@ chart-rolling_average_suffix = (移動平均)
 ## confirm
 confirm-open_in_game = World of Warships を起動します。続行しますか？
 confirm-clear_all_session_stats = 全てのセッション統計がクリアされます。続行しますか？
+confirm-clear_player_tracker = 記録されたすべてのプレイヤーが、遭遇記録、過去の名前、ニックネーム、メモを含めて削除されます。この操作は元に戻せません。
 confirm-set_as_session_stats = 現在のセッション統計が置き換えられます。続行しますか？
 
 # -- エラーメッセージ --
@@ -324,6 +325,7 @@ ui-settings-twitch-paste_token_tooltip = クリップボードから認証情報
 ui-settings-twitch-paste_token_valid = トークンを貼り付け（トークン有効）
 ui-settings-twitch-paste_token_unvalidated = トークンを確認中
 ui-settings-twitch-paste_token_invalid = トークンを貼り付け（トークン無効 / 期限切れ）
+ui-settings-twitch-paste_token_unavailable = トークンを貼り付け（確認できません）
 ui-settings-twitch-monitored_channel = 監視チャンネル（デフォルト: 自分）
 ui-settings-twitch-signed_in_as = { $who } としてサインイン中
 
@@ -1094,6 +1096,8 @@ ui-stats-table-min = 最小
 ui-stats-table-max = 最大
 ui-stats-table-total = 合計
 ui-stats-table-average = 平均
+ui-stats-chart_line = 折れ線
+ui-stats-chart_bar = 棒グラフ
 
 # -- プレイヤー追跡 --
 
@@ -1112,6 +1116,7 @@ ui-player_tracker-live_no_directory = 戦闘を監視するには World of Warsh
 ui-player_tracker-live_checking = 進行中の戦闘を確認中...
 ui-player_tracker-live_none = 進行中の戦闘はありません
 ui-player_tracker-live_loading_build = このビルドの艦船データを読み込み中です。完了すると名前と艦種が表示されます。
+ui-player_tracker-live_build_load_failed = この戦闘のゲームデータを読み込めませんでした: { $reason }
 ui-player_tracker-session_matches = セッションの戦闘
 ui-player_tracker-session_match_none = セッションの戦闘を選択
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1159,10 +1164,13 @@ ui-player_tracker-ship_stats = 艦船統計
 ui-player_tracker-stats_mode_random = ランダム戦の統計
 ui-player_tracker-stats_mode_random_hover = 勝率、戦闘数、ダメージ、艦船の数値は、この種類の戦闘ではなくプレイヤーのランダム戦のものです。
 ui-player_tracker-stats_resolving = 試合の参加者一覧を読み込み中...
+ui-player_tracker-roster_unavailable = リプレイから試合の参加者一覧を読み取れませんでした
 ui-player_tracker-stats_fetching = プレイヤー統計を取得中...
 ui-player_tracker-stats_unavailable = 統計を利用できません: { $reason }
+ui-player_tracker-stats_rate_limited = レート制限中、{ $minutes } 分後に再試行
 ui-player_tracker-stats_hidden = このプレイヤーのプロフィールは非公開です
 ui-player_tracker-stats_no_data = このプレイヤーの統計はありません
+ui-player_tracker-stats_unplayed_ship = この艦船での戦闘記録はありません
 ui-player_tracker-pr_overall_hover = 全艦船を通じたアカウントの PR
 ui-player_tracker-pr_ship_hover = この艦船での PR
 ui-player_tracker-win_rate_hover_line = { $label }: { $battles } 戦で { $rate }

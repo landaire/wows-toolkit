@@ -745,7 +745,7 @@ fn SettingsMenu(
         // One line over every ship has no bar form, so the mode is fixed while the ships are combined.
         view! {
             Toggle(pressed = pressed, size = ToggleSize::Sm, disabled = combined, attr:data-testid = format!("chart-mode-{}", mode.label())) {
-                {mode.label()}
+                {tr(locale, move || t!(mode.translation_key()))}
             }
         }
     };

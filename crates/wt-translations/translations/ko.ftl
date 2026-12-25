@@ -212,6 +212,7 @@ chart-rolling_average_suffix = (이동 평균)
 ## confirm
 confirm-open_in_game = World of Warships를 실행합니다. 계속하시겠습니까?
 confirm-clear_all_session_stats = 모든 세션 통계가 초기화됩니다. 계속하시겠습니까?
+confirm-clear_player_tracker = 기록된 모든 플레이어가 만난 기록, 이전 이름, 별명, 메모와 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
 confirm-set_as_session_stats = 현재 세션 통계가 대체됩니다. 계속하시겠습니까?
 
 # -- 오류 메시지 --
@@ -324,6 +325,7 @@ ui-settings-twitch-paste_token_tooltip = 클립보드에서 자격 증명을 읽
 ui-settings-twitch-paste_token_valid = 토큰 붙여넣기 (토큰 유효)
 ui-settings-twitch-paste_token_unvalidated = 토큰 확인 중
 ui-settings-twitch-paste_token_invalid = 토큰 붙여넣기 (토큰 무효 / 만료)
+ui-settings-twitch-paste_token_unavailable = 토큰 붙여넣기 (확인할 수 없음)
 ui-settings-twitch-monitored_channel = 모니터링 채널 (기본값: 본인)
 ui-settings-twitch-signed_in_as = { $who }(으)로 로그인됨
 
@@ -1088,6 +1090,8 @@ ui-stats-table-min = 최소
 ui-stats-table-max = 최대
 ui-stats-table-total = 합계
 ui-stats-table-average = 평균
+ui-stats-chart_line = 꺾은선
+ui-stats-chart_bar = 막대
 
 # -- 플레이어 추적기 --
 
@@ -1106,6 +1110,7 @@ ui-player_tracker-live_no_directory = 전투를 감시하려면 World of Warship
 ui-player_tracker-live_checking = 진행 중인 전투 확인 중...
 ui-player_tracker-live_none = 진행 중인 전투 없음
 ui-player_tracker-live_loading_build = 이 빌드의 함선 데이터를 로딩 중입니다. 완료되면 이름과 함종이 표시됩니다.
+ui-player_tracker-live_build_load_failed = 이 전투의 게임 데이터를 로드하지 못했습니다: { $reason }
 ui-player_tracker-session_matches = 세션 전투
 ui-player_tracker-session_match_none = 세션 전투 선택
 ui-player_tracker-session_match_ship = { $time } - { $ship }
@@ -1153,10 +1158,13 @@ ui-player_tracker-ship_stats = 함선 통계
 ui-player_tracker-stats_mode_random = 랜덤 전투 통계
 ui-player_tracker-stats_mode_random_hover = 승률, 전투 수, 피해량, 함선 수치는 이 유형의 전투가 아니라 플레이어의 랜덤 전투 기록입니다.
 ui-player_tracker-stats_resolving = 전투 명단을 읽는 중...
+ui-player_tracker-roster_unavailable = 리플레이에서 전투 명단을 읽을 수 없습니다
 ui-player_tracker-stats_fetching = 플레이어 통계를 가져오는 중...
 ui-player_tracker-stats_unavailable = 통계를 사용할 수 없음: { $reason }
+ui-player_tracker-stats_rate_limited = 요청이 제한되었습니다. { $minutes }분 후 재시도
 ui-player_tracker-stats_hidden = 이 플레이어의 프로필은 비공개입니다
 ui-player_tracker-stats_no_data = 이 플레이어의 통계가 없습니다
+ui-player_tracker-stats_unplayed_ship = 이 함선으로 기록된 전투가 없습니다
 ui-player_tracker-pr_overall_hover = 모든 함선을 합한 계정 PR
 ui-player_tracker-pr_ship_hover = 이 함선의 PR
 ui-player_tracker-win_rate_hover_line = { $label }: { $battles }전에서 { $rate }

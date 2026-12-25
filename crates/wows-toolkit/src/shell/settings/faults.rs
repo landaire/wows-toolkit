@@ -32,6 +32,8 @@ pub enum SettingFault {
     TwitchPasteRefused { reason: String },
     /// Twitch would not take the stored credential.
     TwitchTokenRefused,
+    /// The HTTP client for Twitch polling could not be built.
+    TwitchPollUnavailable { reason: String },
     /// Exporting is on and its directory is not there.
     AutoExportMissing,
     /// Cached builds a validation found out of date or damaged.
@@ -57,7 +59,9 @@ impl SettingFault {
     pub fn message(&self) -> String {
         match self {
             Self::WowsDirInvalid => t!("ui-messages-wows_dir_invalid").into_owned(),
-            Self::TwitchPasteRefused { reason } | Self::CacheDownloadFailed { reason } => reason.clone(),
+            Self::TwitchPasteRefused { reason }
+            | Self::TwitchPollUnavailable { reason }
+            | Self::CacheDownloadFailed { reason } => reason.clone(),
             Self::TwitchTokenRefused => t!("ui-messages-twitch_token_invalid").into_owned(),
             Self::AutoExportMissing => t!("ui-settings-replay-export_path_missing").into_owned(),
             Self::CacheRepairNeeded { builds } => {
@@ -96,8 +100,10 @@ pub fn setting_faults(shell: Shell, setting: Setting) -> Vec<SettingFault> {
             if let Some(TwitchPaste::Refused { reason }) = shell.twitch.paste() {
                 faults.push(SettingFault::TwitchPasteRefused { reason });
             }
-            if shell.twitch.status() == TwitchStatus::Refused {
-                faults.push(SettingFault::TwitchTokenRefused);
+            match shell.twitch.status() {
+                TwitchStatus::Refused => faults.push(SettingFault::TwitchTokenRefused),
+                TwitchStatus::Unavailable { reason } => faults.push(SettingFault::TwitchPollUnavailable { reason }),
+                TwitchStatus::Unset | TwitchStatus::Checking | TwitchStatus::Accepted { .. } => {}
             }
         }
         Setting::AutoExport => {

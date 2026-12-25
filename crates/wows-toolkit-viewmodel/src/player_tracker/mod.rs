@@ -257,6 +257,11 @@ pub fn matches_filter(player: &PlayerFacet, filter: &FilterQuery) -> bool {
     filter.keeps(&player.latest_name) || filter.keeps(&player.clan)
 }
 
+/// Keeps a player when their latest name, clan, or any recorded former name matches `filter`.
+fn matches_tracked_filter(facet: &PlayerFacet, player: Option<&tracked::TrackedPlayer>, filter: &FilterQuery) -> bool {
+    matches_filter(facet, filter) || player.is_some_and(|player| player.names.iter().any(|name| filter.keeps(name)))
+}
+
 /// The rows the table draws: filtered, then sorted. The sort is the
 /// reader's, so a match's quality does not reorder the rows.
 ///
@@ -326,7 +331,7 @@ pub fn visible_player_rows(
     let mut rows: Vec<PlayerRow> = players
         .iter()
         .filter(|player| !filter.seen_in_twitch_chat || twitch.contains_key(&player.account_id))
-        .filter(|player| matches_filter(player, filter.query))
+        .filter(|facet| matches_tracked_filter(facet, tracked.get(&facet.account_id), filter.query))
         .filter_map(|facet| {
             let sightings = twitch.get(&facet.account_id).cloned();
             let Some(player) = tracked.get(&facet.account_id) else {
@@ -552,6 +557,21 @@ mod tests {
             assert!(pair[1] < pair[0], "a longer period starts earlier");
         }
         assert!(bounded.iter().all(|start| *start < now));
+    }
+
+    #[test]
+    fn the_filter_also_matches_a_tracked_players_former_names() {
+        let mut tracked: HashMap<AccountId, tracked::TrackedPlayer> = [met(1, &[(1, false)])].into_iter().collect();
+        tracked.get_mut(&AccountId(1)).expect("tracked player").names.insert("OldHandle".to_owned());
+
+        let players = [player(1, "NewHandle", "ALPHA", 1), player(2, "Other", "BETA", 1)];
+        let query = FilterQuery::new("oldhandle");
+        let filter =
+            PlayerRowFilter { query: &query, since: None, show_division_mates: false, seen_in_twitch_chat: false };
+        let rows = visible_player_rows(&players, &tracked, &HashMap::new(), filter, Sort::default());
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].facet.account_id, AccountId(1));
     }
 
     #[test]

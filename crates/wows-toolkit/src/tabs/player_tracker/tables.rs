@@ -86,7 +86,7 @@ pub fn severity(times: usize) -> Option<String> {
 /// player was never met.
 fn count_text(count: Option<usize>) -> String {
     match count {
-        Some(count) => separate_number(count as i64, None),
+        Some(count) => separate_number(count as i64, Some(wt_translations::locale())),
         None => "-".to_owned(),
     }
 }
@@ -372,7 +372,7 @@ fn PlayerRowView(model: TrackerModel, shell: Shell, index: usize, row: PlayerRow
                     TwitchMark(account = account, sightings = twitch, names = names)
                 }
                 text(class = "wt-tracker-col--count", class = TABULAR_CLASS, attr:data-severity = tone.clone()) {{count_text(row.total_encounters)}}
-                text(class = "wt-tracker-col--range", class = TABULAR_CLASS, attr:data-severity = tone) {{separate_number(row.encounters_in_range as i64, None)}}
+                text(class = "wt-tracker-col--range", class = TABULAR_CLASS, attr:data-severity = tone) {{separate_number(row.encounters_in_range as i64, Some(wt_translations::locale()))}}
                 LastSeen(at = row.last_seen)
                 IconButton(
                     glyph = Glyph::Search,
@@ -597,8 +597,9 @@ fn ClanRowView(model: TrackerModel, shell: Shell, index: usize, row: ClanRow, na
     let find_tag = tag.clone();
     // The tag and both battle counts read in the tone the in-range count deserves.
     let tone = severity(row.matches_in_range);
+    let locale = wt_translations::locale();
     let sightings_hover = t!("ui-player_tracker-clan_sightings_hover", range = row.sightings_in_range).into_owned();
-    let sightings = separate_number(row.sightings as i64, None);
+    let sightings = separate_number(row.sightings as i64, Some(locale));
     let members = row.members.clone();
     let tag_marks = model.query.with_untracked(|query| marks(query, &shown_tag));
 
@@ -618,9 +619,9 @@ fn ClanRowView(model: TrackerModel, shell: Shell, index: usize, row: ClanRow, na
                     )
                     MarkedText(class = "wt-tracker-truncate", attr:data-severity = tone.clone(), text = shown_tag.clone(), ranges = tag_marks)
                 }
-                text(class = "wt-tracker-col--members", class = TABULAR_CLASS) {{row.members.len().to_string()}}
-                text(class = "wt-tracker-col--count", class = TABULAR_CLASS) {{separate_number(row.matches as i64, None)}}
-                text(class = "wt-tracker-col--range", class = TABULAR_CLASS, attr:data-severity = tone) {{separate_number(row.matches_in_range as i64, None)}}
+                text(class = "wt-tracker-col--members", class = TABULAR_CLASS) {{separate_number(row.members.len() as i64, Some(locale))}}
+                text(class = "wt-tracker-col--count", class = TABULAR_CLASS) {{separate_number(row.matches as i64, Some(locale))}}
+                text(class = "wt-tracker-col--range", class = TABULAR_CLASS, attr:data-severity = tone) {{separate_number(row.matches_in_range as i64, Some(locale))}}
                 HoverText(text = sightings, hover = sightings_hover, class = "wt-tracker-col--count")
                 LastSeen(at = Some(row.last_seen))
                 IconButton(
