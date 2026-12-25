@@ -27,7 +27,7 @@ use crate::shell::update::Asked;
 
 /// Where the menu's links go.
 pub const ISSUES_URL: &str = "https://github.com/landaire/wows-toolkit/issues/new/choose";
-pub const DISCORD_URL: &str = "https://discord.gg/RJXjXHUj7rh";
+pub const DISCORD_URL: &str = "https://discord.gg/RJKwKUj7rh";
 
 /// The menu behind the ellipsis at the end of the strip.
 #[component]

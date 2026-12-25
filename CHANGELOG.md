@@ -217,6 +217,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Report a panic in background work as that feature's error, logged with a backtrace, rather than raising it on the UI thread and closing the app
 - *(toolkit)* Release cached game data, previews and renderers when memory runs short, keep smaller caches for the rest of the session, and refuse a build load that does not fit with a message rather than running out of memory
 - *(toolkit)* Download game constants through the proxy set in Settings, with a time limit, and report a failure in one line
+- *(toolkit)* Point the Discord menu entry at an invite that works
 
 ### Performance
 
