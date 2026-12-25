@@ -2162,7 +2162,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] Renderizzato { $written } replay e copiato negli appunti
    *[other] Renderizzati { $written } replay e copiati negli appunti
 }
-ui-replay-renderer-batch_not_copied = Renderizzati in { $dir }, ma gli appunti li hanno rifiutati: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Impossibile copiare i video renderizzati negli appunti: { $reason }
 ui-replay-renderer-draw_failed = Impossibile disegnare la battaglia: { $reason }
 ui-replay-renderer-batch_progress = Rendering { $done } di { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Il rendering in { $dir } si è interrotto per un errore interno: { $reason }
@@ -2335,6 +2335,7 @@ ui-tactics-session_boards_full = La sessione ha già { $limit ->
     [one] { $limit } lavagna aperta
    *[other] { $limit } lavagne aperte
 }, quindi questa lavagna resta sulla sua mappa
+ui-tactics-peer_board_closed = Il partecipante ha chiuso la lavagna tattica condivisa
 ui-tactics-placing = Posizionamento di { $ship }
 ui-tactics-side_friendly = Alleato
 ui-tactics-side_enemy = Nemico

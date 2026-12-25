@@ -2,9 +2,11 @@
 //! drawn over it.
 
 use std::collections::HashMap;
+use std::io::Read as _;
 use std::time::Duration;
 
 use wows_minimap_renderer::RenderOptions;
+use wows_minimap_renderer::assets;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_replays::types::EntityId;
@@ -13,11 +15,18 @@ use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_services::collab::ReplayId;
 use wows_toolkit_services::collab::SharedReplay;
 use wows_toolkit_services::collab::Silhouette;
+use wowsunpack::game_assets::GuiAssetDir;
+use wowsunpack::vfs::VfsPath;
 use wt_collab_client::peer::FrameBroadcast;
 use wt_collab_client::protocol::CursorAt;
+use wt_collab_client::protocol::GameFontsWire;
+use wt_collab_client::protocol::PeerMessage;
+use wt_collab_client::protocol::RgbaAssetWire;
+use wt_collab_client::protocol::frame_peer_message;
 use wt_collab_client::types::PlacedShipRanges;
 
 use crate::load::GameDataCache;
+use crate::load::LoadedGameData;
 use crate::replay_render::motion::FrameMotion;
 use crate::replay_render::motion::reach_ships;
 use crate::replay_render::ships::NO_RANGES;
@@ -204,18 +213,27 @@ pub fn shared_replay(
         return None;
     }
 
-    let art_png = game_data
-        .newest_loaded()
-        .and_then(|loaded| wows_minimap_renderer::assets::load_map_image(&track.space, loaded.vfs()))
+    let own = track.version.build.and_then(|build| game_data.loaded_build(build.get()));
+    let newest = game_data.newest_loaded();
+    let art_png = own
+        .as_ref()
+        .and_then(|loaded| assets::load_map_image(&track.space, loaded.vfs()))
+        .or_else(|| {
+            newest
+                .as_ref()
+                .filter(|newest| own.as_ref().is_none_or(|own| own.build() != newest.build()))
+                .and_then(|loaded| assets::load_map_image(&track.space, loaded.vfs()))
+        })
         .and_then(|art| {
             let mut png = Vec::new();
             art.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok().map(|()| png)
         });
+    let metadata = own.as_ref().or(newest.as_ref()).map(|loaded| loaded.provider().as_ref());
 
     Some(SharedReplay {
         replay_id,
         replay_name,
-        map_label: wows_toolkit_viewmodel::tactics::naming::pretty_map_name(&track.space),
+        map_label: wows_toolkit_viewmodel::tactics::naming::map_label(&track.space, metadata),
         map_name: track.space.clone(),
         game_version: track.version.to_path(),
         art_png,
@@ -303,9 +321,105 @@ pub fn track_silhouette(track: &Track) -> Option<Silhouette> {
     Some(Silhouette { width: image.width(), height: image.height(), rgba: image.as_raw().clone() })
 }
 
+/// Builds a pre-serialized `PeerMessage::AssetBundle` for web clients from the newest loaded game
+/// data. Returns `None` when no build is loaded or serialization fails.
+pub fn build_web_asset_bundle(game_data: &GameDataCache) -> Option<Vec<u8>> {
+    let loaded = game_data.newest_loaded()?;
+    build_web_asset_bundle_from_loaded(&loaded)
+}
+
+/// Builds a pre-serialized `PeerMessage::AssetBundle` from one loaded build's VFS.
+pub fn build_web_asset_bundle_from_loaded(loaded: &LoadedGameData) -> Option<Vec<u8>> {
+    let vfs = loaded.vfs();
+    let version = loaded.version();
+    let version_ref = version.as_ref();
+
+    let convert = |icons: HashMap<String, image::RgbaImage>| -> Vec<(String, RgbaAssetWire)> {
+        icons
+            .into_iter()
+            .map(|(key, img)| {
+                let (width, height) = (img.width(), img.height());
+                (key, RgbaAssetWire { data: img.into_raw(), width, height })
+            })
+            .collect()
+    };
+
+    let ship_icons = convert(
+        assets::load_ship_icons(vfs, version_ref).into_iter().map(|(key, icon)| (key, icon.into_raster())).collect(),
+    );
+    let plane_icons = convert(assets::load_plane_icons(vfs, version_ref));
+    let consumable_icons = convert(assets::load_consumable_icons(vfs, version_ref));
+    let ribbon_icons = convert(assets::load_ribbon_icons(vfs, GuiAssetDir::Ribbons, version_ref));
+    let subribbon_icons = convert(assets::load_ribbon_icons(vfs, GuiAssetDir::SubRibbons, version_ref));
+    let death_cause_icons = convert(assets::load_death_cause_icons(vfs, 16, version_ref));
+    let powerup_icons = convert(assets::load_powerup_icons(vfs, 16, version_ref));
+    let game_fonts = read_game_fonts_wire(vfs);
+
+    let msg = PeerMessage::AssetBundle {
+        ship_icons,
+        plane_icons,
+        consumable_icons,
+        ribbon_icons,
+        subribbon_icons,
+        death_cause_icons,
+        powerup_icons,
+        game_fonts,
+    };
+
+    match frame_peer_message(&msg) {
+        Ok(bytes) => Some(bytes),
+        Err(err) => {
+            tracing::warn!("collab: failed to serialize AssetBundle: {err}");
+            None
+        }
+    }
+}
+
+fn read_vfs_bytes(vfs: &VfsPath, path: &str) -> Option<Vec<u8>> {
+    let mut buf = Vec::new();
+    vfs.join(path).ok()?.open_file().ok()?.read_to_end(&mut buf).ok()?;
+    (!buf.is_empty()).then_some(buf)
+}
+
+fn read_game_fonts_wire(vfs: &VfsPath) -> Option<GameFontsWire> {
+    let primary = read_vfs_bytes(vfs, "gui/fonts/Warhelios.ttf")
+        .or_else(|| read_vfs_bytes(vfs, "gui/fonts/Warhelios_Regular.ttf"))
+        .or_else(|| read_vfs_bytes(vfs, "gui/fonts/Warhelios_Bold.ttf"))?;
+
+    Some(GameFontsWire {
+        primary,
+        fallback_ko: read_vfs_bytes(vfs, "gui/fonts/WarheliosKO_Bold.ttf"),
+        fallback_ja: read_vfs_bytes(vfs, "gui/fonts/Source_Han_Sans_JP_Bold_WH.ttf"),
+        fallback_zh: read_vfs_bytes(vfs, "gui/fonts/Source_Han_Sans_CN_Bold_WH.ttf"),
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+    use std::sync::Arc;
+
+    use wowsunpack::data::Version;
+    use wowsunpack::game_params::provider::GameMetadataProvider;
+    use wowsunpack::vfs::MemoryFS;
+    use wt_collab_client::protocol::deserialize_message;
+
     use super::*;
+    use crate::replay_render::track::DEFAULT_MAP_ORIGIN;
+
+    fn write_vfs_file(vfs: &VfsPath, path: &str, bytes: &[u8]) {
+        let entry = vfs.join(path).expect("the vfs path is valid");
+        entry.parent().create_dir_all().expect("parent directories are created");
+        entry.create_file().expect("the file is created").write_all(bytes).expect("the file is written");
+    }
+
+    fn png_bytes(rgb: [u8; 3]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::RgbImage::from_pixel(4, 4, image::Rgb(rgb))
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .expect("the png encodes");
+        bytes
+    }
 
     /// Art a peer sends past the size cap is refused rather than decoded; art within it is used.
     #[test]
@@ -322,5 +436,65 @@ mod tests {
         assert!(matches!(refused, Err(PeerArtError::Oversized { width: 4097, height: 1 })), "{refused:?}");
         let decoded = decode_peer_art(&png(2, 3)).expect("art within the cap decodes");
         assert_eq!(decoded.dimensions(), (2, 3));
+    }
+
+    /// `build_web_asset_bundle_from_loaded` frames a `PeerMessage::AssetBundle` carrying fonts and
+    /// icons from the loaded VFS.
+    #[test]
+    fn web_asset_bundle_frames_fonts_and_icons() {
+        let vfs: VfsPath = MemoryFS::new().into();
+        write_vfs_file(&vfs, "gui/fonts/Warhelios.ttf", b"primary-ttf");
+        write_vfs_file(&vfs, "gui/fonts/WarheliosKO_Bold.ttf", b"ko-ttf");
+        write_vfs_file(&vfs, "gui/battle_hud/icon_frag/icon_frag_main_caliber.png", &png_bytes([10, 20, 30]));
+        let provider = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("empty provider builds");
+        let loaded = LoadedGameData::for_test(provider, vfs, 1);
+
+        let framed = build_web_asset_bundle_from_loaded(&loaded).expect("bundle serializes");
+        let len = u32::from_le_bytes(framed[..4].try_into().expect("4-byte frame header")) as usize;
+        assert_eq!(len, framed.len() - 4);
+        let msg = deserialize_message(&framed[4..]).expect("bundle deserializes");
+        let PeerMessage::AssetBundle { death_cause_icons, game_fonts, .. } = msg else {
+            panic!("expected AssetBundle");
+        };
+        assert_eq!(death_cause_icons.len(), 1);
+        assert_eq!(death_cause_icons[0].0, "main_caliber");
+        let fonts = game_fonts.expect("fonts are included");
+        assert_eq!(fonts.primary, b"primary-ttf");
+        assert_eq!(fonts.fallback_ko.as_deref(), Some(&b"ko-ttf"[..]));
+        assert!(fonts.fallback_ja.is_none());
+        assert!(fonts.fallback_zh.is_none());
+    }
+
+    /// `shared_replay` reads map art from the replay's own build when loaded, and falls back to
+    /// the newest loaded build otherwise.
+    #[test]
+    fn shared_replay_prefers_the_replays_build_and_falls_back_to_newest() {
+        let vfs: VfsPath = MemoryFS::new().into();
+        write_vfs_file(&vfs, "spaces/13_OC_new_dawn/minimap.png", &png_bytes([10, 200, 30]));
+        let provider = GameMetadataProvider::from_params_no_specs(Vec::new()).expect("empty provider builds");
+        let version = Version { major: 15, minor: 0, patch: 0, build: std::num::NonZeroU32::new(100) };
+        let loaded = Arc::new(LoadedGameData::for_test_with_version(provider, vfs, version));
+        let cache = GameDataCache::holding_for_test(loaded);
+
+        let mut track = Track {
+            frames: Vec::new(),
+            clocks: Vec::new(),
+            battle_start: GameClock(0.0),
+            battle_end: None,
+            replay_end: GameClock(0.0),
+            space_size: 1400.0,
+            version,
+            space: "spaces/13_OC_new_dawn".to_owned(),
+            video_stem: String::new(),
+            trails: Default::default(),
+            map_origin: DEFAULT_MAP_ORIGIN,
+        };
+
+        let own = shared_replay(ReplayId::from_raw(1), "match".to_owned(), &track, &cache).expect("shared replay");
+        assert!(own.art_png.is_some(), "art is read from the replay's build");
+
+        track.version.build = std::num::NonZeroU32::new(999);
+        let fallback = shared_replay(ReplayId::from_raw(1), "match".to_owned(), &track, &cache).expect("shared replay");
+        assert!(fallback.art_png.is_some(), "falls back to newest loaded build when replay's build is absent");
     }
 }

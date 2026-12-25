@@ -447,8 +447,9 @@ fn Transport(
 ) -> impl IntoView {
     let ready = move || session.is_ready();
     let refused = Signal::derive_local(move || !ready());
-    let export_refused =
-        Signal::derive_local(move || !ready() || session.export.with(|export| export.progress.is_some()));
+    let export_refused = Signal::derive_local(move || {
+        !ready() || session.export.with(|export| export.progress.is_some() || export.choosing_file)
+    });
     let press = move |act: fn(RendererSession)| UnsyncCallback::new(move |()| act(session));
     let toasts = Toasts::current();
     let jump = move |act: fn(RendererSession, Option<Toasts>)| UnsyncCallback::new(move |()| act(session, toasts));

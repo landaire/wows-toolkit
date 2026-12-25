@@ -25,6 +25,7 @@ use wt_collab_client::drawing::can_rotate;
 use wt_collab_client::drawing::clamp_text_size;
 use wt_collab_client::drawing::fit_text;
 use wt_collab_client::drawing::move_annotation;
+use wt_collab_client::drawing::nearest_within;
 use wt_collab_client::drawing::rotate_annotation;
 use wt_collab_client::geometry::annotation_commands;
 use wt_collab_client::geometry::km_to_minimap_distance;
@@ -55,6 +56,9 @@ pub const HISTORY_DEPTH: usize = 32;
 /// In element pixels at any zoom.
 pub const HANDLE_RADIUS: f32 = 5.0;
 pub const HANDLE_DISTANCE: f32 = 25.0;
+
+/// How near a press must land to a picked shape to drag it, in minimap units.
+const PICK_REACH: f32 = 15.0;
 
 /// The ships that can be placed on the map, as the toolbar offers
 /// them: short name, then the species a placed ship carries.
@@ -287,6 +291,8 @@ pub enum PointerDown {
 pub enum PointerMove {
     /// A held handle turned its shape.
     Turned,
+    /// Picked shapes moved locally with the drag.
+    Moved,
     /// The tool in hand carried its shape on.
     Stroked,
     /// A tool is in hand but has nothing to draw; the map does not pan.
@@ -361,12 +367,14 @@ pub struct PendingText {
     pub words: String,
 }
 
-/// Where a move of the picked shapes began, in map space, and what they
-/// looked like then. Kept so a move is one update at the end rather than one
-/// per pixel of the drag.
+/// Where a move of the picked shapes began and where the pointer has reached,
+/// in map space, and what the shapes looked like before the drag. Kept so a
+/// move previews locally and sends one update at the end rather than per pixel.
 struct Move {
     from: [f32; 2],
-    before: Vec<Annotation>,
+    current: [f32; 2],
+    /// The shapes being moved, by the ids they keep when a peer changes the list mid-drag.
+    before: Vec<Held>,
 }
 
 /// The shape being turned by its handle, and what it was before.
@@ -703,6 +711,37 @@ impl Annotator {
         true
     }
 
+    /// Current local drag offset of the picked shapes while a move is in progress.
+    fn move_delta(&self) -> Option<[f32; 2]> {
+        let moving = self.moving.as_ref()?;
+        let delta = [moving.current[0] - moving.from[0], moving.current[1] - moving.from[1]];
+        (delta[0] != 0.0 || delta[1] != 0.0).then_some(delta)
+    }
+
+    /// Annotations as shown locally, including any in-progress move preview.
+    fn displayed_annotations(&self, link: &CollabLink) -> Vec<Annotation> {
+        let Some((moving, delta)) = self.moving.as_ref().zip(self.move_delta()) else {
+            return link.annotations();
+        };
+        link.annotations_held()
+            .into_iter()
+            .map(|mut held| {
+                if moving.before.iter().any(|moved| moved.id == held.id) {
+                    move_annotation(&mut held.annotation, delta);
+                }
+                held.annotation
+            })
+            .collect()
+    }
+
+    /// Single annotation at `index` as shown locally, including any in-progress move preview.
+    fn displayed_annotation(&self, link: &CollabLink, index: usize) -> Option<Annotation> {
+        if self.move_delta().is_none() {
+            return link.annotation_at(index);
+        }
+        self.displayed_annotations(link).into_iter().nth(index)
+    }
+
     /// The single picked shape and where its edit popup sits, while it is on screen: beside its
     /// right-hand side, or over its middle when that side is off the map.
     pub fn picked_shape(&self, link: &CollabLink, view: &MapView, map_origin: (f32, f32)) -> Option<PickedShape> {
@@ -710,7 +749,7 @@ impl Annotator {
             return None;
         }
         let index = self.picked.single()?;
-        let annotation = link.annotation_at(index)?;
+        let annotation = self.displayed_annotation(link, index)?;
         let [left, top, right, bottom] = annotation_bounds(&annotation);
         let middle = (top + bottom) / 2.0;
         let beside = view
@@ -756,7 +795,7 @@ impl Annotator {
             return None;
         }
         let index = self.picked.single()?;
-        let annotation = link.annotation_at(index)?;
+        let annotation = self.displayed_annotation(link, index)?;
         if !can_rotate(&annotation) {
             return None;
         }
@@ -822,8 +861,13 @@ impl Annotator {
             return PointerDown::Turning;
         }
 
-        if !self.picked.is_empty() {
-            self.moving = Some(Move { from: [at.0, at.1], before: link.annotations() });
+        if !self.picked.is_empty()
+            && nearest_within(&link.annotations(), [at.0, at.1], PICK_REACH)
+                .is_some_and(|index| self.picked.picked().contains(&index))
+        {
+            let held = link.annotations_held();
+            let before = self.picked.picked().iter().filter_map(|&index| held.get(index).cloned()).collect();
+            self.moving = Some(Move { from: [at.0, at.1], current: [at.0, at.1], before });
             return PointerDown::Moving;
         }
 
@@ -859,6 +903,14 @@ impl Annotator {
             return PointerMove::Turned;
         }
 
+        if let Some(moving) = &mut self.moving
+            && held
+            && let Some(at) = self.pointer_at
+        {
+            moving.current = at;
+            return PointerMove::Moved;
+        }
+
         if !self.has_tool() {
             return PointerMove::Unclaimed;
         }
@@ -875,8 +927,8 @@ impl Annotator {
 
     /// The pointer was let go at `position`.
     ///
-    /// A turn and a move each reach the session as one update at the end
-    /// rather than one per pixel of the drag.
+    /// A move reaches the session as one update at the end rather than one per
+    /// pixel of the drag, and a zero-distance click sends nothing.
     pub fn pointer_up(
         &mut self,
         link: &CollabLink,
@@ -909,13 +961,17 @@ impl Annotator {
         if let Some(moving) = self.moving.take()
             && let Some((x, y)) = view.map_point(position, map_origin)
         {
-            self.remember(link);
             let delta = [x - moving.from[0], y - moving.from[1]];
-            for index in self.picked.picked() {
-                let Some(annotation) = moving.before.get(*index) else { continue };
-                let mut moved = annotation.clone();
-                move_annotation(&mut moved, delta);
-                link.update_annotation(*index, moved);
+            if delta[0] == 0.0 && delta[1] == 0.0 {
+                return PointerUp::Nothing;
+            }
+            self.remember(link);
+            let ids: Vec<u64> = link.annotations_held().iter().map(|held| held.id).collect();
+            for mut moved in moving.before {
+                // One a peer erased during the drag stays erased.
+                let Some(index) = ids.iter().position(|id| *id == moved.id) else { continue };
+                move_annotation(&mut moved.annotation, delta);
+                link.update_annotation(index, moved.annotation);
             }
             return PointerUp::Moved;
         }
@@ -982,7 +1038,7 @@ impl Annotator {
             commands
         };
 
-        let annotations = link.annotations();
+        let annotations = self.displayed_annotations(link);
         let mut drawn_on: Vec<DrawCommand> = annotations.iter().flat_map(drawn).collect();
         drawn_on.extend(placed_ship_range_commands(&annotations, placed));
         if let Some(at) = self.pointer_at
@@ -997,7 +1053,7 @@ impl Annotator {
     /// A halo for every picked shape, drawn under [`Self::overlay_commands`] on screen. Left out
     /// of an exported video, which shows what was drawn rather than what was picked.
     pub fn picked_halos(&self, link: &CollabLink) -> Vec<DrawCommand> {
-        let annotations = link.annotations();
+        let annotations = self.displayed_annotations(link);
 
         self.picked
             .picked()

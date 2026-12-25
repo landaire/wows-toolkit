@@ -215,6 +215,7 @@ impl BoardModel {
             BoardNotice::SessionBoardsFull { limit } => {
                 toasts.warn(t!("ui-tactics-session_boards_full", limit = limit).into_owned())
             }
+            BoardNotice::PeerBoardClosed => toasts.info(t!("ui-tactics-peer_board_closed").into_owned()),
         };
     }
 

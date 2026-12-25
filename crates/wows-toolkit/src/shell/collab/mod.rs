@@ -11,6 +11,7 @@ use landaire_ui::TooltipContentProps;
 use landaire_ui::TooltipProps;
 use landaire_ui::TooltipTriggerProps;
 use wows_toolkit_icons::Glyph;
+use wows_toolkit_replay_data::replay_render::collab::build_web_asset_bundle;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_services::collab::CollabState;
 use wows_toolkit_services::collab::ConnectedPeer;
@@ -26,6 +27,7 @@ use wt_collab_client::SessionStatus;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
+use zgui::prelude::ClipboardKind;
 use zgui::reactive::LocalStorage;
 use zgui::reactive::Memo;
 use zgui::reactive::RenderEffect;
@@ -82,6 +84,8 @@ use zgui_ui_primitives::Side;
 
 use crate::desktop;
 use crate::icons::AppIconProps;
+use crate::long_job::long_job;
+use crate::services::GameDataState;
 use crate::shell::Shell;
 use crate::shell::tabs::AppTab;
 use crate::shell::tabs::TabKey;
@@ -130,6 +134,8 @@ pub struct CollabHost {
     /// The name being typed into the popover, seeded from the settings.
     name: RwSignal<String, LocalStorage>,
     token: RwSignal<String, LocalStorage>,
+    /// Validated token waiting on the address notice before joining.
+    pending_token: StoredValue<String, LocalStorage>,
     /// Shared windows asked to be watched, for the replays tab to open.
     watch_requests: RwSignal<Vec<SharedWindow>, LocalStorage>,
 }
@@ -143,6 +149,7 @@ impl CollabHost {
             steer: RwSignal::new_local(false),
             name: RwSignal::new_local(String::new()),
             token: RwSignal::new_local(String::new()),
+            pending_token: StoredValue::new_local(String::new()),
             watch_requests: RwSignal::new_local(Vec::new()),
         }
     }
@@ -266,6 +273,42 @@ impl CollabHost {
         // What this end asks of the peer task (locks, a replay opened, a window opened for
         // everyone) changes the session without a wake, so a running session is also looked at
         // on a tick.
+        let bundling = StoredValue::new_local(false);
+        // Counts game data reloads, so a bundle built from the data before one is dropped.
+        let reloads = StoredValue::new_local(0_u32);
+        // Builds the web client asset bundle off the UI thread whenever hosting is active and
+        // game data is ready, writing into the shared slot so early web peers get it via RequestAssets.
+        let web_assets = RenderEffect::new(move |_| {
+            let data_state = services.game_data.state();
+            if matches!(data_state, GameDataState::Loading { .. }) {
+                let _ = self.state.try_with_value(CollabState::clear_web_asset_bundle);
+                reloads.update_value(|count| *count += 1);
+                bundling.set_value(false);
+                return;
+            }
+            let hosting = self.active.get() && self.peek(CollabState::is_hosting);
+            let ready = matches!(data_state, GameDataState::Ready(_));
+            if !hosting || !ready || bundling.get_value() || self.peek(CollabState::has_web_asset_bundle) {
+                return;
+            }
+            let Some(cache) = services.game_data.cache_untracked() else { return };
+            bundling.set_value(true);
+            let built_for = reloads.get_value();
+            spawn_local(async move {
+                let built = long_job(move || build_web_asset_bundle(&cache)).await;
+                if reloads.try_get_value() != Some(built_for) {
+                    return;
+                }
+                bundling.set_value(false);
+                match built {
+                    Ok(Some(bytes)) => {
+                        let _ = self.state.try_with_value(|state| state.set_web_asset_bundle(bytes));
+                    }
+                    Ok(None) => {}
+                    Err(err) => tracing::warn!(%err, "collab: web asset bundle build panicked"),
+                }
+            });
+        });
         let ticking = Timers::current().map(|timers| {
             timers.set_interval(SESSION_TICK, move || {
                 if self.active.get_untracked() {
@@ -275,6 +318,7 @@ impl CollabHost {
         });
         on_cleanup_local(move || {
             drop(seeding);
+            drop(web_assets);
             drop(ticking);
         });
 
@@ -325,12 +369,43 @@ impl CollabHost {
         });
     }
 
-    /// Joins the session the typed token names, after the address notice.
+    /// Joins the session named by the typed token, or reads the clipboard when the field is empty.
     fn join(self, shell: Shell) {
+        let typed = self.token.get_untracked();
+        let trimmed = typed.trim();
+        if !trimmed.is_empty() {
+            self.join_with_token(shell, trimmed.to_owned());
+            return;
+        }
+
+        let empty = move || {
+            self.change(shell, |state| state.failure = Some(SessionFailure::ClipboardEmpty));
+        };
+        let reading = shell.clipboard.with_value(|clipboard| {
+            clipboard.as_ref().map(|clipboard| {
+                clipboard.read_text(ClipboardKind::Standard, move |pasted| match pasted {
+                    Some(text) if !text.trim().is_empty() => self.join_with_token(shell, text.trim().to_owned()),
+                    _ => empty(),
+                });
+            })
+        });
+        if reading.is_none() {
+            empty();
+        }
+    }
+
+    /// Validates `token` before asking about the address notice, then joins the session.
+    fn join_with_token(self, shell: Shell, token: String) {
+        if let Err(err) = wt_collab_client::protocol::decode_token(&token) {
+            self.change(shell, |state| state.failure = Some(SessionFailure::InvalidToken(err)));
+            return;
+        }
+        self.change(shell, |state| state.failure = None);
+        self.pending_token.set_value(token);
         before_revealing_address(shell, move || {
             self.adopt_name(shell);
             let name = self.name.get_untracked();
-            let token = self.token.get_untracked();
+            let token = self.pending_token.get_value();
             let runtime = shell.services().runtime();
             self.change(shell, |state| {
                 state.display_name = name.trim().to_owned();

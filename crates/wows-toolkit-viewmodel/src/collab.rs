@@ -2,10 +2,6 @@
 
 use wt_translations::t;
 
-/// What a session token is prefixed with, so a paste can be checked before it
-/// is sent anywhere.
-pub const TOKEN_PREFIX: &str = "toolkit-";
-
 /// Something that happened in the session, for the reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionNotice {
@@ -82,8 +78,10 @@ impl SessionNotice {
 /// Why a session could not be started or joined, or why it ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionFailure {
-    /// The pasted token does not start with [`TOKEN_PREFIX`].
-    InvalidToken,
+    /// The token could not be decoded.
+    InvalidToken(String),
+    /// The clipboard held no token to paste.
+    ClipboardEmpty,
     /// There is no async runtime to run the session on.
     NoRuntime,
     /// The session reported an error or refused this app.
@@ -93,7 +91,8 @@ pub enum SessionFailure {
 impl SessionFailure {
     pub fn text(&self) -> String {
         match self {
-            Self::InvalidToken => t!("ui-collab-invalid_token", error = TOKEN_PREFIX).into_owned(),
+            Self::InvalidToken(error) => t!("ui-collab-invalid_token", error = error).into_owned(),
+            Self::ClipboardEmpty => t!("ui-collab-clipboard_empty").into_owned(),
             Self::NoRuntime => t!("ui-collab-no_runtime").into_owned(),
             Self::Session(reason) => reason.clone(),
         }

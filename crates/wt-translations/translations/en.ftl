@@ -1011,7 +1011,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] Rendered { $written } replay and put it on the clipboard
    *[other] Rendered { $written } replays and put them on the clipboard
 }
-ui-replay-renderer-batch_not_copied = Rendered into { $dir }, but the clipboard refused them: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Rendered videos could not be copied to the clipboard: { $reason }
 ui-replay-renderer-draw_failed = The battle could not be drawn: { $reason }
 ui-replay-renderer-batch_progress = Rendering { $done } of { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Rendering into { $dir } stopped on an internal error: { $reason }
@@ -2373,6 +2373,7 @@ ui-tactics-session_boards_full = The session already has { $limit ->
     [one] { $limit } board
    *[other] { $limit } boards
 } open, so this board stays on its map
+ui-tactics-peer_board_closed = The peer closed the shared tactics board
 ui-tactics-placing = Placing { $ship }
 ui-tactics-side_friendly = Friendly
 ui-tactics-side_enemy = Enemy

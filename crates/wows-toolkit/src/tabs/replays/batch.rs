@@ -42,16 +42,16 @@ pub fn render_many(workspace: ReplayWorkspace, paths: Vec<PathBuf>, target: Batc
 
     workspace.under_tab(|| {
         spawn_local(async move {
-            let out_dir = match target {
+            let (out_dir, temp_dir) = match target {
                 BatchTarget::Directory => {
                     let asked = wows_toolkit_services::dialog::pick_folder(&t!("ui-replay-renderer-export_video"));
                     match chosen(shell, asked).await {
-                        Some(picked) => picked,
+                        Some(picked) => (picked, None),
                         None => return,
                     }
                 }
                 BatchTarget::Clipboard => match temporary_batch_dir() {
-                    Some(temporary) => temporary,
+                    Some(temporary) => (temporary.path().to_path_buf(), Some(temporary)),
                     None => {
                         toasts.failed(t!("ui-replay-renderer-export_path_unusable").into_owned());
                         return;
@@ -125,10 +125,17 @@ pub fn render_many(workspace: ReplayWorkspace, paths: Vec<PathBuf>, target: Batc
             } else {
                 Ok(())
             };
-            // The files were written either way, so a refused clipboard says where they are.
+            // Keep the temporary directory only once the clipboard holds paths inside it.
+            if to_clipboard
+                && !written.is_empty()
+                && copied.is_ok()
+                && let Some(dir) = temp_dir
+            {
+                dir.keep();
+            }
             let said = match (&copied, failed.is_empty(), to_clipboard) {
                 (Err(reason), _, _) => {
-                    t!("ui-replay-renderer-batch_not_copied", dir = shown, reason = reason.clone()).into_owned()
+                    t!("ui-replay-renderer-batch_clipboard_failed", reason = reason.clone()).into_owned()
                 }
                 (Ok(()), true, true) => t!("ui-replay-renderer-batch_copied", written = written.len()).into_owned(),
                 (Ok(()), true, false) => {

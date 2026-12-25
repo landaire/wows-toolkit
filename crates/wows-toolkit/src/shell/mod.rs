@@ -766,7 +766,7 @@ pub(crate) fn ShellHarness(theme: ThemeChoice, children: zgui::view::Children) -
 fn HarnessShell(appearance: Appearance, children: zgui::view::Children) -> impl IntoView {
     let services = Services::current();
     let toasts = Toasts::current().expect("HarnessShell is placed inside ToastHost");
-    let shell = Shell::new(services, appearance, toasts, None);
+    let shell = Shell::new(services, appearance, toasts, try_use_clipboard());
     provide_local_context(shell);
     crate::tabs::player_tracker::begin(shell);
 

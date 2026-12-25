@@ -2308,7 +2308,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [many] Отрисовано { $written } реплеев и помещены в буфер обмена
    *[other] Отрисовано { $written } реплея и помещены в буфер обмена
 }
-ui-replay-renderer-batch_not_copied = Отрисовано в { $dir }, но буфер обмена их не принял: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Не удалось скопировать готовые видео в буфер обмена: { $reason }
 ui-replay-renderer-draw_failed = Не удалось отрисовать бой: { $reason }
 ui-replay-renderer-batch_progress = Рендер { $done } из { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Рендеринг в { $dir } остановлен из-за внутренней ошибки: { $reason }
@@ -2499,6 +2499,7 @@ ui-tactics-session_boards_full = В сессии уже открыт{ $limit ->
     [many] о { $limit } досок
    *[other] о { $limit } доски
 }, поэтому эта доска остаётся на своей карте
+ui-tactics-peer_board_closed = Участник закрыл общую тактическую доску
 ui-tactics-placing = Размещение: { $ship }
 ui-tactics-side_friendly = Союзник
 ui-tactics-side_enemy = Противник

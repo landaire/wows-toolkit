@@ -1057,6 +1057,36 @@ fn locked_annotations_refuse_the_tools() {
     assert!(window.by_test_id("replay-renderer-tools-bar").is_some(), "and pins the tools again");
 }
 
+/// While annotations are locked, keyboard tool shortcuts and size brackets are refused.
+#[test]
+fn locked_annotations_refuse_keyboard_tools_and_nib_steps() {
+    let (mut window, session) = open();
+    let state = Arc::default();
+    let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
+    session.set_collab(link);
+    session.take_up(Tool::Line);
+    let nib_before = session.annotator.with_untracked(|annotator| annotator.drawing().width());
+    settle(&mut window);
+
+    state.lock().permissions.annotations_locked = true;
+    session.take_up(Tool::None);
+    settle(&mut window);
+
+    window.press_character('1', Modifiers::PRIMARY);
+    window.press_character('m', Modifiers::PRIMARY);
+    window.press_character('t', Modifiers::PRIMARY);
+    settle(&mut window);
+    assert_eq!(tool(session), Tool::None, "locked session refuses keyboard tool chords");
+
+    window.press_character(']', Modifiers::NONE);
+    settle(&mut window);
+    assert_eq!(
+        session.annotator.with_untracked(|annotator| annotator.drawing().width()),
+        nib_before,
+        "locked session refuses nib steps"
+    );
+}
+
 /// With the text tool in hand a click on the map opens a field there, focused; the words typed in
 /// it reach none of the renderer's keys, and Enter places them as one text and keeps the tool.
 /// Escape abandons the next words.

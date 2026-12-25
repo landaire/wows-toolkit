@@ -2195,7 +2195,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] { $written } replay gerenderd en op het klembord gezet
    *[other] { $written } replays gerenderd en op het klembord gezet
 }
-ui-replay-renderer-batch_not_copied = Gerenderd in { $dir }, maar het klembord weigerde ze: { $reason }
+ui-replay-renderer-batch_clipboard_failed = De gerenderde video's konden niet naar het klembord worden gekopieerd: { $reason }
 ui-replay-renderer-draw_failed = Het gevecht kon niet worden getekend: { $reason }
 ui-replay-renderer-batch_progress = Renderen { $done } van { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Renderen naar { $dir } is gestopt door een interne fout: { $reason }
@@ -2383,6 +2383,7 @@ ui-tactics-session_boards_full = De sessie heeft al { $limit ->
     [one] { $limit } bord
    *[other] { $limit } borden
 } open, dus dit bord blijft op zijn kaart
+ui-tactics-peer_board_closed = De deelnemer heeft het gedeelde tactiekbord gesloten
 ui-tactics-placing = { $ship } plaatsen
 ui-tactics-side_friendly = Bondgenoot
 ui-tactics-side_enemy = Vijand

@@ -13,7 +13,6 @@ use tokio::runtime::Runtime;
 use wows_minimap_renderer::SavedRenderOptions;
 use wows_toolkit_viewmodel::collab::SessionFailure;
 use wows_toolkit_viewmodel::collab::SessionNotice;
-use wows_toolkit_viewmodel::collab::TOKEN_PREFIX;
 use wt_collab_client::PeerPing;
 use wt_collab_client::PeerRole;
 use wt_collab_client::Permissions;
@@ -72,8 +71,8 @@ pub struct CollabState {
     pub token_revealed: bool,
     /// What went wrong starting or joining, for the line under the controls.
     pub failure: Option<SessionFailure>,
-    /// Where the asset bundle for web clients is kept once built. None is
-    /// built yet, so a web client joining sees no map art.
+    /// Pre-serialized `PeerMessage::AssetBundle` bytes for web clients, shared with the running
+    /// host peer task so peers joining before it finishes still receive it via `RequestAssets`.
     bundle: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
@@ -199,6 +198,22 @@ impl CollabState {
         role.is_host() || role.is_co_host()
     }
 
+    /// Whether the pre-serialized web asset bundle is populated.
+    pub fn has_web_asset_bundle(&self) -> bool {
+        self.bundle.lock().is_some()
+    }
+
+    /// Stores the pre-serialized `PeerMessage::AssetBundle` bytes in the slot shared with the
+    /// running host peer task.
+    pub fn set_web_asset_bundle(&self, bytes: Vec<u8>) {
+        *self.bundle.lock() = Some(bytes);
+    }
+
+    /// Drops the cached web asset bundle so a reloaded build can replace it.
+    pub fn clear_web_asset_bundle(&self) {
+        *self.bundle.lock() = None;
+    }
+
     /// The stream of wakes from the peer task, each a change worth a redraw.
     ///
     /// Installed once: `None` when a stream was already taken, whose reader is
@@ -242,8 +257,8 @@ impl CollabState {
             return;
         }
         let token = token.trim().to_string();
-        if !token.starts_with(TOKEN_PREFIX) {
-            self.failure = Some(SessionFailure::InvalidToken);
+        if let Err(err) = wt_collab_client::protocol::decode_token(&token) {
+            self.failure = Some(SessionFailure::InvalidToken(err));
             return;
         }
         let params = JoinParams { token, display_name: self.display_name.trim().to_string(), toolkit_version };
@@ -685,6 +700,35 @@ mod tests {
         assert_eq!(pings[0].by, Some(UserId(3)));
         assert_eq!(pings[0].color, [1, 2, 3]);
         assert!(matches!(sent.try_recv(), Ok(LocalEvent::Ping(pos)) if pos == [5.0, 6.0]), "the session is told");
+    }
+
+    /// A token with the right prefix but a corrupt payload is rejected before starting a peer task.
+    #[test]
+    fn joining_rejects_a_malformed_token_before_connecting() {
+        let runtime =
+            Arc::new(tokio::runtime::Builder::new_current_thread().build().expect("a current-thread runtime builds"));
+        let mut collab = CollabState { display_name: "Reader".to_owned(), ..CollabState::default() };
+
+        collab.join("toolkit-not-valid-base64!!!".to_owned(), "0.0.0".to_owned(), runtime);
+
+        assert!(!collab.is_active(), "no peer task started");
+        assert!(matches!(collab.failure, Some(SessionFailure::InvalidToken(_))));
+    }
+
+    /// Storing the web asset bundle updates the shared slot held by an already-started host task.
+    #[test]
+    fn setting_the_web_asset_bundle_updates_the_shared_slot() {
+        let collab = CollabState::default();
+        let shared = Arc::clone(&collab.bundle);
+        assert!(!collab.has_web_asset_bundle());
+
+        collab.set_web_asset_bundle(vec![1, 2, 3]);
+        assert!(collab.has_web_asset_bundle());
+        assert_eq!(shared.lock().as_deref(), Some(&[1, 2, 3][..]));
+
+        collab.clear_web_asset_bundle();
+        assert!(!collab.has_web_asset_bundle());
+        assert!(shared.lock().is_none());
     }
 }
 

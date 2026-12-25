@@ -2153,7 +2153,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] Se renderizó { $written } repetición y se copió al portapapeles
    *[other] Se renderizaron { $written } repeticiones y se copiaron al portapapeles
 }
-ui-replay-renderer-batch_not_copied = Se renderizaron en { $dir }, pero el portapapeles las rechazó: { $reason }
+ui-replay-renderer-batch_clipboard_failed = No se pudieron copiar los videos renderizados al portapapeles: { $reason }
 ui-replay-renderer-draw_failed = No se pudo dibujar la batalla: { $reason }
 ui-replay-renderer-batch_progress = Renderizando { $done } de { $total }: { $replay }
 ui-replay-renderer-batch_stopped = El renderizado en { $dir } se detuvo por un error interno: { $reason }
@@ -2326,6 +2326,7 @@ ui-tactics-session_boards_full = La sesión ya tiene { $limit ->
     [one] { $limit } pizarra abierta
    *[other] { $limit } pizarras abiertas
 }, así que esta pizarra se queda en su mapa
+ui-tactics-peer_board_closed = El participante cerró el tablero táctico compartido
 ui-tactics-placing = Colocando { $ship }
 ui-tactics-side_friendly = Aliado
 ui-tactics-side_enemy = Enemigo

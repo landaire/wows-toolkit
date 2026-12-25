@@ -712,6 +712,22 @@ fn an_export_reports_progress_without_locking_playback() {
     assert!(!is_disabled(&mut window, "replay-renderer-play"));
 }
 
+/// While the save dialog is open for a file export, export controls refuse another press and no
+/// progress overlay appears yet.
+#[test]
+fn choosing_an_export_file_refuses_a_second_export_without_showing_progress() {
+    let (mut window, session) = open_viewport(track(vec![0.0, 30.0]));
+
+    session.export.update(|export| export.choosing_file = true);
+    window.advance(Duration::from_millis(16));
+
+    assert!(window.by_test_id("replay-renderer-export-overlay").is_none(), "no progress bar before encoding starts");
+    for control in ["replay-renderer-export", "replay-renderer-clipboard"] {
+        assert!(is_disabled(&mut window, control), "{control} refuses a second press while choosing a file");
+    }
+    assert!(!is_disabled(&mut window, "replay-renderer-play"), "playback stays available");
+}
+
 /// A session with peers redraws on its own: a peer's pointer and pings move while nothing here is
 /// touched, and the tick shedding a finished ping is what shows it. Handing back an inert link
 /// stops it.

@@ -2189,7 +2189,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] { $written } replay rendu et placé dans le presse-papiers
    *[other] { $written } replays rendus et placés dans le presse-papiers
 }
-ui-replay-renderer-batch_not_copied = Rendu dans { $dir }, mais le presse-papiers les a refusés : { $reason }
+ui-replay-renderer-batch_clipboard_failed = Les vidéos rendues n'ont pas pu être copiées dans le presse-papiers : { $reason }
 ui-replay-renderer-draw_failed = La bataille n'a pas pu être dessinée : { $reason }
 ui-replay-renderer-batch_progress = Rendu { $done } sur { $total } : { $replay }
 ui-replay-renderer-batch_stopped = Le rendu dans { $dir } s'est arrêté sur une erreur interne : { $reason }
@@ -2362,6 +2362,7 @@ ui-tactics-session_boards_full = La session a déjà { $limit ->
     [one] { $limit } tableau ouvert
    *[other] { $limit } tableaux ouverts
 }, ce tableau reste donc sur sa carte
+ui-tactics-peer_board_closed = Le participant a fermé le tableau tactique partagé
 ui-tactics-placing = Placement de { $ship }
 ui-tactics-side_friendly = Allié
 ui-tactics-side_enemy = Ennemi

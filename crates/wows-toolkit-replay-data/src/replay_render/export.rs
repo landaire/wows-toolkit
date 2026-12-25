@@ -313,33 +313,42 @@ fn pace_activity_feed(commands: &mut [DrawCommand], clock: GameClock, rate: Play
     }
 }
 
-/// A place to render to that outlives this process, for the clipboard.
-///
-/// `None` when no temporary directory could be made, which is the only way
-/// this fails.
-pub fn temporary_output(name: &str) -> Option<PathBuf> {
-    let dir = tempfile::Builder::new().prefix("wt-render-").tempdir().ok()?;
-    let path = dir.path().join(name);
-    // Kept: the clipboard will hold this path, and a directory removed on
-    // drop would leave it pointing at nothing.
-    let _ = dir.keep();
-
-    Some(path)
+/// A temporary directory for a clipboard export, removed on drop unless kept
+/// once its files reach the clipboard.
+pub struct TemporaryExportDir {
+    dir: tempfile::TempDir,
 }
 
-/// A directory a batch can write into that outlives this process, for the
-/// clipboard.
-///
-/// `None` when no temporary directory could be made, which is the only way this
-/// fails.
-pub fn temporary_batch_dir() -> Option<PathBuf> {
-    let dir = tempfile::Builder::new().prefix("wt-batch-").tempdir().ok()?;
-    let path = dir.path().to_path_buf();
-    // Kept: the clipboard will hold paths under it, and a directory removed on
-    // drop would leave them pointing at nothing.
-    let _ = dir.keep();
+impl TemporaryExportDir {
+    pub fn path(&self) -> &Path {
+        self.dir.path()
+    }
 
-    Some(path)
+    /// Persists the directory past drop because the clipboard holds paths inside it.
+    pub fn keep(self) {
+        let _ = self.dir.keep();
+    }
+}
+
+/// A temporary directory and target file path inside it, for a clipboard export.
+///
+/// `None` when no temporary directory could be made. Call [`TemporaryExportDir::keep`]
+/// only after the rendered file reaches the clipboard.
+pub fn temporary_output(name: &str) -> Option<(TemporaryExportDir, PathBuf)> {
+    let dir = tempfile::Builder::new().prefix("wt-render-").tempdir().ok()?;
+    let path = dir.path().join(name);
+
+    Some((TemporaryExportDir { dir }, path))
+}
+
+/// A temporary directory a batch can write into for the clipboard.
+///
+/// `None` when no temporary directory could be made. Call [`TemporaryExportDir::keep`]
+/// only after the rendered files reach the clipboard.
+pub fn temporary_batch_dir() -> Option<TemporaryExportDir> {
+    let dir = tempfile::Builder::new().prefix("wt-batch-").tempdir().ok()?;
+
+    Some(TemporaryExportDir { dir })
 }
 
 /// Rasterises `frames` and encodes them to `output`. Blocks for the whole

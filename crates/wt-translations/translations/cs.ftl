@@ -2209,7 +2209,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [few] Vykresleny { $written } záznamy a vloženy do schránky
    *[other] Vykresleno { $written } záznamů a vloženo do schránky
 }
-ui-replay-renderer-batch_not_copied = Vykresleno do { $dir }, ale schránka je odmítla: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Vykreslená videa se nepodařilo zkopírovat do schránky: { $reason }
 ui-replay-renderer-draw_failed = Bitvu nelze vykreslit: { $reason }
 ui-replay-renderer-batch_progress = Vykreslování { $done } z { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Vykreslování do { $dir } se zastavilo kvůli vnitřní chybě: { $reason }
@@ -2401,6 +2401,7 @@ ui-tactics-session_boards_full = Relace už má otevřen{ $limit ->
     [few] é { $limit } tabule
    *[other] o { $limit } tabulí
 }, proto tato tabule zůstává na své mapě
+ui-tactics-peer_board_closed = Druhý účastník zavřel sdílenou taktickou tabuli
 ui-tactics-placing = Umísťování: { $ship }
 ui-tactics-side_friendly = Spojenecká
 ui-tactics-side_enemy = Nepřátelská

@@ -206,6 +206,8 @@ pub struct ExportState {
     pub settings: ExportSettings,
     /// Only one at a time: it holds the renderer the viewport draws through.
     pub progress: Option<ExportProgress>,
+    /// A save dialog is open for a file export, refusing a second press until it closes.
+    pub choosing_file: bool,
     /// Why the last export stopped, when it did not finish. Cleared when the next one starts.
     pub failure: Option<String>,
 }
@@ -369,7 +371,7 @@ struct Run {
     redraw_wanted: bool,
     /// An export asked for while a frame was being drawn. It starts as the draw hands the
     /// renderer back.
-    pending_export: Option<ExportTarget>,
+    pending_export: Option<ExportDestination>,
     regions: Vec<DrawnRegion>,
     /// The roster row under the pointer, whose ship the map is focused on.
     hovered_row: Option<EntityId>,
@@ -1342,11 +1344,11 @@ impl RendererSession {
             .annotator
             .try_maybe_update(|annotator| {
                 let moved = annotator.pointer_move(&link, &map, origin, position, held, straight);
-                (matches!(moved, PointerMove::Turned | PointerMove::Stroked), moved)
+                (matches!(moved, PointerMove::Turned | PointerMove::Moved | PointerMove::Stroked), moved)
             })
             .unwrap_or(PointerMove::Unclaimed);
         match moved {
-            PointerMove::Turned | PointerMove::Stroked => self.draw(),
+            PointerMove::Turned | PointerMove::Moved | PointerMove::Stroked => self.draw(),
             // A part-drawn shape follows the pointer.
             PointerMove::Held => self.draw(),
             PointerMove::Unclaimed => {
@@ -1369,14 +1371,16 @@ impl RendererSession {
         let origin = self.map_origin.get_untracked();
         let link = self.collab.get_untracked();
         let map = self.map.get_untracked();
-        let up = self
+        let changed = self
             .annotator
             .try_maybe_update(|annotator| {
+                let before = annotator.pointer_look(&link);
                 let up = annotator.pointer_up(&link, &map, origin, position);
-                (up != PointerUp::Nothing, up)
+                let changed = up != PointerUp::Nothing || annotator.pointer_look(&link) != before;
+                (changed, changed)
             })
-            .unwrap_or(PointerUp::Nothing);
-        if up != PointerUp::Nothing {
+            .unwrap_or(false);
+        if changed {
             self.draw();
         }
     }
@@ -1708,6 +1712,9 @@ impl RendererSession {
 
     /// Takes up `tool`, or puts the one in hand down with `Tool::None`.
     pub fn take_up(self, tool: Tool) {
+        if tool != Tool::None && self.collab.with_untracked(CollabLink::annotations_locked) {
+            return;
+        }
         self.annotate(|annotator, _| annotator.take_up(tool));
     }
 
@@ -2275,8 +2282,8 @@ impl RendererSession {
     /// newest frame asked for.
     fn after_renderer_returned(self) {
         let Some(export) = self.with_run(|run| run.pending_export.take()) else { return };
-        if let Some(target) = export {
-            self.start_export(target);
+        if let Some(destination) = export {
+            self.begin_export(destination);
             return;
         }
         if self.with_run(|run| std::mem::take(&mut run.redraw_wanted)) == Some(true) {
@@ -2329,6 +2336,7 @@ impl RendererSession {
         if ready != Some(true) {
             return false;
         }
+        let locked = self.collab.with_untracked(CollabLink::annotations_locked);
         let (has_tool, has_picked) =
             self.annotator.with_untracked(|annotator| (annotator.has_tool(), !annotator.picked().is_empty()));
         if modifiers.primary()
@@ -2336,11 +2344,15 @@ impl RendererSession {
         {
             let text = text.to_lowercase();
             if text == "z" && !modifiers.shift() {
-                self.annotate(|annotator, link| annotator.undo(link));
+                if !locked {
+                    self.annotate(|annotator, link| annotator.undo(link));
+                }
                 return true;
             }
             if let Some(tool) = tool_for_key(&text) {
-                self.take_up(tool);
+                if !locked {
+                    self.take_up(tool);
+                }
                 return true;
             }
         }
@@ -2361,10 +2373,10 @@ impl RendererSession {
             Key::Named(NamedKey::Delete | NamedKey::Backspace) => {
                 self.annotate(|annotator, link| annotator.erase_picked(link));
             }
-            Key::Character(text) if has_tool && text.as_str() == "[" => {
+            Key::Character(text) if !locked && has_tool && text.as_str() == "[" => {
                 self.annotate(|annotator, _| annotator.step_size_in_hand(false));
             }
-            Key::Character(text) if has_tool && text.as_str() == "]" => {
+            Key::Character(text) if !locked && has_tool && text.as_str() == "]" => {
                 self.annotate(|annotator, _| annotator.step_size_in_hand(true));
             }
             _ => return false,
@@ -2379,13 +2391,65 @@ impl RendererSession {
         must_use_cpu(&settings, encoder_status()) && !settings.prefer_cpu
     }
 
-    /// Asks where to write, then encodes the baked track there, or to a temporary file handed to
-    /// the clipboard.
+    /// Asks where to write before borrowing a renderer or showing progress, then encodes the baked
+    /// track there, or to a temporary file handed to the clipboard.
     pub fn start_export(self, target: ExportTarget) {
         if !self.is_open() {
             return;
         }
+        if self.export.try_with_untracked(|export| export.progress.is_some() || export.choosing_file) != Some(false) {
+            return;
+        }
+        if self.with_run_value(|run| run.pending_export.is_some()) == Some(true) {
+            return;
+        }
+        let Some(track) = self.track_untracked() else { return };
+        if track.is_empty() {
+            return;
+        }
+        let settings = self.export.with_untracked(|export| export.settings);
+        if track.export_window(settings.include_pre_battle).is_none() {
+            return;
+        }
 
+        match target {
+            ExportTarget::Clipboard => self.begin_export(ExportDestination::Clipboard),
+            ExportTarget::File => {
+                let suggested = suggested_name(&track.video_stem);
+                self.export.update(|export| {
+                    export.failure = None;
+                    export.choosing_file = true;
+                });
+                let title = t!("ui-replay-renderer-export_video").into_owned();
+                zgui::task::spawn_detached(async move {
+                    let asked = wows_toolkit_services::dialog::save_file(
+                        Some(&title),
+                        &suggested,
+                        Some(wows_toolkit_services::dialog::Filter { label: "MP4", extensions: &["mp4"] }),
+                    )
+                    .await;
+                    let _ = self.export.try_update(|export| export.choosing_file = false);
+                    match asked {
+                        Ok(Some(output)) => {
+                            if self.is_open() {
+                                self.begin_export(ExportDestination::File(output));
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(err) => {
+                            let _ = self.export.try_update(|export| export.failure = Some(err.to_string()));
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// Borrows a renderer, shows progress, and runs the encode to `destination`.
+    fn begin_export(self, destination: ExportDestination) {
+        if !self.is_open() {
+            return;
+        }
         if self.export.try_with_untracked(|export| export.progress.is_some()) != Some(false) {
             return;
         }
@@ -2416,13 +2480,29 @@ impl RendererSession {
         let Some(frames) = ExportFrames::new(track, settings.include_pre_battle, settings.timing, layers) else {
             return;
         };
+        let (temp_dir, output, to_clipboard) = match destination {
+            ExportDestination::File(path) => (None, path, false),
+            ExportDestination::Clipboard => match temporary_output(&suggested) {
+                Some((dir, path)) => (Some(dir), path, true),
+                None => {
+                    self.export.update(|export| {
+                        export.failure = Some(t!("ui-replay-renderer-export_path_unusable").into_owned());
+                    });
+                    return;
+                }
+            },
+        };
         // One renderer is held for the encode. A one-renderer pool keeps its renderer and exports
         // through a copy so the viewport can continue to draw; the copy is made by the encode job.
         let Some((renderer, generation, borrowed)) = self
             .with_run(|run| {
                 let Some(renderer) = run.renderers.pop() else {
                     // Every renderer is drawing; the export starts as the first draw hands one back.
-                    run.pending_export = Some(target);
+                    run.pending_export = Some(if to_clipboard {
+                        ExportDestination::Clipboard
+                    } else {
+                        ExportDestination::File(output.clone())
+                    });
                     return None;
                 };
                 let borrowed = run.renderer_capacity > 1;
@@ -2436,6 +2516,9 @@ impl RendererSession {
             return;
         };
         let Some((services, app_messages)) = self.with_run_value(|run| (run.services, run.app_messages)) else {
+            if borrowed {
+                self.give_back(generation, renderer);
+            }
             return;
         };
         let total = frames.len() as u64;
@@ -2448,42 +2531,6 @@ impl RendererSession {
         // Detached, and every write to the session tried: an export runs to the end even when the
         // viewport that asked for it closes, since the file was asked for.
         zgui::task::spawn_detached(async move {
-            let output = match target {
-                ExportTarget::File => {
-                    let title = t!("ui-replay-renderer-export_video").into_owned();
-                    let asked = wows_toolkit_services::dialog::save_file(
-                        Some(&title),
-                        &suggested,
-                        Some(wows_toolkit_services::dialog::Filter { label: "MP4", extensions: &["mp4"] }),
-                    )
-                    .await;
-                    match asked {
-                        Ok(chosen) => chosen,
-                        Err(err) => {
-                            if borrowed {
-                                self.give_back(generation, renderer);
-                            }
-                            self.export.try_update(|export| {
-                                export.progress = None;
-                                export.failure = Some(err.to_string());
-                            });
-                            self.after_renderer_returned();
-                            return;
-                        }
-                    }
-                }
-                // A temporary file that outlives this process, since the clipboard points at it.
-                ExportTarget::Clipboard => temporary_output(&suggested),
-            };
-            let Some(output) = output else {
-                if borrowed {
-                    self.give_back(generation, renderer);
-                }
-                self.export.try_update(|export| export.progress = None);
-                self.after_renderer_returned();
-                return;
-            };
-
             let job = services.jobs.start(Job { name: export_job_name(ExportStage::Encoding), progress: None });
             let (progress_tx, mut progress_rx) = futures::channel::mpsc::unbounded::<ExportProgress>();
             let written = output.clone();
@@ -2526,10 +2573,19 @@ impl RendererSession {
                 // way through a frame.
                 Err(err) => Err(err.to_string()),
             };
-            let outcome = encoded.and_then(|()| match target {
-                ExportTarget::Clipboard => copy_file_to_clipboard(output).map(|()| ExportDone::Copied),
-                ExportTarget::File => Ok(ExportDone::Saved(output)),
+            let outcome = encoded.and_then(|()| {
+                if to_clipboard {
+                    copy_file_to_clipboard(output).map(|()| ExportDone::Copied)
+                } else {
+                    Ok(ExportDone::Saved(output))
+                }
             });
+            // Keep the temporary directory only once the clipboard holds a path inside it.
+            if matches!(outcome, Ok(ExportDone::Copied))
+                && let Some(dir) = temp_dir
+            {
+                dir.keep();
+            }
             let shown = self.export.try_update(|export| {
                 export.progress = None;
                 export.failure = outcome.as_ref().err().cloned();
@@ -2650,6 +2706,12 @@ struct BakeStart {
     cancel: Arc<AtomicBool>,
     generation: Generation,
     names: NameDisplay,
+}
+
+/// Where an export whose save dialog has already settled will write.
+enum ExportDestination {
+    File(PathBuf),
+    Clipboard,
 }
 
 /// Where a finished export went.

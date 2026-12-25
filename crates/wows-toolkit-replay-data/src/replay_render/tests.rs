@@ -96,6 +96,7 @@ use crate::load::GameDataCache;
 use crate::replay_render::annotate::Annotator;
 use crate::replay_render::annotate::Click;
 use crate::replay_render::annotate::PointerDown;
+use crate::replay_render::annotate::PointerMove;
 use crate::replay_render::annotate::PointerUp;
 use crate::replay_render::annotate::ShapeEdit;
 use crate::replay_render::annotate::SizeUnit;
@@ -123,6 +124,8 @@ use crate::replay_render::export::approximate_speed;
 use crate::replay_render::export::batch_export;
 use crate::replay_render::export::batch_layers;
 use crate::replay_render::export::must_use_cpu;
+use crate::replay_render::export::temporary_batch_dir;
+use crate::replay_render::export::temporary_output;
 use crate::replay_render::export::video_length_label;
 use crate::replay_render::hover::advantage_hover;
 use crate::replay_render::hover::consumable_at;
@@ -2944,6 +2947,157 @@ fn a_picked_shape_moves_with_the_drag() {
     };
     assert_eq!(*id, 4242, "under the id the session already knows");
     assert!((center[0] - 240.0).abs() < 1.0 && (center[1] - 230.0).abs() < 1.0, "moved by the drag: {center:?}");
+}
+
+/// Pressing outside the picked shapes does not start a move, so map panning stays available.
+#[test]
+fn pressing_outside_a_picked_shape_pans_instead_of_moving() {
+    let (_state, link, _sent) = session();
+    link.add_annotation(Annotation::Circle {
+        center: [200.0, 200.0],
+        radius: 20.0,
+        color: [255, 255, 255, 255],
+        width: 2.0,
+        filled: false,
+    });
+    let mut view = painted();
+    view.set_view(MapViewport::new(2.0, (100.0, 100.0)));
+    let mut annotator = Annotator::new();
+
+    let on = window_point(&view, (220.0, 200.0)).expect("a point on the circle edge");
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Picked);
+
+    let away = window_point(&view, (350.0, 350.0)).expect("empty map point away from the circle");
+    assert_eq!(press(&mut annotator, &link, &mut view, away), PointerDown::Unclaimed);
+    assert!(view.is_panning(), "pressing away from picked shapes pans the zoomed map");
+}
+
+/// Dragging a picked shape previews the moved position locally without sending per-pixel updates,
+/// and sends one update when the drag ends.
+#[test]
+fn dragging_a_picked_shape_previews_locally_without_per_pixel_updates() {
+    let (state, link, sent) = session();
+    state.lock().current_annotation_sync = Some(AnnotationSyncState {
+        annotations: vec![Annotation::Circle {
+            center: [200.0, 200.0],
+            radius: 20.0,
+            color: [255, 255, 255, 255],
+            width: 2.0,
+            filled: false,
+        }],
+        ids: vec![4242],
+        owners: vec![7],
+    });
+    let mut view = painted();
+    let mut annotator = Annotator::new();
+    let track = track(vec![0.0]);
+    let placed = resolve_placed_ships(&link.annotations(), &track, &GameDataCache::without_install());
+
+    let on = window_point(&view, (220.0, 200.0)).expect("circle edge");
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Picked);
+    assert_eq!(press(&mut annotator, &link, &mut view, on), PointerDown::Moving);
+
+    let mid = window_point(&view, (260.0, 230.0)).expect("mid-drag point");
+    assert_eq!(annotator.pointer_move(&link, &view, DEFAULT_MAP_ORIGIN, mid, true, false), PointerMove::Moved);
+    assert!(sent.try_iter().next().is_none(), "no per-pixel updates reach the session during the drag");
+
+    let commands = annotator.overlay_commands(&link, &track, &placed);
+    let moved_preview = commands.iter().any(|cmd| {
+        matches!(cmd, DrawCommand::Annotation { shape: AnnotationShape::Circle { center, .. }, .. }
+            if (center.x - 240.0).abs() < 1.0 && (center.y - 230.0).abs() < 1.0)
+    });
+    assert!(moved_preview, "the dragged shape previews at the moved position: {commands:?}");
+
+    assert_eq!(annotator.pointer_up(&link, &view, DEFAULT_MAP_ORIGIN, mid), PointerUp::Moved);
+    let sent_count = sent
+        .try_iter()
+        .filter(|event| matches!(event, LocalEvent::Annotation(LocalAnnotationEvent::Set { .. })))
+        .count();
+    assert_eq!(sent_count, 1, "one update is sent when the drag ends");
+}
+
+/// A peer erasing another shape during a drag shifts the list; the drag still moves its own shape.
+#[test]
+fn a_drag_follows_its_shape_when_a_peer_erases_an_earlier_one() {
+    let circle = |x: f32| Annotation::Circle {
+        center: [x, 200.0],
+        radius: 20.0,
+        color: [255, 255, 255, 255],
+        width: 2.0,
+        filled: false,
+    };
+    let (state, link, _sent) = session();
+    state.lock().current_annotation_sync = Some(AnnotationSyncState {
+        annotations: vec![circle(100.0), circle(200.0), circle(400.0)],
+        ids: vec![1, 2, 3],
+        owners: vec![7; 3],
+    });
+    let mut view = painted();
+    let mut annotator = Annotator::new();
+
+    let on = window_point(&view, (220.0, 200.0)).expect("circle edge");
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Picked);
+    assert_eq!(press(&mut annotator, &link, &mut view, on), PointerDown::Moving);
+    if let Some(sync) = state.lock().current_annotation_sync.as_mut() {
+        sync.annotations.remove(0);
+        sync.ids.remove(0);
+        sync.owners.remove(0);
+    }
+    let to = window_point(&view, (260.0, 200.0)).expect("a point on the map");
+    assert_eq!(annotator.pointer_up(&link, &view, DEFAULT_MAP_ORIGIN, to), PointerUp::Moved);
+
+    let centers: Vec<f32> = link
+        .annotations()
+        .iter()
+        .filter_map(|shape| match shape {
+            Annotation::Circle { center, .. } => Some(center[0].round()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(centers, [240.0, 400.0]);
+}
+
+/// Clicking a picked shape without moving it adds no undo step and sends no update.
+#[test]
+fn a_zero_distance_click_on_a_picked_shape_records_no_undo_or_update() {
+    let (state, link, sent) = session();
+    state.lock().current_annotation_sync = Some(AnnotationSyncState {
+        annotations: vec![Annotation::Circle {
+            center: [200.0, 200.0],
+            radius: 20.0,
+            color: [255, 255, 255, 255],
+            width: 2.0,
+            filled: false,
+        }],
+        ids: vec![4242],
+        owners: vec![7],
+    });
+    let mut view = painted();
+    let mut annotator = Annotator::new();
+
+    let on = window_point(&view, (220.0, 200.0)).expect("circle edge");
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Picked);
+    assert_eq!(press(&mut annotator, &link, &mut view, on), PointerDown::Moving);
+    assert_eq!(annotator.pointer_up(&link, &view, DEFAULT_MAP_ORIGIN, on), PointerUp::Nothing);
+    assert_eq!(annotator.undo_depth(), 0, "no undo step is pushed for a zero-distance click");
+    assert!(sent.try_iter().next().is_none(), "no update is sent for a zero-distance click");
+}
+
+/// Clipboard staging directories are removed when dropped without `keep`, and preserved when kept.
+#[test]
+fn temporary_export_dir_cleans_up_on_drop_and_persists_when_kept() {
+    let (dropped_dir, dropped_file) = temporary_output("clip.mp4").expect("temp dir creates");
+    let dropped_path = dropped_dir.path().to_path_buf();
+    assert_eq!(dropped_file, dropped_path.join("clip.mp4"));
+    assert!(dropped_path.exists());
+    drop(dropped_dir);
+    assert!(!dropped_path.exists(), "dropped staging dir is removed");
+
+    let kept_dir = temporary_batch_dir().expect("temp batch dir creates");
+    let kept_path = kept_dir.path().to_path_buf();
+    kept_dir.keep();
+    assert!(kept_path.exists(), "kept staging dir persists");
+    let _ = std::fs::remove_dir_all(&kept_path);
 }
 
 /// A part-drawn shape reaches the frame, so a reader dragging sees what they

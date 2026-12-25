@@ -168,6 +168,8 @@ pub enum BoardNotice {
     SessionBoardsFull {
         limit: usize,
     },
+    /// The peer who owned the shared board shown here closed it.
+    PeerBoardClosed,
 }
 
 /// What to do about the map's frame after a change.
@@ -1342,20 +1344,58 @@ impl Board {
         self.announced = false;
     }
 
-    /// Follows the session once: opens a peer's board where the reader has chosen none, takes
-    /// what the session holds that this board has not drawn yet, and says where the reader's
-    /// pointer is.
+    /// Follows the session once: drops a peer's board that closed, opens another where the reader
+    /// has chosen none, takes what the session holds that this board has not drawn yet, and says
+    /// where the reader's pointer is.
     pub fn tick(&mut self) {
         if !self.in_session() {
             return;
         }
+        self.follow_session();
+        self.adopt_a_peers_board();
         // Said here rather than as the pointer moves, so a session hears at most one position a
         // tick however fast the pointer reports.
         let at = self.pointer_at.map(|pos| CursorAt { scope: self.board_id.cursor_scope(), pos });
         self.cursor.report(self.joining.as_ref().unwrap_or(&self.collab), at);
-        self.adopt_a_peers_board();
-        self.follow_session();
         self.follow_peer_cursors();
+    }
+
+    /// Leaves a peer's board that is no longer listed in the session, clearing its ghost state
+    /// and telling the reader why the drawing left.
+    fn drop_closed_peers_board(&mut self) {
+        let session = self.collab.clone();
+        self.cursor.report(&session, None);
+        self.abandon_text();
+        self.owner = None;
+        self.board_id = BoardId::fresh();
+        self.collab = CollabLink::default().on_board(self.board_id);
+        self.joining = Some(session.on_board(self.board_id));
+        self.map = None;
+        self.modes.clear();
+        self.mode = None;
+        self.caps.clear();
+        self.selected = None;
+        self.dragging = None;
+        self.adding = false;
+        self.drawing.cancel();
+        self.picked.clear();
+        self.moving = None;
+        self.turning = None;
+        self.panning = None;
+        self.frame = None;
+        self.no_art = false;
+        self.view = MapViewport::default();
+        self.adopted_caps = None;
+        self.adopted_shapes = None;
+        self.announced = false;
+        self.announcing = None;
+        self.pending_art = None;
+        self.forget_peer_art();
+        self.peer_map_info = None;
+        self.forget_history();
+        self.peer_cursors.clear();
+        self.notices.push(BoardNotice::PeerBoardClosed);
+        self.redraw();
     }
 
     /// Takes where the peers' pointers are now, which moves them on the board.
@@ -1436,7 +1476,12 @@ impl Board {
             }
             self.changed();
         }
-        let Some(versions) = self.collab.board_versions() else { return };
+        let Some(versions) = self.collab.board_versions() else {
+            if self.is_a_peers() && self.collab.is_active() {
+                self.drop_closed_peers_board();
+            }
+            return;
+        };
         let mut changed = false;
 
         if self.adopted_caps != Some(versions.caps) {

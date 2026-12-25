@@ -234,6 +234,8 @@ struct MeshPeer {
     version: WireVersion,
     /// How many times this peer has requested assets. Capped at 5.
     asset_request_count: u8,
+    /// Asked for the web assets and has not been sent them.
+    awaiting_assets: bool,
 }
 
 /// Shared mesh state accessible from multiple tasks.
@@ -444,26 +446,9 @@ async fn host_main(
 
             // Process incoming peer messages.
             Some((sender_id, msg)) = peer_msg_rx.recv() => {
-                // Handle asset requests directly here where web_asset_bundle is in scope.
+                // Answered from the tick below, once the bundle is built.
                 if matches!(&msg, PeerMessage::RequestAssets) {
-                    let bundle = params.web_asset_bundle.lock().clone();
-                    if let Some(bundle_bytes) = bundle {
-                        let mut m = mesh.lock();
-                        if let Some(peer) = m.peers.get_mut(&sender_id) {
-                            if peer.asset_request_count < 5 {
-                                peer.asset_request_count += 1;
-                                debug!(
-                                    "Sending AssetBundle to peer {sender_id} on request ({}/5)",
-                                    peer.asset_request_count
-                                );
-                                let _ = peer.msg_tx.try_send(Arc::new(bundle_bytes));
-                            } else {
-                                debug!("Ignoring RequestAssets from {sender_id}: limit reached");
-                            }
-                        }
-                    } else {
-                        debug!("Ignoring RequestAssets from {sender_id}: no asset bundle available");
-                    }
+                    note_asset_request(&mut mesh.lock(), sender_id);
                 } else {
                     handle_incoming_message(
                         sender_id,
@@ -477,6 +462,8 @@ async fn host_main(
 
             // Process UI commands + local events (non-blocking).
             _ = tokio::task::yield_now() => {
+                answer_asset_requests(&mut mesh.lock(), &params.web_asset_bundle);
+
                 // Commands from UI.
                 while let Ok(cmd) = command_rx.try_recv() {
                     match cmd {
@@ -779,6 +766,33 @@ async fn host_main(
     info!("Collab host session ended");
 }
 
+/// The most asset bundles one peer may ask for.
+const MAX_ASSET_REQUESTS: u8 = 5;
+
+/// Marks `user_id` as waiting for the web assets, up to [`MAX_ASSET_REQUESTS`] times.
+fn note_asset_request(mesh: &mut MeshState, user_id: u64) {
+    let Some(peer) = mesh.peers.get_mut(&user_id) else { return };
+    if peer.asset_request_count >= MAX_ASSET_REQUESTS {
+        debug!("Ignoring RequestAssets from {user_id}: limit reached");
+        return;
+    }
+    peer.asset_request_count += 1;
+    peer.awaiting_assets = true;
+}
+
+/// Sends the web assets to every waiting peer once they are built. A web client stops asking
+/// after a few tries, so a request that came before the assets is kept.
+fn answer_asset_requests(mesh: &mut MeshState, bundle: &Mutex<Option<Vec<u8>>>) {
+    if !mesh.peers.values().any(|peer| peer.awaiting_assets) {
+        return;
+    }
+    let Some(bytes) = bundle.lock().clone().map(Arc::new) else { return };
+    for peer in mesh.peers.values_mut().filter(|peer| peer.awaiting_assets) {
+        debug!("Sending AssetBundle to peer {} on request", peer.user_id);
+        peer.awaiting_assets = peer.msg_tx.try_send(Arc::clone(&bytes)).is_err();
+    }
+}
+
 /// Handle an incoming connection on the host: handshake, register, announce.
 #[allow(clippy::too_many_arguments)]
 async fn host_accept_peer(
@@ -923,6 +937,7 @@ async fn host_accept_peer(
                 msg_tx,
                 version,
                 asset_request_count: 0,
+                awaiting_assets: false,
             },
         );
     }
@@ -1057,6 +1072,17 @@ async fn host_accept_peer(
             }
         }
 
+        // Send the last frame inside setup_ok so a write failure runs the peer cleanup below.
+        let last_frame = last_frame_bytes.lock().clone();
+        if let Some(frame_data) = last_frame {
+            info!("Sending last frame ({} bytes) to peer {user_id}", frame_data.len());
+            if send.write_all(&frame_data).await.is_err() {
+                return false;
+            }
+        } else {
+            info!("No last frame available for peer {user_id}");
+        }
+
         true
     }
     .await;
@@ -1095,17 +1121,6 @@ async fn host_accept_peer(
             }
         }
     });
-
-    // Send the last frame so the peer gets an immediate picture.
-    let last_frame = last_frame_bytes.lock().clone();
-    if let Some(frame_data) = last_frame {
-        info!("Sending last frame ({} bytes) to peer {user_id}", frame_data.len());
-        if send.write_all(&frame_data).await.is_err() {
-            return;
-        }
-    } else {
-        info!("No last frame available for peer {user_id}");
-    }
 
     // Heartbeat state.
     let mut last_received = tokio::time::Instant::now();
@@ -1415,6 +1430,7 @@ async fn join_main(
                 msg_tx: host_msg_tx,
                 version: host_version,
                 asset_request_count: 0,
+                awaiting_assets: false,
             },
         );
     }
@@ -2571,7 +2587,30 @@ mod tests {
             msg_tx: tx,
             version: WireVersion::PlacedRanges,
             asset_request_count: 0,
+            awaiting_assets: false,
         }
+    }
+
+    /// Assets asked for before they are built are sent once they are, once.
+    #[test]
+    fn an_early_asset_request_is_answered_when_the_assets_are_built() {
+        let mut mesh = make_mesh_state(0, PeerRole::Host, vec![(1, PeerRole::Peer), (2, PeerRole::Peer)]);
+        let (tx, mut asked) = tokio::sync::mpsc::channel(4);
+        mesh.peers.get_mut(&1).expect("peer 1").msg_tx = tx;
+        let (tx, mut silent) = tokio::sync::mpsc::channel(4);
+        mesh.peers.get_mut(&2).expect("peer 2").msg_tx = tx;
+        let bundle = Mutex::new(None);
+
+        note_asset_request(&mut mesh, 1);
+        answer_asset_requests(&mut mesh, &bundle);
+        assert!(asked.try_recv().is_err(), "nothing is built yet");
+
+        *bundle.lock() = Some(vec![1, 2, 3]);
+        answer_asset_requests(&mut mesh, &bundle);
+        answer_asset_requests(&mut mesh, &bundle);
+        assert_eq!(asked.try_recv().expect("the assets are sent").as_slice(), [1, 2, 3]);
+        assert!(asked.try_recv().is_err(), "and sent once");
+        assert!(silent.try_recv().is_err(), "a peer that did not ask gets nothing");
     }
 
     fn make_mesh_state(my_user_id: u64, my_role: PeerRole, peers: Vec<(u64, PeerRole)>) -> MeshState {

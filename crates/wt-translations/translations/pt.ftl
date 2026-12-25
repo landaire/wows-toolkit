@@ -2141,7 +2141,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] Exportado { $written } replay e colocado na área de transferência
    *[other] Exportados { $written } replays e colocados na área de transferência
 }
-ui-replay-renderer-batch_not_copied = Exportados para { $dir }, mas a área de transferência recusou-os: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Não foi possível copiar os vídeos exportados para a área de transferência: { $reason }
 ui-replay-renderer-draw_failed = Não foi possível desenhar a batalha: { $reason }
 ui-replay-renderer-batch_progress = A exportar { $done } de { $total }: { $replay }
 ui-replay-renderer-batch_stopped = A exportação para { $dir } parou devido a um erro interno: { $reason }
@@ -2314,6 +2314,7 @@ ui-tactics-session_boards_full = A sessão já tem { $limit ->
     [one] { $limit } quadro aberto
    *[other] { $limit } quadros abertos
 }, por isso este quadro fica no seu mapa
+ui-tactics-peer_board_closed = O participante fechou o quadro tático partilhado
 ui-tactics-placing = A colocar { $ship }
 ui-tactics-side_friendly = Aliado
 ui-tactics-side_enemy = Inimigo

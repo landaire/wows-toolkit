@@ -241,6 +241,14 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Report replay and Unpacker exports in a message rather than leaving their text beside the buttons
 - *(toolkit)* Remove the Show Entity ID setting, which did nothing
 - *(toolkit)* Translate more strings that stayed in English
+- *(toolkit)* Send ship icons and game fonts to web clients in a collab session
+- *(toolkit)* Join a collab session from the clipboard when the token field is empty, and refuse a damaged token before connecting
+- *(toolkit)* Pan the replay renderer's map with a drawing selected, move a drawing under the pointer as it is dragged, and leave undo alone when it is only clicked
+- *(toolkit)* Ask where to save a video before the renderer shows export progress
+- *(toolkit)* Refuse the drawing tools' keys while the collab host has locked annotations
+- *(toolkit)* Clear a shared tactics board when the peer who shared it closes it
+- *(toolkit)* Share a replay in a collab session with the map art of its own build and the map's name in your language
+- *(toolkit)* Delete a rendered video's temporary files when the clipboard refuses them
 
 ### Performance
 

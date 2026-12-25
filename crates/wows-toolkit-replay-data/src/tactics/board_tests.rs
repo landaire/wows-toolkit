@@ -176,6 +176,26 @@ fn a_full_session_keeps_a_peers_board_on_its_map() {
     assert_eq!(board.take_notices(), [BoardNotice::SessionBoardsFull { limit: MAX_TACTICS_BOARDS }]);
 }
 
+/// When the peer who owns a shared board closes it, this board clears the ghost state, tells the
+/// reader what happened, and stays connected to the session.
+#[test]
+fn closing_a_peers_board_clears_it_and_reports_a_notice() {
+    let (state, link, _sent) = session(PeerRole::Peer);
+    share_peers_board(&state);
+    let mut board = board_on_peers(link);
+    let _ = board.take_redraw();
+
+    state.lock().tactics_boards.remove(&PEERS_BOARD);
+    board.tick();
+
+    assert!(!board.is_a_peers(), "the board is no longer tied to the closed peer board");
+    assert!(board.map().is_none(), "the ghost map is cleared");
+    assert!(board.caps().is_empty());
+    assert!(board.in_session(), "the board remains in the session");
+    assert!(matches!(board.take_redraw(), Some(Redraw::Clear)), "the stale frame is cleared");
+    assert_eq!(board.take_notices(), [BoardNotice::PeerBoardClosed]);
+}
+
 /// A board with no session on a map, shown at the minimap's own size so an element point is the
 /// same map point.
 fn board_at_minimap_size() -> Board {

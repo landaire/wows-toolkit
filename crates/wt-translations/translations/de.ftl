@@ -2189,7 +2189,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [one] { $written } Replay gerendert und in die Zwischenablage gelegt
    *[other] { $written } Replays gerendert und in die Zwischenablage gelegt
 }
-ui-replay-renderer-batch_not_copied = In { $dir } gerendert, aber die Zwischenablage hat sie abgelehnt: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Die gerenderten Videos konnten nicht in die Zwischenablage kopiert werden: { $reason }
 ui-replay-renderer-draw_failed = Das Gefecht konnte nicht gezeichnet werden: { $reason }
 ui-replay-renderer-batch_progress = Rendern { $done } von { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Das Rendern nach { $dir } wurde durch einen internen Fehler gestoppt: { $reason }
@@ -2377,6 +2377,7 @@ ui-tactics-session_boards_full = Die Sitzung hat bereits { $limit ->
     [one] { $limit } Tafel
    *[other] { $limit } Tafeln
 } offen, daher bleibt diese Tafel auf ihrer Karte
+ui-tactics-peer_board_closed = Der Teilnehmer hat das geteilte Taktikbrett geschlossen
 ui-tactics-placing = { $ship } wird platziert
 ui-tactics-side_friendly = Verbündet
 ui-tactics-side_enemy = Feindlich

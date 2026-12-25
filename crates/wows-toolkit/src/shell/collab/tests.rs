@@ -15,11 +15,13 @@ use wt_collab_client::OpenReplay;
 use wt_collab_client::PeerRole;
 use wt_collab_client::SessionStatus;
 use wt_collab_client::protocol::ClientType;
+use wt_translations::t;
 use zgui::component;
 use zgui::geom::DevicePx;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::view;
 use zgui::view::IntoView;
+use zgui::vocab::Modifiers;
 
 use crate::shell::Shell;
 use crate::shell::ShellHarnessProps;
@@ -68,6 +70,17 @@ fn click(window: &mut HeadlessWindow, id: &str) {
     let found = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is on screen"));
     window.click(found).expect("the element takes a click");
     window.advance(Duration::from_millis(300));
+}
+
+/// Types `token` into the token field and cuts it, which leaves it on the clipboard and the field
+/// empty.
+fn cut_token(window: &mut HeadlessWindow, token: &str) {
+    click(window, "collab-token");
+    window.type_text(token);
+    window.press_character('a', Modifiers::PRIMARY);
+    window.press_character('x', Modifiers::PRIMARY);
+    window.advance(Duration::from_millis(100));
+    assert_eq!(window.clipboard_text().as_deref(), Some(token), "the token is on the clipboard");
 }
 
 fn user(id: u64, name: &str, role: PeerRole) -> ConnectedUser {
@@ -154,6 +167,52 @@ fn hosting_asks_about_the_address_first() {
         click(&mut window, "collab-session-toggle");
     }
     assert!(window.by_test_id("collab-failure").is_some(), "the failure is said under the controls");
+}
+
+/// With an empty token field, joining reads the clipboard and reports when it is empty or invalid;
+/// a valid clipboard token proceeds to the address notice, and a typed token wins over clipboard.
+#[test]
+fn joining_reads_the_clipboard_when_empty_and_prefers_a_typed_token() {
+    // Canonical Ed25519 basepoint encoded with `encode_token`.
+    const VALID_TOKEN: &str = "toolkit-eNqLSMMPANDADLM";
+
+    let (mut window, _shell) = open();
+    click(&mut window, "collab-session-toggle");
+    click(&mut window, "collab-display-name");
+    window.type_text("Reader");
+    window.advance(Duration::from_millis(100));
+
+    // Empty token box + empty clipboard -> clipboard empty failure, no address notice.
+    click(&mut window, "collab-join");
+    assert!(window.by_test_id("notice-address").is_none(), "empty clipboard does not open the address notice");
+    let shown = window.texts_by_class("wt-collab__error").concat();
+    assert!(shown.contains(t!("ui-collab-clipboard_empty").as_ref()), "got {shown:?}");
+
+    // Empty token box + malformed token on clipboard -> rejected before address notice.
+    cut_token(&mut window, "toolkit-not-valid!!!");
+    assert_eq!(window.clipboard_text().as_deref(), Some("toolkit-not-valid!!!"));
+    click(&mut window, "collab-join");
+    assert!(window.by_test_id("notice-address").is_none(), "invalid clipboard token does not open the address notice");
+    let shown = window.texts_by_class("wt-collab__error").concat();
+    assert!(!shown.contains(t!("ui-collab-clipboard_empty").as_ref()), "the token was read: {shown:?}");
+
+    // Empty token box + valid token on clipboard -> opens address notice.
+    cut_token(&mut window, VALID_TOKEN);
+    click(&mut window, "collab-join");
+    let shown = window.texts_by_class("wt-collab__error").concat();
+    assert!(window.by_test_id("notice-address").is_some(), "a valid token opens the address notice: {shown:?}");
+    click(&mut window, "notice-cancel");
+
+    // Typed token wins over the valid token sitting on the clipboard.
+    if window.by_test_id("collab-session-body").is_none() {
+        click(&mut window, "collab-session-toggle");
+    }
+    click(&mut window, "collab-token");
+    window.type_text("toolkit-bad-typed");
+    window.advance(Duration::from_millis(100));
+    click(&mut window, "collab-join");
+    assert!(window.by_test_id("notice-address").is_none(), "typed invalid token overrides valid clipboard");
+    assert!(window.by_test_id("collab-failure").is_some());
 }
 
 /// A host sees the token masked, the board, the battle on, who is in, and the locks; a guest can

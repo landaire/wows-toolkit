@@ -2299,7 +2299,7 @@ ui-replay-renderer-batch_copied = { $written ->
     [many] Wyrenderowano { $written } powtórek i umieszczono je w schowku
    *[other] Wyrenderowano { $written } powtórki i umieszczono je w schowku
 }
-ui-replay-renderer-batch_not_copied = Wyrenderowano do { $dir }, ale schowek ich nie przyjął: { $reason }
+ui-replay-renderer-batch_clipboard_failed = Nie udało się skopiować wyrenderowanych filmów do schowka: { $reason }
 ui-replay-renderer-draw_failed = Nie udało się narysować bitwy: { $reason }
 ui-replay-renderer-batch_progress = Renderowanie { $done } z { $total }: { $replay }
 ui-replay-renderer-batch_stopped = Renderowanie do { $dir } zatrzymało się z powodu błędu wewnętrznego: { $reason }
@@ -2495,6 +2495,7 @@ ui-tactics-session_boards_full = Sesja ma już otwarte { $limit ->
     [many] { $limit } tablic
    *[other] { $limit } tablicy
 }, więc ta tablica zostaje na swojej mapie
+ui-tactics-peer_board_closed = Uczestnik zamknął udostępnioną tablicę taktyczną
 ui-tactics-placing = Umieszczanie { $ship }
 ui-tactics-side_friendly = Sojusznik
 ui-tactics-side_enemy = Przeciwnik
