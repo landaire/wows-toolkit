@@ -2,17 +2,21 @@
 //!
 //! ShipBuilds.com reads this, so the shape is fixed and lives in one place.
 
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use escaper::decode_html;
 use jiff::Timestamp;
 use serde::Serialize;
 use serde::Serializer;
+use wows_replay_insights::battle_report::ANTI_AIR_DAMAGE_OTHER;
 use wows_replay_insights::battle_report::Damage;
 use wows_replay_insights::battle_report::Economics;
 use wows_replay_insights::battle_report::Hits;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
+use wows_replay_insights::battle_report::PlaneKillSources;
+use wows_replay_insights::battle_report::PlanesKilled;
 use wows_replay_insights::battle_report::PotentialDamage;
 use wows_replay_insights::battle_report::SkillInfo;
 use wows_replay_insights::battle_report::TranslatedBuild;
@@ -212,6 +216,11 @@ pub struct DamageInteraction {
     damage_received_percentage: f64,
     /// % of the attacker's total dealt damage that went to this player
     damage_received_inverse_percentage: f64,
+    /// Damage this player's anti-air dealt to the other player's aircraft.
+    /// `None`, like `planes_killed`, for a build whose results do not carry it.
+    anti_air_damage: Option<u64>,
+    /// The other player's aircraft this player shot down
+    planes_killed: Option<u64>,
 }
 
 impl From<&wows_replay_insights::battle_report::DamageInteraction> for DamageInteraction {
@@ -223,6 +232,47 @@ impl From<&wows_replay_insights::battle_report::DamageInteraction> for DamageInt
             damage_received: value.damage_received,
             damage_received_percentage: value.damage_received_percentage,
             damage_received_inverse_percentage: value.damage_received_inverse_percentage,
+            anti_air_damage: value.anti_air_damage,
+            planes_killed: value.planes_killed,
+        }
+    }
+}
+
+/// A ship's anti-air damage by the kind of aircraft hit, continuous damage
+/// apart from flak. The kinds are named as [`PlanesKilled`] names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct AntiAirDamage {
+    rocket_planes: u64,
+    rocket_planes_flak: u64,
+    bombers: u64,
+    bombers_flak: u64,
+    torpedo_bombers: u64,
+    torpedo_bombers_flak: u64,
+    skip_bombers: u64,
+    skip_bombers_flak: u64,
+    consumable_planes: u64,
+    consumable_planes_flak: u64,
+    /// Aircraft the results name no kind for
+    other: u64,
+}
+
+impl AntiAirDamage {
+    fn from_by_type(by_type: &BTreeMap<String, u64>) -> Self {
+        // The map lists only kinds that took damage, so an absent one is zero.
+        let part = |key: &str| by_type.get(key).copied().unwrap_or(0);
+
+        Self {
+            rocket_planes: part("damage_fighters_const"),
+            rocket_planes_flak: part("damage_fighters_bubble"),
+            bombers: part("damage_bombers_const"),
+            bombers_flak: part("damage_bombers_bubble"),
+            torpedo_bombers: part("damage_tbombers_const"),
+            torpedo_bombers_flak: part("damage_tbombers_bubble"),
+            skip_bombers: part("damage_skipbombers_const"),
+            skip_bombers_flak: part("damage_skipbombers_bubble"),
+            consumable_planes: part("damage_abilityplanes_const"),
+            consumable_planes_flak: part("damage_abilityplanes_bubble"),
+            other: part(ANTI_AIR_DAMAGE_OTHER),
         }
     }
 }
@@ -315,6 +365,27 @@ pub struct FlattenedVehicle {
     received_damage_deep_water_torps: Option<u64>,
     received_damage_fire: Option<u64>,
     received_damage_flooding: Option<u64>,
+    planes_killed: Option<u64>,
+    planes_killed_rocket_planes: Option<u64>,
+    planes_killed_bombers: Option<u64>,
+    planes_killed_torpedo_bombers: Option<u64>,
+    planes_killed_skip_bombers: Option<u64>,
+    planes_killed_consumable_fighters: Option<u64>,
+    planes_killed_scouts: Option<u64>,
+    planes_killed_by_anti_air: Option<u64>,
+    planes_killed_by_aircraft: Option<u64>,
+    anti_air_damage: Option<u64>,
+    anti_air_damage_rocket_planes: Option<u64>,
+    anti_air_damage_rocket_planes_flak: Option<u64>,
+    anti_air_damage_bombers: Option<u64>,
+    anti_air_damage_bombers_flak: Option<u64>,
+    anti_air_damage_torpedo_bombers: Option<u64>,
+    anti_air_damage_torpedo_bombers_flak: Option<u64>,
+    anti_air_damage_skip_bombers: Option<u64>,
+    anti_air_damage_skip_bombers_flak: Option<u64>,
+    anti_air_damage_consumable_planes: Option<u64>,
+    anti_air_damage_consumable_planes_flak: Option<u64>,
+    anti_air_damage_other: Option<u64>,
     fires_dealt: Option<u64>,
     floods_dealt: Option<u64>,
     citadels_dealt: Option<u64>,
@@ -377,6 +448,9 @@ impl From<Vehicle> for FlattenedVehicle {
         } else {
             (None, None, None)
         };
+        let planes_killed = server_results.as_ref().and_then(|results| results.planes_killed_details);
+        let plane_kill_sources = server_results.as_ref().and_then(|results| results.plane_kill_sources);
+        let anti_air = server_results.as_ref().and_then(|results| results.anti_air_damage_details);
         Self {
             player_name: player.name,
             player_clan: player.clan,
@@ -432,6 +506,27 @@ impl From<Vehicle> for FlattenedVehicle {
             received_damage_flooding: server_results
                 .as_ref()
                 .and_then(|results| results.received_damage_details.flooding),
+            planes_killed: server_results.as_ref().and_then(|results| results.planes_killed),
+            planes_killed_rocket_planes: planes_killed.map(|planes| planes.rocket_planes),
+            planes_killed_bombers: planes_killed.map(|planes| planes.bombers),
+            planes_killed_torpedo_bombers: planes_killed.map(|planes| planes.torpedo_bombers),
+            planes_killed_skip_bombers: planes_killed.map(|planes| planes.skip_bombers),
+            planes_killed_consumable_fighters: planes_killed.map(|planes| planes.consumable_fighters),
+            planes_killed_scouts: planes_killed.map(|planes| planes.scouts),
+            planes_killed_by_anti_air: plane_kill_sources.map(|sources| sources.anti_air),
+            planes_killed_by_aircraft: plane_kill_sources.map(|sources| sources.aircraft),
+            anti_air_damage: server_results.as_ref().and_then(|results| results.anti_air_damage),
+            anti_air_damage_rocket_planes: anti_air.map(|damage| damage.rocket_planes),
+            anti_air_damage_rocket_planes_flak: anti_air.map(|damage| damage.rocket_planes_flak),
+            anti_air_damage_bombers: anti_air.map(|damage| damage.bombers),
+            anti_air_damage_bombers_flak: anti_air.map(|damage| damage.bombers_flak),
+            anti_air_damage_torpedo_bombers: anti_air.map(|damage| damage.torpedo_bombers),
+            anti_air_damage_torpedo_bombers_flak: anti_air.map(|damage| damage.torpedo_bombers_flak),
+            anti_air_damage_skip_bombers: anti_air.map(|damage| damage.skip_bombers),
+            anti_air_damage_skip_bombers_flak: anti_air.map(|damage| damage.skip_bombers_flak),
+            anti_air_damage_consumable_planes: anti_air.map(|damage| damage.consumable_planes),
+            anti_air_damage_consumable_planes_flak: anti_air.map(|damage| damage.consumable_planes_flak),
+            anti_air_damage_other: anti_air.map(|damage| damage.other),
             fires_dealt: server_results.as_ref().map(|results| results.fires_dealt),
             floods_dealt: server_results.as_ref().map(|results| results.floods_dealt),
             citadels_dealt: server_results.as_ref().map(|results| results.citadels_dealt),
@@ -557,6 +652,16 @@ impl Vehicle {
                 crits_dealt: results.crits_dealt.unwrap_or_default(),
                 distance_traveled: results.distance_traveled.unwrap_or_default(),
                 kills: results.kills.unwrap_or_default(),
+                planes_killed: results.planes_killed.map(|planes| planes.total()),
+                planes_killed_details: results.planes_killed,
+                plane_kill_sources: results.plane_kill_sources,
+                anti_air_damage: results.anti_air_damage,
+                // The split is summed over the interactions map, so it is
+                // unknown without one.
+                anti_air_damage_details: results
+                    .anti_air_damage
+                    .and(results.fires_dealt)
+                    .map(|_| AntiAirDamage::from_by_type(&results.anti_air_damage_by_type)),
                 // The interactions map is exported only when the results
                 // carried one, which is the same gate the counts above use.
                 damage_interactions: match results.fires_dealt {
@@ -617,6 +722,15 @@ pub struct ServerResults {
     crits_dealt: u64,
     distance_traveled: f64,
     kills: i64,
+    /// Aircraft shot down, by the ship's anti-air or the player's own aircraft.
+    /// This and the fields below are `None` for a build whose results do not
+    /// carry them.
+    planes_killed: Option<u64>,
+    planes_killed_details: Option<PlanesKilled>,
+    plane_kill_sources: Option<PlaneKillSources>,
+    /// Damage the ship's anti-air dealt to aircraft.
+    anti_air_damage: Option<u64>,
+    anti_air_damage_details: Option<AntiAirDamage>,
 }
 
 #[derive(Clone, Serialize)]
@@ -680,6 +794,7 @@ pub fn exported_file_stem(
 
 #[cfg(test)]
 mod tests {
+    use wows_replay_insights::battle_report::ANTI_AIR_DAMAGE_DESCRIPTIONS;
     use wows_replay_insights::battle_report::CreditEarnings;
     use wows_replay_insights::battle_report::ExperienceEarnings;
     use wows_replay_insights::battle_report::OperatingCosts;
@@ -795,6 +910,25 @@ mod tests {
 
         let mine = &stripped.vehicles[1];
         assert!(mine.observed_results.is_some(), "my own test ship is not");
+    }
+
+    /// Each key the results split anti-air damage by reaches a field of its own.
+    #[test]
+    fn an_export_splits_anti_air_damage_by_every_key() {
+        // Distinct powers of two, so a key read twice or left out changes the sum.
+        let by_type: BTreeMap<String, u64> =
+            ANTI_AIR_DAMAGE_DESCRIPTIONS.iter().enumerate().map(|(at, (key, _))| (key.to_string(), 1 << at)).collect();
+
+        let json = serde_json::to_value(AntiAirDamage::from_by_type(&by_type)).expect("the split serializes");
+
+        let mut parts: Vec<u64> =
+            json.as_object().expect("an object").values().map(|part| part.as_u64().expect("a count")).collect();
+        parts.sort_unstable();
+        let mut listed: Vec<u64> = by_type.values().copied().collect();
+        listed.sort_unstable();
+        assert_eq!(parts, listed);
+        assert_eq!(json["bombers_flak"], by_type["damage_bombers_bubble"]);
+        assert_eq!(json["torpedo_bombers"], by_type["damage_tbombers_const"]);
     }
 
     #[test]

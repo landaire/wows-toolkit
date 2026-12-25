@@ -577,6 +577,8 @@ fn player(row: IndexedVehicleRow) -> ReplayPlayer {
         spotting_damage: row.spotting,
         potential_damage: row.potential,
         damage_received: row.received,
+        planes_killed: row.planes_killed,
+        anti_air_damage: row.anti_air_damage,
         personal_rating: row.pr,
         match_contribution: row.mc,
         disconnected: row.disconnected,

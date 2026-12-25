@@ -98,6 +98,8 @@ fn sample_vehicle(arena: i64, account: i64, division: Option<i64>, relation: Veh
         spotting: Some(1000),
         potential: Some(2000),
         received: Some(3000),
+        planes_killed: None,
+        anti_air_damage: None,
         pr: Some(1500.0),
         is_test_ship: false,
         disconnected: Some(false),

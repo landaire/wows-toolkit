@@ -497,6 +497,8 @@ One indexed replay: its listing entry, what the replay file's header says, and e
       "spotting_damage": 15000,
       "potential_damage": 2400000,
       "damage_received": 61000,
+      "planes_killed": 14,
+      "anti_air_damage": 21500,
       "personal_rating": 2210.5,
       "match_contribution": 1.4,
       "disconnected": false
@@ -507,7 +509,8 @@ One indexed replay: its listing entry, what the replay file's header says, and e
 
 `header` is `null` when the replay file can no longer be read. `relation` is `self` (the
 player who recorded the replay), `ally` or `enemy`; `self_player` is read from the roster.
-Results are `null` when the replay holds none.
+Results are `null` when the replay holds none. `planes_killed` counts the planes shot down by the
+ship's anti-air and by the player's own aircraft; `anti_air_damage` is the ship's alone.
 
 ### `GET /api/v1/replays/{arena_id}/results`
 

@@ -10,6 +10,8 @@ use wows_battle_world::process::battle_report_for;
 use wows_core::units::Km;
 use wows_replay_insights::battle_report::NormalizedBattleReport;
 use wows_replay_insights::battle_report::NormalizedPlayer;
+use wows_replay_insights::battle_report::PlaneKillSources;
+use wows_replay_insights::battle_report::PlanesKilled;
 use wows_replays::ReplayFile;
 use wows_replays::analyzer::battle_controller::BattleResult;
 use wows_replays::analyzer::battle_controller::ChatChannel;
@@ -160,6 +162,15 @@ pub struct PlayerResults {
     pub citadels: Option<u64>,
     pub crits: Option<u64>,
 
+    /// Aircraft shot down, by the ship's anti-air or the player's own
+    /// aircraft.
+    pub planes_killed: Option<u64>,
+    pub planes_killed_by_kind: Option<PlanesKilled>,
+    pub planes_killed_by_source: Option<PlaneKillSources>,
+
+    /// Damage the ship's anti-air dealt to aircraft.
+    pub anti_air_damage: Option<u64>,
+
     pub distance: Option<Km>,
 
     /// Keyed by the results' damage and hit kinds, such as `DAMAGE_MAIN_AP`.
@@ -167,8 +178,12 @@ pub struct PlayerResults {
     pub hits_by_type: BTreeMap<String, u64>,
     pub received_by_type: BTreeMap<String, u64>,
 
-    /// Damage this player dealt to and took from each other player, by
-    /// account.
+    /// Keyed by the results' aircraft kinds, such as `damage_bombers_const`.
+    /// Empty in an analysis written before it was recorded.
+    #[serde(default)]
+    pub anti_air_damage_by_type: BTreeMap<String, u64>,
+
+    /// What this player dealt to and took from each other player, by account.
     pub interactions: Vec<Interaction>,
 }
 
@@ -177,6 +192,12 @@ pub struct Interaction {
     pub account: AccountId,
     pub damage_dealt: u64,
     pub damage_received: u64,
+
+    /// Damage this player's anti-air dealt to the other's aircraft. `None`,
+    /// like `planes_killed`, on builds whose results do not report it.
+    pub anti_air_damage: Option<u64>,
+    /// The other's aircraft this player shot down.
+    pub planes_killed: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -339,8 +360,15 @@ fn player_results(player: &NormalizedPlayer) -> Option<PlayerResults> {
             account: *account,
             damage_dealt: interaction.damage_dealt,
             damage_received: interaction.damage_received,
+            anti_air_damage: interaction.anti_air_damage,
+            planes_killed: interaction.planes_killed,
         })
-        .filter(|interaction| interaction.damage_dealt > 0 || interaction.damage_received > 0)
+        .filter(|interaction| {
+            interaction.damage_dealt > 0
+                || interaction.damage_received > 0
+                || interaction.anti_air_damage.is_some_and(|damage| damage > 0)
+                || interaction.planes_killed.is_some_and(|planes| planes > 0)
+        })
         .collect();
     // The account breaks ties: the results come in hash order.
     interactions.sort_by_key(|interaction| {
@@ -360,10 +388,15 @@ fn player_results(player: &NormalizedPlayer) -> Option<PlayerResults> {
         floods: results.floods_dealt,
         citadels: results.citadels_dealt,
         crits: results.crits_dealt,
+        planes_killed: results.planes_killed.map(|planes| planes.total()),
+        planes_killed_by_kind: results.planes_killed,
+        planes_killed_by_source: results.plane_kill_sources,
+        anti_air_damage: results.anti_air_damage,
         distance: results.distance_traveled.map(|km| Km::new(km as f32)),
         damage_by_type: results.damage_by_type.clone(),
         hits_by_type: results.hits_by_type.clone(),
         received_by_type: results.received_damage_by_type.clone(),
+        anti_air_damage_by_type: results.anti_air_damage_by_type.clone(),
         interactions,
     })
 }

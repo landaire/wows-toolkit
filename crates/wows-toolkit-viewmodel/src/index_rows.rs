@@ -250,6 +250,11 @@ pub fn map_rows(report: &NormalizedBattleReport, context: &IndexContext) -> Mapp
             spotting: player.spotting_damage(),
             potential: player.potential_damage(),
             received: player.server_results.as_ref().map(|results| results.received_damage),
+            planes_killed: player
+                .server_results
+                .as_ref()
+                .and_then(|results| results.planes_killed.map(|planes| planes.total())),
+            anti_air_damage: player.server_results.as_ref().and_then(|results| results.anti_air_damage),
             pr: player.personal_rating.as_ref().map(|rating| rating.pr),
             mc: player.match_contribution.as_ref().map(|rating| rating.mc),
             mc_version: report.match_contribution_version,
@@ -304,6 +309,8 @@ pub fn suppress_untrusted_results(rows: &mut MappedRows) {
         vehicle.spotting = None;
         vehicle.potential = None;
         vehicle.received = None;
+        vehicle.planes_killed = None;
+        vehicle.anti_air_damage = None;
         vehicle.pr = None;
         vehicle.mc = None;
         vehicle.mc_torpedoes_observed = false;

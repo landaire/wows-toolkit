@@ -608,7 +608,7 @@ impl MatchField {
 }
 
 /// Roster fields, read from `indexed_vehicle`. Every one already exists as a
-/// column; see `migrations/005_replay_index.sql`, `006`, and `007`.
+/// column; see `migrations/005_replay_index.sql`, `006`, `007`, and `028`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RosterField {
     Relation,
@@ -628,6 +628,8 @@ pub enum RosterField {
     Spotting,
     Potential,
     Received,
+    PlanesKilled,
+    AntiAirDamage,
     Pr,
     Rating,
     Survived,
@@ -637,7 +639,7 @@ pub enum RosterField {
 }
 
 impl RosterField {
-    pub const ALL: [RosterField; 23] = [
+    pub const ALL: [RosterField; 25] = [
         RosterField::Relation,
         RosterField::Division,
         RosterField::Account,
@@ -655,6 +657,8 @@ impl RosterField {
         RosterField::Spotting,
         RosterField::Potential,
         RosterField::Received,
+        RosterField::PlanesKilled,
+        RosterField::AntiAirDamage,
         RosterField::Pr,
         RosterField::Rating,
         RosterField::Survived,
@@ -682,6 +686,8 @@ impl RosterField {
             RosterField::Spotting => "spotting",
             RosterField::Potential => "potential",
             RosterField::Received => "received",
+            RosterField::PlanesKilled => "planes",
+            RosterField::AntiAirDamage => "aa-damage",
             RosterField::Pr => "pr",
             RosterField::Rating => "rating",
             RosterField::Survived => "survived",
@@ -701,6 +707,8 @@ impl RosterField {
             RosterField::Spotting => &["spot"],
             RosterField::Potential => &["pot"],
             RosterField::Received => &["tanked"],
+            RosterField::PlanesKilled => &["planes-killed"],
+            RosterField::AntiAirDamage => &["aa"],
             RosterField::StreamSniper => &["sniper"],
             _ => &[],
         }
@@ -732,6 +740,8 @@ impl RosterField {
             RosterField::Spotting => "spotting",
             RosterField::Potential => "potential",
             RosterField::Received => "received",
+            RosterField::PlanesKilled => "planes_killed",
+            RosterField::AntiAirDamage => "anti_air_damage",
             RosterField::Pr => "pr",
             // The band is a range over the same PR column, which is what lets
             // the filter reach history indexed before it existed.
@@ -762,7 +772,9 @@ impl RosterField {
             | RosterField::Kills
             | RosterField::Spotting
             | RosterField::Potential
-            | RosterField::Received => ValueKind::Int,
+            | RosterField::Received
+            | RosterField::PlanesKilled
+            | RosterField::AntiAirDamage => ValueKind::Int,
         }
     }
 
@@ -784,6 +796,8 @@ impl RosterField {
             | RosterField::Spotting
             | RosterField::Potential
             | RosterField::Received
+            | RosterField::PlanesKilled
+            | RosterField::AntiAirDamage
             | RosterField::Pr => NUM_OPS_NULLABLE,
             RosterField::Rating => ORDERED_ENUM_OPS,
             RosterField::Survived | RosterField::Disconnected | RosterField::StreamSniper => ENUM_OPS_NULLABLE,

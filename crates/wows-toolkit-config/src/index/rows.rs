@@ -243,6 +243,10 @@ pub struct IndexedVehicleRow {
     pub spotting: Option<u64>,
     pub potential: Option<u64>,
     pub received: Option<u64>,
+    /// Aircraft the player shot down, by anti-air or by aircraft of their own.
+    pub planes_killed: Option<u64>,
+    /// Damage the ship's anti-air dealt to aircraft.
+    pub anti_air_damage: Option<u64>,
     pub pr: Option<f64>,
     /// `None` when the player was not rated, or MC was not computed.
     pub mc: Option<f64>,

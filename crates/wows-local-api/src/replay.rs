@@ -180,6 +180,10 @@ pub struct ReplayPlayer {
     pub spotting_damage: Option<u64>,
     pub potential_damage: Option<u64>,
     pub damage_received: Option<u64>,
+    /// Aircraft shot down, by the ship's anti-air or the player's own aircraft.
+    pub planes_killed: Option<u64>,
+    /// Damage the ship's anti-air dealt to aircraft.
+    pub anti_air_damage: Option<u64>,
     pub personal_rating: Option<f64>,
     pub match_contribution: Option<f64>,
     pub disconnected: Option<bool>,

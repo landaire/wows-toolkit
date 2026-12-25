@@ -63,7 +63,7 @@ use super::rows::stored_rating_scope;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct IndexRevision(i64);
 
-const REPLAY_INDEX_REVISION: IndexRevision = IndexRevision(3);
+const REPLAY_INDEX_REVISION: IndexRevision = IndexRevision(4);
 
 /// Client builds a reparse rule applies to, compared with the replay's
 /// `version_build`.
@@ -99,6 +99,8 @@ const REPARSE_RULES: &[ReparseRule] = &[
     ReparseRule { builds: ReparseBuilds::From(13_357_626), fixed_in: IndexRevision(2) },
     // The recording player's credits and experience joined the record.
     ReparseRule { builds: ReparseBuilds::All, fixed_in: IndexRevision(3) },
+    // Planes shot down and anti-air damage joined the roster rows.
+    ReparseRule { builds: ReparseBuilds::All, fixed_in: IndexRevision(4) },
 ];
 
 fn needs_reparse(written_by: IndexRevision, build: Option<u32>) -> bool {
@@ -592,9 +594,9 @@ pub async fn upsert_vehicles(pool: &SqlitePool, rows: &[IndexedVehicleRow]) -> R
 /// fact worth cementing.
 ///
 /// `results` overrides all of the above: under [`ResultsWrite::Keep`] the pass
-/// cannot vouch for `damage`, `kills`, `spotting`, `potential`, `received`, or
-/// `pr` at all, so every one of those columns only fills a NULL a stored row
-/// already has, whatever `mode` says.
+/// cannot vouch for `damage`, `kills`, `spotting`, `potential`, `received`,
+/// `planes_killed`, `anti_air_damage`, or `pr` at all, so every one of those
+/// columns only fills a NULL a stored row already has, whatever `mode` says.
 ///
 /// `mc` follows `pr`, except that an MC from an older formula is not a fact: under
 /// Incremental with Store, the pass's `mc`, `mc_version` and
@@ -626,11 +628,15 @@ pub async fn upsert_vehicles_with_mode(
                 }
                 IndexWriteMode::Replace => "pr=?20, mc=?25, mc_version=?26, mc_torpedoes_observed=?27".to_owned(),
             };
-            format!("damage=?15, kills=?16, spotting=?17, potential=?18, received=?19, {ratings}")
+            format!(
+                "damage=?15, kills=?16, spotting=?17, potential=?18, received=?19, planes_killed=?28, \
+                 anti_air_damage=?29, {ratings}"
+            )
         }
         ResultsWrite::Keep => "damage=COALESCE(damage, ?15), kills=COALESCE(kills, ?16), \
              spotting=COALESCE(spotting, ?17), potential=COALESCE(potential, ?18), \
-             received=COALESCE(received, ?19), pr=COALESCE(pr, ?20), \
+             received=COALESCE(received, ?19), planes_killed=COALESCE(planes_killed, ?28), \
+             anti_air_damage=COALESCE(anti_air_damage, ?29), pr=COALESCE(pr, ?20), \
              mc=COALESCE(mc, ?25), mc_version=COALESCE(?26, mc_version), \
              mc_torpedoes_observed=CASE WHEN mc IS NULL THEN ?27 ELSE mc_torpedoes_observed END"
             .to_string(),
@@ -639,8 +645,10 @@ pub async fn upsert_vehicles_with_mode(
         "INSERT INTO indexed_vehicle \
          (arena_id, account_id, player_name, clan, realm, ship_id, ship_index, ship_name, nation, species, \
           tier, relation, division_id, survived, damage, kills, spotting, potential, received, pr, is_test_ship, \
-          disconnected, is_stream_sniper, sniper_twitch_login, mc, mc_version, mc_torpedoes_observed) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27) \
+          disconnected, is_stream_sniper, sniper_twitch_login, mc, mc_version, mc_torpedoes_observed, \
+          planes_killed, anti_air_damage) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,\
+                 ?28,?29) \
          ON CONFLICT(arena_id, account_id, ship_id) DO UPDATE SET \
            player_name=?3, clan=?4, realm=?5, ship_index=?7, ship_name=?8, nation=?9, species=?10, \
            tier=?11, relation=?12, division_id=?13, survived=?14, {results_cols}, is_test_ship=?21, disconnected=?22, \
@@ -676,6 +684,8 @@ pub async fn upsert_vehicles_with_mode(
             .bind(v.mc)
             .bind(v.mc_version.map(|version| i64::from(version.0)))
             .bind(v.mc_torpedoes_observed)
+            .bind(v.planes_killed.map(|planes| planes as i64))
+            .bind(v.anti_air_damage.map(|damage| damage as i64))
             .execute(&mut *tx)
             .await?;
     }
@@ -690,6 +700,8 @@ struct StoredVehicleFacts {
     spotting: Option<u64>,
     potential: Option<u64>,
     received: Option<u64>,
+    planes_killed: Option<u64>,
+    anti_air_damage: Option<u64>,
     pr: Option<f64>,
     mc: Option<f64>,
     mc_version: Option<MatchContributionVersion>,
@@ -726,8 +738,9 @@ pub async fn write_indexed_replay(
     upsert_match_with_mode(&mut *tx, objective, mode).await?;
 
     let old_rows = sqlx::query(
-        "SELECT account_id, damage, kills, spotting, potential, received, pr, mc, mc_version, \
-         mc_torpedoes_observed, is_stream_sniper, sniper_twitch_login FROM indexed_vehicle WHERE arena_id = ?1",
+        "SELECT account_id, damage, kills, spotting, potential, received, planes_killed, anti_air_damage, pr, mc, \
+         mc_version, mc_torpedoes_observed, is_stream_sniper, sniper_twitch_login \
+         FROM indexed_vehicle WHERE arena_id = ?1",
     )
     .bind(arena_id.raw())
     .fetch_all(&mut *tx)
@@ -740,6 +753,10 @@ pub async fn write_indexed_replay(
             spotting: old.try_get::<Option<i64>, _>("spotting")?.and_then(|value| u64::try_from(value).ok()),
             potential: old.try_get::<Option<i64>, _>("potential")?.and_then(|value| u64::try_from(value).ok()),
             received: old.try_get::<Option<i64>, _>("received")?.and_then(|value| u64::try_from(value).ok()),
+            planes_killed: old.try_get::<Option<i64>, _>("planes_killed")?.and_then(|value| u64::try_from(value).ok()),
+            anti_air_damage: old
+                .try_get::<Option<i64>, _>("anti_air_damage")?
+                .and_then(|value| u64::try_from(value).ok()),
             pr: old.try_get("pr")?,
             mc: old.try_get("mc")?,
             mc_version: old
@@ -763,6 +780,8 @@ pub async fn write_indexed_replay(
                     vehicle.spotting = old.spotting.or(vehicle.spotting);
                     vehicle.potential = old.potential.or(vehicle.potential);
                     vehicle.received = old.received.or(vehicle.received);
+                    vehicle.planes_killed = old.planes_killed.or(vehicle.planes_killed);
+                    vehicle.anti_air_damage = old.anti_air_damage.or(vehicle.anti_air_damage);
                     vehicle.pr = old.pr.or(vehicle.pr);
                     if old.mc.is_some() {
                         vehicle.mc = old.mc;
@@ -808,8 +827,10 @@ pub async fn write_indexed_replay(
             "INSERT INTO indexed_vehicle \
              (arena_id, account_id, player_name, clan, realm, ship_id, ship_index, ship_name, nation, species, \
               tier, relation, division_id, survived, damage, kills, spotting, potential, received, pr, is_test_ship, \
-              disconnected, is_stream_sniper, sniper_twitch_login, mc, mc_version, mc_torpedoes_observed) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27)",
+              disconnected, is_stream_sniper, sniper_twitch_login, mc, mc_version, mc_torpedoes_observed, \
+              planes_killed, anti_air_damage) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,\
+                     ?27,?28,?29)",
         )
         .bind(vehicle.arena_id.raw())
         .bind(vehicle.account_id.raw())
@@ -838,6 +859,8 @@ pub async fn write_indexed_replay(
         .bind(vehicle.mc)
         .bind(vehicle.mc_version.map(|version| i64::from(version.0)))
         .bind(vehicle.mc_torpedoes_observed)
+        .bind(vehicle.planes_killed.map(|planes| planes as i64))
+        .bind(vehicle.anti_air_damage.map(|damage| damage as i64))
         .execute(&mut *tx)
         .await?;
     }
@@ -1856,7 +1879,8 @@ pub async fn roster(pool: &SqlitePool, arena: ArenaId) -> Result<Vec<IndexedVehi
     let rows = sqlx::query(
         "SELECT arena_id, account_id, player_name, clan, realm, ship_id, ship_index, ship_name, nation, species, \
          tier, relation, division_id, survived, damage, kills, spotting, potential, received, pr, mc, mc_version, \
-         mc_torpedoes_observed, is_test_ship, disconnected, is_stream_sniper, sniper_twitch_login \
+         mc_torpedoes_observed, planes_killed, anti_air_damage, is_test_ship, disconnected, is_stream_sniper, \
+         sniper_twitch_login \
          FROM indexed_vehicle WHERE arena_id = ?1 \
          ORDER BY relation = 'enemy', ship_index, player_name",
     )
@@ -1930,6 +1954,8 @@ fn row_to_vehicle(row: &sqlx::sqlite::SqliteRow) -> Result<IndexedVehicleRow, In
         spotting: unsigned("spotting")?,
         potential: unsigned("potential")?,
         received: unsigned("received")?,
+        planes_killed: unsigned("planes_killed")?,
+        anti_air_damage: unsigned("anti_air_damage")?,
         pr: row.try_get("pr")?,
         mc: row.try_get("mc")?,
         mc_version: row

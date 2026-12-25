@@ -24,6 +24,9 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Add the recording player's economics to the replay JSON export, the local API's replay summaries and results, and the MCP replay search
 - *(toolkit)* Total the free XP, credits earned and net credits of the games in the Stats tab's Overview, and chart free XP and net credits
 - *(toolkit)* Show the planes each player shot down and their anti-air damage in the Replay Inspector table, split by aircraft kind on hover, and in the expanded row also by the ship the aircraft came from. Planes a player's own aircraft shot down are told apart from those of the ship's anti-air
+- *(toolkit)* Search replays by the planes a player shot down with `planes` (`planes-killed`) and by their ship's anti-air damage with `aa-damage` (`aa`), such as `self.planes>=20` or `any(relation:enemy and aa-damage>=50k)`. Indexed replays are read again once to fill them in
+- *(toolkit)* Add planes shot down and anti-air damage to the replay JSON and CSV exports, split by aircraft kind and by what shot the planes down, and to the local API's and MCP server's players of a replay
+- *(replayshark)* Add planes shot down and anti-air damage to each player's results, with their splits and per opponent
 - *(toolkit)* List the ships a player destroyed, with the armament and time, on their Kills cell's hover and in the row's expanded Kills column, and name who destroyed a player, with what and when, on their name's hover
 - *(toolkit)* Give a player a nickname or note by right-clicking their name in the Replay Inspector, its chat and header, the Player Tracker and Current Match, with a pencil beside the name when a note is set
 - *(toolkit)* Keep Twitch chat matches per account, including those found during a live battle, and mark a player seen in Twitch chat in earlier battles but not this one with a clock-badged Twitch icon whose hover names the logins, the battles and when they were last seen

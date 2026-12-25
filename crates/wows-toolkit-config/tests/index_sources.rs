@@ -83,6 +83,8 @@ fn sample_vehicle(arena: i64) -> IndexedVehicleRow {
         spotting: None,
         potential: None,
         received: None,
+        planes_killed: None,
+        anti_air_damage: None,
         pr: Some(1500.0),
         is_test_ship: false,
         disconnected: Some(false),
@@ -256,10 +258,10 @@ async fn an_old_index_revision_is_reparsed_once_within_the_scanned_directory() {
     assert!(!current.contains("D:/old/replays/b.wowsreplay"), "a directory that was not scanned stays stale");
 }
 
-/// The earnings columns are filled by a parse, so the rows of every build
+/// The anti-air columns are filled by a parse, so the rows of every build
 /// written before them are parsed again.
 #[tokio::test]
-async fn rows_written_before_the_earnings_columns_are_reparsed_for_every_build() {
+async fn rows_written_before_the_anti_air_columns_are_reparsed_for_every_build() {
     const BUILD_15_9: u32 = 13_357_625;
     const BUILD_15_10: u32 = 13_533_378;
 
@@ -275,8 +277,8 @@ async fn rows_written_before_the_earnings_columns_are_reparsed_for_every_build()
         .unwrap();
     query::upsert_record(&pool, &older).await.unwrap();
     query::upsert_record(&pool, &newer).await.unwrap();
-    // Both rows as an indexer without the earnings columns left them.
-    sqlx::query("UPDATE replay_record SET index_revision = 2").execute(&pool).await.unwrap();
+    // Both rows as an indexer without the anti-air columns left them.
+    sqlx::query("UPDATE replay_record SET index_revision = 3").execute(&pool).await.unwrap();
 
     let current = query::record_paths_in_source(&pool, source, None).await.unwrap();
     assert!(!current.contains("C:/wows/replays/15_9.wowsreplay"), "a 15.9 row is reparsed");
@@ -293,6 +295,8 @@ async fn rows_written_before_the_earnings_columns_are_reparsed_for_every_build()
 async fn store_stale_ship(pool: &SqlitePool) {
     query::upsert_match(pool, &sample_match(100)).await.unwrap();
     let mut stale = sample_vehicle(100);
+    stale.planes_killed = Some(14);
+    stale.anti_air_damage = Some(21_500);
     stale.ship_id = GameParamId::from(111u64);
     stale.ship_index = "STALE".to_owned();
     stale.is_stream_sniper = Some(true);
@@ -329,6 +333,9 @@ async fn an_untrusted_rewrite_moves_stored_results_to_a_corrected_ship() {
     corrected.pr = None;
     write_corrected(&pool, corrected, IndexWriteMode::Replace, ResultsWrite::Keep).await;
 
+    let roster = query::roster(&pool, ArenaId::new(100)).await.unwrap();
+    assert_eq!((roster[0].planes_killed, roster[0].anti_air_damage), (Some(14), Some(21_500)));
+
     let rows =
         sqlx::query("SELECT ship_id, damage, kills, pr, is_stream_sniper FROM indexed_vehicle WHERE arena_id = 100")
             .fetch_all(&pool)
@@ -351,7 +358,12 @@ async fn an_incremental_write_replaces_a_corrected_ship_and_keeps_its_rating() {
     corrected.damage = Some(5);
     corrected.pr = Some(900.0);
     corrected.is_stream_sniper = Some(false);
+    corrected.planes_killed = Some(3);
+    corrected.anti_air_damage = Some(900);
     write_corrected(&pool, corrected, IndexWriteMode::Incremental, ResultsWrite::Store).await;
+
+    let roster = query::roster(&pool, ArenaId::new(100)).await.unwrap();
+    assert_eq!((roster[0].planes_killed, roster[0].anti_air_damage), (Some(3), Some(900)));
 
     let rows = sqlx::query(
         "SELECT ship_id, damage, pr, is_stream_sniper, sniper_twitch_login FROM indexed_vehicle WHERE arena_id = 100",

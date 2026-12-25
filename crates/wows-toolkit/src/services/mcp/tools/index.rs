@@ -230,6 +230,10 @@ pub struct IndexedPlayer {
     pub spotting_damage: Option<u64>,
     pub potential_damage: Option<u64>,
     pub damage_received: Option<u64>,
+    /// Aircraft shot down, by the ship's anti-air or the player's own aircraft.
+    pub planes_killed: Option<u64>,
+    /// Damage the ship's anti-air dealt to aircraft.
+    pub anti_air_damage: Option<u64>,
     pub personal_rating: Option<f64>,
     pub disconnected: Option<bool>,
 }
@@ -269,6 +273,8 @@ impl From<IndexedVehicleRow> for IndexedPlayer {
             spotting_damage: row.spotting,
             potential_damage: row.potential,
             damage_received: row.received,
+            planes_killed: row.planes_killed,
+            anti_air_damage: row.anti_air_damage,
             personal_rating: row.pr,
             disconnected: row.disconnected,
         }
@@ -285,7 +291,7 @@ pub fn search_tool() -> Tool {
 pub fn players_tool() -> Tool {
     typed_tool::<PlayersArgs, PlayersAnswer>(
         PLAYERS,
-        "Every player of one indexed match: name, clan, side, division, ship, and their damage, kills, spotting, potential damage, damage received and personal rating when the replay holds results.",
+        "Every player of one indexed match: name, clan, side, division, ship, and their damage, kills, spotting, potential damage, damage received, planes shot down, anti-air damage and personal rating when the replay holds results.",
     )
 }
 

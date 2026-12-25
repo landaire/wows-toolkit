@@ -110,6 +110,8 @@ fn a_vehicle(arena: i64, account: i64, relation: VehicleRelation) -> IndexedVehi
         spotting: Some(10_000),
         potential: Some(500_000),
         received: Some(5_000),
+        planes_killed: None,
+        anti_air_damage: None,
         pr: Some(1200.0),
         is_test_ship: false,
         disconnected: Some(false),
@@ -600,6 +602,43 @@ async fn a_hit_whose_ship_is_absent_from_the_roster_carries_no_stored_name() {
     let hits = hits(&pool, &Expr::All(vec![])).await;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].self_ship_name, None, "no roster row names this ship, so nothing may be invented for it");
+}
+
+#[tokio::test]
+async fn plane_kill_and_anti_air_terms_filter_on_each_players_results() {
+    let pool = mem_pool().await;
+    let flown_at = |arena: i64, account: i64, relation: VehicleRelation, planes: Option<u64>, damage: Option<u64>| {
+        IndexedVehicleRow { planes_killed: planes, anti_air_damage: damage, ..a_vehicle(arena, account, relation) }
+    };
+    seed(
+        &pool,
+        1,
+        vec![
+            flown_at(1, 7, VehicleRelation::SelfPlayer, Some(30), Some(45_000)),
+            flown_at(1, 8, VehicleRelation::Enemy, Some(0), Some(0)),
+        ],
+    )
+    .await;
+    // The recording player's own aircraft shot planes down, their ship none.
+    seed(
+        &pool,
+        2,
+        vec![
+            flown_at(2, 7, VehicleRelation::SelfPlayer, Some(6), Some(0)),
+            flown_at(2, 8, VehicleRelation::Enemy, Some(12), Some(20_000)),
+        ],
+    )
+    .await;
+    // A build whose results report neither.
+    seed(&pool, 3, vec![flown_at(3, 7, VehicleRelation::SelfPlayer, None, None)]).await;
+
+    assert_eq!(run_sorted(&pool, "self.planes>=6").await, vec![1, 2]);
+    assert_eq!(run_sorted(&pool, "self.planes-killed>10").await, vec![1]);
+    assert_eq!(run_sorted(&pool, "self.aa-damage>=20k").await, vec![1]);
+    assert_eq!(run_sorted(&pool, "self.aa=0").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "any(relation:enemy and aa-damage>=20k)").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "count(planes>5)>=2").await, vec![2]);
+    assert_eq!(run_sorted(&pool, "self.planes is-not-set").await, vec![3]);
 }
 
 fn earned(base: u64, gross: u64, battle_cost: u64) -> RecordCredits {

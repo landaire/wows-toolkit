@@ -85,6 +85,8 @@ fn a_vehicle(arena: i64, account: i64, pr: Option<f64>) -> IndexedVehicleRow {
         spotting: Some(10_000),
         potential: Some(500_000),
         received: Some(5_000),
+        planes_killed: None,
+        anti_air_damage: None,
         pr,
         is_test_ship: false,
         disconnected: Some(false),

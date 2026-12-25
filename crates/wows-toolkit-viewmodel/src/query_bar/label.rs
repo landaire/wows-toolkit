@@ -297,6 +297,8 @@ pub fn roster_field_label(field: RosterField) -> String {
         RosterField::Spotting => t!("ui-search-field-stat_spotting"),
         RosterField::Potential => t!("ui-search-field-stat_potential"),
         RosterField::Received => t!("ui-search-field-stat_received"),
+        RosterField::PlanesKilled => t!("ui-search-field-stat_planes_killed"),
+        RosterField::AntiAirDamage => t!("ui-search-field-stat_anti_air_damage"),
         RosterField::Pr => t!("ui-search-field-stat_pr"),
         RosterField::Rating => t!("ui-search-field-rating"),
         RosterField::Survived => t!("ui-search-field-stat_survived"),

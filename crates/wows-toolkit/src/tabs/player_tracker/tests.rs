@@ -1158,6 +1158,8 @@ fn index_division_battle(
         spotting: None,
         potential: None,
         received: None,
+        planes_killed: None,
+        anti_air_damage: None,
         pr: None,
         mc: None,
         mc_version: None,
