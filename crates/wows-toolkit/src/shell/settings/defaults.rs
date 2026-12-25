@@ -10,12 +10,14 @@ use wows_minimap_renderer::RenderOptions;
 use wows_minimap_renderer::SavedRenderOptions;
 use wows_minimap_renderer::VideoCodec;
 use wows_minimap_renderer::toggles::TOGGLES;
+use wows_minimap_renderer::toggles::ToggleSection;
 use wows_toolkit_armor::upload::DisplaySettings;
 use wows_toolkit_armor::viewport::types::LightingSettings;
 use wows_toolkit_config::queries::ArmorViewerDefaultsRow;
 use wows_toolkit_config::queries::SavedLighting;
 use wows_toolkit_replay_data::replay_render::export::encoder_status;
 use wows_toolkit_replay_data::replay_render::options::adopt_saved_defaults;
+use wows_toolkit_replay_data::replay_render::ships::RANGE_SWITCHES;
 use wows_toolkit_viewmodel::player_tracker::live::CurrentMatchViewMode;
 use wows_toolkit_viewmodel::player_tracker::live::WinRateMode;
 use wows_toolkit_viewmodel::text_filter::FilterQuery;
@@ -31,6 +33,7 @@ use zgui::view;
 use zgui::view::AnyView;
 use zgui::view::ForProps;
 use zgui::view::IntoView;
+use zgui::view::install_stylesheet;
 use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
@@ -46,58 +49,11 @@ use crate::shell::settings::controls::MarkedCheckboxProps;
 use crate::tabs::player_tracker::model::save_show_division_mates;
 use crate::tabs::player_tracker::model::save_view_mode;
 use crate::tabs::player_tracker::model::save_win_rate_mode;
+use crate::windows::renderer::options;
 use crate::windows::renderer::options::Rung;
 use crate::windows::renderer::options::in_length_mode;
 use crate::windows::renderer::options::in_speed_mode;
 use crate::windows::renderer::options::ladder;
-
-/// A saved on/off field of the renderer defaults, as its row lists it.
-struct RenderField {
-    test_id: &'static str,
-    label_key: &'static str,
-    read: fn(&SavedRenderOptions) -> bool,
-    write: fn(&mut SavedRenderOptions, bool),
-}
-
-/// The range circles the recording player's ship opens with.
-const OWN_SHIP_RANGES: [RenderField; 6] = [
-    RenderField {
-        test_id: "settings-renderer-range-detection",
-        label_key: "ui-renderer-context-detection",
-        read: |saved| saved.show_self_detection_range,
-        write: |saved, on| saved.show_self_detection_range = on,
-    },
-    RenderField {
-        test_id: "settings-renderer-range-main-battery",
-        label_key: "ui-renderer-context-main_battery",
-        read: |saved| saved.show_self_main_battery_range,
-        write: |saved, on| saved.show_self_main_battery_range = on,
-    },
-    RenderField {
-        test_id: "settings-renderer-range-secondary",
-        label_key: "ui-renderer-context-secondary",
-        read: |saved| saved.show_self_secondary_range,
-        write: |saved, on| saved.show_self_secondary_range = on,
-    },
-    RenderField {
-        test_id: "settings-renderer-range-torpedo",
-        label_key: "ui-renderer-context-torpedo",
-        read: |saved| saved.show_self_torpedo_range,
-        write: |saved, on| saved.show_self_torpedo_range = on,
-    },
-    RenderField {
-        test_id: "settings-renderer-range-radar",
-        label_key: "ui-renderer-context-radar",
-        read: |saved| saved.show_self_radar_range,
-        write: |saved, on| saved.show_self_radar_range = on,
-    },
-    RenderField {
-        test_id: "settings-renderer-range-hydro",
-        label_key: "ui-renderer-context-hydro",
-        read: |saved| saved.show_self_hydro_range,
-        write: |saved, on| saved.show_self_hydro_range = on,
-    },
-];
 
 /// A saved on/off field of the Model Viewer defaults, as its row lists it.
 struct ArmorField {
@@ -163,24 +119,23 @@ const ARMOR_DISPLAY: [ArmorField; 8] = [
 pub fn choice_labels(setting: Setting) -> Vec<String> {
     match setting {
         Setting::RendererLayers => TOGGLES.iter().map(|toggle| t!(toggle.label_key).into_owned()).collect(),
-        Setting::RendererOwnShipRanges => {
-            OWN_SHIP_RANGES.iter().map(|field| t!(field.label_key).into_owned()).collect()
-        }
+        Setting::RendererOwnShipRanges => RANGE_SWITCHES.iter().map(|range| t!(range.label_key).into_owned()).collect(),
         Setting::ArmorDisplayDefaults => ARMOR_DISPLAY.iter().map(|field| t!(field.label_key).into_owned()).collect(),
         _ => Vec::new(),
     }
 }
 
-/// A checkbox per display toggle a new renderer viewport opens with.
+/// A checkbox per display toggle a new renderer viewport opens with, under the headings the
+/// renderer's own list has.
 pub fn renderer_layers(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -> AnyView {
+    install_stylesheet(options::SHEET, options::CSS);
     let settings = shell.services().settings;
     // The toggles read the options a saved row opens a viewport with, so each is read the way the
     // renderer's own list reads it.
     let shown = Memo::new(move |_| settings.read(|settings| shown_layers(&settings.render_defaults)));
-    let boxes = TOGGLES
-        .iter()
-        .enumerate()
-        .map(|(index, toggle)| {
+    let boxes = |section: ToggleSection| {
+        let offered = TOGGLES.iter().enumerate().filter(move |(_, toggle)| toggle.section == section);
+        let boxes = offered.map(|(index, toggle)| {
             let checked = Signal::derive_local(move || {
                 Checked::from(shown.with(|shown| shown.as_ref().map(|shown| shown[index])) == Some(true))
             });
@@ -206,12 +161,28 @@ pub fn renderer_layers(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -
                     query = query
                 )
             })
+        });
+
+        boxes.collect::<Vec<_>>()
+    };
+    let sections = ToggleSection::ALL
+        .into_iter()
+        .map(|section| {
+            let boxes = boxes(section);
+            AnyView::new(view! {
+                column(class = "wt-renderer-options__section") {
+                    text(class = "wt-renderer-options__heading") {{t!(section.label_key()).into_owned()}}
+                    box(class = "wt-settings__checks") {
+                        {boxes}
+                    }
+                }
+            })
         })
         .collect::<Vec<_>>();
 
     AnyView::new(view! {
-        box(class = "wt-settings__checks") {
-            {boxes}
+        column {
+            {sections}
         }
     })
 }
@@ -225,23 +196,32 @@ fn shown_layers(saved: &SavedRenderOptions) -> Vec<bool> {
     TOGGLES.iter().map(|toggle| (toggle.read)(&options, show_dead_ships)).collect()
 }
 
-/// A checkbox per range circle the recording player's ship opens with.
+/// A checkbox per range circle the recording player's ship opens with. The range layer follows
+/// them, as it does the same switches in the renderer: on with any, and off with the last.
 pub fn own_ship_ranges(shell: Shell, query: Signal<FilterQuery, LocalStorage>) -> AnyView {
     let settings = shell.services().settings;
-    let boxes = OWN_SHIP_RANGES
+    let boxes = RANGE_SWITCHES
         .iter()
-        .map(|field| {
-            let read = field.read;
-            let write = field.write;
+        .map(|range| {
             let checked = Signal::derive_local(move || {
-                Checked::from(settings.read(|settings| read(&settings.render_defaults)) == Some(true))
+                let shown = settings.read(|settings| (range.read)(&settings.render_defaults.self_range_filter()));
+                Checked::from(shown == Some(true))
             });
-            let set =
-                UnsyncCallback::new(move |on: bool| settings.edit_render_defaults(|saved| write(saved, on), |_| {}));
+            let set = UnsyncCallback::new(move |on: bool| {
+                settings.edit_render_defaults(
+                    |saved| {
+                        let mut ranges = saved.self_range_filter();
+                        (range.write)(&mut ranges, on);
+                        saved.set_self_range_filter(&ranges);
+                        saved.show_ship_config = ranges.any_enabled();
+                    },
+                    |_| {},
+                );
+            });
             AnyView::new(view! {
                 MarkedCheckbox(
-                    label = t!(field.label_key).into_owned(),
-                    test_id = field.test_id.to_owned(),
+                    label = t!(range.label_key).into_owned(),
+                    test_id = format!("settings-renderer-range-{}", range.id),
                     checked = checked,
                     set = set,
                     query = query

@@ -8,24 +8,31 @@ use wows_minimap_renderer::ExportSpeed;
 use wows_minimap_renderer::ExportTiming;
 use wows_minimap_renderer::VideoCodec;
 use wows_minimap_renderer::VideoLength;
+use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_minimap_renderer::timing::SPEED_LADDER;
 use wows_minimap_renderer::timing::VIDEO_LENGTH_LADDER;
 use wows_minimap_renderer::toggles::TOGGLES;
 use wows_minimap_renderer::toggles::Toggle;
+use wows_minimap_renderer::toggles::ToggleSection;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::replay_render::export::approximate_speed;
 use wows_toolkit_replay_data::replay_render::export::encoder_status;
 use wows_toolkit_replay_data::replay_render::export::video_length_label;
 use wows_toolkit_replay_data::replay_render::playback::speed_label;
+use wows_toolkit_replay_data::replay_render::ships::RANGE_SWITCHES;
+use wows_toolkit_replay_data::replay_render::ships::RangeSwitch;
+use wows_toolkit_replay_data::replay_render::ships::self_player;
 use wt_translations::t;
 use zgui::component;
 use zgui::css;
 use zgui::reactive::Callable;
 use zgui::reactive::LocalStorage;
+use zgui::reactive::Memo;
 use zgui::reactive::RwSignal;
 use zgui::reactive::Signal;
 use zgui::reactive::UnsyncCallback;
 use zgui::reactive::prelude::Get;
+use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Update;
 use zgui::reactive::prelude::With;
 use zgui::view;
@@ -58,15 +65,17 @@ use crate::windows::renderer::session::Layers;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::view::TransportButtonProps;
 
-/// The sheet every popover and reading of this slice installs: they share the check rows and the
-/// panel look.
-pub(super) const SHEET: &str = "wt-renderer-options";
+/// The sheet every popover and reading of this slice installs, and the settings drawer's renderer
+/// rows: they share the check rows, the section headings and the panel look.
+pub(crate) const SHEET: &str = "wt-renderer-options";
 
-pub(super) const CSS: &str = css!(
+pub(crate) const CSS: &str = css!(
     ".wt-renderer-options__panel { width: 240px; max-height: 420px; overflow-y: auto; padding: 8px; }
     .wt-renderer-options__list { display: flex; flex-direction: column; gap: 2px; }
     .wt-renderer-options__check { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; }
     .wt-renderer-options__heading { padding-top: 12px; font-size: 11px; font-weight: 700; color: var(--wt-color-text-dim); }
+    .wt-renderer-options__section:first-child .wt-renderer-options__heading { padding-top: 0; }
+    .wt-renderer-options__own-ranges { display: flex; flex-direction: column; gap: 2px; padding-left: 22px; }
     .wt-renderer-options__caption { padding-top: 4px; font-size: 11px; color: var(--wt-color-text-dim); }
     .wt-renderer-options__codecs { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
     .wt-renderer-options__choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 2px; }
@@ -104,6 +113,17 @@ pub fn OptionsPopover(session: RendererSession) -> impl IntoView {
 fn OptionsGear(session: RendererSession) -> impl IntoView {
     let label = t!("ui-renderer-settings-title").into_owned();
     let named = label.clone();
+    let own_player = Memo::new(move |_| session.track().and_then(|track| self_player(&track.frames)));
+    let own_ranges = Signal::derive_local(move || {
+        let player = own_player.get()?;
+        Some(session.choices.with(|choices| choices.ranges_for(&player)))
+    });
+    let set_own_range = UnsyncCallback::new(move |(range, on): (&'static RangeSwitch, bool)| {
+        let Some(player) = own_player.get_untracked() else { return };
+        session.choose(|choices, _, options| {
+            choices.set_ranges_for(&player, |filter| (range.write)(filter, on), options);
+        });
+    });
 
     view! {
         Popover {
@@ -127,8 +147,9 @@ fn OptionsGear(session: RendererSession) -> impl IntoView {
             ) {
                 LayerList(
                     layers = session.layers,
-                    toggles = TOGGLES.iter().collect(),
-                    set = UnsyncCallback::new(move |(toggle, on): (&'static Toggle, bool)| session.toggle_layer(toggle, on))
+                    set = UnsyncCallback::new(move |(toggle, on): (&'static Toggle, bool)| session.toggle_layer(toggle, on)),
+                    own_ranges = own_ranges,
+                    set_own_range = set_own_range
                 )
                 ExportSettingsSection(session = session)
                 SaveDefaultsButton(session = session)
@@ -137,17 +158,77 @@ fn OptionsGear(session: RendererSession) -> impl IntoView {
     }
 }
 
-/// The display toggles in `toggles`, each read off `layers` and changed through `set`.
+/// The display toggles under their headings, each read off `layers` and changed through `set`.
+/// `own_ranges` is what the recording player's ship shows, `None` for a battle with no such ship,
+/// which is offered no ranges of its own.
 #[component]
 pub(super) fn LayerList(
     layers: RwSignal<Layers, LocalStorage>,
-    toggles: Vec<&'static Toggle>,
     set: UnsyncCallback<(&'static Toggle, bool)>,
+    own_ranges: Signal<Option<ShipConfigFilter>, LocalStorage>,
+    set_own_range: UnsyncCallback<(&'static RangeSwitch, bool)>,
 ) -> impl IntoView {
+    let sections: Vec<AnyView> = ToggleSection::ALL
+        .into_iter()
+        .map(|section| {
+            let toggles: Vec<AnyView> = TOGGLES
+                .iter()
+                .filter(|toggle| toggle.section == section)
+                .map(|toggle| AnyView::new(view! { LayerToggle(layers = layers, toggle = toggle, set = set) }))
+                .collect();
+            let ranges = (section == ToggleSection::Ship)
+                .then(|| AnyView::new(view! { OwnShipRanges(shown = own_ranges, set = set_own_range) }));
+            AnyView::new(view! {
+                column(
+                    class = "wt-renderer-options__section",
+                    attr:data-testid = format!("renderer-section-{}", section.id())
+                ) {
+                    text(class = "wt-renderer-options__heading") {{t!(section.label_key()).into_owned()}}
+                    column(class = "wt-renderer-options__list") {
+                        {toggles}
+                        {ranges}
+                    }
+                }
+            })
+        })
+        .collect();
+
     view! {
-        column(class = "wt-renderer-options__list") {
-            for toggle in move || toggles.clone(), key = |toggle: &&Toggle| toggle.id {
-                LayerToggle(layers = layers, toggle = toggle, set = set)
+        column {
+            {sections}
+        }
+    }
+}
+
+/// Which ranges the recording player's ship shows, under the ship layers, the last of which is the
+/// ranges' own switch.
+#[component]
+fn OwnShipRanges(
+    shown: Signal<Option<ShipConfigFilter>, LocalStorage>,
+    set: UnsyncCallback<(&'static RangeSwitch, bool)>,
+) -> impl IntoView {
+    let rows = move || -> Vec<AnyView> {
+        RANGE_SWITCHES
+            .iter()
+            .map(|range| {
+                let checked = Signal::derive_local(move || shown.get().is_some_and(|shown| (range.read)(&shown)));
+                AnyView::new(view! {
+                    CheckRow(
+                        label = t!(range.label_key).into_owned(),
+                        test_id = format!("replay-renderer-own-range-{}", range.id),
+                        checked = checked,
+                        on_change = UnsyncCallback::new(move |on: bool| set.run((range, on)))
+                    )
+                })
+            })
+            .collect()
+    };
+
+    view! {
+        Show(when = move || shown.get().is_some()) {
+            column(class = "wt-renderer-options__own-ranges", attr:data-testid = "replay-renderer-own-ranges") {
+                text(class = "wt-renderer-options__caption") {{t!("ui-renderer-settings-self_ship_ranges").into_owned()}}
+                {rows()}
             }
         }
     }

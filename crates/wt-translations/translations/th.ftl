@@ -1273,6 +1273,11 @@ ui-renderer-controls-speed = ความเร็วในการเล่น
 
 ## ui.renderer.settings
 ui-renderer-settings-title = การตั้งค่าการแสดงผล
+ui-renderer-settings-ship_settings = ตั้งค่าเรือ
+ui-renderer-settings-trail_settings = ตั้งค่าเส้นทาง
+ui-renderer-settings-map_settings = ตั้งค่าแผนที่
+ui-renderer-settings-hud_settings = ตั้งค่า HUD
+ui-renderer-settings-self_ship_ranges = ระยะเรือตัวเอง
 ui-renderer-settings-hp_bars = แถบ HP
 ui-renderer-settings-armament = อาวุธยุทโธปกรณ์
 ui-renderer-settings-dead_ships = เรือที่จม

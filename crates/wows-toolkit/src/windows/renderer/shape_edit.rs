@@ -51,7 +51,7 @@ use zgui_ui::LabelProps;
 use zgui_ui_primitives::Binding;
 
 use crate::icons::AppIconProps;
-use crate::windows::renderer::session::RendererSession;
+use crate::windows::renderer::surface::DrawingSurface;
 
 const SHEET: &str = "wt-renderer-shape-edit";
 
@@ -82,14 +82,14 @@ const GAP: f32 = 8.0;
 /// so a press in it is kept from the map under it. A release is not: a drag begun on the map may
 /// end over the popup, and the map has to hear it.
 #[component]
-pub fn ShapeEditPopup(session: RendererSession) -> impl IntoView {
+pub fn ShapeEditPopup(surface: DrawingSurface) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
     let picked = Memo::new(move |_| {
         // A peer's change can move, change or remove the picked shape.
-        let _ = session.collab_frame.get();
-        let origin = session.map_origin.get();
-        session.annotator.with(|annotator| {
-            session.map.with(|map| session.collab.with(|link| annotator.picked_shape(link, map, origin)))
+        let _ = surface.collab_frame.get();
+        let origin = surface.map_origin.get();
+        surface.annotator.with(|annotator| {
+            surface.map.with(|map| surface.collab.with(|link| annotator.picked_shape(link, map, origin)))
         })
     });
     // The fields are built again only for another shape or another kind of shape, so a field being
@@ -101,7 +101,7 @@ pub fn ShapeEditPopup(session: RendererSession) -> impl IntoView {
         kind.get()?;
         let annotation = picked.with_untracked(|picked| picked.as_ref().map(|picked| picked.annotation.clone()))?;
 
-        Some(AnyView::new(view! { ShapeFields(session = session, picked = picked, annotation = annotation) }))
+        Some(AnyView::new(view! { ShapeFields(surface = surface, picked = picked, annotation = annotation) }))
     };
     let left = move || picked.with(|picked| picked.as_ref().map(|picked| format!("{}px", picked.beside.x + GAP)));
     let top = move || picked.with(|picked| picked.as_ref().map(|picked| format!("{}px", picked.beside.y)));
@@ -127,20 +127,19 @@ pub fn ShapeEditPopup(session: RendererSession) -> impl IntoView {
 
 /// The fields `annotation`'s kind of shape offers, each reading the picked shape as it now is.
 #[component]
-fn ShapeFields(session: RendererSession, picked: Memo<Option<PickedShape>>, annotation: Annotation) -> impl IntoView {
+fn ShapeFields(surface: DrawingSurface, picked: Memo<Option<PickedShape>>, annotation: Annotation) -> impl IntoView {
     let words =
-        shape_words(&annotation).map(|_| AnyView::new(view! { WordsField(session = session, picked = picked) }));
+        shape_words(&annotation).map(|_| AnyView::new(view! { WordsField(surface = surface, picked = picked) }));
     let size = shape_size(&annotation).map(|_| {
-        let space_size = session.track_untracked().map(|track| track.space_size).filter(|size| *size > 0.0);
-        let unit = SizeUnit::for_shape(&annotation, space_size);
-        AnyView::new(view! { SizeField(session = session, picked = picked, unit = unit) })
+        let unit = SizeUnit::for_shape(&annotation, surface.space_size());
+        AnyView::new(view! { SizeField(surface = surface, picked = picked, unit = unit) })
     });
     let color =
-        shape_color(&annotation).map(|_| AnyView::new(view! { ColorField(session = session, picked = picked) }));
+        shape_color(&annotation).map(|_| AnyView::new(view! { ColorField(surface = surface, picked = picked) }));
     let filled =
-        shape_filled(&annotation).map(|_| AnyView::new(view! { FilledField(session = session, picked = picked) }));
+        shape_filled(&annotation).map(|_| AnyView::new(view! { FilledField(surface = surface, picked = picked) }));
     let side = matches!(annotation, Annotation::Ship { .. })
-        .then(|| AnyView::new(view! { SideField(session = session, picked = picked) }));
+        .then(|| AnyView::new(view! { SideField(surface = surface, picked = picked) }));
     let delete = t!("ui-renderer-annotations-action_delete").into_owned();
     let label = delete.clone();
 
@@ -160,7 +159,7 @@ fn ShapeFields(session: RendererSession, picked: Memo<Option<PickedShape>>, anno
                         a11y:label = label.clone(),
                         attr:data-testid = "replay-renderer-shape-delete",
                         on:click = move |_| {
-                            session.annotate(|annotator, link| annotator.erase_picked(link));
+                            surface.annotate(|annotator, link| annotator.erase_picked(link));
                         }
                     ) {
                         AppIcon(glyph = Glyph::Trash)
@@ -174,13 +173,13 @@ fn ShapeFields(session: RendererSession, picked: Memo<Option<PickedShape>>, anno
 
 /// How big the shape is, in `unit`.
 #[component]
-fn SizeField(session: RendererSession, picked: Memo<Option<PickedShape>>, unit: SizeUnit) -> impl IntoView {
+fn SizeField(surface: DrawingSurface, picked: Memo<Option<PickedShape>>, unit: SizeUnit) -> impl IntoView {
     let shown = Signal::derive_local(move || {
         let size = picked.with(|picked| picked.as_ref().and_then(|picked| shape_size(&picked.annotation)));
         // Nothing to show once the shape has gone, and the popup goes with it.
         size.map_or(0.0, |size| f64::from(unit.shown(size)))
     });
-    let resize = move |next: f64| edit(session, ShapeEdit::Size(unit.size(next as f32)));
+    let resize = move |next: f64| edit(surface, ShapeEdit::Size(unit.size(next as f32)));
     let range = unit.range();
     let bounds =
         NumberRange::new(f64::from(unit.step())).with_min(f64::from(*range.start())).with_max(f64::from(*range.end()));
@@ -228,7 +227,7 @@ fn SizeField(session: RendererSession, picked: Memo<Option<PickedShape>>, unit: 
 /// What a text says. Enter writes the words typed; blank words are refused, and the words the
 /// text keeps come back.
 #[component]
-fn WordsField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> impl IntoView {
+fn WordsField(surface: DrawingSurface, picked: Memo<Option<PickedShape>>) -> impl IntoView {
     let current = Memo::new(move |_| {
         picked.with(|picked| picked.as_ref().and_then(|picked| shape_words(&picked.annotation).map(str::to_owned)))
     });
@@ -259,7 +258,7 @@ fn WordsField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> im
                 on:key_down = move |ev| {
                     match ev.key {
                         Key::Named(NamedKey::Enter) => {
-                            edit(session, ShapeEdit::Words(typed.get_untracked()));
+                            edit(surface, ShapeEdit::Words(typed.get_untracked()));
                             restore();
                             ev.prevent_default();
                         }
@@ -279,7 +278,7 @@ fn WordsField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> im
 
 /// The ink the shape is drawn in. Opaque.
 #[component]
-fn ColorField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> impl IntoView {
+fn ColorField(surface: DrawingSurface, picked: Memo<Option<PickedShape>>) -> impl IntoView {
     let ink = Signal::derive_local(move || {
         let color = picked.with(|picked| picked.as_ref().and_then(|picked| shape_color(&picked.annotation)));
         // Nothing to show once the shape has gone, and the popup goes with it.
@@ -293,7 +292,7 @@ fn ColorField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> im
             text(class = "wt-renderer-shape-edit__label") {{named.clone()}}
             ColorPicker(
                 value = Binding::controlled(ink, move |chosen: Rgb| {
-                    edit(session, ShapeEdit::Color([chosen.red(), chosen.green(), chosen.blue(), u8::MAX]));
+                    edit(surface, ShapeEdit::Color([chosen.red(), chosen.green(), chosen.blue(), u8::MAX]));
                 }),
                 label = named,
                 attr:data-testid = "replay-renderer-shape-color"
@@ -304,7 +303,7 @@ fn ColorField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> im
 
 /// Whether the shape is filled.
 #[component]
-fn FilledField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> impl IntoView {
+fn FilledField(surface: DrawingSurface, picked: Memo<Option<PickedShape>>) -> impl IntoView {
     let state = Signal::derive_local(move || {
         let filled = picked.with(|picked| picked.as_ref().and_then(|picked| shape_filled(&picked.annotation)));
         if filled == Some(true) { Checked::Yes } else { Checked::No }
@@ -316,7 +315,7 @@ fn FilledField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> i
     view! {
         row(class = "wt-renderer-shape-edit__field") {
             Checkbox(
-                checked = Binding::controlled(state, move |next: Checked| edit(session, ShapeEdit::Filled(next.is_checked()))),
+                checked = Binding::controlled(state, move |next: Checked| edit(surface, ShapeEdit::Filled(next.is_checked()))),
                 node_ref = control,
                 labelled_by = name,
                 attr:data-testid = "replay-renderer-shape-filled"
@@ -328,7 +327,7 @@ fn FilledField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> i
 
 /// Which side a placed ship is on, tinted by it; a press moves it to the other.
 #[component]
-fn SideField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> impl IntoView {
+fn SideField(surface: DrawingSurface, picked: Memo<Option<PickedShape>>) -> impl IntoView {
     let friendly = move || {
         picked.with(|picked| {
             matches!(picked, Some(PickedShape { annotation: Annotation::Ship { friendly: true, .. }, .. }))
@@ -350,7 +349,7 @@ fn SideField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> imp
                 size = ButtonSize::Sm,
                 attr:data-testid = "replay-renderer-shape-side",
                 style:color = tint,
-                on:click = move |_| edit(session, ShapeEdit::Friendly(!friendly()))
+                on:click = move |_| edit(surface, ShapeEdit::Friendly(!friendly()))
             ) {
                 text {{named}}
             }
@@ -359,6 +358,6 @@ fn SideField(session: RendererSession, picked: Memo<Option<PickedShape>>) -> imp
 }
 
 /// Changes the picked shape, kept for undo, and redraws.
-fn edit(session: RendererSession, change: ShapeEdit) {
-    session.annotate(|annotator, link| annotator.edit_picked(link, change));
+fn edit(surface: DrawingSurface, change: ShapeEdit) {
+    surface.annotate(|annotator, link| annotator.edit_picked(link, change));
 }

@@ -261,6 +261,54 @@ fn trail_and_range_switches_keep_per_ship_choices() {
     });
 }
 
+/// The recording player's own range switches draw that ship's circles alone and carry the range
+/// layer with them, and the layer turned on with no ship showing any draws every ship's.
+#[test]
+fn the_ranges_switch_and_the_own_ship_ranges_draw_circles() {
+    const OWN_DETECTION: &str = "replay-renderer-own-range-detection";
+    let (own, other) = (EntityId::from(1u32), EntityId::from(3u32));
+    let mut own_ship = ship();
+    if let DrawCommand::Ship { is_self, .. } = &mut own_ship {
+        *is_self = true;
+    }
+    let mut other_ship = ship();
+    if let DrawCommand::Ship { entity_id, player_name, pos: at, .. } = &mut other_ship {
+        (*entity_id, *player_name, *at) = (other, Some("Other".into()), pos(450.0, 500.0));
+    }
+    let (mut window, session) = open_battle(vec![
+        own_ship,
+        other_ship,
+        range_circle(own, "Captain", ShipConfigCircleKind::Detection, SHIP_POSITION),
+        range_circle(own, "Captain", ShipConfigCircleKind::MainBattery, SHIP_POSITION),
+        range_circle(other, "Other", ShipConfigCircleKind::Detection, pos(450.0, 500.0)),
+    ]);
+    let circles = || -> Vec<(EntityId, ShipConfigCircleKind)> {
+        visible_commands(session)
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::ShipConfigCircle { entity_id, kind, .. } => Some((*entity_id, *kind)),
+                _ => None,
+            })
+            .collect()
+    };
+    click(&mut window, GEAR);
+    assert!(circles().is_empty(), "no ranges are drawn at first");
+
+    press(&mut window, OWN_DETECTION);
+    assert_eq!(circles(), [(own, ShipConfigCircleKind::Detection)], "the range asked for");
+    assert!(checked(&mut window, RANGES), "and the layer is on with it");
+    press(&mut window, RANGES);
+    assert!(circles().is_empty());
+    press(&mut window, RANGES);
+    assert_eq!(circles(), [(own, ShipConfigCircleKind::Detection)], "the layer keeps whose ranges it draws");
+
+    press(&mut window, OWN_DETECTION);
+    assert!(!checked(&mut window, RANGES), "the last range off puts the layer away");
+    press(&mut window, RANGES);
+    assert_eq!(circles().len(), 3, "with none chosen, the layer draws every ship's");
+    assert!(checked(&mut window, OWN_DETECTION), "the own ship's among them");
+}
+
 #[test]
 fn panel_switches_replace_each_other_and_filter_the_activity_feed() {
     let mut commands = map_commands();

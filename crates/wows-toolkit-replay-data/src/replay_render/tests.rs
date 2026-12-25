@@ -133,14 +133,16 @@ use crate::replay_render::hover::ship_consumables;
 use crate::replay_render::hover::ship_supports;
 use crate::replay_render::hover::support_badge_at;
 use crate::replay_render::motion::FrameMotion;
-use crate::replay_render::options::adopt_saved_self_ranges;
 use crate::replay_render::options::defaults_to_save;
+use crate::replay_render::options::open_ranges;
 use crate::replay_render::options::playback_options;
 use crate::replay_render::options::playback_options_hidden;
+use crate::replay_render::options::self_ranges_to_save;
 use crate::replay_render::playback::FRAME_INTERVAL;
 use crate::replay_render::playback::Playback;
 use crate::replay_render::playback::Tick;
 use crate::replay_render::playback::mmss;
+use crate::replay_render::raster::WatchedCanvas;
 use crate::replay_render::raster::raster_commands;
 use crate::replay_render::roster_focus::roster_row_at;
 use crate::replay_render::ships::ALL_RANGES;
@@ -502,7 +504,7 @@ fn the_saved_self_ranges_follow_the_recording_players_ship() {
     let ranges = self_ranges.expect("the saved self ranges");
     let mut choices = ShipChoices::new();
 
-    adopt_saved_self_ranges(ranges, own.as_deref(), &mut choices, &mut options);
+    open_ranges(Some(ranges), &track.frames, &mut choices, &mut options);
 
     let mine = choices.ranges_for("me");
     assert!(mine.detection && mine.main_battery, "the saved ranges are on the recording player's ship");
@@ -511,8 +513,8 @@ fn the_saved_self_ranges_follow_the_recording_players_ship() {
     assert!(options.show_ship_config, "so the range layer is drawn");
 
     choices.set_ranges_for("me", |filter| filter.torpedo = true, &mut options);
-    let saved =
-        defaults_to_save(&stored, &options, true, &ExportSettings::default(), own.map(|me| choices.ranges_for(&me)));
+    let own_ranges = self_ranges_to_save(&choices, &track.frames);
+    let saved = defaults_to_save(&stored, &options, true, &ExportSettings::default(), own_ranges);
     assert!(saved.show_self_torpedo_range, "what the ship shows is saved");
     assert!(saved.show_self_detection_range);
     assert!(!saved.show_self_radar_range);
@@ -737,6 +739,74 @@ fn a_batch_films_every_ships_ranges_when_they_are_saved_on() {
     let first = ExportFrames::new(Arc::new(off_track), true, ExportTiming::default(), layers)
         .and_then(|mut frames| frames.next());
     assert_eq!(first.map(|frame| range_circles(&frame).len()), Some(0), "none while they are saved off");
+}
+
+/// A viewport and a batch opened on the same saved row draw the same ships' range circles: the
+/// recording player's where self ranges are saved, whether or not the layer is, and otherwise every
+/// ship's while the layer is on.
+#[test]
+fn a_viewport_and_a_batch_draw_the_same_saved_ranges() {
+    let mut battle = track(vec![0.0]);
+    battle.frames[0] = vec![
+        drawn_ship(1, "me", 10.0, true),
+        drawn_ship(2, "someone", 20.0, false),
+        range_circle(1, "me"),
+        range_circle(2, "someone"),
+    ];
+    let cases: [(bool, bool, &[&str]); 4] =
+        [(true, true, &["me"]), (false, true, &["me"]), (true, false, &["me", "someone"]), (false, false, &[])];
+
+    for (layer, own_detection, expected) in cases {
+        let saved = SavedRenderOptions {
+            show_ship_config: layer,
+            show_self_detection_range: own_detection,
+            ..SavedRenderOptions::default()
+        };
+        let SavedRender { mut options, show_dead_ships, self_ranges, .. } = saved.render(playback_options_hidden());
+        let mut choices = ShipChoices::new();
+        open_ranges(self_ranges, &battle.frames, &mut choices, &mut options);
+        let viewport = drawn_at(&battle, FrameIndex::FIRST, &options, show_dead_ships, &choices, Vec::new());
+        let viewport = viewport.expect("the first frame is drawn");
+        assert_eq!(range_circles(&viewport), expected, "a viewport, layer {layer}, own detection {own_detection}");
+
+        let SavedRender { options, show_dead_ships, self_ranges, .. } = saved.render(playback_options());
+        let layers = batch_layers(&options, show_dead_ships, self_ranges, &battle);
+        let filmed =
+            drawn_at(&battle, FrameIndex::FIRST, &layers.options, show_dead_ships, &layers.choices, Vec::new());
+        let filmed = filmed.expect("the first frame is filmed");
+        assert_eq!(range_circles(&filmed), expected, "a batch, layer {layer}, own detection {own_detection}");
+
+        // Saved back, the viewport opens the same again.
+        let again = self_ranges_to_save(&choices, &battle.frames);
+        assert_eq!(again, Some(saved.self_range_filter()), "layer {layer}, own detection {own_detection}");
+    }
+}
+
+/// A watched battle's canvas has room for the gutter its layers ask for, over the art the host
+/// sent, and is built again only when the layers or the art change.
+#[test]
+fn a_watched_canvas_makes_room_for_the_rosters() {
+    let provider = wowsunpack::game_params::provider::GameMetadataProvider::from_params_no_specs(Vec::new())
+        .expect("an empty provider builds");
+    let vfs: wowsunpack::vfs::VfsPath = wowsunpack::vfs::MemoryFS::new().into();
+    let loaded = crate::load::LoadedGameData::for_test(provider, vfs, 1);
+    let game_data = GameDataCache::holding_for_test(Arc::new(loaded));
+    let art = image::RgbImage::new(MINIMAP_SIZE, MINIMAP_SIZE);
+
+    assert!(
+        WatchedCanvas::build("spaces/unknown", None, &game_data, SidePanelLayout::None).is_none(),
+        "no art for the map either way"
+    );
+    let mut canvas = WatchedCanvas::build("spaces/unknown", Some(&art), &game_data, SidePanelLayout::TeamRosters)
+        .expect("the sent art is drawn over");
+    assert!(canvas.suits(SidePanelLayout::TeamRosters, true));
+    assert!(!canvas.suits(SidePanelLayout::StatsPanel, true) && !canvas.suits(SidePanelLayout::TeamRosters, false));
+
+    let frame = canvas.draw(MapView::new().view(), vec![torpedo((30.0, 30.0))]);
+    let roster = wows_minimap_renderer::TEAM_ROSTER_WIDTH;
+    assert_eq!(frame.size, FrameSize { width: MINIMAP_SIZE + 2 * roster, height: CANVAS_HEIGHT });
+    assert_eq!(frame.map_origin.0, roster as f32, "the map starts past the left roster");
+    assert_eq!((frame.image.width(), frame.image.height()), (frame.size.width, frame.size.height));
 }
 
 /// A default written to the settings store reaches a batch export, the path every render to a
@@ -2725,7 +2795,7 @@ fn what_a_session_has_drawn_is_put_on_the_frame() {
     let annotator = Annotator::new();
 
     let placed = resolve_placed_ships(&link.annotations(), &track, &GameDataCache::without_install());
-    let drawn = annotator.overlay_commands(&link, &track, &placed);
+    let drawn = annotator.overlay_commands(&link, Some(track.space_size), Some(&placed));
     assert_eq!(drawn.len(), 1, "the circle became one command");
 
     // No display option hides what a reader drew deliberately.
@@ -2750,7 +2820,7 @@ fn a_measurement_reaches_the_frame_with_its_distance() {
     });
 
     let placed = resolve_placed_ships(&link.annotations(), &track, &GameDataCache::without_install());
-    let drawn = Annotator::new().overlay_commands(&link, &track, &placed);
+    let drawn = Annotator::new().overlay_commands(&link, Some(track.space_size), Some(&placed));
     let figures: Vec<&str> = drawn
         .iter()
         .filter_map(|command| match command {
@@ -2777,7 +2847,8 @@ fn a_picked_shape_is_drawn_with_a_halo() {
     });
     let mut annotator = Annotator::new();
     let placed = resolve_placed_ships(&link.annotations(), &track, &GameDataCache::without_install());
-    let exported = |annotator: &Annotator| annotator.overlay_commands(&link, &track, &placed).len();
+    let exported =
+        |annotator: &Annotator| annotator.overlay_commands(&link, Some(track.space_size), Some(&placed)).len();
     let unpicked = exported(&annotator);
     assert!(annotator.picked_halos(&link).is_empty(), "nothing is picked");
 
@@ -3001,7 +3072,7 @@ fn dragging_a_picked_shape_previews_locally_without_per_pixel_updates() {
     assert_eq!(annotator.pointer_move(&link, &view, DEFAULT_MAP_ORIGIN, mid, true, false), PointerMove::Moved);
     assert!(sent.try_iter().next().is_none(), "no per-pixel updates reach the session during the drag");
 
-    let commands = annotator.overlay_commands(&link, &track, &placed);
+    let commands = annotator.overlay_commands(&link, Some(track.space_size), Some(&placed));
     let moved_preview = commands.iter().any(|cmd| {
         matches!(cmd, DrawCommand::Annotation { shape: AnnotationShape::Circle { center, .. }, .. }
             if (center.x - 240.0).abs() < 1.0 && (center.y - 230.0).abs() < 1.0)
@@ -3852,4 +3923,21 @@ fn transitions_between_baked_frames_are_placed_at_the_drawn_clock() {
     }
     let halfway = Some(AnimationClock::new(GameClock(10.2), rate));
     assert!(health.fill(halfway) < 1.0 && health.fill(halfway) > 0.4, "the hit is part way down at 10.2");
+}
+
+/// The saved ranges are the recording player's ship's, so a watched battle whose first frames do
+/// not draw it yet opens no ranges rather than every ship's.
+#[test]
+fn a_watched_battles_saved_ranges_wait_for_the_recording_ship() {
+    use crate::replay_render::collab::opening_ranges;
+
+    let mut ranges = NO_RANGES;
+    ranges.detection = true;
+    let mut options = RenderOptions { show_ship_config: true, ..RenderOptions::default() };
+    let other = drawn_ship(2, "Other", 10.0, false);
+
+    assert_eq!(opening_ranges(Some(ranges), std::slice::from_ref(&other), &mut options), []);
+
+    let own = drawn_ship(1, "Own", 20.0, true);
+    assert_eq!(opening_ranges(Some(ranges), &[other, own], &mut options), [(EntityId::from(1_u32), ranges)]);
 }

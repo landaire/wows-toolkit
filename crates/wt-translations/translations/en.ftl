@@ -1901,6 +1901,11 @@ ui-renderer-annotations-larger_text = Larger text
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Display Settings
+ui-renderer-settings-ship_settings = Ship Settings
+ui-renderer-settings-trail_settings = Trail Settings
+ui-renderer-settings-map_settings = Map Settings
+ui-renderer-settings-hud_settings = HUD Settings
+ui-renderer-settings-self_ship_ranges = Self Ship Ranges
 ui-renderer-settings-hp_bars = HP Bars
 ui-renderer-settings-armament = Armament
 ui-renderer-settings-dead_ships = Dead Ships

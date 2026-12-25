@@ -33,11 +33,9 @@ use crate::minimap_preview::SharedPreviewRenderer;
 use crate::minimap_preview::layout_for;
 use crate::minimap_preview::renderer_for_replay;
 use crate::replay_render::motion::FrameMotion;
-use crate::replay_render::options::adopt_saved_self_ranges;
+use crate::replay_render::options::open_ranges;
 use crate::replay_render::raster::raster_commands;
 use crate::replay_render::ships::ShipChoices;
-use crate::replay_render::ships::self_player;
-use crate::replay_render::ships::track_players;
 use crate::replay_render::track::FrameIndex;
 use crate::replay_render::track::Track;
 use crate::replay_render::track::bake;
@@ -485,9 +483,7 @@ pub fn batch_export(
 /// What a batch draws of `track` under its saved `options`.
 ///
 /// The bake holds every layer it could; which of them are drawn is what the saved defaults
-/// decide, as they do in a viewport. Saved self ranges go on the recording player's ship, as a
-/// viewport opens with them. Without them, saved range circles are every ship's: the per-ship
-/// choices that narrow them in a viewport are made by hand and not saved.
+/// decide, as they do in a viewport, and the ranges are those a viewport opens with.
 pub(crate) fn batch_layers(
     options: &RenderOptions,
     show_dead_ships: bool,
@@ -496,11 +492,7 @@ pub(crate) fn batch_layers(
 ) -> ExportLayers {
     let mut options = options.clone();
     let mut choices = ShipChoices::new();
-    if let Some(ranges) = self_ranges {
-        adopt_saved_self_ranges(ranges, self_player(&track.frames).as_deref(), &mut choices, &mut options);
-    } else if options.show_ship_config {
-        choices.all_ranges(&track_players(&track.frames), &mut options);
-    }
+    open_ranges(self_ranges, &track.frames, &mut choices, &mut options);
 
     ExportLayers { options, show_dead_ships, choices, drawn_on: Vec::new() }
 }

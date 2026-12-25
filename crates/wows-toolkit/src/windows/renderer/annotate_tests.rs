@@ -404,7 +404,7 @@ fn clear_all_takes_everything_and_undo_puts_it_back() {
     let clear = window.by_test_id("replay-renderer-annotations-clear").expect("Clear All is drawn");
     assert_eq!(window.a11y(clear).map(|state| state.disabled), Some(true), "nothing to clear yet");
 
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         annotator.take_up(Tool::Line);
         for y in [100.0, 200.0] {
             annotator.stroke(link, Stroke::Began { at: [100.0, y] });
@@ -455,7 +455,7 @@ fn undo_takes_back_what_was_drawn() {
     let undo = window.by_test_id("replay-renderer-annotations-undo").expect("undo is drawn");
     assert_eq!(window.a11y(undo).map(|state| state.disabled), Some(true), "nothing to undo yet");
 
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         annotator.take_up(Tool::Line);
         annotator.stroke(link, Stroke::Began { at: [100.0, 100.0] });
         annotator.stroke(link, Stroke::Ended { at: [200.0, 100.0] });
@@ -477,7 +477,7 @@ fn the_undo_chord_takes_back_what_was_drawn() {
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     session.set_collab(link);
     settle(&mut window);
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         annotator.take_up(Tool::Line);
         annotator.stroke(link, Stroke::Began { at: [100.0, 100.0] });
         annotator.stroke(link, Stroke::Ended { at: [200.0, 100.0] });
@@ -509,7 +509,7 @@ fn escape_puts_the_tool_down_then_the_pick() {
     settle(&mut window);
     assert_eq!(picked(), [0], "the circle is picked");
 
-    session.take_up(Tool::Line);
+    session.drawing().take_up(Tool::Line);
     window.press_key(NamedKey::Escape, Modifiers::NONE);
     settle(&mut window);
     assert_eq!(tool(session), Tool::None, "the first Escape puts the tool down");
@@ -541,11 +541,11 @@ fn the_pointer_shows_what_a_press_would_do() {
     assert_ne!(window.cursor(), Some(CursorStyle::Crosshair), "nothing in hand, nothing picked");
     assert_ne!(window.cursor(), Some(CursorStyle::Grab));
 
-    session.take_up(Tool::Line);
+    session.drawing().take_up(Tool::Line);
     settle(&mut window);
     assert_eq!(window.cursor(), Some(CursorStyle::Crosshair), "a tool in hand aims");
 
-    session.take_up(Tool::None);
+    session.drawing().take_up(Tool::None);
     window.click_at(on_circle);
     settle(&mut window);
     assert_eq!(window.cursor(), Some(CursorStyle::Grab), "a pick can be taken hold of");
@@ -604,7 +604,7 @@ fn a_move_let_go_over_the_edit_popup_ends() {
 #[test]
 fn a_right_click_puts_the_tool_down() {
     let (mut window, session) = open();
-    session.take_up(Tool::Line);
+    session.drawing().take_up(Tool::Line);
     window.press_at(window_point(session, (200.0, 200.0)));
     window.hover_at(window_point(session, (320.0, 260.0)));
     settle(&mut window);
@@ -624,7 +624,7 @@ fn the_wheel_turns_a_ship_being_placed() {
     let (mut window, session) = open();
     let whole_map = || session.map.with_untracked(|map| map.view().is_whole_map());
     let viewport = window.by_test_id("replay-renderer-viewport").expect("the map is drawn");
-    session.take_up(Tool::Ship { species: "Cruiser".to_owned(), friendly: true, yaw: 0.0 });
+    session.drawing().take_up(Tool::Ship { species: "Cruiser".to_owned(), friendly: true, yaw: 0.0 });
 
     window.wheel(viewport, 100.0).expect("the map has a box");
     settle(&mut window);
@@ -632,7 +632,7 @@ fn the_wheel_turns_a_ship_being_placed() {
     assert!((yaw + 0.5).abs() < 1e-4, "a hundred pixels toward the reader turn it half a radian back: {yaw}");
     assert!(whole_map(), "and the map did not zoom");
 
-    session.take_up(Tool::None);
+    session.drawing().take_up(Tool::None);
     window.wheel(viewport, -100.0).expect("the map has a box");
     settle(&mut window);
     assert!(!whole_map(), "with no ship in hand the wheel zooms");
@@ -647,7 +647,7 @@ fn typing_in_a_search_keeps_the_keys() {
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     session.set_collab(link);
     settle(&mut window);
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         annotator.take_up(Tool::Line);
         annotator.stroke(link, Stroke::Began { at: [100.0, 100.0] });
         annotator.stroke(link, Stroke::Ended { at: [200.0, 100.0] });
@@ -772,7 +772,7 @@ fn a_picked_ship_gets_a_handle_and_a_chooser() {
     let map_before = map_box(&window);
 
     // Picked as a click on the map picks; the map's own click handling is the view's to test.
-    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    session.drawing().annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
     settle(&mut window);
     assert!(window.by_test_id("replay-renderer-rotation-handle").is_some(), "the picked ship can be turned");
     let ship = window_point(session, (300.0, 400.0));
@@ -810,7 +810,7 @@ fn a_picked_ship_gets_a_handle_and_a_chooser() {
 fn the_popover_chooser_empties_before_it_closes() {
     let (mut window, session) = open_unpinned();
     link_with_a_ship(session);
-    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    session.drawing().annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
     settle(&mut window);
     click(&mut window, "replay-renderer-tools-toggle");
     assert!(window.by_test_id("replay-renderer-ship-chooser").is_some(), "the chooser is up");
@@ -835,7 +835,7 @@ fn the_popover_chooser_empties_before_it_closes() {
 fn typing_in_the_bar_ship_search_keeps_the_keys() {
     let (mut window, session) = open();
     link_with_a_ship(session);
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         annotator.take_up(Tool::Line);
         annotator.stroke(link, Stroke::Began { at: [100.0, 100.0] });
         annotator.stroke(link, Stroke::Ended { at: [200.0, 100.0] });
@@ -866,7 +866,7 @@ fn typing_in_the_bar_ship_search_keeps_the_keys() {
 fn the_ship_search_survives_the_pin_but_not_a_new_pick() {
     let (mut window, session, _services) = open_with(Some(true));
     link_with_a_ship(session);
-    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    session.drawing().annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
     settle(&mut window);
     click(&mut window, "replay-renderer-ship-search");
     window.type_text("yam");
@@ -880,9 +880,9 @@ fn the_ship_search_survives_the_pin_but_not_a_new_pick() {
     click(&mut window, "replay-renderer-tools-toggle");
     assert_eq!(typed(&mut window), "yam", "the popover's search holds what was typed on the bar");
 
-    session.annotate(|annotator, _| annotator.escape());
+    session.drawing().annotate(|annotator, _| annotator.escape());
     settle(&mut window);
-    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    session.drawing().annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
     settle(&mut window);
     assert_eq!(typed(&mut window), "", "a fresh pick starts with an empty search");
 }
@@ -975,7 +975,7 @@ fn the_edit_popup_changes_the_picked_shape() {
     click(&mut window, "replay-renderer-shape-delete");
     assert_eq!(first(), None, "erased");
     assert!(window.by_test_id("replay-renderer-shape-edit").is_none(), "and the popup went with it");
-    session.annotate(|annotator, link| annotator.undo(link));
+    session.drawing().annotate(|annotator, link| annotator.undo(link));
     assert!(matches!(first(), Some(Annotation::Circle { .. })), "undo puts it back");
 }
 
@@ -992,7 +992,7 @@ fn the_edit_popup_moves_a_ship_to_the_other_side() {
             config: None,
         });
     });
-    session.annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
+    session.drawing().annotate(|annotator, link| annotator.pick_at(link, [300.0, 400.0], false));
     settle(&mut window);
     assert!(window.by_test_id("replay-renderer-shape-color").is_none(), "a ship is tinted by its side");
     assert!(window.by_test_id("replay-renderer-shape-size").is_none());
@@ -1012,7 +1012,7 @@ fn locked_annotations_refuse_the_tools() {
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     state.lock().permissions.annotations_locked = true;
     session.set_collab(link);
-    session.take_up(Tool::Line);
+    session.drawing().take_up(Tool::Line);
     settle(&mut window);
 
     assert!(window.by_test_id("replay-renderer-tools-bar").is_some(), "the bar stays");
@@ -1064,12 +1064,12 @@ fn locked_annotations_refuse_keyboard_tools_and_nib_steps() {
     let state = Arc::default();
     let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
     session.set_collab(link);
-    session.take_up(Tool::Line);
+    session.drawing().take_up(Tool::Line);
     let nib_before = session.annotator.with_untracked(|annotator| annotator.drawing().width());
     settle(&mut window);
 
     state.lock().permissions.annotations_locked = true;
-    session.take_up(Tool::None);
+    session.drawing().take_up(Tool::None);
     settle(&mut window);
 
     window.press_character('1', Modifiers::PRIMARY);

@@ -782,61 +782,6 @@ fn map_only_frame(canvas: &RgbImage) -> BgraFrame {
     BgraFrame::from_rgb_square(canvas, HUD_HEIGHT, side)
 }
 
-/// One moment of a battle someone else is playing: the map with `commands` on it, and the HUD
-/// strip above it, where the score bar and the timer are drawn.
-///
-/// What a collab peer draws the frames it is sent with, over this build's own art for
-/// `map_name`. `None` when no build is open, or the open one ships no art for that map.
-pub fn render_battle(
-    map_name: &str,
-    game_data: &GameDataCache,
-    view: wows_minimap_renderer::viewport::MapViewport,
-    commands: &[DrawCommand],
-) -> Option<BgraFrame> {
-    let loaded = game_data.newest_loaded()?;
-    let renderer = renderer_for(None, map_name, &loaded, None, SidePanelLayout::None).ok()?;
-    let mut renderer = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    Some(battle_frame(&mut renderer, view, commands))
-}
-
-/// The same, over art the end playing the battle sent. `held_as` names the entry the built
-/// renderer is kept under. `None` when no build is open to draw the fonts and icons with.
-pub fn render_battle_art(
-    held_as: &str,
-    art: &image::RgbImage,
-    game_data: &GameDataCache,
-    view: wows_minimap_renderer::viewport::MapViewport,
-    commands: &[DrawCommand],
-) -> Option<BgraFrame> {
-    let loaded = game_data.newest_loaded()?;
-    let renderer = renderer_for_art(held_as, art, &loaded);
-    let mut renderer = renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    Some(battle_frame(&mut renderer, view, commands))
-}
-
-/// The whole canvas `renderer` draws `commands` on, HUD strip included.
-fn battle_frame(
-    renderer: &mut PreviewRenderer,
-    view: wows_minimap_renderer::viewport::MapViewport,
-    commands: &[DrawCommand],
-) -> BgraFrame {
-    let mut bgra = Vec::new();
-    let drawn = renderer.render_regions_bgra(
-        view,
-        wows_minimap_renderer::RenderScale::ONE,
-        wows_minimap_renderer::drawing::RosterFocus::default(),
-        // A peer is sent frames without the speed they play at, so they are drawn settled.
-        None,
-        commands,
-        &mut bgra,
-    );
-    let (width, height) = drawn.pixels;
-
-    BgraFrame::from_bgra(width, height, bgra)
-}
-
 /// Walks `replay`'s battle once, keeping the commands of the frames a preview
 /// plays.
 ///
@@ -1371,7 +1316,7 @@ mod tests {
             team1_track: None,
         };
 
-        let frame = super::battle_frame(&mut renderer, MapViewport::default(), &[score]);
+        let frame = crate::replay_render::raster::watched_frame(&mut renderer, MapViewport::default(), &[score]).image;
 
         assert_eq!((frame.width(), frame.height()), (MINIMAP_SIZE, CANVAS_HEIGHT), "the whole canvas");
         let strip = &frame.bytes()[..(frame.bytes_per_row() * HUD_HEIGHT) as usize];

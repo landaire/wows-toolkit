@@ -21,7 +21,9 @@ use wows_minimap_renderer::SavedRenderOptions;
 use wows_minimap_renderer::ShipVisibility;
 use wows_minimap_renderer::draw_command::AnnotationShape;
 use wows_minimap_renderer::draw_command::DrawCommand;
+use wows_minimap_renderer::draw_command::RosterSide;
 use wows_minimap_renderer::draw_command::ShipConfigCircleKind;
+use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_minimap_renderer::map_data::MinimapPos;
 use wows_replays::types::ElapsedClock;
 use wows_replays::types::EntityId;
@@ -40,6 +42,8 @@ use wt_collab_client::AnnotationSyncState;
 use wt_collab_client::OpenReplay;
 use wt_collab_client::PlaybackFrame;
 use wt_collab_client::UserCursor;
+use wt_collab_client::drawing::Tool;
+use wt_collab_client::peer::LocalAnnotationEvent;
 use wt_collab_client::peer::LocalEvent;
 use wt_collab_client::protocol::CollabRenderOptions;
 use wt_collab_client::protocol::CursorScope;
@@ -60,6 +64,7 @@ use zgui::reactive::prelude::WithUntracked;
 use zgui::view;
 use zgui::view::IntoView;
 use zgui::view::ShowProps;
+use zgui::vocab::Modifiers;
 
 use crate::interaction_tests::save_shot;
 use crate::services::GameDataRequest;
@@ -68,6 +73,7 @@ use crate::services::Services;
 use crate::theme::SemanticTokensProps;
 use crate::theme::palette_choice;
 use crate::windows::WindowSurfaceProps;
+use crate::windows::renderer::options_tests::tab_to;
 use crate::windows::renderer::watched::WatchSession;
 use crate::windows::renderer::watched::WatchedPlaybackProps;
 use crate::windows::renderer::watched::WatchedViewProps;
@@ -134,6 +140,25 @@ fn click(window: &mut HeadlessWindow, test_id: &str) {
     window.advance(Duration::from_millis(50));
 }
 
+/// Moves the keyboard to a switch of the open layers list, which scrolls it into view, and clicks
+/// it.
+fn press(window: &mut HeadlessWindow, test_id: &str) {
+    tab_to(window, test_id);
+    click(window, test_id);
+}
+
+/// Where a map point lands in the window, in device pixels, through the placement the map element
+/// recorded.
+fn window_point(watch: WatchSession, at: (f32, f32)) -> Point<DevicePx, Device> {
+    let origin = watch.map_origin.get_untracked();
+    let window = watch.map.with_untracked(|map| {
+        let element = map.element_point(at, origin).expect("the point is on the map");
+        map.to_window(element).expect("the map was placed")
+    });
+
+    Point::new(DevicePx(window.x), DevicePx(window.y))
+}
+
 fn shows_timer(watch: WatchSession) -> bool {
     watch.shown().expect("a frame has arrived").iter().any(|command| matches!(command, DrawCommand::Timer { .. }))
 }
@@ -154,8 +179,7 @@ fn a_layer_turned_off_in_the_watched_window_is_not_drawn() {
     assert!(shows_timer(watch) && shows_torpedo(watch), "both layers are drawn at first");
 
     click(&mut window, "watched-playback-layers-toggle");
-    assert!(window.by_test_id("renderer-opt-team-rosters").is_none(), "a watched frame has no room for the rosters");
-    click(&mut window, "renderer-opt-timer");
+    press(&mut window, "renderer-opt-timer");
 
     assert!(!shows_timer(watch), "the timer is no longer drawn");
     assert!(shows_torpedo(watch), "the torpedoes still are");
@@ -176,7 +200,7 @@ fn the_hosts_layers_are_drawn_over_the_watched_windows_own() {
     take_in(&mut window);
 
     click(&mut window, "watched-playback-layers-toggle");
-    click(&mut window, "renderer-opt-torpedoes");
+    press(&mut window, "renderer-opt-torpedoes");
     assert!(!shows_torpedo(watch), "the torpedoes are turned off here");
     let said: Vec<_> = sent
         .try_iter()
@@ -217,7 +241,7 @@ fn a_locked_peers_toggle_is_refused() {
     take_in(&mut window);
 
     click(&mut window, "watched-playback-layers-toggle");
-    click(&mut window, "renderer-opt-torpedoes");
+    press(&mut window, "renderer-opt-torpedoes");
 
     assert!(shows_torpedo(watch), "the torpedoes are still drawn");
     assert!(!sent.try_iter().any(|event| matches!(event, LocalEvent::DisplayToggle(..))), "and nothing is sent");
@@ -493,9 +517,8 @@ fn a_placed_ships_range_circles_are_drawn() {
     );
 }
 
-/// The watched window takes up what the reader saved as the renderer's defaults, less the gutter
-/// layers it has no room for, and the session's display settings, where it holds some, stand over
-/// them.
+/// The watched window takes up what the reader saved as the renderer's defaults, the rosters among
+/// them, and the session's display settings, where it holds some, stand over them.
 #[test]
 fn the_watched_window_takes_up_the_saved_defaults_under_the_sessions() {
     let state = Arc::new(Default::default());
@@ -508,10 +531,7 @@ fn the_watched_window_takes_up_the_saved_defaults_under_the_sessions() {
     watch.adopt_defaults(&saved, watch.layer_edits());
 
     assert!(!shows_timer(watch), "the saved defaults leave the timer off");
-    assert!(
-        !watch.layers.with_untracked(|layers| layers.options.show_team_rosters),
-        "and the rosters, which a watched frame has no room for, stay off"
-    );
+    assert!(watch.layers.with_untracked(|layers| layers.options.show_team_rosters), "and the rosters on");
 
     {
         let mut held = state.lock();
@@ -537,12 +557,219 @@ fn a_layer_toggled_before_the_saved_defaults_arrive_is_kept() {
     let asked_at = watch.layer_edits();
 
     click(&mut window, "watched-playback-layers-toggle");
-    click(&mut window, "renderer-opt-timer");
+    press(&mut window, "renderer-opt-timer");
     assert!(!shows_timer(watch), "the reader turned the timer off");
     let saved = SavedRenderOptions { show_timer: true, ..SavedRenderOptions::default() };
     watch.adopt_defaults(&saved, asked_at);
 
     assert!(!shows_timer(watch), "and the saved defaults, read before that, leave it off");
+}
+
+/// The watched window has the renderer's drawing tools: a line drawn with one reaches the session
+/// and an undo takes it back. Once the host locks what is drawn, the tools, their shortcuts and
+/// the map refuse, and the bar says why.
+#[test]
+fn a_watched_battle_is_drawn_on_until_the_host_locks_it() {
+    let state = Arc::new(Default::default());
+    let (link, sent) = CollabLink::for_test(Arc::clone(&state));
+    state.lock().role = wt_collab_client::PeerRole::Peer;
+    let (mut window, watch) = open(link);
+    assert!(window.by_test_id("replay-renderer-tools-bar").is_none(), "nothing to draw on before the host's frame");
+    state.lock().push_frame(REPLAY, frame(vec![torpedo()]));
+    watch.frame_size.set(Some(FrameSize { width: MINIMAP_SIZE, height: CANVAS_HEIGHT }));
+    take_in(&mut window);
+    let lines = |watch: WatchSession| {
+        watch
+            .shown()
+            .expect("a frame has arrived")
+            .iter()
+            .filter(|command| matches!(command, DrawCommand::Annotation { .. }))
+            .count()
+    };
+    let told = || sent.try_iter().filter(|event| matches!(event, LocalEvent::Annotation(_))).count();
+    let draw = |window: &mut HeadlessWindow| {
+        let (from, to) = (window_point(watch, (200.0, 200.0)), window_point(watch, (400.0, 300.0)));
+        window.drag_from(from, to, 4);
+        take_in(window);
+    };
+
+    click(&mut window, "replay-renderer-tool-line");
+    draw(&mut window);
+    assert_eq!(lines(watch), 1, "the line is drawn over the battle");
+    assert_eq!(told(), 1, "and the session is told of it");
+    window.press_character('z', Modifiers::PRIMARY);
+    take_in(&mut window);
+    assert_eq!(lines(watch), 0, "the undo chord takes it back");
+    let _ = told();
+
+    state.lock().permissions.annotations_locked = true;
+    take_in(&mut window);
+    for id in ["replay-renderer-tool-arrow", "replay-renderer-place-friendly-DD", "replay-renderer-annotations-undo"] {
+        let control = window.by_test_id(id).unwrap_or_else(|| panic!("{id} is still shown"));
+        assert!(window.a11y(control).expect("the control is in the accessibility tree").disabled, "{id} is refused");
+    }
+    assert!(window.by_test_id("replay-renderer-tools-locked").is_some(), "the bar says the host locked it");
+    window.press_character('1', Modifiers::PRIMARY);
+    draw(&mut window);
+    let tool = watch.annotator.with_untracked(|annotator| annotator.drawing().tool().clone());
+    assert_ne!(tool, Tool::Arrow, "the shortcut takes no tool up");
+    assert_eq!(lines(watch), 0, "nothing is drawn");
+    assert_eq!(told(), 0, "and nothing is sent");
+}
+
+/// A shape picked out in the watched window has the renderer's edit popup, whose button erases it
+/// for the whole session.
+#[test]
+fn a_shape_picked_in_the_watched_window_can_be_erased() {
+    let state = Arc::new(Default::default());
+    let (link, sent) = CollabLink::for_test(Arc::clone(&state));
+    let (mut window, watch) = open(link);
+    {
+        let mut held = state.lock();
+        held.push_frame(REPLAY, frame(vec![torpedo()]));
+        held.current_annotation_sync = Some(AnnotationSyncState {
+            annotations: vec![Annotation::Circle {
+                center: [300.0, 300.0],
+                radius: 40.0,
+                color: [255, 0, 0, 255],
+                width: 3.0,
+                filled: false,
+            }],
+            owners: vec![1],
+            ids: vec![5],
+        });
+        held.annotation_sync_version = 1;
+    }
+    watch.frame_size.set(Some(FrameSize { width: MINIMAP_SIZE, height: CANVAS_HEIGHT }));
+    take_in(&mut window);
+    assert!(window.by_test_id("replay-renderer-shape-edit").is_none(), "nothing is picked yet");
+
+    window.click_at(window_point(watch, (340.0, 300.0)));
+    take_in(&mut window);
+    click(&mut window, "replay-renderer-shape-delete");
+
+    assert!(
+        sent.try_iter()
+            .any(|event| matches!(event, LocalEvent::Annotation(LocalAnnotationEvent::Remove { id: 5, .. }))),
+        "the session is told the circle is gone"
+    );
+    assert_eq!(watch.collab.with_untracked(CollabLink::annotation_count), 0);
+}
+
+/// The rosters and the stats panel the host's frames carry are drawn once asked for, one at a
+/// time, as in the renderer.
+#[test]
+fn the_rosters_and_the_stats_panel_of_the_hosts_frames_are_drawn() {
+    let state = Arc::new(Default::default());
+    let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
+    let (mut window, watch) = open(link);
+    let roster =
+        DrawCommand::TeamRoster { side: RosterSide::Friendly, x: 0, y: 0, width: 280, height: 800, rows: Vec::new() };
+    let panel = DrawCommand::StatsPanel { x: MINIMAP_SIZE as i32, width: 250 };
+    state.lock().push_frame(REPLAY, frame(vec![roster, panel, torpedo()]));
+    take_in(&mut window);
+    let drawn = || {
+        let shown = watch.shown().expect("a frame has arrived");
+        let rosters = shown.iter().any(|command| matches!(command, DrawCommand::TeamRoster { .. }));
+        let stats = shown.iter().any(|command| matches!(command, DrawCommand::StatsPanel { .. }));
+        (rosters, stats)
+    };
+    assert_eq!(drawn(), (false, false), "neither takes room beside the map until asked for");
+
+    click(&mut window, "watched-playback-layers-toggle");
+    press(&mut window, "renderer-opt-team-rosters");
+    assert_eq!(drawn(), (true, false));
+    press(&mut window, "renderer-opt-stats-panel");
+    assert_eq!(drawn(), (false, true), "the stats panel takes the rosters' place");
+}
+
+/// The recording player's own ranges are offered over a watched battle once a frame has drawn
+/// their ship, draw that ship's circles alone, and are told to the session.
+#[test]
+fn the_own_ship_ranges_are_drawn_over_a_watched_battle() {
+    let state = Arc::new(Default::default());
+    let (link, sent) = CollabLink::for_test(Arc::clone(&state));
+    let (mut window, watch) = open(link);
+    let ship = |entity: u32, player: &str, own: bool| {
+        let mut ship = reviewed_ship(entity, "Destroyer", true, 300.0, 300.0);
+        if let DrawCommand::Ship { player_name, is_self, .. } = &mut ship {
+            (*player_name, *is_self) = (Some(player.into()), own);
+        }
+        ship
+    };
+    let circle = |entity: u32, player: &str| DrawCommand::ShipConfigCircle {
+        entity_id: EntityId::from(entity),
+        pos: MinimapPos { x: 300.0, y: 300.0 },
+        radius_px: 45.0,
+        color: [255; 3],
+        alpha: 0.5,
+        dashed: true,
+        label: None,
+        kind: ShipConfigCircleKind::Detection,
+        player_name: player.into(),
+        is_self: false,
+    };
+    let battle = vec![ship(1, "me", true), ship(2, "other", false), circle(1, "me"), circle(2, "other")];
+    state.lock().push_frame(REPLAY, frame(battle));
+    take_in(&mut window);
+    let circled = || -> Vec<String> {
+        watch
+            .shown()
+            .expect("a frame has arrived")
+            .into_iter()
+            .filter_map(|command| match command {
+                DrawCommand::ShipConfigCircle { player_name, .. } => Some(player_name.to_string()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(circled().is_empty(), "no ranges at first");
+
+    click(&mut window, "watched-playback-layers-toggle");
+    press(&mut window, "replay-renderer-own-range-detection");
+    assert_eq!(circled(), ["me"]);
+    let detection = ShipConfigFilter { detection: true, ..ShipConfigFilter::default() };
+    let told = sent.try_iter().filter_map(|event| match event {
+        LocalEvent::RangeOverrides(overrides) => Some(overrides),
+        _ => None,
+    });
+    assert_eq!(told.collect::<Vec<_>>(), [vec![(EntityId::from(1u32), detection)]], "the session is told");
+
+    press(&mut window, "replay-renderer-own-range-detection");
+    assert!(circled().is_empty());
+    press(&mut window, "renderer-opt-ship-ranges");
+    assert_eq!(circled(), ["me", "other"], "with none chosen, the layer draws every ship's");
+}
+
+/// The saved self ranges go on the recording player's ship as the first frame that draws it
+/// arrives, unless the session already says which ranges each ship shows.
+#[test]
+fn a_watched_battle_opens_with_the_saved_self_ranges_under_the_sessions() {
+    let saved = SavedRenderOptions { show_self_detection_range: true, ..SavedRenderOptions::default() };
+    let own = EntityId::from(1u32);
+    let opened = |sessions: Option<Vec<(EntityId, ShipConfigFilter)>>| {
+        let state = Arc::new(Default::default());
+        let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
+        if let Some(ranges) = sessions {
+            let mut held = state.lock();
+            held.current_range_overrides = Some(ranges);
+            held.range_override_version = 1;
+        }
+        let (mut window, watch) = open(link);
+        watch.adopt_defaults(&saved, watch.layer_edits());
+        let mut ship = reviewed_ship(1, "Destroyer", true, 300.0, 300.0);
+        if let DrawCommand::Ship { is_self, .. } = &mut ship {
+            *is_self = true;
+        }
+        state.lock().push_frame(REPLAY, frame(vec![ship]));
+        take_in(&mut window);
+        watch.ranges.get_untracked()
+    };
+
+    let detection = ShipConfigFilter { detection: true, ..ShipConfigFilter::default() };
+    assert_eq!(opened(None), [(own, detection)]);
+    let radar = ShipConfigFilter { radar: true, ..ShipConfigFilter::default() };
+    assert_eq!(opened(Some(vec![(own, radar)])), [(own, radar)], "the session's stand");
 }
 
 /// A watched window in the dark theme with this machine's game data, for review.

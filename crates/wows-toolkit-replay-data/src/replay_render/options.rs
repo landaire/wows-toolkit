@@ -5,10 +5,15 @@ use std::sync::Arc;
 use wows_minimap_renderer::ExportSettings;
 use wows_minimap_renderer::RenderOptions;
 use wows_minimap_renderer::SavedRenderOptions;
+use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_minimap_renderer::draw_command::ShipConfigVisibility;
 
+use crate::replay_render::ships::ALL_RANGES;
+use crate::replay_render::ships::NO_RANGES;
 use crate::replay_render::ships::ShipChoices;
+use crate::replay_render::ships::self_player;
+use crate::replay_render::ships::track_players;
 
 /// What a playback viewport draws when it opens.
 ///
@@ -72,17 +77,39 @@ pub fn open_merged_on_rosters(options: &mut RenderOptions) {
     options.show_team_rosters = true;
 }
 
-/// Puts the saved self `ranges` on the recording player's ship, `self_player`. Nothing changes
-/// for a recording with no ship of its own.
-pub fn adopt_saved_self_ranges(
-    ranges: ShipConfigFilter,
-    self_player: Option<&str>,
+/// Puts on the ships of `frames` the ranges a render of them opens with, from the saved ones.
+///
+/// The saved self `ranges` go on the recording player's ship and turn the range layer on. With the
+/// layer on and no ship showing any, for want of saved ranges or of a ship of the recording's own,
+/// every ship shows all of its own. A viewport and a batch both open through here, so the same
+/// saved row draws the same circles in either.
+pub fn open_ranges(
+    ranges: Option<ShipConfigFilter>,
+    frames: &[Vec<DrawCommand>],
     choices: &mut ShipChoices,
     options: &mut RenderOptions,
 ) {
-    let Some(player) = self_player else { return };
+    if let Some(ranges) = ranges
+        && let Some(player) = self_player(frames)
+    {
+        choices.set_ranges_for(&player, |chosen| *chosen = ranges, options);
+    }
+    if options.show_ship_config {
+        choices.fill_ranges(|| track_players(frames));
+    }
+}
 
-    choices.set_ranges_for(player, |chosen| *chosen = ranges, options);
+/// The self ranges to save for a viewport on `frames`: those its recording player's ship shows, or
+/// none while every ship shows all of its own, which is what the range layer opens as without
+/// them. `None` for a recording with no ship of its own.
+pub fn self_ranges_to_save(choices: &ShipChoices, frames: &[Vec<DrawCommand>]) -> Option<ShipConfigFilter> {
+    let own = choices.ranges_for(&self_player(frames)?);
+    if own != ALL_RANGES {
+        return Some(own);
+    }
+    let every_ship = track_players(frames).iter().all(|player| choices.ranges_for(player) == ALL_RANGES);
+
+    Some(if every_ship { NO_RANGES } else { own })
 }
 
 /// What a viewport showing `options` saves as the defaults, over what is

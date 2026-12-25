@@ -1510,6 +1510,11 @@ ui-renderer-controls-speed = Швидкість відтворення
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Параметри відображення
+ui-renderer-settings-ship_settings = Налаштування кораблів
+ui-renderer-settings-trail_settings = Налаштування слідів
+ui-renderer-settings-map_settings = Налаштування карти
+ui-renderer-settings-hud_settings = Налаштування HUD
+ui-renderer-settings-self_ship_ranges = Дальності власного корабля
 ui-renderer-settings-hp_bars = Смуги HP
 ui-renderer-settings-armament = Озброєння
 ui-renderer-settings-dead_ships = Знищені кораблі

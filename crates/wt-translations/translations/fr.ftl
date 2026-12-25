@@ -1432,6 +1432,11 @@ ui-renderer-controls-speed = Vitesse de lecture
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Paramètres d'affichage
+ui-renderer-settings-ship_settings = Paramètres des navires
+ui-renderer-settings-trail_settings = Paramètres des traces
+ui-renderer-settings-map_settings = Paramètres de la carte
+ui-renderer-settings-hud_settings = Paramètres de l'ATH
+ui-renderer-settings-self_ship_ranges = Portées de son propre navire
 ui-renderer-settings-hp_bars = Barres de PV
 ui-renderer-settings-armament = Armement
 ui-renderer-settings-dead_ships = Navires coulés

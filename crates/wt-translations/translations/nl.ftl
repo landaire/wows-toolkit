@@ -1429,6 +1429,11 @@ ui-renderer-controls-speed = Afspeelsnelheid
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Weergave-instellingen
+ui-renderer-settings-ship_settings = Scheepsinstellingen
+ui-renderer-settings-trail_settings = Spoorinstellingen
+ui-renderer-settings-map_settings = Kaartinstellingen
+ui-renderer-settings-hud_settings = HUD-instellingen
+ui-renderer-settings-self_ship_ranges = Eigen scheepsbereiken
 ui-renderer-settings-hp_bars = HP-balken
 ui-renderer-settings-armament = Bewapening
 ui-renderer-settings-dead_ships = Vernietigde schepen

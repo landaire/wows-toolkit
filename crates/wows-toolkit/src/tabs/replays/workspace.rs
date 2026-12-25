@@ -358,7 +358,7 @@ impl ReplayWorkspace {
                     let session = self.renderers.with(|renderers| renderers.get(&path).copied())?;
                     session.is_open().then_some(SHORTCUTS_MODE)
                 }
-                Docked::Watched(_) => None,
+                Docked::Watched(_) => Some(SHORTCUTS_MODE),
             })
             .collect();
         let held = self.shell.held_modifiers();

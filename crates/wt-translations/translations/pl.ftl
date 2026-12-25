@@ -1496,6 +1496,11 @@ ui-renderer-controls-speed = Prędkość odtwarzania
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Ustawienia wyświetlania
+ui-renderer-settings-ship_settings = Ustawienia okrętów
+ui-renderer-settings-trail_settings = Ustawienia śladów
+ui-renderer-settings-map_settings = Ustawienia mapy
+ui-renderer-settings-hud_settings = Ustawienia HUD
+ui-renderer-settings-self_ship_ranges = Własne zasięgi okrętu
 ui-renderer-settings-hp_bars = Paski HP
 ui-renderer-settings-armament = Uzbrojenie
 ui-renderer-settings-dead_ships = Zniszczone okręty

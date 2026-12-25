@@ -163,7 +163,7 @@ fn the_drawing_tools_on_a_real_replay() {
     run_in_real_time(&mut window);
     println!("{}", save_shot(&mut window, "renderer-tools-bar").display());
 
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         annotator.take_up(Tool::None);
         link.add_annotation(Annotation::Circle {
             center: [300.0, 300.0],
@@ -186,7 +186,7 @@ fn the_drawing_tools_on_a_real_replay() {
     println!("{}", save_shot(&mut window, "renderer-shape-edit").display());
 
     // The halo stays under the picked circle while the custom ink picker is open under the bar.
-    session.annotate(|annotator, _| annotator.set_ink([0x12, 0x9a, 0xd0, 0xff]));
+    session.drawing().annotate(|annotator, _| annotator.set_ink([0x12, 0x9a, 0xd0, 0xff]));
     let custom = window.by_test_id("replay-renderer-ink-custom").expect("the custom ink is offered");
     window.click(custom).expect("the custom ink has a box");
     run_in_real_time(&mut window);
@@ -195,7 +195,7 @@ fn the_drawing_tools_on_a_real_replay() {
 
     // A placed ship picked out names itself on a second line of the bar.
     let Some((mut window, session)) = open(ThemeChoice::Dark, POPPED_OUT_SIZE, true) else { return };
-    session.annotate(|annotator, link| {
+    session.drawing().annotate(|annotator, link| {
         link.add_annotation(Annotation::Ship {
             pos: [400.0, 400.0],
             yaw: 0.0,

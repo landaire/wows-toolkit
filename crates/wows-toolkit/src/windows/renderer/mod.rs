@@ -36,6 +36,7 @@ mod shape_edit;
 mod ship_menu;
 #[cfg(test)]
 mod shot_tests;
+pub mod surface;
 #[cfg(test)]
 mod sync_tests;
 pub(crate) mod timeline;

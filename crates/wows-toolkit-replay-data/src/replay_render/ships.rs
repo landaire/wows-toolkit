@@ -35,6 +35,55 @@ pub const ALL_RANGES: ShipConfigFilter = ShipConfigFilter {
     hydro: true,
 };
 
+/// One kind of range circle a reader turns on for a ship.
+pub struct RangeSwitch {
+    /// The kind's name within the ids of the controls that offer it.
+    pub id: &'static str,
+    pub label_key: &'static str,
+    pub read: fn(&ShipConfigFilter) -> bool,
+    pub write: fn(&mut ShipConfigFilter, bool),
+}
+
+/// Every kind of range circle, in the order a list offers them.
+pub const RANGE_SWITCHES: &[RangeSwitch] = &[
+    RangeSwitch {
+        id: "detection",
+        label_key: "ui-renderer-context-detection",
+        read: |filter| filter.detection,
+        write: |filter, on| filter.detection = on,
+    },
+    RangeSwitch {
+        id: "main",
+        label_key: "ui-renderer-context-main_battery",
+        read: |filter| filter.main_battery,
+        write: |filter, on| filter.main_battery = on,
+    },
+    RangeSwitch {
+        id: "secondary",
+        label_key: "ui-renderer-context-secondary",
+        read: |filter| filter.secondary_battery,
+        write: |filter, on| filter.secondary_battery = on,
+    },
+    RangeSwitch {
+        id: "torpedo",
+        label_key: "ui-renderer-context-torpedo",
+        read: |filter| filter.torpedo,
+        write: |filter, on| filter.torpedo = on,
+    },
+    RangeSwitch {
+        id: "radar",
+        label_key: "ui-renderer-context-radar",
+        read: |filter| filter.radar,
+        write: |filter, on| filter.radar = on,
+    },
+    RangeSwitch {
+        id: "hydro",
+        label_key: "ui-renderer-context-hydro",
+        read: |filter| filter.hydro,
+        write: |filter, on| filter.hydro = on,
+    },
+];
+
 /// A ship a pointer picked out of a frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickedShip {
@@ -63,8 +112,7 @@ impl ShipMenu {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ShipChoices {
     trail_hidden: HashSet<String>,
-    /// A ship with no entry shows none, which is what keeps the map readable
-    /// until the reader asks for one.
+    /// A ship with no entry shows none.
     ship_ranges: HashMap<String, ShipConfigFilter>,
 }
 
@@ -131,7 +179,26 @@ impl ShipChoices {
         self.ship_ranges.insert(player.to_owned(), filter);
 
         // Ranges are drawn at all only while some ship has one.
-        options.show_ship_config = self.ship_ranges.values().any(|filter| *filter != NO_RANGES);
+        options.show_ship_config = self.shows_ranges();
+    }
+
+    /// Whether any ship shows a range.
+    pub fn shows_ranges(&self) -> bool {
+        self.ship_ranges.values().any(ShipConfigFilter::any_enabled)
+    }
+
+    /// Turns every one of `players`' ranges on, unless some ship shows one
+    /// already. Returns whether it did.
+    ///
+    /// For the range layer going on by itself, which would otherwise draw
+    /// nothing.
+    pub fn fill_ranges(&mut self, players: impl FnOnce() -> Vec<String>) -> bool {
+        if self.shows_ranges() {
+            return false;
+        }
+        self.ship_ranges = players().into_iter().map(|name| (name, ALL_RANGES)).collect();
+
+        !self.ship_ranges.is_empty()
     }
 
     /// Leaves only `player`'s ranges on, or all of them when it had none.

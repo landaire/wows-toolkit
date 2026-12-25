@@ -1281,6 +1281,11 @@ ui-renderer-controls-speed = 播放速度
 
 ## ui.renderer.settings
 ui-renderer-settings-title = 显示设置
+ui-renderer-settings-ship_settings = 舰船设置
+ui-renderer-settings-trail_settings = 轨迹设置
+ui-renderer-settings-map_settings = 地图设置
+ui-renderer-settings-hud_settings = HUD 设置
+ui-renderer-settings-self_ship_ranges = 自身舰船范围
 ui-renderer-settings-hp_bars = 血条
 ui-renderer-settings-armament = 武器装备
 ui-renderer-settings-dead_ships = 已沉没舰船

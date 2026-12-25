@@ -966,12 +966,10 @@ impl Annotator {
                 return PointerUp::Nothing;
             }
             self.remember(link);
-            let ids: Vec<u64> = link.annotations_held().iter().map(|held| held.id).collect();
             for mut moved in moving.before {
-                // One a peer erased during the drag stays erased.
-                let Some(index) = ids.iter().position(|id| *id == moved.id) else { continue };
                 move_annotation(&mut moved.annotation, delta);
-                link.update_annotation(index, moved.annotation);
+                // One a peer erased during the drag stays erased.
+                link.update_annotation_by_id(moved.id, moved.annotation);
             }
             return PointerUp::Moved;
         }
@@ -1030,8 +1028,15 @@ impl Annotator {
     /// from the ranges `placed` holds for it, and the shape under the pointer
     /// drawn the way the finished one will be, so what a reader sees while
     /// dragging is what they get.
-    pub fn overlay_commands(&self, link: &CollabLink, track: &Track, placed: &PlacedShipRanges) -> Vec<DrawCommand> {
-        let space_size = Some(track.space_size);
+    ///
+    /// `space_size` is how wide the map is in world units. While it is not
+    /// known a measurement is marked in minimap units.
+    pub fn overlay_commands(
+        &self,
+        link: &CollabLink,
+        space_size: Option<f32>,
+        placed: Option<&PlacedShipRanges>,
+    ) -> Vec<DrawCommand> {
         let drawn = |annotation: &Annotation| {
             let mut commands = annotation_commands(annotation);
             commands.extend(measurement_commands(annotation, space_size));
@@ -1040,7 +1045,9 @@ impl Annotator {
 
         let annotations = self.displayed_annotations(link);
         let mut drawn_on: Vec<DrawCommand> = annotations.iter().flat_map(drawn).collect();
-        drawn_on.extend(placed_ship_range_commands(&annotations, placed));
+        if let Some(placed) = placed {
+            drawn_on.extend(placed_ship_range_commands(&annotations, placed));
+        }
         if let Some(at) = self.pointer_at
             && let Some(part_drawn) = self.drawing.in_progress(at)
         {

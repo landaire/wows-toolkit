@@ -1393,6 +1393,11 @@ ui-renderer-controls-speed = Velocidad de reproducción
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Configuración de visualización
+ui-renderer-settings-ship_settings = Configuración de barcos
+ui-renderer-settings-trail_settings = Configuración de estelas
+ui-renderer-settings-map_settings = Configuración del mapa
+ui-renderer-settings-hud_settings = Configuración del HUD
+ui-renderer-settings-self_ship_ranges = Alcances del barco propio
 ui-renderer-settings-hp_bars = Barras de PV
 ui-renderer-settings-armament = Armamento
 ui-renderer-settings-dead_ships = Barcos destruidos

@@ -1436,6 +1436,11 @@ ui-renderer-controls-speed = Rychlost přehrávání
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Nastavení zobrazení
+ui-renderer-settings-ship_settings = Nastavení lodí
+ui-renderer-settings-trail_settings = Nastavení stop
+ui-renderer-settings-map_settings = Nastavení mapy
+ui-renderer-settings-hud_settings = Nastavení HUD
+ui-renderer-settings-self_ship_ranges = Vlastní dostoely lodi
 ui-renderer-settings-hp_bars = Ukazatele HP
 ui-renderer-settings-armament = Výzbroj
 ui-renderer-settings-dead_ships = Zničené lodě

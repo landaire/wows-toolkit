@@ -1233,6 +1233,11 @@ ui-renderer-controls-speed = Oynatma hızı
 
 ## ui.renderer.settings
 ui-renderer-settings-title = Görüntü Ayarları
+ui-renderer-settings-ship_settings = Gemi Ayarları
+ui-renderer-settings-trail_settings = İz Ayarları
+ui-renderer-settings-map_settings = Harita Ayarları
+ui-renderer-settings-hud_settings = HUD Ayarları
+ui-renderer-settings-self_ship_ranges = Kendi Gemi Menzilleri
 ui-renderer-settings-hp_bars = HP Çubukları
 ui-renderer-settings-armament = Silahlanma
 ui-renderer-settings-dead_ships = Batmış Gemiler

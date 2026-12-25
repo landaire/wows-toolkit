@@ -36,8 +36,8 @@ use zgui::vocab::NamedKey;
 use zgui_ui::InputProps;
 use zgui_ui_primitives::Binding;
 
-use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::shape_edit::ShapeEditPopupProps;
+use crate::windows::renderer::surface::DrawingSurface;
 
 const SHEET: &str = "wt-renderer-annotations";
 
@@ -98,42 +98,24 @@ const CSS: &str = css!(
 /// Everything drawn over the frame, over the whole map element. `root` is the renderer's own
 /// element, which has the keyboard back once a text is placed or abandoned.
 #[component]
-pub fn AnnotationOverlay(session: RendererSession, root: NodeRef) -> impl IntoView {
+pub fn AnnotationOverlay(surface: DrawingSurface, root: NodeRef) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
 
     view! {
         box(class = "wt-renderer-annotations") {
-            RotationHandle(session = session)
-            TextEntry(session = session, root = root)
-            ShapeEditPopup(session = session)
+            RotationHandle(surface = surface)
+            TextEntry(surface = surface, root = root)
+            ShapeEditPopup(surface = surface)
             PeerMarks(
-                map = session.map,
-                origin = session.map_origin,
-                link = session.collab,
-                shown = Signal::derive_local(move || session.cursor_scope()),
-                tick = session.collab_frame
+                map = surface.map,
+                origin = surface.map_origin,
+                link = surface.collab,
+                shown = Signal::derive_local(move || surface.cursor_scope()),
+                tick = surface.collab_frame
             )
-            Show(when = move || session.ctrl_held.get()) {
+            Show(when = move || surface.ctrl_held.get()) {
                 ShortcutSheet()
             }
-        }
-    }
-}
-
-/// The peers' pointers and pings alone over a frame, for a view with no drawing tools of its own.
-#[component]
-pub(super) fn PeerOverlay(
-    #[prop(into)] map: Signal<MapView, LocalStorage>,
-    #[prop(into)] origin: Signal<(f32, f32), LocalStorage>,
-    #[prop(into)] link: Signal<CollabLink, LocalStorage>,
-    #[prop(into)] shown: Signal<Option<CursorScope>, LocalStorage>,
-    #[prop(into)] tick: Signal<u64, LocalStorage>,
-) -> impl IntoView {
-    install_stylesheet(SHEET, CSS);
-
-    view! {
-        box(class = "wt-renderer-annotations") {
-            PeerMarks(map = map, origin = origin, link = link, shown = shown, tick = tick)
         }
     }
 }
@@ -141,13 +123,13 @@ pub(super) fn PeerOverlay(
 /// The handle a single picked shape is turned by: a control rather than something drawn on the
 /// map, so it keeps its size at every zoom.
 #[component]
-fn RotationHandle(session: RendererSession) -> impl IntoView {
+fn RotationHandle(surface: DrawingSurface) -> impl IntoView {
     let handle = move || {
         // A peer's change can move or remove the picked shape.
-        let _ = session.collab_frame.get();
-        let origin = session.map_origin.get();
-        let handle = session.annotator.with(|annotator| {
-            session.map.with(|map| session.collab.with(|link| annotator.rotation_handle(link, map, origin)))
+        let _ = surface.collab_frame.get();
+        let origin = surface.map_origin.get();
+        let handle = surface.annotator.with(|annotator| {
+            surface.map.with(|map| surface.collab.with(|link| annotator.rotation_handle(link, map, origin)))
         })?;
         let diameter = format!("{}px", HANDLE_RADIUS * 2.0);
 
@@ -179,15 +161,15 @@ fn RotationHandle(session: RendererSession) -> impl IntoView {
 
 /// The field a new text's words are typed in, while there is one and where it goes is on screen.
 #[component]
-fn TextEntry(session: RendererSession, root: NodeRef) -> impl IntoView {
+fn TextEntry(surface: DrawingSurface, root: NodeRef) -> impl IntoView {
     let point = Memo::new(move |_| {
-        let origin = session.map_origin.get();
-        session.annotator.with(|annotator| session.map.with(|map| annotator.pending_text_point(map, origin)))
+        let origin = surface.map_origin.get();
+        surface.annotator.with(|annotator| surface.map.with(|map| annotator.pending_text_point(map, origin)))
     });
 
     view! {
         Show(when = move || point.with(Option::is_some)) {
-            TextField(session = session, root = root, point = point)
+            TextField(surface = surface, root = root, point = point)
         }
     }
 }
@@ -196,7 +178,7 @@ fn TextEntry(session: RendererSession, root: NodeRef) -> impl IntoView {
 /// Escape abandons them. A control rather than part of the map: a press in it is kept from the
 /// map, and every key typed in it stays with it, so none of the renderer's chords act on the words.
 #[component]
-fn TextField(session: RendererSession, root: NodeRef, point: Memo<Option<ElementPoint>>) -> impl IntoView {
+fn TextField(surface: DrawingSurface, root: NodeRef, point: Memo<Option<ElementPoint>>) -> impl IntoView {
     let field = NodeRef::new();
     let focusing = RenderEffect::new(move |focused: Option<bool>| {
         if focused == Some(true) || field.get().is_none() {
@@ -208,13 +190,13 @@ fn TextField(session: RendererSession, root: NodeRef, point: Memo<Option<Element
     on_cleanup_local(move || drop(focusing));
     let words = Signal::derive_local(move || {
         // Empty only as the field closes, when nothing reads it.
-        session
+        surface
             .annotator
             .with(|annotator| annotator.pending_text().map(|pending| pending.words.clone()))
             .unwrap_or_default()
     });
     let typed = move |words: String| {
-        session.annotator.update(|annotator| {
+        surface.annotator.update(|annotator| {
             annotator.set_pending_words(words);
         });
     };
@@ -234,8 +216,8 @@ fn TextField(session: RendererSession, root: NodeRef, point: Memo<Option<Element
             on:wheel = move |ev| ev.stop_propagation(),
             on:key_down = move |ev| {
                 let closed = match ev.key {
-                    Key::Named(NamedKey::Enter) => session.annotate(|annotator, link| annotator.place_text(link)).is_some(),
-                    Key::Named(NamedKey::Escape) => session.annotate(|annotator, _| annotator.abandon_text()).is_some(),
+                    Key::Named(NamedKey::Enter) => surface.annotate(|annotator, link| annotator.place_text(link)).is_some(),
+                    Key::Named(NamedKey::Escape) => surface.annotate(|annotator, _| annotator.abandon_text()).is_some(),
                     _ => false,
                 };
                 if closed {

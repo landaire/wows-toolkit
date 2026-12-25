@@ -1281,6 +1281,11 @@ ui-renderer-controls-speed = 재생 속도
 
 ## ui.renderer.settings
 ui-renderer-settings-title = 표시 설정
+ui-renderer-settings-ship_settings = 함선 설정
+ui-renderer-settings-trail_settings = 경로 설정
+ui-renderer-settings-map_settings = 맵 설정
+ui-renderer-settings-hud_settings = HUD 설정
+ui-renderer-settings-self_ship_ranges = 내 함선 사거리
 ui-renderer-settings-hp_bars = HP 바
 ui-renderer-settings-armament = 무장
 ui-renderer-settings-dead_ships = 침몰 함선

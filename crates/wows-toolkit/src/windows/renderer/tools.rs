@@ -68,7 +68,7 @@ use zgui_ui_primitives::Binding;
 use crate::icons::AppIconProps;
 use crate::services::Services;
 use crate::text_marks::marks_within;
-use crate::windows::renderer::session::RendererSession;
+use crate::windows::renderer::surface::DrawingSurface;
 
 const SHEET: &str = "wt-renderer-tools";
 
@@ -124,12 +124,12 @@ pub(super) struct ChooserState {
 impl ChooserState {
     /// Empties the search whenever another ship is picked out, or the picked one is renamed: what
     /// was typed was for the ship before.
-    pub(super) fn new(session: RendererSession) -> Self {
+    pub(super) fn new(surface: DrawingSurface) -> Self {
         let query = RwSignal::new_local(String::new());
         let following = RenderEffect::new(move |before: Option<Option<(usize, Option<String>)>>| {
-            let _ = session.collab_frame.get();
-            let picked = session.collab.with(|link| {
-                session.annotator.with(|annotator| Some((annotator.picked().single()?, annotator.picked_ship(link)?)))
+            let _ = surface.collab_frame.get();
+            let picked = surface.collab.with(|link| {
+                surface.annotator.with(|annotator| Some((annotator.picked().single()?, annotator.picked_ship(link)?)))
             });
             if before.is_some_and(|before| before != picked) {
                 query.set(String::new());
@@ -151,10 +151,10 @@ pub(super) fn tools_pinned() -> Signal<bool, LocalStorage> {
 
 /// Whether the session's host has locked what is drawn. The host's permissions change under the
 /// session, so they are read again as it redraws.
-fn annotations_locked(session: RendererSession) -> Signal<bool, LocalStorage> {
+fn annotations_locked(surface: DrawingSurface) -> Signal<bool, LocalStorage> {
     Signal::derive_local(move || {
-        let _ = session.collab_frame.get();
-        session.collab.with(CollabLink::annotations_locked)
+        let _ = surface.collab_frame.get();
+        surface.collab.with(CollabLink::annotations_locked)
     })
 }
 
@@ -171,12 +171,12 @@ enum Host {
 /// own replay whether or not anyone else sees it. While the session's host has locked what is
 /// drawn the bar stays, refused, with a lock saying why.
 #[component]
-pub fn ToolsBar(session: RendererSession, chooser: ChooserState) -> impl IntoView {
+pub fn ToolsBar(surface: DrawingSurface, chooser: ChooserState) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
-    let locked = annotations_locked(session);
+    let locked = annotations_locked(surface);
 
     view! {
-        ToolsBody(session = session, chooser = chooser, locked = locked, host = Host::Bar)
+        ToolsBody(surface = surface, chooser = chooser, locked = locked, host = Host::Bar)
     }
 }
 
@@ -184,9 +184,9 @@ pub fn ToolsBar(session: RendererSession, chooser: ChooserState) -> impl IntoVie
 /// session's host has locked what is drawn the button shows a lock, and opens on the tools refused
 /// with the pin still offered.
 #[component]
-pub fn ToolsPopover(session: RendererSession, chooser: ChooserState) -> impl IntoView {
+pub fn ToolsPopover(surface: DrawingSurface, chooser: ChooserState) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
-    let locked = annotations_locked(session);
+    let locked = annotations_locked(surface);
     let named = move || {
         let key = if locked.get() { "ui-renderer-annotations-locked" } else { "ui-renderer-annotations-title" };
         t!(key).into_owned()
@@ -212,7 +212,7 @@ pub fn ToolsPopover(session: RendererSession, chooser: ChooserState) -> impl Int
                     }
                     // Escape in the ship search empties it before it closes the popover.
                     PopoverContent(dismiss_on_escape = chooser.escape.dismiss_on_escape(), attr:data-testid = "replay-renderer-tools") {
-                        ToolsBody(session = session, chooser = chooser, locked = locked, host = Host::Popover)
+                        ToolsBody(surface = surface, chooser = chooser, locked = locked, host = Host::Popover)
                     }
                 }
             }
@@ -224,26 +224,26 @@ pub fn ToolsPopover(session: RendererSession, chooser: ChooserState) -> impl Int
 /// What either host holds, laid out for it.
 #[component]
 fn ToolsBody(
-    session: RendererSession,
+    surface: DrawingSurface,
     chooser: ChooserState,
     locked: Signal<bool, LocalStorage>,
     host: Host,
 ) -> impl IntoView {
-    let undo_refused = Signal::derive_local(move || locked.get() || !session.annotator.with(Annotator::can_undo));
+    let undo_refused = Signal::derive_local(move || locked.get() || !surface.annotator.with(Annotator::can_undo));
     // A peer can draw or erase, so the count is read again as the session redraws.
     let nothing_drawn = Signal::derive_local(move || {
-        let _ = session.collab_frame.get();
-        session.annotator.with(|_| ());
-        locked.get() || session.collab.with(CollabLink::annotation_count) == 0
+        let _ = surface.collab_frame.get();
+        surface.annotator.with(|_| ());
+        locked.get() || surface.collab.with(CollabLink::annotation_count) == 0
     });
-    let toggle = |button| AnyView::new(view! { ToolToggle(session = session, button = button, locked = locked) });
+    let toggle = |button| AnyView::new(view! { ToolToggle(surface = surface, button = button, locked = locked) });
     let (select, drawing) = TOOLS.split_first().expect("the selector leads the tools");
     let select = toggle(select);
     let drawing: Vec<AnyView> = drawing.iter().map(toggle).collect();
     // The custom ink leads the swatches.
-    let custom = AnyView::new(view! { CustomInk(session = session, locked = locked) });
+    let custom = AnyView::new(view! { CustomInk(surface = surface, locked = locked) });
     let inks: Vec<AnyView> = std::iter::once(custom)
-        .chain(INKS.iter().map(|&ink| AnyView::new(view! { InkSwatch(session = session, ink = ink, locked = locked) })))
+        .chain(INKS.iter().map(|&ink| AnyView::new(view! { InkSwatch(surface = surface, ink = ink, locked = locked) })))
         .collect();
     // The bar keeps to one line where it can, so its actions are icons named by their tooltips.
     let worded = host == Host::Popover;
@@ -255,7 +255,7 @@ fn ToolsBody(
             disabled = undo_refused,
             worded = worded,
             on_press = Rc::new(move || {
-                session.annotate(|annotator, link| annotator.undo(link));
+                surface.annotate(|annotator, link| annotator.undo(link));
             })
         )
     };
@@ -268,7 +268,7 @@ fn ToolsBody(
             disabled = nothing_drawn,
             worded = worded,
             on_press = Rc::new(move || {
-                session.annotate(|annotator, link| annotator.clear_all(link));
+                surface.annotate(|annotator, link| annotator.clear_all(link));
             })
         )
     };
@@ -276,7 +276,7 @@ fn ToolsBody(
 
     match host {
         Host::Popover => {
-            let ship_chooser = picked_ship_chooser(session, chooser, locked);
+            let ship_chooser = picked_ship_chooser(surface, chooser, locked);
             AnyView::new(view! {
             column(class = "wt-renderer-tools", attr:data-locked = data_locked) {
                 row(class = "wt-renderer-tools__head") {
@@ -289,15 +289,15 @@ fn ToolsBody(
                 }
                 {ship_chooser}
                 Separator()
-                SpeciesRow(session = session, friendly = true, locked = locked)
-                SpeciesRow(session = session, friendly = false, locked = locked)
+                SpeciesRow(surface = surface, friendly = true, locked = locked)
+                SpeciesRow(surface = surface, friendly = false, locked = locked)
                 Separator()
                 row(class = "wt-renderer-tools__row") {
                     {undo}
                     {clear}
                 }
                 Separator()
-                NibRow(session = session, locked = locked)
+                NibRow(surface = surface, locked = locked)
                 row(class = "wt-renderer-tools__row") {
                     {inks}
                 }
@@ -325,8 +325,8 @@ fn ToolsBody(
                     row(class = "wt-renderer-tools__strip") {
                         {select}
                         box(class = "wt-renderer-tools__rule")
-                        SpeciesRow(session = session, friendly = true, locked = locked)
-                        SpeciesRow(session = session, friendly = false, locked = locked)
+                        SpeciesRow(surface = surface, friendly = true, locked = locked)
+                        SpeciesRow(surface = surface, friendly = false, locked = locked)
                         box(class = "wt-renderer-tools__rule")
                         row(class = "wt-renderer-tools__row") {
                             {drawing}
@@ -336,7 +336,7 @@ fn ToolsBody(
                             {inks}
                         }
                         box(class = "wt-renderer-tools__rule")
-                        NibRow(session = session, locked = locked)
+                        NibRow(surface = surface, locked = locked)
                         box(class = "wt-renderer-tools__rule")
                         row(class = "wt-renderer-tools__row") {
                             {undo}
@@ -355,10 +355,10 @@ fn ToolsBody(
 /// The chooser for a picked ship while the tools are pinned: over the top corner of the map, under
 /// the bar, so the map keeps its size as a ship is picked and its matches come and go.
 #[component]
-pub fn PinnedShipChooser(session: RendererSession, chooser: ChooserState) -> impl IntoView {
+pub fn PinnedShipChooser(surface: DrawingSurface, chooser: ChooserState) -> impl IntoView {
     install_stylesheet(SHEET, CSS);
-    let locked = annotations_locked(session);
-    let ship_chooser = picked_ship_chooser(session, chooser, locked);
+    let locked = annotations_locked(surface);
+    let ship_chooser = picked_ship_chooser(surface, chooser, locked);
 
     move || {
         let shown = ship_chooser()?;
@@ -374,18 +374,18 @@ pub fn PinnedShipChooser(session: RendererSession, chooser: ChooserState) -> imp
 /// picked ship, so it is read again as the session redraws; the memo keeps the chooser, and what
 /// is typed in it, until the answer changes.
 fn picked_ship_chooser(
-    session: RendererSession,
+    surface: DrawingSurface,
     chooser: ChooserState,
     locked: Signal<bool, LocalStorage>,
 ) -> impl Fn() -> Option<AnyView> + Copy + 'static {
     let picked_ship = Memo::new(move |_| {
-        let _ = session.collab_frame.get();
-        session.collab.with(|link| session.annotator.with(|annotator| annotator.picked_ship(link)))
+        let _ = surface.collab_frame.get();
+        surface.collab.with(|link| surface.annotator.with(|annotator| annotator.picked_ship(link)))
     });
 
     move || {
         let named = picked_ship.get()?;
-        Some(AnyView::new(view! { ShipChooser(session = session, named = named, chooser = chooser, locked = locked) }))
+        Some(AnyView::new(view! { ShipChooser(surface = surface, named = named, chooser = chooser, locked = locked) }))
     }
 }
 
@@ -423,13 +423,13 @@ fn PinToggle() -> impl IntoView {
 /// or empties it.
 #[component]
 fn ToolToggle(
-    session: RendererSession,
+    surface: DrawingSurface,
     button: &'static ToolButton,
     locked: Signal<bool, LocalStorage>,
 ) -> impl IntoView {
     let make = button.tool;
     let on = Signal::derive_local(move || {
-        session.annotator.with(|annotator| same_tool(annotator.drawing().tool(), &make()))
+        surface.annotator.with(|annotator| same_tool(annotator.drawing().tool(), &make()))
     });
     let named = match button.chord {
         Some(chord) => format!("{} ({chord})", t!(button.label_key)),
@@ -451,7 +451,7 @@ fn ToolToggle(
                 Toggle(
                     size = ToggleSize::Sm,
                     pressed = Binding::controlled(on, move |_: bool| {
-                        session.annotate(|annotator, _| annotator.choose(make()));
+                        surface.annotate(|annotator, _| annotator.choose(make()));
                     }),
                     disabled = locked,
                     label = label.clone(),
@@ -467,7 +467,7 @@ fn ToolToggle(
 
 /// A row of ships to place, for one side, tinted by it.
 #[component]
-fn SpeciesRow(session: RendererSession, friendly: bool, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+fn SpeciesRow(surface: DrawingSurface, friendly: bool, locked: Signal<bool, LocalStorage>) -> impl IntoView {
     let [red, green, blue] = if friendly { FRIENDLY_COLOR } else { ENEMY_COLOR };
     let tint = format!("#{red:02x}{green:02x}{blue:02x}");
     let side = if friendly { "friendly" } else { "enemy" };
@@ -475,13 +475,13 @@ fn SpeciesRow(session: RendererSession, friendly: bool, locked: Signal<bool, Loc
         .iter()
         .map(|(short, species)| {
             let on = Signal::derive_local(move || {
-                session.annotator.with(|annotator| places_ship(annotator.drawing().tool(), species, friendly))
+                surface.annotator.with(|annotator| places_ship(annotator.drawing().tool(), species, friendly))
             });
             let tint = tint.clone();
             AnyView::new(view! {
                 Toggle(
                     size = ToggleSize::Sm,
-                    pressed = Binding::controlled(on, move |_: bool| session.take_up(ship_tool(species, friendly))),
+                    pressed = Binding::controlled(on, move |_: bool| surface.take_up(ship_tool(species, friendly))),
                     disabled = locked,
                     attr:data-testid = format!("replay-renderer-place-{side}-{short}"),
                     style:color = move || Some(tint.clone())
@@ -502,13 +502,13 @@ fn SpeciesRow(session: RendererSession, friendly: bool, locked: Signal<bool, Loc
 /// How thick what is drawn is, or with the text tool in hand how tall the next text is, and the
 /// two steps either way. The bracket keys move the same value.
 #[component]
-fn NibRow(session: RendererSession, locked: Signal<bool, LocalStorage>) -> impl IntoView {
-    let writes_text = Memo::new(move |_| session.annotator.with(Annotator::writes_text));
+fn NibRow(surface: DrawingSurface, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+    let writes_text = Memo::new(move |_| surface.annotator.with(Annotator::writes_text));
     let row = move || {
         if writes_text.get() {
-            AnyView::new(view! { TextSizeRow(session = session, locked = locked) })
+            AnyView::new(view! { TextSizeRow(surface = surface, locked = locked) })
         } else {
-            AnyView::new(view! { StrokeRow(session = session, locked = locked) })
+            AnyView::new(view! { StrokeRow(surface = surface, locked = locked) })
         }
     };
 
@@ -521,10 +521,10 @@ fn NibRow(session: RendererSession, locked: Signal<bool, LocalStorage>) -> impl 
 
 /// How thick what is drawn is.
 #[component]
-fn StrokeRow(session: RendererSession, locked: Signal<bool, LocalStorage>) -> impl IntoView {
-    let nib = move || session.annotator.with(|annotator| annotator.drawing().width());
+fn StrokeRow(surface: DrawingSurface, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+    let nib = move || surface.annotator.with(|annotator| annotator.drawing().width());
     let step = move |by: f32| {
-        session.annotate(|annotator, _| annotator.step_nib(by));
+        surface.annotate(|annotator, _| annotator.step_nib(by));
     };
     let shown = move || format!("{:.0}", nib());
 
@@ -552,10 +552,10 @@ fn StrokeRow(session: RendererSession, locked: Signal<bool, LocalStorage>) -> im
 
 /// How tall the next text is.
 #[component]
-fn TextSizeRow(session: RendererSession, locked: Signal<bool, LocalStorage>) -> impl IntoView {
-    let size = move || session.annotator.with(|annotator| annotator.drawing().text_size());
+fn TextSizeRow(surface: DrawingSurface, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+    let size = move || surface.annotator.with(|annotator| annotator.drawing().text_size());
     let step = move |by: f32| {
-        session.annotate(|annotator, _| annotator.step_text_size(by));
+        surface.annotate(|annotator, _| annotator.step_text_size(by));
     };
     let shown = move || format!("{:.0}", size());
 
@@ -663,10 +663,10 @@ fn NibStep(
 
 /// One ink a tool can draw with, outlined while it is the one in use.
 #[component]
-fn InkSwatch(session: RendererSession, ink: Ink, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+fn InkSwatch(surface: DrawingSurface, ink: Ink, locked: Signal<bool, LocalStorage>) -> impl IntoView {
     let [red, green, blue, _] = ink.rgba;
     let chosen =
-        move || session.annotator.with(|annotator| annotator.drawing().color() == ink.rgba).then(|| "true".to_owned());
+        move || surface.annotator.with(|annotator| annotator.drawing().color() == ink.rgba).then(|| "true".to_owned());
 
     view! {
         box(
@@ -678,7 +678,7 @@ fn InkSwatch(session: RendererSession, ink: Ink, locked: Signal<bool, LocalStora
             style:background-color = format!("#{red:02x}{green:02x}{blue:02x}"),
             on:click = move |_| {
                 if !locked.get_untracked() {
-                    session.annotate(|annotator, _| annotator.set_ink(ink.rgba));
+                    surface.annotate(|annotator, _| annotator.set_ink(ink.rgba));
                 }
             }
         )
@@ -687,9 +687,9 @@ fn InkSwatch(session: RendererSession, ink: Ink, locked: Signal<bool, LocalStora
 
 /// Any ink besides the swatches, showing the one in use. Opaque.
 #[component]
-fn CustomInk(session: RendererSession, locked: Signal<bool, LocalStorage>) -> impl IntoView {
+fn CustomInk(surface: DrawingSurface, locked: Signal<bool, LocalStorage>) -> impl IntoView {
     let ink = Signal::derive_local(move || {
-        let [red, green, blue, _] = session.annotator.with(|annotator| annotator.drawing().color());
+        let [red, green, blue, _] = surface.annotator.with(|annotator| annotator.drawing().color());
         Rgb::from_channels(red, green, blue)
     });
     // A picker left open as the host locks what is drawn is closed with the rest of the tools.
@@ -708,7 +708,7 @@ fn CustomInk(session: RendererSession, locked: Signal<bool, LocalStorage>) -> im
                     return;
                 }
                 let ink = [chosen.red(), chosen.green(), chosen.blue(), u8::MAX];
-                session.annotate(|annotator, _| annotator.set_ink(ink));
+                surface.annotate(|annotator, _| annotator.set_ink(ink));
             }),
             open = open,
             label = t!("ui-renderer-annotations-custom_ink").into_owned(),
@@ -723,7 +723,7 @@ fn CustomInk(session: RendererSession, locked: Signal<bool, LocalStorage>) -> im
 /// are read from its own game data, so until one is chosen there is nothing to read.
 #[component]
 fn ShipChooser(
-    session: RendererSession,
+    surface: DrawingSurface,
     named: Option<String>,
     chooser: ChooserState,
     locked: Signal<bool, LocalStorage>,
@@ -734,15 +734,15 @@ fn ShipChooser(
         if let Some(built) = catalog.with_value(Option::clone) {
             return Some(built);
         }
-        let built = Rc::new(ShipList::from_game_data(&session.game_data()?)?);
+        let built = Rc::new(ShipList::from_game_data(&surface.game_data()?)?);
         catalog.update_value(|held| *held = Some(Rc::clone(&built)));
 
         Some(built)
     };
     let choose = move |ship: &ShipChoice| {
-        let Some(game_data) = session.game_data() else { return };
+        let Some(game_data) = surface.game_data() else { return };
         let (species, param_index, display_name) = (ship.species, ship.param_index.clone(), ship.display_name.clone());
-        session.annotate(|annotator, link| {
+        surface.annotate(|annotator, link| {
             annotator.name_picked_ship(link, &game_data, species, &param_index, display_name)
         });
         query.set(String::new());

@@ -21,6 +21,8 @@ use wows_minimap_renderer::advantage::AdvantageBreakdown;
 use wows_minimap_renderer::draw_command::ConsumableLines;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::map_data::MinimapPos;
+use wows_minimap_renderer::toggles::TOGGLES;
+use wows_minimap_renderer::toggles::ToggleSection;
 use wows_replay_insights::timeline::TimelineEvent;
 use wows_replay_insights::timeline::TimelineEventKind;
 use wows_replay_insights::timeline::kind_index;
@@ -154,7 +156,7 @@ fn is_refused(window: &mut HeadlessWindow, test_id: &str) -> bool {
 }
 
 /// Moves the keyboard focus forward until it is on `test_id`, which brings it into view.
-fn tab_to(window: &mut HeadlessWindow, test_id: &str) {
+pub(super) fn tab_to(window: &mut HeadlessWindow, test_id: &str) {
     const MOST_STOPS: usize = 64;
 
     for _ in 0..MOST_STOPS {
@@ -172,6 +174,35 @@ fn tab_to(window: &mut HeadlessWindow, test_id: &str) {
 fn elapsed(session: RendererSession) -> f32 {
     let track = session.track_untracked().expect("the track is here");
     session.playback.with_untracked(|playback| playback.elapsed(&track))
+}
+
+/// Every layer switch is listed once, under the heading it belongs to, with the headings in order.
+#[test]
+fn every_layer_switch_is_listed_once_under_its_heading() {
+    let (mut window, _session) = open(track(&[0.0, 30.0], 0.0));
+    click(&mut window, "replay-renderer-settings-toggle");
+
+    let headings = window.texts_by_class("wt-renderer-options__heading");
+    let expected: Vec<String> = ToggleSection::ALL.iter().map(|section| t!(section.label_key()).into_owned()).collect();
+    assert_eq!(headings[..expected.len()], expected);
+
+    let span = |id: &str| {
+        let found = window.all_by_attribute("data-testid", id);
+        assert_eq!(found.len(), 1, "{id} is listed once");
+        let bounds = window.bounds(found[0]).unwrap_or_else(|| panic!("{id} has a box"));
+        (bounds.origin.y.0, bounds.origin.y.0 + bounds.size.height.0)
+    };
+    for toggle in TOGGLES {
+        let (top, bottom) = span(toggle.id);
+        let under: Vec<ToggleSection> = ToggleSection::ALL
+            .into_iter()
+            .filter(|section| {
+                let (from, to) = span(&format!("renderer-section-{}", section.id()));
+                from <= top && bottom <= to
+            })
+            .collect();
+        assert_eq!(under, [toggle.section], "{} sits under one heading", toggle.id);
+    }
 }
 
 /// Without game data neither panel's canvas can be built.

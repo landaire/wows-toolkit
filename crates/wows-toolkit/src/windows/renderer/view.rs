@@ -10,7 +10,6 @@ use wows_minimap_renderer::viewport::MAX_ZOOM;
 use wows_minimap_renderer::viewport::MIN_ZOOM;
 use wows_minimap_renderer::viewport::MapViewport;
 use wows_toolkit_icons::Glyph;
-use wows_toolkit_replay_data::replay_render::annotate::PointerLook;
 use wows_toolkit_replay_data::replay_render::export::ExportTarget;
 use wows_toolkit_replay_data::replay_render::playback::Playback;
 use wows_toolkit_replay_data::replay_render::playback::SEEK_STEP;
@@ -209,7 +208,8 @@ pub fn ReplayRenderer(session: RendererSession) -> impl IntoView {
         Status::Ready(_) => AnyView::new(view! { MapArea(session = session, map = map, root = root) }),
     };
     let pinned = tools_pinned();
-    let chooser = ChooserState::new(session);
+    let drawing = session.drawing();
+    let chooser = ChooserState::new(drawing);
 
     let viewport = view! {
         column(
@@ -228,12 +228,12 @@ pub fn ReplayRenderer(session: RendererSession) -> impl IntoView {
             on:focus_out = move |_| session.ctrl_held.set(false)
         ) {
             Show(when = move || pinned.get() && session.is_ready()) {
-                ToolsBar(session = session, chooser = chooser)
+                ToolsBar(surface = drawing, chooser = chooser)
             }
             row(class = "wt-renderer__body") {
                 {body}
                 Show(when = move || pinned.get() && session.is_ready()) {
-                    PinnedShipChooser(session = session, chooser = chooser)
+                    PinnedShipChooser(surface = drawing, chooser = chooser)
                 }
             }
             Transport(session = session, tools_pinned = pinned, chooser = chooser)
@@ -278,17 +278,7 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
     // The frame playback is on, which a view built again after a pop-out shows without moving.
     session.draw();
     let zoomed = move || session.map.with(|map| !map.view().is_whole_map()).then(|| "true".to_owned());
-    // The host's lock changes under the session, so it is read again as the session redraws.
-    let pointer = move || {
-        let _ = session.collab_frame.get();
-        let look = session.collab.with(|link| session.annotator.with(|annotator| annotator.pointer_look(link)));
-        match look {
-            PointerLook::Map => None,
-            PointerLook::Aiming => Some("aiming".to_owned()),
-            PointerLook::Grab => Some("grab".to_owned()),
-            PointerLook::Grabbing => Some("grabbing".to_owned()),
-        }
-    };
+    let drawing = session.drawing();
 
     view! {
         box(
@@ -296,7 +286,7 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
             node_ref = map,
             attr:data-testid = "replay-renderer-viewport",
             attr:data-zoomed = zoomed,
-            attr:data-pointer = pointer,
+            attr:data-pointer = move || drawing.pointer_attribute(),
             on:pointer_down = move |ev| {
                 place(session, map);
                 let position = window_point(ev.position);
@@ -348,7 +338,7 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
         ) {
             FrameView(sink = sink, class = "wt-renderer__frame")
             ExportOverlay(session = session)
-            AnnotationOverlay(session = session, root = root)
+            AnnotationOverlay(surface = drawing, root = root)
             HoverReadings(session = session)
             RosterPins(session = session)
             PlayerCardView(session = session)
@@ -570,7 +560,7 @@ fn Transport(
                         on_press = UnsyncCallback::new(move |()| export_asking_first(session, ExportTarget::File)))
                 }
                 Show(when = move || !tools_pinned.get()) {
-                    ToolsPopover(session = session, chooser = chooser)
+                    ToolsPopover(surface = session.drawing(), chooser = chooser)
                 }
                 OptionsPopover(session = session)
                 TimelinePopover(session = session)

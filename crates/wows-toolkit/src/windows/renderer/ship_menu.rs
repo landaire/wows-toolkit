@@ -1,12 +1,12 @@
 //! The menu a right-click on a ship opens: its focus pin, its events, its trail, its ranges, and
 //! its armor.
 
-use wows_minimap_renderer::draw_command::ShipConfigFilter;
 use wows_replays::types::EntityId;
 use wows_toolkit_icons::Glyph;
 use wows_toolkit_replay_data::replay_render::armor::has_armor_to_show;
 use wows_toolkit_replay_data::replay_render::playback::Playback;
 use wows_toolkit_replay_data::replay_render::ships::ALL_RANGES;
+use wows_toolkit_replay_data::replay_render::ships::RANGE_SWITCHES;
 use wows_toolkit_replay_data::replay_render::view::WindowPoint;
 use wt_translations::t;
 use zgui::component;
@@ -18,6 +18,7 @@ use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::With;
 use zgui::view;
+use zgui::view::AnyView;
 use zgui::view::IntoView;
 use zgui::view::NodeRef;
 use zgui::view::ShowProps;
@@ -144,23 +145,25 @@ fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) 
         if all_on.get() { t!("ui-renderer-context-disable_all") } else { t!("ui-renderer-context-enable_all") }
             .into_owned()
     };
-    let switch = |test_id: &'static str,
-                  label_key: &'static str,
-                  read: fn(&ShipConfigFilter) -> bool,
-                  write: fn(&mut ShipConfigFilter, bool)| {
-        let read_player = player.clone();
-        let write_player = player.clone();
-        view! {
-            CheckRow(
-                label = t!(label_key).into_owned(),
-                test_id = test_id.to_owned(),
-                checked = Signal::derive_local(move || session.choices.with(|choices| read(&choices.ranges_for(&read_player)))),
-                on_change = UnsyncCallback::new(move |on: bool| {
-                    session.choose(|choices, _, options| choices.set_ranges_for(&write_player, |filter| write(filter, on), options));
-                })
-            )
-        }
-    };
+    let ranges: Vec<AnyView> = RANGE_SWITCHES
+        .iter()
+        .map(|range| {
+            let read_player = player.clone();
+            let write_player = player.clone();
+            AnyView::new(view! {
+                CheckRow(
+                    label = t!(range.label_key).into_owned(),
+                    test_id = format!("replay-renderer-range-{}", range.id),
+                    checked = Signal::derive_local(move || session.choices.with(|choices| (range.read)(&choices.ranges_for(&read_player)))),
+                    on_change = UnsyncCallback::new(move |on: bool| {
+                        session.choose(|choices, _, options| {
+                            choices.set_ranges_for(&write_player, |filter| (range.write)(filter, on), options);
+                        });
+                    })
+                )
+            })
+        })
+        .collect();
     let pinned = move || session.pinned.get() == Some(entity_id);
     let pin_label = move || if pinned() { t!("ui-renderer-pin-unpin") } else { t!("ui-renderer-pin-pin") }.into_owned();
 
@@ -219,12 +222,7 @@ fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) 
             {t!("ui-renderer-context-disable_other_trails").into_owned()}
         }
         text(class = "wt-renderer-ship-menu__ranges") {{t!("ui-renderer-context-ranges").into_owned()}}
-        {switch("replay-renderer-range-detection", "ui-renderer-context-detection", |filter| filter.detection, |filter, on| filter.detection = on)}
-        {switch("replay-renderer-range-main", "ui-renderer-context-main_battery", |filter| filter.main_battery, |filter, on| filter.main_battery = on)}
-        {switch("replay-renderer-range-secondary", "ui-renderer-context-secondary", |filter| filter.secondary_battery, |filter, on| filter.secondary_battery = on)}
-        {switch("replay-renderer-range-torpedo", "ui-renderer-context-torpedo", |filter| filter.torpedo, |filter, on| filter.torpedo = on)}
-        {switch("replay-renderer-range-radar", "ui-renderer-context-radar", |filter| filter.radar, |filter, on| filter.radar = on)}
-        {switch("replay-renderer-range-hydro", "ui-renderer-context-hydro", |filter| filter.hydro, |filter, on| filter.hydro = on)}
+        {ranges}
         Button(
             variant = ButtonVariant::Outline,
             size = ButtonSize::Sm,

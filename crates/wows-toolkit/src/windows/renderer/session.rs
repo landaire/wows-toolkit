@@ -38,9 +38,7 @@ use wows_toolkit_replay_data::replay_render::annotate::Annotator;
 use wows_toolkit_replay_data::replay_render::annotate::Click;
 use wows_toolkit_replay_data::replay_render::annotate::PointerDown;
 use wows_toolkit_replay_data::replay_render::annotate::PointerMove;
-use wows_toolkit_replay_data::replay_render::annotate::PointerUp;
 use wows_toolkit_replay_data::replay_render::annotate::resolve_placed_ships;
-use wows_toolkit_replay_data::replay_render::annotate::tool_for_key;
 use wows_toolkit_replay_data::replay_render::armor::ArmorFollow;
 use wows_toolkit_replay_data::replay_render::armor::ArmorFollowed;
 use wows_toolkit_replay_data::replay_render::armor::ShowArmor;
@@ -75,11 +73,12 @@ use wows_toolkit_replay_data::replay_render::hover::ship_consumables;
 use wows_toolkit_replay_data::replay_render::hover::ship_supports;
 use wows_toolkit_replay_data::replay_render::hover::support_badge_at;
 use wows_toolkit_replay_data::replay_render::motion::FrameMotion;
-use wows_toolkit_replay_data::replay_render::options::adopt_saved_self_ranges;
 use wows_toolkit_replay_data::replay_render::options::defaults_to_save;
 use wows_toolkit_replay_data::replay_render::options::open_merged_on_rosters;
+use wows_toolkit_replay_data::replay_render::options::open_ranges;
 use wows_toolkit_replay_data::replay_render::options::playback_options;
 use wows_toolkit_replay_data::replay_render::options::playback_options_hidden;
+use wows_toolkit_replay_data::replay_render::options::self_ranges_to_save;
 use wows_toolkit_replay_data::replay_render::playback::FRAME_INTERVAL;
 use wows_toolkit_replay_data::replay_render::playback::Playback;
 use wows_toolkit_replay_data::replay_render::playback::SEEK_STEP;
@@ -99,9 +98,9 @@ use wows_toolkit_replay_data::replay_render::roster_focus::toggled;
 use wows_toolkit_replay_data::replay_render::ships::ShipChoices;
 use wows_toolkit_replay_data::replay_render::ships::ShipMenu;
 use wows_toolkit_replay_data::replay_render::ships::drawn_ships;
-use wows_toolkit_replay_data::replay_render::ships::self_player;
 use wows_toolkit_replay_data::replay_render::ships::ship_at;
 use wows_toolkit_replay_data::replay_render::ships::ship_names;
+use wows_toolkit_replay_data::replay_render::ships::track_players;
 use wows_toolkit_replay_data::replay_render::timeline::BattleEvents;
 use wows_toolkit_replay_data::replay_render::track::FrameIndex;
 use wows_toolkit_replay_data::replay_render::track::Track;
@@ -118,7 +117,6 @@ use wows_toolkit_services::collab::DisplayVersions;
 use wows_toolkit_services::collab::ReplayId;
 use wows_toolkit_services::collab::SyncVersion;
 use wows_toolkit_services::supervision::PanicReport;
-use wt_collab_client::drawing::Tool;
 use wt_collab_client::protocol::CollabRenderOptions;
 use wt_collab_client::protocol::CursorAt;
 use wt_collab_client::protocol::CursorScope;
@@ -155,6 +153,7 @@ use crate::services::Job;
 use crate::services::Progress;
 use crate::services::Services;
 use crate::ticker::Ticker;
+use crate::windows::renderer::surface::DrawingSurface;
 
 /// A replay to play back, and other recordings of the same battle read alongside it so the map
 /// shows what the primary's team could not see.
@@ -411,6 +410,8 @@ struct Run {
     cursor: CursorReport,
     /// The versions of the session's display settings this viewport has taken up.
     display_seen: DisplayVersions,
+    /// The version of the session's shapes last drawn.
+    shapes_seen: SyncVersion,
     armor: Option<ArmorFollow>,
     on_armor: Option<ArmorListener>,
     /// Where a renderer's window was last, read as the session opens so a pop-out opens there.
@@ -523,6 +524,7 @@ impl RendererSession {
                 placed: PlacedRangesReport::new(),
                 cursor: CursorReport::new(),
                 display_seen: DisplayVersions::NONE,
+                shapes_seen: SyncVersion::NONE,
                 armor: None,
                 on_armor: None,
                 remembered: None,
@@ -658,6 +660,11 @@ impl RendererSession {
 
     pub fn title(self) -> String {
         self.run.with_value(|run| run.title.clone())
+    }
+
+    /// The battle as the drawing tools see it.
+    pub fn drawing(self) -> DrawingSurface {
+        DrawingSurface::played(self)
     }
 
     /// Where the frames are shown.
@@ -896,10 +903,7 @@ impl RendererSession {
                 open_merged_on_rosters(&mut layers.options);
             }
         });
-        let Some(ranges) = self_ranges else { return };
-
-        let own = self_player(&track.frames);
-        self.change_choices(|choices, _, options| adopt_saved_self_ranges(ranges, own.as_deref(), choices, options));
+        self.change_choices(|choices, _, options| open_ranges(self_ranges, &track.frames, choices, options));
     }
 
     /// Writes what this viewport shows back as what a viewport opens with. Resolves to whether it
@@ -911,8 +915,9 @@ impl RendererSession {
         }
 
         let settings = self.export.with_untracked(|export| export.settings);
-        let own = self.track_untracked().and_then(|track| self_player(&track.frames));
-        let self_ranges = own.map(|player| self.choices.with_untracked(|choices| choices.ranges_for(&player)));
+        let self_ranges = self
+            .track_untracked()
+            .and_then(|track| self.choices.with_untracked(|choices| self_ranges_to_save(choices, &track.frames)));
         let (written, outcome) = futures::channel::oneshot::channel();
         self.layers.with_untracked(|layers| {
             services.settings.edit_render_defaults(
@@ -946,14 +951,33 @@ impl RendererSession {
     /// Turns one of the display toggles on or off, and tells a session which layers changed. A
     /// peer the host has locked out of the settings keeps what the host shows, since the host
     /// drops the change.
+    ///
+    /// Turning the ranges on while no ship shows any gives every ship all of its own, so the
+    /// switch always draws something.
     pub fn toggle_layer(self, toggle: &'static Toggle, on: bool) {
         if !self.is_open() || self.collab.with_untracked(CollabLink::settings_locked) {
             return;
         }
         let was = self.layers.with_untracked(Layers::collab_display);
-        self.set_layers(|layers| (toggle.write)(&mut layers.options, &mut layers.show_dead_ships, on));
+        let choices_were = self.choices.get_untracked();
+        self.set_layers(|layers| {
+            (toggle.write)(&mut layers.options, &mut layers.show_dead_ships, on);
+            if layers.options.show_ship_config && !was.show_ship_config {
+                self.fill_ranges();
+            }
+        });
         let now = self.layers.with_untracked(Layers::collab_display);
         self.collab.with_untracked(|link| link.send_display_toggles(&was, &now));
+        self.send_choices(&choices_were);
+    }
+
+    /// Gives every ship of the battle all its ranges, unless some ship shows one already.
+    fn fill_ranges(self) {
+        let Some(track) = self.track_untracked() else { return };
+        self.choices.try_maybe_update(|choices| {
+            let filled = choices.fill_ranges(|| track_players(&track.frames));
+            (filled, ())
+        });
     }
 
     /// Puts `layers` up as what is drawn. A host holds them as the session's, so a peer's toggle
@@ -1278,15 +1302,7 @@ impl RendererSession {
             return;
         }
 
-        let turned = self
-            .annotator
-            .try_maybe_update(|annotator| {
-                let turned = annotator.turn_ship_in_hand(delta_y);
-                (turned, turned)
-            })
-            .unwrap_or(false);
-        if turned {
-            self.draw();
+        if self.drawing().turn_ship_in_hand(delta_y) {
             return;
         }
 
@@ -1309,22 +1325,8 @@ impl RendererSession {
             return;
         }
         self.menu.set(None);
-        let origin = self.map_origin.get_untracked();
-        let link = self.collab.get_untracked();
-        let map = self.map.get_untracked();
-        let down = self
-            .annotator
-            .try_maybe_update(|annotator| {
-                let down = annotator.pointer_down(&link, &map, origin, position);
-                (!matches!(down, PointerDown::OffMap | PointerDown::Unclaimed), down)
-            })
-            .unwrap_or(PointerDown::OffMap);
-        match down {
-            PointerDown::Stroked | PointerDown::Wrote => self.draw(),
-            PointerDown::Unclaimed => {
-                self.change_map(|map| map.start_pan(position));
-            }
-            PointerDown::OffMap | PointerDown::Turning | PointerDown::Moving => {}
+        if self.drawing().pointer_down(position) == PointerDown::Unclaimed {
+            self.change_map(|map| map.start_pan(position));
         }
     }
 
@@ -1337,25 +1339,10 @@ impl RendererSession {
         self.report_cursor(position);
         self.update_hover(position);
 
-        let origin = self.map_origin.get_untracked();
-        let link = self.collab.get_untracked();
-        let map = self.map.get_untracked();
-        let moved = self
-            .annotator
-            .try_maybe_update(|annotator| {
-                let moved = annotator.pointer_move(&link, &map, origin, position, held, straight);
-                (matches!(moved, PointerMove::Turned | PointerMove::Moved | PointerMove::Stroked), moved)
-            })
-            .unwrap_or(PointerMove::Unclaimed);
-        match moved {
-            PointerMove::Turned | PointerMove::Moved | PointerMove::Stroked => self.draw(),
-            // A part-drawn shape follows the pointer.
-            PointerMove::Held => self.draw(),
-            PointerMove::Unclaimed => {
-                if self.change_map(|map| map.pan_to(position, held)) {
-                    self.draw();
-                }
-            }
+        if self.drawing().pointer_move(position, held, straight) == PointerMove::Unclaimed
+            && self.change_map(|map| map.pan_to(position, held))
+        {
+            self.draw();
         }
     }
 
@@ -1368,21 +1355,7 @@ impl RendererSession {
             map.end_pan();
             panning
         });
-        let origin = self.map_origin.get_untracked();
-        let link = self.collab.get_untracked();
-        let map = self.map.get_untracked();
-        let changed = self
-            .annotator
-            .try_maybe_update(|annotator| {
-                let before = annotator.pointer_look(&link);
-                let up = annotator.pointer_up(&link, &map, origin, position);
-                let changed = up != PointerUp::Nothing || annotator.pointer_look(&link) != before;
-                (changed, changed)
-            })
-            .unwrap_or(false);
-        if changed {
-            self.draw();
-        }
+        self.drawing().pointer_up(position);
     }
 
     /// A click on the map. `add` adds to what is picked; `count` is how many clicks this ends.
@@ -1402,7 +1375,6 @@ impl RendererSession {
         if self.card.with_untracked(Option::is_some) {
             self.card.set(None);
         }
-        let Some(origin) = self.map_origin.try_get_untracked() else { return };
         // With no tool in hand, a double click on a ship pins it rather than resetting the view.
         let pinning = if count >= 2 && !self.annotator.with_untracked(Annotator::has_tool) {
             self.ship_under(position)
@@ -1410,11 +1382,7 @@ impl RendererSession {
             None
         };
         let count = if pinning.is_some() { 1 } else { count };
-        let link = self.collab.get_untracked();
-        let map = self.map.get_untracked();
-        let mut click = Click::Ignored;
-        self.annotator.update(|annotator| click = annotator.click(&link, &map, origin, position, add, count));
-        match (click, pinning) {
+        match (self.drawing().click(position, add, count), pinning) {
             (Click::ResetView, _) => self.set_view(MapViewport::default()),
             (Click::Ignored, Some(ship)) => self.toggle_pin(ship),
             (Click::Stroked | Click::Picked | Click::Ignored, _) => self.draw(),
@@ -1576,8 +1544,7 @@ impl RendererSession {
             return;
         }
 
-        if self.annotator.with_untracked(Annotator::has_tool) {
-            self.take_up(Tool::None);
+        if self.drawing().put_down_tool() {
             return;
         }
         let Some(origin) = self.map_origin.try_get_untracked() else { return };
@@ -1696,28 +1663,6 @@ impl RendererSession {
         track.commands(at).map(drawn_ships).unwrap_or_default()
     }
 
-    /// Changes the annotations through the tool state and the session, and redraws. `None` once
-    /// the session has closed.
-    pub fn annotate<T>(self, apply: impl FnOnce(&mut Annotator, &CollabLink) -> T) -> Option<T> {
-        if !self.is_open() {
-            return None;
-        }
-
-        let link = self.collab.try_get_untracked()?;
-        let out = self.annotator.try_update(|annotator| apply(annotator, &link))?;
-        self.draw();
-
-        Some(out)
-    }
-
-    /// Takes up `tool`, or puts the one in hand down with `Tool::None`.
-    pub fn take_up(self, tool: Tool) {
-        if tool != Tool::None && self.collab.with_untracked(CollabLink::annotations_locked) {
-            return;
-        }
-        self.annotate(|annotator, _| annotator.take_up(tool));
-    }
-
     /// Hands this viewport a session to talk to, or takes one away. What was drawn before stays
     /// on the map.
     pub fn set_collab(self, link: CollabLink) {
@@ -1734,6 +1679,7 @@ impl RendererSession {
                 // A new session counts its versions afresh.
                 run.display_seen = DisplayVersions::NONE;
                 run.placed = PlacedRangesReport::new();
+                run.shapes_seen = SyncVersion::NONE;
                 std::mem::take(&mut run.shared).then_some(run.replay_id)
             })
             .flatten();
@@ -1780,6 +1726,7 @@ impl RendererSession {
                     });
                     if active {
                         self.follow_session_display();
+                        self.follow_session_shapes();
                         self.report_placed_ranges();
                     }
                     if active || pinged {
@@ -1790,6 +1737,16 @@ impl RendererSession {
                 })
             });
         });
+    }
+
+    /// Draws again when the session's shapes have changed, so what a peer draws shows while
+    /// playback is paused.
+    fn follow_session_shapes(self) {
+        let shapes = self.collab.with_untracked(CollabLink::annotations_version);
+        let changed = self.with_run(|run| std::mem::replace(&mut run.shapes_seen, shapes) != shapes);
+        if changed == Some(true) {
+            self.draw();
+        }
     }
 
     /// Takes up the display settings the session holds where they have changed since last
@@ -1867,8 +1824,9 @@ impl RendererSession {
     }
 
     /// Tells the session this playback is open. The map art travels with it, since a peer may not
-    /// have the build the replay was recorded on, and so does the recording player's silhouette,
-    /// which a web client draws its stats panel with.
+    /// have the build the replay was recorded on, and so do the recording player's silhouette,
+    /// which a web client draws its stats panel with, and the ranges shown here, where the session
+    /// holds none yet.
     fn share_playback(self) {
         let link = self.collab.get_untracked();
         if !link.broadcasts_frames() {
@@ -1890,9 +1848,14 @@ impl RendererSession {
         };
         let Some(generation) = self.with_run_value(|run| run.share_generation) else { return };
         self.spawn(async move {
-            let prepared =
-                long_job(move || (shared_replay(replay_id, title, &track, &game_data), track_silhouette(&track))).await;
-            let (shared, silhouette) = match prepared {
+            let prepared = long_job(move || {
+                (
+                    shared_replay(replay_id, title, &track, &game_data),
+                    track_silhouette(&track),
+                    ship_names(&track.frames),
+                )
+            });
+            let (shared, silhouette, names) = match prepared.await {
                 Ok(prepared) => prepared,
                 Err(err) => {
                     tracing::warn!(%err, "replay renderer: the replay was not prepared for the session");
@@ -1908,6 +1871,10 @@ impl RendererSession {
             }
             if let Some(silhouette) = silhouette {
                 link.send_silhouette(silhouette);
+            }
+            let ranges = self.choices.with_untracked(|choices| range_overrides(choices, &names));
+            if !ranges.is_empty() && link.range_overrides().is_none() {
+                link.send_range_overrides(ranges);
             }
         });
     }
@@ -2100,7 +2067,7 @@ impl RendererSession {
         self.read_card(hovered, card_aim, track.commands(at).unwrap_or_default());
         let drawn_on = self.annotator.with_untracked(|annotator| {
             let mut drawn_on = annotator.picked_halos(&link);
-            drawn_on.extend(annotator.overlay_commands(&link, &track, &placed));
+            drawn_on.extend(annotator.overlay_commands(&link, Some(track.space_size), Some(&placed)));
             // Over the battle's own layers, so the line is not lost under the icons it crosses.
             drawn_on.extend(pinned_aim);
             drawn_on.extend(hovered_aim);
@@ -2336,25 +2303,8 @@ impl RendererSession {
         if ready != Some(true) {
             return false;
         }
-        let locked = self.collab.with_untracked(CollabLink::annotations_locked);
-        let (has_tool, has_picked) =
-            self.annotator.with_untracked(|annotator| (annotator.has_tool(), !annotator.picked().is_empty()));
-        if modifiers.primary()
-            && let Key::Character(text) = unmodified
-        {
-            let text = text.to_lowercase();
-            if text == "z" && !modifiers.shift() {
-                if !locked {
-                    self.annotate(|annotator, link| annotator.undo(link));
-                }
-                return true;
-            }
-            if let Some(tool) = tool_for_key(&text) {
-                if !locked {
-                    self.take_up(tool);
-                }
-                return true;
-            }
+        if self.drawing().key(key, unmodified, modifiers) {
+            return true;
         }
         match key {
             Key::Named(NamedKey::Space) => self.toggle_playing(),
@@ -2364,21 +2314,8 @@ impl RendererSession {
             Key::Named(NamedKey::ArrowRight) if !modifiers.shift() => self.seek_by(SEEK_STEP),
             Key::Named(NamedKey::ArrowLeft) => self.jump_to_previous_event(toasts),
             Key::Named(NamedKey::ArrowRight) => self.jump_to_next_event(toasts),
-            // Puts the tool down and drops what was half-drawn, or with no tool puts down the pick.
-            Key::Named(NamedKey::Escape) if has_tool || has_picked => {
-                self.annotate(|annotator, _| annotator.escape());
-            }
             Key::Named(NamedKey::Escape) if self.card.with_untracked(Option::is_some) => self.close_card(),
             Key::Named(NamedKey::Escape) if self.pinned.with_untracked(Option::is_some) => self.pin(None),
-            Key::Named(NamedKey::Delete | NamedKey::Backspace) => {
-                self.annotate(|annotator, link| annotator.erase_picked(link));
-            }
-            Key::Character(text) if !locked && has_tool && text.as_str() == "[" => {
-                self.annotate(|annotator, _| annotator.step_size_in_hand(false));
-            }
-            Key::Character(text) if !locked && has_tool && text.as_str() == "]" => {
-                self.annotate(|annotator, _| annotator.step_size_in_hand(true));
-            }
             _ => return false,
         }
         true
@@ -2465,7 +2402,9 @@ impl RendererSession {
         let drawn_on = match game_data {
             Some(game_data) => {
                 let placed = resolve_placed_ships(&link.annotations(), &track, &game_data);
-                self.annotator.with_untracked(|annotator| annotator.overlay_commands(&link, &track, &placed))
+                self.annotator.with_untracked(|annotator| {
+                    annotator.overlay_commands(&link, Some(track.space_size), Some(&placed))
+                })
             }
             None => Vec::new(),
         };

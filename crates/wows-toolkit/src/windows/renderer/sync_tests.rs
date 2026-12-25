@@ -29,6 +29,7 @@ use zgui::reactive::prelude::WithUntracked;
 use zgui::view;
 
 use crate::services::Services;
+use crate::windows::renderer::options_tests::tab_to;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::view::ReplayRendererProps;
 
@@ -143,6 +144,7 @@ fn a_toggle_tells_the_session_what_changed() {
     tick(&mut window);
 
     click(&mut window, "replay-renderer-settings-toggle");
+    tab_to(&mut window, "renderer-opt-timer");
     click(&mut window, "renderer-opt-timer");
 
     let said: Vec<_> = sent
@@ -155,6 +157,54 @@ fn a_toggle_tells_the_session_what_changed() {
     assert_eq!(said, vec![(DisplayOptionField::ShowTimer, false)]);
     let held = state.lock().current_render_options.clone().expect("the host holds its layers");
     assert!(!held.show_timer);
+}
+
+/// The ranges turned on with no ship showing any tell the session whose are drawn as well as that
+/// the layer is on, so every peer draws the same circles.
+#[test]
+fn turning_the_ranges_on_tells_the_session_whose() {
+    let (mut window, session) = open();
+    let state = Arc::new(Default::default());
+    let (link, sent) = CollabLink::for_test(Arc::clone(&state));
+    session.set_collab(link);
+    tick(&mut window);
+
+    click(&mut window, "replay-renderer-settings-toggle");
+    tab_to(&mut window, "renderer-opt-ship-ranges");
+    click(&mut window, "renderer-opt-ship-ranges");
+
+    let said: Vec<LocalEvent> = sent.try_iter().collect();
+    assert!(
+        said.iter().any(|event| matches!(event, LocalEvent::DisplayToggle(DisplayOptionField::ShowShipConfig, true))),
+        "the layer is on"
+    );
+    let ranges: Vec<_> = said
+        .into_iter()
+        .filter_map(|event| match event {
+            LocalEvent::RangeOverrides(overrides) => Some(overrides),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ranges, [vec![(EntityId::from(SEVEN), ALL_RANGES)]], "for the one ship there is");
+}
+
+/// A shape a peer draws is drawn on the host's paused battle without waiting for playback.
+#[test]
+fn a_peers_shape_draws_the_paused_battle_again() {
+    let (mut window, session) = open();
+    let state = Arc::new(Default::default());
+    let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
+    session.set_collab(link);
+    tick(&mut window);
+    let asked = session.frames_asked();
+    tick(&mut window);
+    assert_eq!(session.frames_asked(), asked, "a session left alone draws nothing more");
+
+    // What the peer task does as a peer's shape lands.
+    state.lock().annotation_sync_version += 1;
+    tick(&mut window);
+
+    assert!(session.frames_asked() > asked, "the shape is drawn");
 }
 
 /// A peer's toggle reaching the host changes that one layer of the host's renderer, and leaves
