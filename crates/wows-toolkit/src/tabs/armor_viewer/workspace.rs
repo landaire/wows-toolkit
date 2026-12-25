@@ -601,7 +601,7 @@ impl ArmorWorkspace {
                     self.push_settings_from(source);
                 }
                 // The display settings are a preference, so they outlive the session.
-                self.save_defaults();
+                self.save_defaults_of(source);
             }
             ViewportChange::Synced if self.sync_options.get_untracked() => self.push_settings_from(source),
             _ => {}
@@ -677,9 +677,13 @@ impl ArmorWorkspace {
     /// Writes the active pane's display settings and the legend back to the defaults row. The row
     /// is one record covering both, so all of it is written.
     pub fn save_defaults(self) {
-        let active = self.active_untracked();
-        let display = active.display_settings();
-        let all_visible = active.all_visible();
+        self.save_defaults_of(self.active_untracked());
+    }
+
+    /// Writes `source`'s display settings and the legend back to the defaults row.
+    fn save_defaults_of(self, source: ArmorViewportState) {
+        let display = source.display_settings();
+        let all_visible = source.all_visible();
         let legend = self.legend.get_untracked();
         let row = ArmorViewerDefaultsRow {
             show_plate_edges: display.show_plate_edges,
@@ -690,12 +694,12 @@ impl ArmorWorkspace {
             hull_opaque: display.hull_opaque,
             hull_all_visible: all_visible.hull,
             armor_all_visible: all_visible.armor,
-            show_splash_boxes: active.splash_state().boxes_shown,
+            show_splash_boxes: source.splash_state().boxes_shown,
             show_legend: legend.visible,
             legend_collapsed: legend.collapsed,
             legend_pos_x: Some(f64::from(legend.pos.x)),
             legend_pos_y: Some(f64::from(legend.pos.y)),
-            lighting: Some(SavedLighting::from(&active.lighting())),
+            lighting: Some(SavedLighting::from(&source.lighting())),
         };
         self.services.settings.save_armor_defaults(row);
     }

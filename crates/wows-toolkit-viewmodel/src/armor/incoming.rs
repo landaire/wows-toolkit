@@ -127,6 +127,33 @@ impl ServerOutcome {
     }
 }
 
+/// Whether `taken` is the exit side of an overpenetrating shell rather than its entry.
+fn is_exit_overpen(taken: &PreExtractedHit) -> bool {
+    matches!(taken.hit.hit.hit_type.shell_hit, Recognized::Known(ShellHitType::ExitOverpenetration))
+}
+
+/// One primary hit per shell, pairing an `ExitOverpenetration` with its `(owner, shot)` entry so
+/// an overpenetrating shell is counted, judged and drawn once from where it entered. An exit with
+/// no recorded entry stands on its own.
+pub fn primary_hits(hits: &[PreExtractedHit]) -> Vec<&PreExtractedHit> {
+    let has_entry: HashSet<(EntityId, ShotId)> = hits
+        .iter()
+        .filter(|taken| !is_exit_overpen(taken))
+        .map(|taken| (taken.hit.hit.owner_id, taken.hit.hit.shot_id))
+        .collect();
+    let mut seen_exit_only: HashSet<(EntityId, ShotId)> = HashSet::new();
+
+    hits.iter()
+        .filter(|taken| {
+            if !is_exit_overpen(taken) {
+                return true;
+            }
+            let key = (taken.hit.hit.owner_id, taken.hit.hit.shot_id);
+            !has_entry.contains(&key) && seen_exit_only.insert(key)
+        })
+        .collect()
+}
+
 /// Groups the hits a ship has taken into the salvos they were fired in.
 ///
 /// `enemies` is who counts as incoming fire with no attacker chosen: a shell
@@ -141,7 +168,7 @@ pub fn group_incoming(
 ) -> Vec<IncomingSalvo> {
     let mut groups: BTreeMap<SalvoKey, IncomingSalvo> = BTreeMap::new();
 
-    for taken in hits {
+    for taken in primary_hits(hits) {
         let hit = &taken.hit;
         if !counted(hit.hit.owner_id, filter, enemies) {
             continue;
@@ -334,5 +361,47 @@ mod tests {
         let hits = [hit(1, Some(7), 500, 10.0)];
         let salvos = group_incoming(&hits, &IncomingFilter::default(), &enemies(&[1]), &HashSet::new());
         assert_eq!(salvos[0].average_range(), None);
+    }
+
+    fn hit_kind(owner: u32, salvo_id: u32, shot: u32, at: f32, kind: ShellHitType) -> PreExtractedHit {
+        let mut landed = hit(owner, Some(salvo_id), 500, at);
+        landed.hit.hit.shot_id = ShotId::from(shot);
+        landed.hit.hit.hit_type.shell_hit = Recognized::Known(kind);
+        landed
+    }
+
+    /// An exit overpenetration pairs with its entry by (owner, shot) regardless of order, while
+    /// an exit with no recorded entry still stands on its own.
+    #[test]
+    fn exit_overpenetrations_pair_with_their_entry_and_lone_exits_survive() {
+        let hits = [
+            hit_kind(1, 7, 10, 10.0, ShellHitType::Overpenetration),
+            hit_kind(1, 7, 10, 10.1, ShellHitType::ExitOverpenetration),
+            // Exit recorded before its entry still keeps the entry.
+            hit_kind(1, 7, 11, 10.2, ShellHitType::ExitOverpenetration),
+            hit_kind(1, 7, 11, 10.3, ShellHitType::Overpenetration),
+            // Exit with no entry recorded stands on its own.
+            hit_kind(1, 7, 12, 10.4, ShellHitType::ExitOverpenetration),
+            // Same shot id from a different owner is a separate shell.
+            hit_kind(2, 8, 10, 10.5, ShellHitType::ExitOverpenetration),
+        ];
+
+        let salvos = group_incoming(&hits, &IncomingFilter::default(), &enemies(&[1, 2]), &HashSet::new());
+        assert_eq!(salvos.len(), 2);
+        let first: Vec<(ShotId, f32, Recognized<ShellHitType>)> = salvos[0]
+            .shells
+            .iter()
+            .map(|shell| (shell.shot_id, shell.clock.seconds(), shell.hit_type.shell_hit.clone()))
+            .collect();
+        assert_eq!(
+            first,
+            vec![
+                (ShotId::from(10), 10.0, Recognized::Known(ShellHitType::Overpenetration)),
+                (ShotId::from(11), 10.3, Recognized::Known(ShellHitType::Overpenetration)),
+                (ShotId::from(12), 10.4, Recognized::Known(ShellHitType::ExitOverpenetration)),
+            ]
+        );
+        assert_eq!(salvos[1].shells.len(), 1);
+        assert_eq!(salvos[1].shells[0].shot_id, ShotId::from(10));
     }
 }

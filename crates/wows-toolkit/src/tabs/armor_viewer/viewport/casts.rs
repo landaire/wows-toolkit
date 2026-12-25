@@ -32,6 +32,7 @@ use wows_toolkit_viewmodel::armor::arc::describe_arc;
 use wows_toolkit_viewmodel::armor::arc::isolate;
 use wows_toolkit_viewmodel::armor::incoming::SalvoKey;
 use wows_toolkit_viewmodel::armor::incoming::ServerOutcome;
+use wows_toolkit_viewmodel::armor::incoming::primary_hits;
 use wows_toolkit_viewmodel::armor::penetration::ComparisonShip;
 use wows_toolkit_viewmodel::armor::penetration::Ifhe;
 use wows_toolkit_viewmodel::armor::plate_detail::ArcDetail;
@@ -193,7 +194,7 @@ impl ViewportModel {
         self.pending_comparison = None;
         if let Some(armor) = self.current_armor.clone() {
             let center = armor.center();
-            for taken in &log.taken {
+            for taken in primary_hits(&log.taken) {
                 let hit = &taken.hit;
                 let Some(shell) = hit.salvo.as_ref().and_then(|salvo| log.shells.get(&salvo.params_id)) else {
                     continue;
@@ -289,8 +290,8 @@ impl ViewportModel {
         let Some(armor) = self.current_armor.clone() else { return };
 
         let center = armor.center();
-        let casts = taken
-            .iter()
+        let casts = primary_hits(taken)
+            .into_iter()
             .map(|taken| &taken.hit)
             .filter(|hit| {
                 let Some(salvo) = hit.salvo.as_ref() else { return false };
@@ -663,10 +664,20 @@ impl ViewportModel {
             return;
         };
 
-        let Some(armor) = self.current_armor.clone() else { return };
-        let Some(data) = armor.splash_data.as_ref() else { return };
+        let Some(burst) = self.compute_burst_at_world(surface.world_position) else { return };
+        self.burst = Some(burst);
+        self.reupload_current_armor(cx);
+        cx.notify();
+    }
 
-        let point: [f32; 3] = surface.world_position.into();
+    /// Computes a splash burst from a world-space surface pick. Splash boxes, armor meshes and
+    /// the burst overlay all live in model space, so hull roll is undone before testing or drawing.
+    fn compute_burst_at_world(&self, world_position: Vec3) -> Option<Burst> {
+        let armor = self.current_armor.as_ref()?;
+        let data = armor.splash_data.as_ref()?;
+
+        let (model_point, _) = self.viewport.ray_to_model_space(world_position, Vec3::z());
+        let point: [f32; 3] = model_point.into();
         let shell = self.cast_shell.as_ref().and_then(|cast| splash::bursting_shell(&cast.ship.shells)).cloned();
         // With no bursting shell the burst still marks the click at the smallest reach rather than
         // ignoring it; the readout says no shell sized it.
@@ -675,9 +686,7 @@ impl ViewportModel {
             None => splash::ModelUnit::new(0.0),
         };
         let result = splash::compute_splash(point, reach, data, armor.hit_locations.as_ref(), &armor.meshes);
-        self.burst = Some(Burst { result, shell });
-        self.reupload_current_armor(cx);
-        cx.notify();
+        Some(Burst { result, shell })
     }
 
     /// What the burst on screen reached, with each HE and SAP shell of `ships` held against it.
@@ -821,12 +830,7 @@ impl ViewportModel {
     fn fire_at(&self, aim: Vec3, approach: Vec3) -> Option<trajectory::Trajectory> {
         let fired = self.cast_shell.as_ref().and_then(|shell| shell.fire(self.cast_range));
         let shell_dir = fall_direction(approach, fired.as_ref().map(|(_, impact)| impact));
-
-        // Cast from outside the hull so the ray crosses every plate on the way in, not just those
-        // past the point clicked.
-        let origin = aim - shell_dir * CAST_STANDOFF;
-        let ray_hits = self.viewport.pick_all_ray(origin, shell_dir);
-        let hits = trajectory::build_hits(&ray_hits, &self.mesh_triangle_info, &shell_dir);
+        let hits = self.cast_through_armor(aim, shell_dir);
         if hits.is_empty() {
             return None;
         }
@@ -1062,8 +1066,9 @@ impl ViewportModel {
 fn fall_direction(approach: Vec3, impact: Option<&ImpactResult>) -> Vec3 {
     match impact {
         Some(impact) => {
-            let fall = impact.impact_angle_horizontal.value().to_radians();
-            Vec3::new(approach[0] * fall.cos(), -fall.sin(), approach[2] * fall.cos()).normalize()
+            let fall = impact.impact_angle_horizontal;
+            let (cos, sin) = (fall.cos(), fall.sin());
+            Vec3::new(approach[0] * cos, -sin, approach[2] * cos).normalize()
         }
         None => approach,
     }
@@ -1327,35 +1332,51 @@ impl ArmorViewportState {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::collections::HashSet;
+    use std::sync::Arc;
 
     use wows_replay_insights::timeline::PreExtractedHit;
     use wows_replays::analyzer::battle_controller::state::ResolvedShotHit;
     use wows_replays::analyzer::decoder::HitType;
     use wows_replays::analyzer::decoder::Recognized;
+    use wows_replays::analyzer::decoder::ShellHitType;
     use wows_replays::analyzer::decoder::ShotHit;
     use wows_replays::types::EntityId;
     use wows_replays::types::GameClock;
     use wows_replays::types::ShotId;
     use wows_replays::types::WorldPos;
+    use wows_toolkit_armor::splash::ShipSplashData;
     use wows_toolkit_armor::trajectory;
     use wows_toolkit_armor::trajectory::TrajectoryHit;
     use wows_toolkit_armor::viewport::types::Vec3;
+    use wows_toolkit_viewmodel::armor::incoming::SalvoKey;
     use wows_toolkit_viewmodel::armor::penetration::ComparisonShip;
+    use wowsunpack::ballistics::ImpactResult;
     use wowsunpack::game_params::ttx::armor_material::ArmorMaterial;
     use wowsunpack::game_params::types::Degrees;
     use wowsunpack::game_params::types::Km;
+    use wowsunpack::game_params::types::Meters;
+    use wowsunpack::game_params::types::MetersPerSecond;
     use wowsunpack::game_params::types::Millimeters;
+    use wowsunpack::game_params::types::Radians;
+    use wowsunpack::game_params::types::Seconds;
     use wowsunpack::game_params::types::ShipModelDistance;
     use wowsunpack::game_params::types::Species;
+    use wowsunpack::models::geometry::SplashBox;
+
+    use crate::tabs::armor_viewer::test_fixtures::plated_scene;
+    use crate::tabs::armor_viewer::test_fixtures::salvo_on_plate;
 
     use super::super::model::ViewportModel;
     use super::super::state::ViewCx;
     use super::super::types::CastShell;
+    use super::super::types::IncomingPick;
     use super::super::types::Isolate;
     use super::super::types::SplashBoxName;
     use super::SHOT_LOG_LINES;
     use super::carried_splash_ticks;
+    use super::fall_direction;
 
     fn plate(zone: &str, thickness: f32) -> TrajectoryHit {
         TrajectoryHit {
@@ -1515,5 +1536,78 @@ mod tests {
 
         assert_eq!(ticked(true), ["cit_1", "new"], "a box only the new hull has is ticked with the outlines on");
         assert_eq!(ticked(false), ["cit_1"], "and left unticked with them off");
+    }
+
+    #[test]
+    fn fall_direction_uses_radians_directly() {
+        let impact = ImpactResult {
+            distance: Meters::from(15_000.0),
+            impact_velocity: MetersPerSecond::from(500.0),
+            impact_angle_horizontal: Radians::new(std::f32::consts::FRAC_PI_6),
+            impact_angle_deck: Radians::new(std::f32::consts::FRAC_PI_3),
+            time_to_target: Seconds::from(10.0),
+            raw_penetration: Millimeters::from(400.0),
+            effective_penetration_belt: Millimeters::from(350.0),
+            effective_penetration_belt_normalized: Millimeters::from(360.0),
+            effective_penetration_deck: Millimeters::from(200.0),
+            effective_penetration_deck_normalized: Millimeters::from(220.0),
+            launch_angle: Radians::new(0.25),
+        };
+
+        let dir = fall_direction(Vec3::x(), Some(&impact));
+
+        assert!((-dir.y - 0.5).abs() < 1e-5, "30 deg fall has -sin(30 deg) = -0.5, got {dir:?}");
+        assert!((dir.x - (3.0_f32.sqrt() * 0.5)).abs() < 1e-5, "got {dir:?}");
+        assert!(dir.z.abs() < 1e-5, "got {dir:?}");
+    }
+
+    #[test]
+    fn splash_burst_undoes_hull_roll_into_model_space() {
+        let mut scene = plated_scene();
+        let box_center = Vec3::new(5.0, 1.0, 0.5);
+        scene.splash_data = Some(ShipSplashData {
+            boxes: vec![SplashBox { name: "CM_SB_cit_1".to_owned(), min: [4.5, 0.5, 0.0], max: [5.5, 1.5, 1.0] }],
+            box_to_zone: HashMap::new(),
+        });
+
+        let mut model = ViewportModel::new();
+        model.current_armor = Some(Arc::new(scene));
+        model.viewport.model_roll = 25.0_f32.to_radians();
+
+        let world_hit = model.viewport.pos_to_world_space(box_center);
+        let burst = model.compute_burst_at_world(world_hit).expect("burst computes");
+
+        assert_eq!(burst.result.direct_hit_box.as_deref(), Some("CM_SB_cit_1"));
+        assert!(
+            (Vec3::from(burst.result.impact_point) - box_center).norm() < 1e-4,
+            "impact point is stored in model space: {:?}",
+            burst.result.impact_point
+        );
+    }
+
+    #[test]
+    fn toggle_incoming_pairs_exit_overpenetration_into_one_cast_at_entry() {
+        let scene = Arc::new(plated_scene());
+        let center = scene.center();
+        let mut fire = salvo_on_plate(center, 1);
+        fire.context.taken[0].hit.hit.hit_type.shell_hit = Recognized::Known(ShellHitType::Overpenetration);
+        let mut exit = fire.context.taken[0].clone();
+        exit.hit.hit.hit_type.shell_hit = Recognized::Known(ShellHitType::ExitOverpenetration);
+        // Placed far off the plate so a cast from the exit would miss the armor.
+        exit.hit.hit.position = WorldPos::new(0.0, 500.0, 0.0);
+        fire.context.taken.push(exit);
+
+        let mut model = ViewportModel::new();
+        model.current_armor = Some(scene);
+        let mut cx = ViewCx::for_test();
+        let key = SalvoKey { owner: EntityId::from(7u32), salvo_id: 1 };
+        let pick = IncomingPick::Shell { salvo: key, shot: ShotId::from(1u32) };
+
+        model.toggle_incoming(pick, &fire.context.taken, &fire.context.shells, &mut cx);
+
+        let selection = model.incoming_selection().expect("selection is held");
+        assert_eq!(selection.casts.len(), 1, "entry and exit produce one arc");
+        let path = selection.casts[0].path.as_ref().expect("entry casts onto the plate");
+        assert!(!path.trajectory.hits.is_empty(), "cast used the entry point, not the off-plate exit");
     }
 }

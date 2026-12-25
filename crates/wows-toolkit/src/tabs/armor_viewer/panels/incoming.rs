@@ -18,6 +18,7 @@ use wows_toolkit_viewmodel::armor::incoming::IncomingFilter;
 use wows_toolkit_viewmodel::armor::incoming::IncomingSalvo;
 use wows_toolkit_viewmodel::armor::incoming::SalvoKey;
 use wows_toolkit_viewmodel::armor::incoming::ServerOutcome;
+use wows_toolkit_viewmodel::armor::incoming::attackers;
 use wows_toolkit_viewmodel::armor::incoming::group_incoming;
 use wows_toolkit_viewmodel::armor::penetration::Ifhe;
 use wows_toolkit_viewmodel::armor::plate_detail::flat_check;
@@ -160,6 +161,32 @@ impl IncomingFire {
         let enemies: HashSet<EntityId> = self.context.attackers.keys().copied().collect();
         group_incoming(&self.context.taken, &self.filter, &enemies, &self.context.main_battery)
     }
+
+    /// Attackers that landed at least one counted hit, computed before the attacker filter is
+    /// applied. Keeps any currently chosen attacker offered so the reader can see and clear it
+    /// even if toggling secondaries hid all of its hits.
+    fn offered_attackers(&self) -> Vec<(EntityId, String)> {
+        let enemies: HashSet<EntityId> = self.context.attackers.keys().copied().collect();
+        let unfiltered = IncomingFilter { attacker: None, ..self.filter };
+        let all_salvos = group_incoming(&self.context.taken, &unfiltered, &enemies, &self.context.main_battery);
+        let mut ids = attackers(&all_salvos);
+        if let Some(chosen) = self.filter.attacker
+            && !ids.contains(&chosen)
+        {
+            ids.push(chosen);
+        }
+        ids.into_iter()
+            .map(|id| {
+                let named = self
+                    .context
+                    .attackers
+                    .get(&id)
+                    .cloned()
+                    .unwrap_or_else(|| t!("ui-armor-realtime-unknown_attacker", id = id.raw()).into_owned());
+                (id, named)
+            })
+            .collect()
+    }
 }
 
 /// A game clock as the log prints it: minutes and seconds into the battle.
@@ -257,9 +284,7 @@ pub fn IncomingLog(
         let shells: usize = salvos.iter().map(|salvo| salvo.shells.len()).sum();
         let unchecked = viewport.sim_unchecked();
         let (chosen, attackers, secondaries, strip) = incoming.with(|fire| {
-            let attackers: Vec<(EntityId, String)> =
-                fire.context.attackers.iter().map(|(id, named)| (*id, named.clone())).collect();
-            (fire.filter.attacker, attackers, fire.filter.secondaries, fire.context.health.clone())
+            (fire.filter.attacker, fire.offered_attackers(), fire.filter.secondaries, fire.context.health.clone())
         });
 
         let mut buttons =
@@ -706,7 +731,11 @@ fn HealthStripView(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    use wows_replays::types::EntityId;
     use wows_replays::types::GameClock;
+    use wows_replays::types::GameParamId;
     use wows_toolkit_armor::viewport::types::Vec3;
 
     use super::clock_label;
@@ -733,5 +762,27 @@ mod tests {
 
         fire.context.shells.clear();
         assert_eq!(fired_label(&fire.context, &salvo).as_deref(), Some("10.0 km"), "a shell the build cannot name");
+    }
+
+    #[test]
+    fn only_hitting_attackers_and_the_chosen_attacker_are_offered() {
+        let mut fire = salvo_on_plate(Vec3::zeros(), 1);
+        let hitter = EntityId::from(7u32);
+        let silent = EntityId::from(99u32);
+        fire.context.attackers.insert(silent, "Shimakaze".to_owned());
+
+        let ids = |fire: &super::IncomingFire| -> Vec<EntityId> {
+            fire.offered_attackers().into_iter().map(|(id, _)| id).collect()
+        };
+        assert_eq!(ids(&fire), vec![hitter], "an enemy that never hit is not offered");
+
+        // Filtering to another attacker keeps hitting attackers offered and retains the chosen one.
+        fire.filter.attacker = Some(silent);
+        assert_eq!(ids(&fire), vec![hitter, silent]);
+
+        // Filtering out the hitter's hits (e.g. hiding secondaries) still keeps a chosen attacker.
+        fire.context.main_battery = HashSet::from([GameParamId::from(999u32)]);
+        fire.filter.attacker = Some(hitter);
+        assert_eq!(ids(&fire), vec![hitter]);
     }
 }

@@ -218,6 +218,11 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Release cached game data, previews and renderers when memory runs short, keep smaller caches for the rest of the session, and refuse a build load that does not fit with a message rather than running out of memory
 - *(toolkit)* Download game constants through the proxy set in Settings, with a time limit, and report a failure in one line
 - *(toolkit)* Point the Discord menu entry at an invite that works
+- *(toolkit)* Drop shells cast by hand in the armor viewer at their ballistic fall angle rather than nearly flat
+- *(toolkit)* Keep the armor viewer's armor shown by default after hiding a single plate or zone
+- *(toolkit)* Judge an overpenetrating shell in the armor viewer's incoming fire once, where it entered, and list only the attackers that hit
+- *(toolkit)* Place a splash burst where the hull was clicked when the armor viewer's ship is rolled
+- *(toolkit)* Save the armor viewer defaults from the pane whose settings changed
 
 ### Performance
 

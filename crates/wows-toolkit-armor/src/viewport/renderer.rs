@@ -1745,28 +1745,6 @@ impl Viewport3D {
             .collect()
     }
 
-    /// Pick ALL triangles hit by an arbitrary world-space ray, sorted by distance, including those
-    /// the section cuts away.
-    /// Each hit includes the triangle normal for angle calculations.
-    pub fn pick_all_ray(&self, origin: Vec3, direction: Vec3) -> Vec<(HitResult, Vec3)> {
-        let (origin, dir) = self.ray_to_model_space(origin, direction);
-        let mesh_refs = self.pick_mesh_refs();
-        picking::pick_all_ray(origin, dir, &mesh_refs)
-            .into_iter()
-            .map(|(mut hit, normal)| {
-                hit.world_position = self.pos_to_world_space(hit.world_position);
-                (hit, self.normal_to_world_space(normal))
-            })
-            .collect()
-    }
-
-    /// Like `pick_all_ray`, but the ray is already in raw model/mesh space.
-    /// Skips model rotation transforms on both input and output.
-    pub fn pick_all_ray_model_space(&self, origin: Vec3, direction: Vec3) -> Vec<(HitResult, Vec3)> {
-        let mesh_refs = self.pick_mesh_refs();
-        picking::pick_all_ray(origin, direction, &mesh_refs)
-    }
-
     /// Top-right corner rect for the navigation gizmo within the viewport.
     pub fn gizmo_rect(&self, viewport: ViewRect) -> ViewRect {
         crate::viewport::gizmo::gizmo_rect(viewport)

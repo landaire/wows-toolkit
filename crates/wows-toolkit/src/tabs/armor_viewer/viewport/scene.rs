@@ -380,9 +380,17 @@ impl ViewportModel {
             return;
         }
         let layer = layer.for_scene(&armor);
-        // A ship with no hull meshes says nothing about whether the reader wants the hull shown.
-        if self.current_armor.as_ref().is_some_and(|before| !before.hull_meshes.is_empty()) {
-            self.hull_all_visible = self.all_visible().hull;
+        // A scene lacking a layer says nothing about whether the reader wants that layer shown.
+        if let Some((has_hull, has_armor)) =
+            self.current_armor.as_ref().map(|before| (!before.hull_meshes.is_empty(), !before.zone_parts.is_empty()))
+        {
+            let visible = self.all_visible();
+            if has_hull {
+                self.hull_all_visible = visible.hull;
+            }
+            if has_armor {
+                self.armor_all_visible = visible.armor;
+            }
         }
         self.plate_visibility.clear();
         self.hull_mesh_ids.clear();
@@ -565,25 +573,30 @@ impl ViewportModel {
         self.viewport.set_section(plane);
     }
 
-    /// Whether everything is currently shown, which is what the next ship loaded starts from.
+    /// Whether the hull and armor layers are shown for the next ship loaded.
     ///
-    /// A part with no entry is visible and a hull mesh with no entry is not, so an empty
-    /// `part_visibility` means every part is on while an empty `hull_visibility` means no hull
-    /// mesh is.
+    /// Hull meshes default to hidden (absent means hidden), so the hull layer counts as shown
+    /// when every hull entry is visible. Armor parts default to shown (absent means visible), so
+    /// hiding individual plates or a single zone to inspect behind them keeps armor visible; only
+    /// hiding every armor part marks the layer hidden.
     pub(super) fn all_visible(&self) -> AllVisible {
-        AllVisible {
-            hull: if self.mesh_seed.hull {
+        let hull =
+            if self.mesh_seed.hull || self.current_armor.as_ref().is_some_and(|armor| armor.hull_meshes.is_empty()) {
                 self.hull_all_visible
             } else {
                 !self.hull_visibility.is_empty() && self.hull_visibility.values().all(|visible| *visible)
-            },
-            armor: if self.mesh_seed.armor {
-                self.armor_all_visible
-            } else {
-                self.part_visibility.values().all(|visible| *visible)
-                    && !self.plate_visibility.values().any(|hidden| *hidden)
-            },
-        }
+            };
+        let armor = if self.mesh_seed.armor {
+            self.armor_all_visible
+        } else if let Some(scene) = self.current_armor.as_ref() {
+            if scene.zone_parts.is_empty() { self.armor_all_visible } else { self.shown_layers(scene).armor }
+        } else if self.part_visibility.is_empty() {
+            self.armor_all_visible
+        } else {
+            self.part_visibility.values().any(|visible| *visible)
+        };
+
+        AllVisible { hull, armor }
     }
 
     /// How the camera orbits are being drawn.
@@ -1158,8 +1171,11 @@ impl ArmorViewportState {
 #[cfg(test)]
 mod all_visible_tests {
     use std::collections::HashMap;
+    use std::sync::Arc;
 
+    use wows_toolkit_armor::load_model::fixtures::armored_model_scene;
     use wows_toolkit_armor::load_ship::PlateKey;
+    use wowsunpack::export::model_catalog::ModelPath;
 
     use super::super::model::ViewportModel;
     use super::super::types::AllVisible;
@@ -1196,15 +1212,30 @@ mod all_visible_tests {
     }
 
     #[test]
-    fn one_hidden_part_or_plate_is_enough_to_say_not_everything() {
-        let parts = HashMap::from([(("Zone".to_string(), "Part".to_string()), false)]);
-        assert!(!all_visible(HashMap::new(), parts, HashMap::new()).armor);
-
+    fn hiding_individual_plates_or_one_zone_keeps_armor_visible() {
         let plates: HashMap<PlateKey, bool> = HashMap::from([(
-            PlateKey { zone: "Zone".to_string(), material_name: "Part".to_string(), thickness_tenths: 0 },
+            PlateKey { zone: "Zone".to_string(), material_name: "Part".to_string(), thickness_tenths: 320 },
             true,
         )]);
-        assert!(!all_visible(HashMap::new(), HashMap::new(), plates).armor);
+        assert!(all_visible(HashMap::new(), HashMap::new(), plates).armor);
+
+        let path = ModelPath::parse("content/gameplay/usa/gun/main/AGM034/AGM034.model").expect("a model path");
+        let mut scene = armored_model_scene(path);
+        scene.zone_parts =
+            vec![("Bow".to_string(), vec!["Plating".to_string()]), ("Citadel".to_string(), vec!["Belt".to_string()])];
+        let mut model = ViewportModel::new();
+        model.current_armor = Some(Arc::new(scene));
+        model.part_visibility.insert(("Bow".to_string(), "Plating".to_string()), false);
+        assert!(model.all_visible().armor, "hiding one zone leaves the rest visible");
+
+        model.part_visibility.insert(("Citadel".to_string(), "Belt".to_string()), false);
+        assert!(!model.all_visible().armor, "hiding every armor part marks armor hidden");
+    }
+
+    #[test]
+    fn all_parts_hidden_without_a_loaded_scene_marks_armor_hidden() {
+        let parts = HashMap::from([(("Zone".to_string(), "Part".to_string()), false)]);
+        assert!(!all_visible(HashMap::new(), parts, HashMap::new()).armor);
     }
 }
 

@@ -819,6 +819,22 @@ fn the_saved_lighting_is_restored_and_a_change_saves_it() {
     assert_eq!(saved.shininess, 10.0);
 }
 
+/// A settings change in a non-active pane persists that pane's settings, not the active pane's.
+#[test]
+fn a_non_active_pane_saves_its_own_defaults() {
+    let armor = ArmorWindow::open(HeadlessOptions::new(REVIEW_SIZE));
+    let workspace = armor.workspace;
+    let first = workspace.active_untracked();
+    workspace.compare(None);
+    let second = workspace.active_untracked();
+    assert!(first != second, "the second pane is active");
+
+    first.mutate_lighting(|lighting| lighting.shininess = 17.0);
+    let saved = workspace.services.settings.read_untracked(|settings| settings.armor_defaults.clone()).flatten();
+    let saved = saved.and_then(|row| row.lighting).expect("the change saved the lighting");
+    assert_eq!(saved.shininess, 17.0, "the non-active pane's setting was saved");
+}
+
 /// The saved water reaches the open pane and a pane opened later, and the toggle saves it back.
 /// Tall, so the water rows at the foot of the display section are in view.
 #[test]

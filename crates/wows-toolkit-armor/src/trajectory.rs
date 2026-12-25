@@ -6,9 +6,6 @@
 //! click and a camera ray into an approach, a ray cast into plate hits, and
 //! the result into lines and markers the viewport can draw.
 
-use crate::load_ship::ArmorTriangleTooltip;
-use crate::viewport::types::HitResult;
-use crate::viewport::types::MeshId;
 use crate::viewport::types::Vec3;
 use wows_toolkit_viewmodel::armor::plate_detail::AngleBand;
 use wowsunpack::ballistics::ArcProfile;
@@ -198,37 +195,6 @@ pub fn cast_through(
                 distance_from_start: ShipModelDistance::from(hit.distance.value() - first_distance),
                 normal,
             }
-        })
-        .collect()
-}
-
-/// Turns a ray cast through the armor into the plates it crossed.
-///
-/// A hit whose triangle carries no metadata is dropped: without a thickness
-/// there is nothing to simulate against, and guessing one would report a
-/// penetration the game never made.
-pub fn build_hits(
-    ray_hits: &[(HitResult, Vec3)],
-    triangle_info: &[(MeshId, Vec<ArmorTriangleTooltip>)],
-    shell_dir: &Vec3,
-) -> Vec<TrajectoryHit> {
-    let first_distance = ray_hits.first().map(|(hit, _)| hit.distance).unwrap_or(0.0);
-    ray_hits
-        .iter()
-        .filter_map(|(hit, normal)| {
-            let info = triangle_info
-                .iter()
-                .find(|(id, _)| *id == hit.mesh_id)
-                .and_then(|(_, infos)| infos.get(hit.triangle_index))?;
-            Some(TrajectoryHit {
-                position: hit.world_position,
-                thickness: Millimeters::from(info.thickness_mm),
-                zone: info.zone.clone(),
-                material: info.material,
-                angle_from_normal: impact_angle_from_normal(shell_dir, normal),
-                distance_from_start: ShipModelDistance::from(hit.distance - first_distance),
-                normal: *normal,
-            })
         })
         .collect()
 }
@@ -503,61 +469,6 @@ mod tests {
         assert!((approach.norm() - 1.0).abs() < 1e-6);
         // The bearing is unchanged: x and z stay in proportion.
         assert!((approach[0] / approach[2] - 3.0 / 4.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn a_hit_on_a_triangle_with_no_metadata_is_dropped() {
-        let mesh = MeshId(1);
-        let ray_hits = vec![
-            (HitResult { mesh_id: mesh, triangle_index: 0, distance: 1.0, world_position: Vec3::zeros() }, Vec3::x()),
-            // Triangle 9 is past the end of the metadata, so nothing says how
-            // thick it is.
-            (HitResult { mesh_id: mesh, triangle_index: 9, distance: 2.0, world_position: Vec3::zeros() }, Vec3::x()),
-        ];
-        let info = vec![(
-            mesh,
-            vec![ArmorTriangleTooltip {
-                material: hull_belt(),
-                zone: "hull".into(),
-                thickness_mm: 32.0,
-                layers: vec![32.0],
-                color: [0.0; 4],
-            }],
-        )];
-
-        let built = build_hits(&ray_hits, &info, &Vec3::x());
-
-        assert_eq!(built.len(), 1);
-        assert_eq!(built[0].thickness.value(), 32.0);
-    }
-
-    #[test]
-    fn hit_distances_are_measured_from_the_first_plate() {
-        let mesh = MeshId(1);
-        let info = vec![(
-            mesh,
-            vec![
-                ArmorTriangleTooltip {
-                    material: hull_belt(),
-                    zone: "hull".into(),
-                    thickness_mm: 32.0,
-                    layers: vec![32.0],
-                    color: [0.0; 4],
-                };
-                2
-            ],
-        )];
-        let ray_hits = vec![
-            (HitResult { mesh_id: mesh, triangle_index: 0, distance: 5.0, world_position: Vec3::zeros() }, Vec3::x()),
-            (HitResult { mesh_id: mesh, triangle_index: 1, distance: 8.0, world_position: Vec3::zeros() }, Vec3::x()),
-        ];
-
-        let built = build_hits(&ray_hits, &info, &Vec3::x());
-
-        // The ray starts well outside the ship, so a plate's distance along it
-        // means nothing on its own; what matters is the spacing.
-        assert_eq!(built[0].distance_from_start.value(), 0.0);
-        assert_eq!(built[1].distance_from_start.value(), 3.0);
     }
 
     #[test]
