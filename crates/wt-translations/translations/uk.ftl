@@ -156,6 +156,8 @@ ui-messages-game_data_cache_invalid = { $count ->
 ui-messages-replay_load_failed = Не вдалося завантажити реплей
 ui-messages-twitch_token_invalid = Токен Twitch недійсний або закінчився. Будь ласка, оновіть його в налаштуваннях.
 ui-messages-wows_dir_invalid = Каталог World of Warships недійсний. Перевірте шлях у налаштуваннях.
+ui-messages-graphics_fallback = Під час одного з попередніх запусків вікно не було намальовано, тому замість відеокарти його малює процесор. Це може бути повільніше.
+ui-messages-graphics_fallback_retry = Використати відеокарту наступного разу
 ui-messages-wows_dir_not_set = Каталог World of Warships не задано
 ui-messages-constants_version_mismatch =
     Версія файлу карти даних реплеїв не відповідає версії гри.

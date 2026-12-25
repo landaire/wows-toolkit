@@ -164,6 +164,8 @@ ui-messages-game_data_cache_invalid = { $count ->
 ui-messages-replay_load_failed = Kan replay niet laden
 ui-messages-twitch_token_invalid = Twitch-token is ongeldig of verlopen. Werk het bij in Instellingen.
 ui-messages-wows_dir_invalid = World of Warships-map is niet geldig. Controleer het pad in Instellingen.
+ui-messages-graphics_fallback = Het venster is bij een eerdere start niet getekend, dus tekent de processor het nu in plaats van de grafische kaart. Dit kan trager zijn.
+ui-messages-graphics_fallback_retry = Volgende keer grafische kaart gebruiken
 ui-messages-wows_dir_not_set = World of Warships-map is niet ingesteld
 ui-messages-constants_version_mismatch =
     De versie van het replaydatamappingbestand komt niet overeen met de spelversie.

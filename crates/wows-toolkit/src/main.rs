@@ -85,6 +85,7 @@ mod cli;
 mod desktop;
 mod frames;
 mod game_art;
+mod graphics_start;
 mod http;
 mod i18n;
 mod icons;
@@ -112,9 +113,11 @@ use std::sync::Arc;
 
 use wows_toolkit_replay_data::heap_profile;
 use wows_toolkit_services::memory;
+use zgui::AdapterPreference;
 use zgui::runtime::AppError;
 use zgui::view;
 
+use crate::graphics_start::StartRenderer;
 use crate::shell::AppRootProps;
 
 /// What the desktop entry and the Wayland compositor know the application as.
@@ -201,9 +204,21 @@ fn main() {
         reserve.take();
     }
 
+    let renderer = if asked.cpu_renderer || asked.gpu_adapter.is_some() {
+        StartRenderer::Preferred
+    } else {
+        graphics_start::begin()
+    };
+    let (adapter, render_mode) = match renderer {
+        StartRenderer::Preferred => (asked.adapter_preference(), asked.render_mode()),
+        StartRenderer::SoftwareFallback => {
+            (AdapterPreference::Software, "software renderer (an earlier launch drew no window)".to_owned())
+        }
+    };
+
     // Before any thread starts, the heap profiler's among them: the Vulkan loader keeps lavapipe
     // and its LLVM out only while the process has one thread. The CPU renderer may want lavapipe.
-    if !asked.cpu_renderer {
+    if adapter != AdapterPreference::Software {
         zgui_render_wgpu::gpu::loader::prefer_hardware_vulkan();
     }
 
@@ -220,7 +235,8 @@ fn main() {
             .unwrap_or(true);
     let _log_guard = wows_toolkit_services::logging::init(to_file);
     wows_toolkit_services::logging::install_panic_hook();
-    wows_toolkit_services::logging::record_render_mode(asked.render_mode());
+    wows_toolkit_services::logging::record_render_mode(render_mode);
+    graphics_start::log_decision();
     if let Err(err) = memory::start_watcher(reserve()) {
         tracing::error!("failed to start the memory watcher: {err}");
     }
@@ -253,7 +269,7 @@ fn main() {
         .with_icon(app_icon::window_icon())
         .with_min_size(MIN_WINDOW_SIZE.0, MIN_WINDOW_SIZE.1)
         .with_zoom(zoom::to_window(wows_toolkit_viewmodel::settings::ZoomFactor::DEFAULT))
-        .with_adapter_preference(asked.adapter_preference())
+        .with_adapter_preference(adapter)
         // Secondary windows hold handles the main window owns, so none outlives it.
         .with_exit_policy(zgui::prelude::ExitPolicy::WhenPrimaryCloses);
     let app = geometry.apply(app);
@@ -273,10 +289,14 @@ fn main() {
         let runtime = view_runtime.clone();
         view! { AppRoot(runtime = runtime, opened_with = geometry.opened_with()) }
     });
-    if let Err(err) = ran {
-        let text = startup_failure_text(&err);
-        tracing::error!("the window could not be run: {text}");
-        cli::report_startup_message(&title, &text, true);
+    match ran {
+        // A window closed before its second frame was not a hang.
+        Ok(()) => graphics_start::drawn(),
+        Err(err) => {
+            let text = startup_failure_text(&err);
+            tracing::error!("the window could not be run: {text}");
+            cli::report_startup_message(&title, &text, true);
+        }
     }
 
     // A write still queued at quit is otherwise lost.

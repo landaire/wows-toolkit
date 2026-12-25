@@ -156,6 +156,8 @@ ui-messages-game_data_cache_invalid = { $count ->
 ui-messages-replay_load_failed = Nie udało się wczytać powtórki
 ui-messages-twitch_token_invalid = Token Twitch jest nieprawidłowy lub wygasł. Zaktualizuj go w Ustawieniach.
 ui-messages-wows_dir_invalid = Katalog World of Warships jest nieprawidłowy. Sprawdź ścieżkę w Ustawieniach.
+ui-messages-graphics_fallback = Okno nie zostało narysowane przy wcześniejszym uruchomieniu, dlatego rysuje je procesor zamiast karty graficznej. Może działać wolniej.
+ui-messages-graphics_fallback_retry = Następnym razem użyj karty graficznej
 ui-messages-wows_dir_not_set = Nie ustawiono katalogu World of Warships
 ui-messages-constants_version_mismatch =
     Wersja pliku mapowania danych powtórek nie odpowiada wersji gry.

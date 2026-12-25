@@ -250,6 +250,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Clear a shared tactics board when the peer who shared it closes it
 - *(toolkit)* Share a replay in a collab session with the map art of its own build and the map's name in your language
 - *(toolkit)* Delete a rendered video's temporary files when the clipboard refuses them
+- *(toolkit)* Start on the software renderer after a launch that never drew its window, such as when a graphics driver hangs. A message says so and can switch back to the graphics card for the next start. An update tries the graphics card again
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window

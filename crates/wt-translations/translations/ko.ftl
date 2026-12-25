@@ -152,6 +152,8 @@ ui-messages-game_data_cache_invalid = 캐시된 빌드 { $count }개가 오래�
 ui-messages-replay_load_failed = 리플레이를 로드하지 못했습니다
 ui-messages-twitch_token_invalid = Twitch 토큰이 유효하지 않거나 만료되었습니다. 설정에서 업데이트해 주세요.
 ui-messages-wows_dir_invalid = World of Warships 디렉토리가 올바르지 않습니다. 설정에서 경로를 확인하세요.
+ui-messages-graphics_fallback = 이전 실행에서 창이 그려지지 않아 그래픽 카드 대신 프로세서로 그리고 있습니다. 느려질 수 있습니다.
+ui-messages-graphics_fallback_retry = 다음 실행 시 그래픽 카드 사용
 ui-messages-wows_dir_not_set = World of Warships 디렉토리가 설정되지 않았습니다
 ui-messages-constants_version_mismatch =
     리플레이 데이터 매핑 파일 버전이 게임 버전과 일치하지 않습니다.

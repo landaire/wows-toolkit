@@ -152,6 +152,8 @@ ui-messages-game_data_cache_invalid = { $count } 个已缓存构建已过期或�
 ui-messages-replay_load_failed = 加载回放失败
 ui-messages-twitch_token_invalid = Twitch 令牌无效或已过期。请在设置中更新。
 ui-messages-wows_dir_invalid = World of Warships 目录无效。请在设置中检查路径。
+ui-messages-graphics_fallback = 之前启动时窗口未能绘制，因此现在由处理器代替显卡绘制，速度可能较慢。
+ui-messages-graphics_fallback_retry = 下次启动时使用显卡
 ui-messages-wows_dir_not_set = 尚未设置 World of Warships 目录
 ui-messages-constants_version_mismatch =
     回放数据映射文件版本与游戏版本不匹配。

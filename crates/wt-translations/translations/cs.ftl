@@ -152,6 +152,8 @@ ui-messages-game_data_cache_invalid = { $count ->
 ui-messages-replay_load_failed = Nepodařilo se načíst záznam
 ui-messages-twitch_token_invalid = Token Twitch je neplatný nebo vypršel. Aktualizujte ho v Nastavení.
 ui-messages-wows_dir_invalid = Adresář World of Warships není platný. Zkontrolujte cestu v Nastavení.
+ui-messages-graphics_fallback = Při minulém spuštění se okno nevykreslilo, proto se nyní vykresluje na procesoru. Může být pomalejší.
+ui-messages-graphics_fallback_retry = Příště použít grafickou kartu
 ui-messages-wows_dir_not_set = Adresář World of Warships není nastaven
 ui-messages-constants_version_mismatch =
     Verze souboru mapování dat záznamu neodpovídá verzi hry.

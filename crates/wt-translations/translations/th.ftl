@@ -152,6 +152,8 @@ ui-messages-game_data_cache_invalid = บิลด์ที่แคชไว้
 ui-messages-replay_load_failed = โหลดรีเพลย์ไม่สำเร็จ
 ui-messages-twitch_token_invalid = โทเค็น Twitch ไม่ถูกต้องหรือหมดอายุ กรุณาอัปเดตในการตั้งค่า
 ui-messages-wows_dir_invalid = ไดเรกทอรี World of Warships ไม่ถูกต้อง ตรวจสอบเส้นทางในการตั้งค่า
+ui-messages-graphics_fallback = หน้าต่างไม่ถูกวาดในการเปิดครั้งก่อน จึงใช้โปรเซสเซอร์วาดแทนการ์ดจอ อาจทำงานช้าลง
+ui-messages-graphics_fallback_retry = ใช้การ์ดจอเมื่อเปิดครั้งถัดไป
 ui-messages-wows_dir_not_set = ยังไม่ได้ตั้งค่าไดเรกทอรี World of Warships
 ui-messages-constants_version_mismatch =
     เวอร์ชันไฟล์แมปปิ้งข้อมูลรีเพลย์ไม่ตรงกับเวอร์ชันเกม

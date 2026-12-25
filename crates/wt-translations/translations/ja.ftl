@@ -152,6 +152,8 @@ ui-messages-game_data_cache_invalid = { $count } 件のキャッシュ済みビ�
 ui-messages-replay_load_failed = リプレイの読み込みに失敗しました
 ui-messages-twitch_token_invalid = Twitch トークンが無効または期限切れです。設定で更新してください。
 ui-messages-wows_dir_invalid = World of Warships ディレクトリが無効です。設定でパスを確認してください。
+ui-messages-graphics_fallback = 以前の起動時にウィンドウが描画されなかったため、グラフィックカードの代わりにプロセッサで描画しています。動作が遅くなることがあります。
+ui-messages-graphics_fallback_retry = 次回はグラフィックカードを使用
 ui-messages-wows_dir_not_set = World of Warships のディレクトリが設定されていません
 ui-messages-constants_version_mismatch =
     リプレイデータマッピングファイルのバージョンがゲームバージョンと一致しません。

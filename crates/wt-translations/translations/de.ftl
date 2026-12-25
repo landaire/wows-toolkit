@@ -164,6 +164,8 @@ ui-messages-game_data_cache_invalid = { $count ->
 ui-messages-replay_load_failed = Replay konnte nicht geladen werden
 ui-messages-twitch_token_invalid = Twitch-Token ist ungültig oder abgelaufen. Bitte aktualisieren Sie ihn in den Einstellungen.
 ui-messages-wows_dir_invalid = World of Warships Verzeichnis ist ungültig. Prüfen Sie den Pfad in den Einstellungen.
+ui-messages-graphics_fallback = Beim letzten Start wurde das Fenster nicht gezeichnet, daher wird es jetzt vom Prozessor gezeichnet. Das kann langsamer sein.
+ui-messages-graphics_fallback_retry = Nächstes Mal Grafikkarte verwenden
 ui-messages-wows_dir_not_set = World of Warships Verzeichnis ist nicht festgelegt
 ui-messages-constants_version_mismatch =
     Die Version der Replay-Datenzuordnung stimmt nicht mit der Spielversion überein.

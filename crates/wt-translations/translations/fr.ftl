@@ -164,6 +164,8 @@ ui-messages-game_data_cache_invalid = { $count ->
 ui-messages-replay_load_failed = Échec du chargement du replay
 ui-messages-twitch_token_invalid = Le jeton Twitch est invalide ou expiré. Veuillez le mettre à jour dans les Paramètres.
 ui-messages-wows_dir_invalid = Le répertoire World of Warships n'est pas valide. Vérifiez le chemin dans les Paramètres.
+ui-messages-graphics_fallback = La fenêtre ne s'est pas affichée lors d'un démarrage précédent. Le processeur la dessine donc à la place de la carte graphique, ce qui peut être plus lent.
+ui-messages-graphics_fallback_retry = Utiliser la carte graphique au prochain démarrage
 ui-messages-wows_dir_not_set = Le répertoire de World of Warships n'est pas défini
 ui-messages-constants_version_mismatch =
     La version du fichier de correspondance des replays ne correspond pas à la version du jeu.

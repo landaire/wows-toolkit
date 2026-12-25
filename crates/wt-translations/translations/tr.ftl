@@ -136,6 +136,8 @@ ui-messages-game_data_cache_invalid = Önbellekteki { $count } build güncel de�
 ui-messages-replay_load_failed = Tekrar yüklenemedi
 ui-messages-twitch_token_invalid = Twitch jetonu geçersiz veya süresi dolmuş. Lütfen Ayarlar'dan güncelleyin.
 ui-messages-wows_dir_invalid = World of Warships dizini geçerli değil. Ayarlar'daki yolu kontrol edin.
+ui-messages-graphics_fallback = Önceki bir başlatmada pencere çizilemediği için pencereyi ekran kartı yerine işlemci çiziyor. Daha yavaş olabilir.
+ui-messages-graphics_fallback_retry = Sonraki başlatmada ekran kartını kullan
 ui-messages-wows_dir_not_set = World of Warships dizini ayarlanmamış
 ui-messages-constants_version_mismatch =
     Tekrar veri eşleme dosyası sürümü oyun sürümüyle eşleşmiyor.

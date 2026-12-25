@@ -784,6 +784,7 @@ fn ShellFrame(appearance: Appearance, opened_with: Option<wows_toolkit_config::W
     #[cfg(test)]
     crate::interaction_tests::capture_shell(shell);
 
+    crate::graphics_start::follow(shell);
     startup::begin(services, shell);
     watch_auto_export_dir(shell);
     supervision::begin(services);
