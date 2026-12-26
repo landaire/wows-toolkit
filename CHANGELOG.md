@@ -134,6 +134,11 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Show a player's captain skills, upgrades, signals and modules on their card in the replay renderer, from a Build switch beside Events or the ship menu. An enemy's build needs a replay from their team merged in
 - *(toolkit)* Ping the map in the replay renderer, a watched replay or a tactics board with a click on an empty part of it, as well as with the middle button
 - *(toolkit)* Mark each collab participant with the color of their pointer and pings
+- *(toolkit)* Make Current Match a main tab
+- *(toolkit)* Put the ship list at the top of the armor viewer's Analysis tab
+- *(toolkit)* Share a replay on ShipBuilds from its menu in the replay list, with player names replaced on request
+- *(toolkit)* Say so in the Unpacker and the armor viewer when no game directory is set
+- *(toolkit)* Hide the results of battles played in a test ship with a listing option
 
 ### Bug Fixes
 
@@ -241,7 +246,6 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Save the armor viewer defaults from the pane whose settings changed
 - *(toolkit)* Open `.cfg`, `.log`, `.csv`, `.md` and `.jpeg` files and names in capitals in the Unpacker, and say why a file cannot be shown
 - *(toolkit)* Queue a large Unpacker listing without holding the window
-- *(toolkit)* Say that Clear in the Player Tracker deletes every tracked player with their encounters, nicknames and notes, rather than the session stats
 - *(toolkit)* Find a tracked player by a former name
 - *(toolkit)* Color Current Match's Seen count by the encounters in the chosen time period
 - *(toolkit)* Hide the Twitch login of a player seen in chat in Current Match while player names are anonymized

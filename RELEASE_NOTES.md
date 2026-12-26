@@ -4,6 +4,62 @@ Player-facing highlights for each release. New entries are generated from `Relea
 commit trailers via `cliff-release.toml`; see that file for the convention. The full,
 per-commit history lives in `CHANGELOG.md`.
 
+## 1.1.6
+
+### Replay renderer and tactics board
+
+- See a player's build. Click their roster row and switch from **Events** to **Build**, or right-click the ship and choose **Show build**. It lists captain skills, upgrades, signals and modules. An enemy's build needs a replay from their team merged in.
+- Ping the map by clicking an empty part of it. The middle button still works. The tactics board has pings too.
+- Open up to four tactics boards at once, each with its own map and drawings.
+- On the tactics board, change a capture point's letter, turn a ship with the mouse wheel while placing it, and pick any color for a drawing. Press a shape's button again to fill it, and hold Shift for a straight arrow.
+- Turn your own ship's ranges on and off from the renderer's settings.
+
+### Collab sessions
+
+- Draw on a replay you are watching with the same tools, shortcuts and undo as your own, unless the host has locked annotations. Its settings show team rosters, the stats panel and your own ship's ranges.
+- Replays and tactics boards the host shares open by themselves. Turn this off with **Disable auto-opening session windows**.
+- Each participant is marked with the color of their pointer and pings, and the count no longer includes you.
+- Web clients get their ship icons and game fonts.
+
+### Replay Inspector and replay list
+
+- See the planes each player shot down and their anti-air damage in the player table. Hover for the split by aircraft kind.
+- Hover a damage figure to list the ships behind it. Hold Alt to see each one as a share of that ship's total.
+- Share a replay on ShipBuilds from its menu in the replay list, with player names replaced if you choose.
+- Save or copy the chat from the **Actions** menu.
+- Write player notes over several lines. Ctrl+Enter saves the note.
+- **Hide test ship stats** shows NDA in place of the results of battles played in a test ship.
+- Enemy captain skills and build links show when recordings are merged.
+- Replays whose file extension is in capitals are read.
+
+### Search
+
+- Open stats for every replay a search matches with the **Stats** button. They open in a tab of their own.
+- Search by planes shot down and anti-air damage, such as `self.planes>=20` or `aa-damage>=50k`. Existing replays are read again once to fill these in.
+- Select search pills with the mouse, then group, negate or delete them together. Click an **and** or an **or** to change it. Pick dates from a calendar, and ships, players and maps by name.
+
+### Armor Viewer
+
+- Cut the ship open with the **Section** slider in the Display tab to see and hover the plates inside.
+- Hover a plate to see what the shells of the compared ships do to it.
+- The ship list is at the top of the Analysis tab.
+- Shells cast by hand fall at their real angle, and incoming fire judges an overpenetrating shell once.
+
+### Player Tracker and Current Match
+
+- **Current Match** is a main tab.
+- The Clear Stats button is gone. The tracker is built from your indexed replays and recorded battles, so clearing it left most players in the list.
+- Find a tracked player by a former name.
+- Twitch chat stops being watched when your token expires, and the app says so.
+
+### Other
+
+- If the last launch never drew its window, such as when a graphics driver hangs, the app starts on the software renderer. A message says so and can switch back.
+- Game launcher sign-in and game constants downloads use the proxy set in Settings.
+- The Unpacker opens more file types and says why a file cannot be shown.
+- The Unpacker and the Armor Viewer say so when no game directory is set.
+- The Discord link in the menu works again.
+
 ## 1.1.5
 
 ### Replay renderer
