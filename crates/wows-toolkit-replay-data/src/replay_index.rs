@@ -1148,12 +1148,11 @@ mod tests {
         // Set explicitly: two files written in the same moment carry the same
         // time, and the order would then be the directory's own.
         let base = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
-        filetime::set_file_mtime(&older, filetime::FileTime::from_system_time(base)).expect("mtime is settable");
-        filetime::set_file_mtime(
-            &newer,
-            filetime::FileTime::from_system_time(base + std::time::Duration::from_secs(3600)),
-        )
-        .expect("mtime is settable");
+        let modified = |path: &Path, at| {
+            std::fs::set_times(path, std::fs::FileTimes::new().set_modified(at)).expect("mtime is settable");
+        };
+        modified(&older, base);
+        modified(&newer, base + std::time::Duration::from_secs(3600));
 
         let found = replays_under(dir.path());
 

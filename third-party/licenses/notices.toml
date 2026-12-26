@@ -38,7 +38,7 @@ targets = ["wasm32-unknown-unknown"]
 
 [[component]]
 name = "Zstandard"
-version = "1.5.7"
+version = "1.6.0"
 license = "BSD-3-Clause"
 offered = "BSD-3-Clause OR GPL-2.0-only"
 url = "https://github.com/facebook/zstd"
@@ -187,7 +187,7 @@ files = ["LICENSE"]
 # The package has no license file. The copyright holder is from its README.
 [[crate_license]]
 name = "openh264"
-version = "0.9.8"
+version = "0.9.10"
 license = "BSD-2-Clause"
 files = ["third-party/licenses/texts/openh264-rs.txt"]
 
@@ -195,7 +195,7 @@ files = ["third-party/licenses/texts/openh264-rs.txt"]
 # source, which cargo-about cannot divide among the licenses it names.
 [[crate_license]]
 name = "aws-lc-sys"
-version = "0.47.0"
+version = "0.48.0"
 license = "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)"
 crate_files = ["LICENSE"]
 
@@ -209,25 +209,13 @@ crate_files = ["LICENSE.txt"]
 
 [[crate_license]]
 name = "netlink-packet-core"
-version = "0.8.2"
-license = "MIT"
-crate_files = ["LICENSE-MIT"]
-
-[[crate_license]]
-name = "netlink-packet-core"
 version = "0.9.0"
 license = "MIT"
 crate_files = ["LICENSE-MIT"]
 
 [[crate_license]]
 name = "netlink-proto"
-version = "0.12.2"
-license = "MIT"
-crate_files = ["LICENSE-MIT"]
-
-[[crate_license]]
-name = "netlink-sys"
-version = "0.8.8"
+version = "0.13.0"
 license = "MIT"
 crate_files = ["LICENSE-MIT"]
 
@@ -306,7 +294,7 @@ files = ["third-party/licenses/texts/objc2.txt"]
 
 [[crate_license]]
 name = "objc2"
-version = "0.5.2"
+version = "0.5.3"
 license = "MIT"
 files = ["third-party/licenses/texts/objc2.txt"]
 
@@ -324,7 +312,7 @@ files = ["third-party/licenses/texts/objc2.txt"]
 
 [[crate_license]]
 name = "bcdec_rs"
-version = "0.2.0"
+version = "0.2.1"
 license = "MIT"
 files = ["third-party/licenses/texts/image-dds.txt"]
 
@@ -376,7 +364,7 @@ files = ["third-party/licenses/texts/mit.txt"]
 
 [[crate_license]]
 name = "hifijson"
-version = "0.5.0"
+version = "0.5.1"
 license = "MIT"
 files = ["third-party/licenses/texts/mit.txt"]
 
@@ -412,7 +400,7 @@ files = ["third-party/licenses/texts/mit.txt"]
 
 [[crate_license]]
 name = "objc2"
-version = "0.6.4"
+version = "0.6.5"
 license = "MIT"
 files = ["third-party/licenses/texts/mit.txt"]
 
@@ -430,6 +418,6 @@ files = ["third-party/licenses/texts/mit.txt"]
 
 [[crate_license]]
 name = "simd_helpers"
-version = "0.1.0"
+version = "0.1.1"
 license = "MIT"
 files = ["third-party/licenses/texts/mit.txt"]

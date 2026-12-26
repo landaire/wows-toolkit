@@ -999,8 +999,8 @@ mod tests {
 
         fs::create_dir_all(root.join("replays/13.12.0.0")).unwrap();
         // Coarse timestamps would otherwise hide the change.
-        let later = filetime::FileTime::from_unix_time(4_000_000_000, 0);
-        filetime::set_file_mtime(root.join("replays"), later).unwrap();
+        let later = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(4_000_000_000);
+        fs::set_times(root.join("replays"), fs::FileTimes::new().set_modified(later)).unwrap();
 
         assert!(folder.refresh(), "the folder moved");
         assert_eq!(folder.path(), root.join("replays/13.12.0.0"));

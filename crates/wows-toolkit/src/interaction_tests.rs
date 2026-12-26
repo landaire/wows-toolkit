@@ -49,11 +49,14 @@ pub(crate) fn shell() -> Shell {
 
 /// Points `storage_dir` at a temporary directory for the whole process, with every first-run
 /// question answered, no game directory, and the update check off, so the shell opens as a
-/// returning reader sees it and never adopts an install found on the machine.
+/// returning reader sees it and never adopts an install found on the machine. Chooses the TLS
+/// provider too, as the app does at startup.
 /// The directory is leaked: it has to outlive every test in the process.
 pub(crate) fn returning_reader(runtime: &Runtime) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        crate::http::install_tls_provider();
+
         let dir = tempfile::tempdir().expect("a temporary directory can be made");
         wows_toolkit_config::storage_override::set(dir.path().to_path_buf());
         std::mem::forget(dir);
@@ -91,8 +94,6 @@ pub(crate) fn open_shell(options: HeadlessOptions) -> HeadlessWindow {
             .expect("a setting is written");
         });
     }
-    // As `main` does: anything that fetches over TLS needs a provider.
-    let _ = rustls::crypto::ring::default_provider().install_default();
 
     let mut window = HeadlessWindow::open(options, move || {
         let runtime = Some(Arc::clone(&runtime));

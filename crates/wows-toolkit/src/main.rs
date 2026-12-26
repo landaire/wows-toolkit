@@ -168,10 +168,8 @@ fn main() {
     // evaluates the filter and exits, before any argument is read.
     wows_query::jq_worker::init();
 
-    // `ring` and `aws_lc_rs` are both enabled in the dependency graph, so rustls cannot pick a
-    // provider by crate features and `ClientConfig::builder()` panics unless one is installed.
     // Before the arguments, since a replayshark command may fetch.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    http::install_tls_provider();
 
     // Before anything is opened: an argument this build does not take is reported and the process
     // exits. The update's cleanup step runs first: the binary it replaced is only deletable once

@@ -14,7 +14,6 @@ tar = "0.4"
 # Dev-dependencies of workspace crates. Reindeer generates rules only for
 # normal dependencies, so the Buck test targets reach these through here.
 egui_kittest = { version = "0.37.0", features = ["snapshot", "wgpu"] }
-filetime = "0.2"
 insta = { workspace = true }
 rust-crypto = "0.2.36"
 rustls-graviola = "0.4"

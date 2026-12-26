@@ -15,7 +15,6 @@ CONFIG_DEPS = [
 ]
 
 CONFIG_TEST_DEPS = [
-    "//third-party/rust:filetime",
     "//third-party/rust:tempfile",
 ]
 
