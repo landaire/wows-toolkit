@@ -269,9 +269,9 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Undo a search right after pressing Enter, and carry out Flip and/or and Ungroup from a pill's menu
 - *(toolkit)* Send a moved or turned tactics board drawing to a collab session once, when it is let go
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
+- *(toolkit)* Remove the Player Tracker's Clear Stats button, which left every player from an indexed replay in the list
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window
-- *(toolkit)* Say that players from indexed replays stay in the Player Tracker's list after Clear Stats
 - *(toolkit)* Remove the Refresh Persisted Replay Data command, which did what Force Re-index Replays: All and the Settings rebuild do
 
 ### Performance

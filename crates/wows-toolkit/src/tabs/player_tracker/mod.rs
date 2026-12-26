@@ -47,14 +47,6 @@ use zgui::view::ForProps;
 use zgui::view::IntoView;
 use zgui::view::NodeRef;
 use zgui::view::install_stylesheet;
-use zgui_ui::AlertDialogActionProps;
-use zgui_ui::AlertDialogCancelProps;
-use zgui_ui::AlertDialogContentProps;
-use zgui_ui::AlertDialogDescriptionProps;
-use zgui_ui::AlertDialogFooterProps;
-use zgui_ui::AlertDialogHeaderProps;
-use zgui_ui::AlertDialogProps;
-use zgui_ui::AlertDialogTitleProps;
 use zgui_ui::CheckboxProps;
 use zgui_ui::Checked;
 use zgui_ui::InputProps;
@@ -348,7 +340,7 @@ pub fn PlayerTrackerTab() -> impl IntoView {
             // Rebuilt with the language, so every label it holds follows it.
             {move || {
                 locale.track();
-                view! { Toolbar(model = model, shell = shell) }
+                view! { Toolbar(model = model) }
             }}
             Dock(
                 state = dock,
@@ -480,7 +472,7 @@ where
 
 /// The period, the filter, and the actions that act on every section.
 #[component]
-fn Toolbar(model: TrackerModel, shell: Shell) -> impl IntoView {
+fn Toolbar(model: TrackerModel) -> impl IntoView {
     let locale = Services::current().locale;
     let period = Signal::derive_local(move || format!("{:?}", model.period.get()));
     let choose = move |chosen: String| {
@@ -550,12 +542,6 @@ fn Toolbar(model: TrackerModel, shell: Shell) -> impl IntoView {
                 test_id = "tracker-repopulate".to_owned(),
                 on_press = move || model.populate()
             )
-            IconButton(
-                glyph = Glyph::Trash,
-                hover = t!("ui-player_tracker-clear_stats").into_owned(),
-                test_id = "tracker-clear".to_owned(),
-                on_press = move || confirm_clear(shell, model)
-            )
             Tooltip {
                 TooltipTrigger {
                     row(class = "wt-tracker-toolbar__filter") {
@@ -603,28 +589,4 @@ fn Toolbar(model: TrackerModel, shell: Shell) -> impl IntoView {
             }
         }
     }
-}
-
-/// Asks before forgetting every tracked player: what goes is every encounter, alias and note, and
-/// nothing brings the notes back.
-fn confirm_clear(shell: Shell, model: TrackerModel) {
-    shell.dialogs.open(move |handle| {
-        let open = RwSignal::new_local(true);
-        AnyView::new(view! {
-            AlertDialog(open = open, on_open_change = handle.on_open_change()) {
-                AlertDialogContent(attr:data-testid = "tracker-clear-dialog") {
-                    AlertDialogHeader {
-                        AlertDialogTitle {{t!("ui-player_tracker-clear_stats").into_owned()}}
-                        AlertDialogDescription {{t!("confirm-clear_player_tracker").into_owned()}}
-                    }
-                    AlertDialogFooter {
-                        AlertDialogCancel {{t!("ui-buttons-cancel").into_owned()}}
-                        AlertDialogAction(attr:data-testid = "tracker-clear-confirm", on:click = move |_| model.clear_tracked()) {
-                            {t!("ui-buttons-yes").into_owned()}
-                        }
-                    }
-                }
-            }
-        })
-    });
 }

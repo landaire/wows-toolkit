@@ -212,7 +212,6 @@ chart-rolling_average_suffix = (ค่าเฉลี่ยเคลื่อน
 ## confirm
 confirm-open_in_game = การดำเนินการนี้จะเปิด World of Warships ดำเนินการต่อหรือไม่?
 confirm-clear_all_session_stats = การดำเนินการนี้จะล้างสถิติเซสชันทั้งหมด ดำเนินการต่อหรือไม่?
-confirm-clear_player_tracker = การดำเนินการนี้จะลบผู้เล่นที่ติดตามทั้งหมด รวมถึงประวัติการพบ ชื่อเดิม ชื่อเล่น และบันทึกทั้งหมด ไม่สามารถย้อนกลับได้ ผู้เล่นจากรีเพลย์ที่จัดทำดัชนีแล้วจะยังอยู่ในรายการ
 confirm-set_as_session_stats = การดำเนินการนี้จะแทนที่สถิติเซสชันปัจจุบันของคุณ ดำเนินการต่อหรือไม่?
 
 # -- ข้อความผิดพลาด --
@@ -1093,7 +1092,6 @@ ui-stats-chart_bar = แท่ง
 # -- ติดตามผู้เล่น --
 
 ## ui.player_tracker
-ui-player_tracker-clear_stats = ล้างสถิติ
 ui-player_tracker-populate_from_replays = เติมข้อมูลจากรีเพลย์
 ui-player_tracker-find_matches = ค้นหาแมตช์
 ui-player_tracker-open_wows_numbers = เปิดใน wows-numbers

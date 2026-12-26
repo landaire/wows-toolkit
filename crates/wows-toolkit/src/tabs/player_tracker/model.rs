@@ -605,24 +605,6 @@ impl TrackerModel {
         identity.unwrap_or_default()
     }
 
-    /// Forgets every tracked player once the delete has landed, so a failed write does not leave
-    /// an empty table that fills again on the next load.
-    pub fn clear_tracked(self) {
-        let Some(pool) = self.pool() else { return };
-        let services = self.services;
-        self.spawn(async move {
-            match services.on_tokio(async move { wows_toolkit_config::tracker::clear_tracker(&pool).await }).await {
-                Ok(Ok(())) => {
-                    self.tracked.set(HashMap::new());
-                    // The clear took every nickname and note with the rows.
-                    services.annotations.read_saved();
-                }
-                Ok(Err(err)) => tracing::error!("player tracker: the tracker was not cleared: {err}"),
-                Err(err) => tracing::error!("player tracker: the clear did not complete: {err}"),
-            }
-        });
-    }
-
     /// Shows the Search tab with a query for every match `account` was in.
     pub fn find_player_matches(shell: Shell, account: AccountId) {
         let query = query_text::print_query(&seed::matches_with_player(account));

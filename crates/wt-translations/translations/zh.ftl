@@ -212,7 +212,6 @@ chart-rolling_average_suffix = （滑动平均）
 ## confirm
 confirm-open_in_game = 这将启动 World of Warships。继续吗？
 confirm-clear_all_session_stats = 这将清除所有会话统计。继续吗？
-confirm-clear_player_tracker = 这将删除所有已跟踪的玩家，包括全部相遇记录、曾用名、昵称和备注。此操作无法撤销。已索引回放中的玩家仍会保留在列表中。
 confirm-set_as_session_stats = 这将替换您当前的会话统计。继续吗？
 
 # -- 错误消息 --
@@ -1099,7 +1098,6 @@ ui-stats-chart_bar = 柱状
 # -- 玩家追踪器 --
 
 ## ui.player_tracker
-ui-player_tracker-clear_stats = 清除统计
 ui-player_tracker-populate_from_replays = 从回放填充数据
 ui-player_tracker-find_matches = 查找比赛
 ui-player_tracker-open_wows_numbers = 在 wows-numbers 上打开

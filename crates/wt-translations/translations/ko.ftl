@@ -212,7 +212,6 @@ chart-rolling_average_suffix = (이동 평균)
 ## confirm
 confirm-open_in_game = World of Warships를 실행합니다. 계속하시겠습니까?
 confirm-clear_all_session_stats = 모든 세션 통계가 초기화됩니다. 계속하시겠습니까?
-confirm-clear_player_tracker = 기록된 모든 플레이어가 만난 기록, 이전 이름, 별명, 메모와 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다. 색인된 리플레이의 플레이어는 목록에 남습니다.
 confirm-set_as_session_stats = 현재 세션 통계가 대체됩니다. 계속하시겠습니까?
 
 # -- 오류 메시지 --
@@ -1099,7 +1098,6 @@ ui-stats-chart_bar = 막대
 # -- 플레이어 추적기 --
 
 ## ui.player_tracker
-ui-player_tracker-clear_stats = 통계 초기화
 ui-player_tracker-populate_from_replays = 리플레이에서 데이터 가져오기
 ui-player_tracker-find_matches = 전투 찾기
 ui-player_tracker-open_wows_numbers = wows-numbers에서 열기

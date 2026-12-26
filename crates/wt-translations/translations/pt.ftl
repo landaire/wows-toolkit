@@ -207,7 +207,6 @@ chart-rolling_average_suffix = (Média móvel)
 ## confirm
 confirm-open_in_game = Isto irá iniciar o World of Warships. Continuar?
 confirm-clear_all_session_stats = Isto irá limpar todas as estatísticas de sessão. Continuar?
-confirm-clear_player_tracker = Isto irá eliminar todos os jogadores registados, incluindo todos os encontros, nomes anteriores, alcunhas e notas. Esta ação não pode ser anulada. Os jogadores dos replays indexados continuam na lista.
 confirm-set_as_session_stats = Isto irá substituir as suas estatísticas de sessão atuais. Continuar?
 
 ## error
@@ -1190,7 +1189,6 @@ ui-stats-chart_line = Linha
 ui-stats-chart_bar = Barras
 
 ## ui.player_tracker
-ui-player_tracker-clear_stats = Limpar estatísticas
 ui-player_tracker-populate_from_replays = Preencher dados a partir de replays
 ui-player_tracker-find_matches = Procurar partidas
 ui-player_tracker-open_wows_numbers = Abrir no wows-numbers
