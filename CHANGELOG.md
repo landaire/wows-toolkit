@@ -133,6 +133,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
 - *(toolkit)* Show a player's captain skills, upgrades, signals and modules on their card in the replay renderer, from a Build switch beside Events or the ship menu. An enemy's build needs a replay from their team merged in
 - *(toolkit)* Ping the map in the replay renderer, a watched replay or a tactics board with a click on an empty part of it, as well as with the middle button
+- *(toolkit)* Mark each collab participant with the color of their pointer and pings
 
 ### Bug Fixes
 
@@ -271,6 +272,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Undo a search right after pressing Enter, and carry out Flip and/or and Ungroup from a pill's menu
 - *(toolkit)* Send a moved or turned tactics board drawing to a collab session once, when it is let go
 - *(toolkit)* Sign in to the game launcher through the proxy set in Settings
+- *(toolkit)* Count only the other participants as connected to a collab session
 - *(toolkit)* Remove the Player Tracker's Clear Stats button, which left every player from an indexed replay in the list
 - *(toolkit)* Read replays whose extension is in capitals in the replay list, the index, statistics and sharing
 - *(toolkit)* Copy the latest log without holding up the window

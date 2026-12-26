@@ -445,6 +445,20 @@ fn a_host_opening_replays_in_a_burst_is_left() {
     assert!(shown.contains(t!("ui-messages-replay_spam_protection").as_ref()), "got {shown:?}");
 }
 
+/// The count leaves the reader out, and each participant has a dot in the color of their pointer.
+#[test]
+fn participants_are_counted_without_the_reader_and_marked_with_their_color() {
+    let (mut window, shell) = open();
+    host_a_session(shell);
+    click(&mut window, "collab-session-toggle");
+
+    let shown = window.texts_by_class("wt-collab__hint").concat();
+    assert!(shown.contains(t!("ui-collab-connected_count", count = 1).as_ref()), "one guest: {shown:?}");
+    for index in 0..2 {
+        assert!(window.by_test_id(&format!("collab-peer-color-{index}")).is_some());
+    }
+}
+
 /// A board a host puts in the session opens here. The reader's own does not, nor one of a peer who
 /// steers nothing.
 #[test]

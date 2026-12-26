@@ -224,6 +224,7 @@ impl CollabState {
             .map(|user| ConnectedPeer {
                 user_id: user.id,
                 name: user.name.clone(),
+                color: user.color,
                 role: user.role,
                 is_me: user.id == me,
             })
@@ -638,6 +639,8 @@ impl OutboundShared {
 pub struct ConnectedPeer {
     pub user_id: u64,
     pub name: String,
+    /// What their pointer and pings are drawn in.
+    pub color: [u8; 3],
     pub role: PeerRole,
     /// Whether this is the reader, which the roster marks.
     pub is_me: bool,

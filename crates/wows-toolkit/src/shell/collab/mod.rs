@@ -116,6 +116,7 @@ const CSS: &str = css!(
     .wt-collab__hint { font-size: 12px; color: var(--lui-color-text-muted); }
     .wt-collab__error { font-size: 12px; color: var(--lui-color-danger); }
     .wt-collab__row { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+    .wt-collab__dot { flex: none; width: 10px; height: 10px; border-radius: 5px; border: 1px solid var(--lui-color-border-bright); }
     .wt-collab__wrap { flex-wrap: wrap; }
     .wt-collab__battle { display: flex; flex-direction: column; flex: 1; min-width: 0; }
     .wt-collab__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -826,7 +827,8 @@ fn SessionActive(shell: Shell) -> impl IntoView {
     };
     let count = move || {
         locale.track();
-        t!("ui-collab-connected_count", count = collab.read(CollabState::connected).len()).into_owned()
+        let others = collab.read(CollabState::connected).iter().filter(|peer| !peer.is_me).count();
+        t!("ui-collab-connected_count", count = others).into_owned()
     };
     let may_steer = Memo::new(move |_| collab.read(CollabState::may_steer));
     // Only the host raises peers: the session ignores a co-host asking to.
@@ -1082,9 +1084,15 @@ fn PeerRow(shell: Shell, index: usize, peer: ConnectedPeer, hosting: Memo<bool>)
     };
     let raisable = matches!(peer.role, PeerRole::Peer) && !peer.is_me;
     let user_id = peer.user_id;
+    let [red, green, blue] = peer.color;
 
     view! {
         row(class = "wt-collab__row", attr:data-testid = format!("collab-peer-{index}")) {
+            box(
+                class = "wt-collab__dot",
+                attr:data-testid = format!("collab-peer-color-{index}"),
+                style:background-color = format!("#{red:02x}{green:02x}{blue:02x}")
+            )
             text(class = "wt-collab__grow") {{peer.name.clone()}}
             if move || peer.is_me {
                 text(class = "wt-collab__hint") {{locale.text("ui-collab-you")}}
