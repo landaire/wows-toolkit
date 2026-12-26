@@ -1224,6 +1224,12 @@ ui-renderer-player_card-close = ปิด
 ui-renderer-pin-pin = ปักหมุดโฟกัส
 ui-renderer-pin-unpin = เลิกปักหมุดโฟกัส
 ui-renderer-player_card-empty = ไม่มีบันทึกสำหรับผู้เล่นนี้
+ui-renderer-player_card-shows = เนื้อหาการ์ด
+ui-renderer-player_card-events = เหตุการณ์
+ui-renderer-player_card-build = บิลด์
+ui-renderer-player_card-build_missing = ไม่ได้บันทึกบิลด์ของผู้เล่นนี้
+ui-renderer-player_card-build_hidden = บิลด์ของศัตรูจะแสดงเมื่อรวมรีเพลย์จากทีมของพวกเขา
+ui-renderer-player_card-captain = กัปตัน: { $name }
 ui-renderer-aim-target = กำลังเล็ง { $ship } ({ $player })
 ui-renderer-aim-no_target = ไม่มีเรือใกล้จุดเล็ง
 ui-renderer-aim-locked = ล็อกแล้ว
@@ -1259,6 +1265,7 @@ ui-renderer-context-disable_other_ranges = ปิดระยะอื่นท�
 ui-renderer-context-enable_all_ranges = เปิดระยะของเรือทุกลำ
 ui-renderer-context-realtime_armor = แสดงเกราะแบบเรียลไทม์
 ui-renderer-context-show_events = แสดงเหตุการณ์
+ui-renderer-context-show_build = แสดงบิลด์
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = ข้ามไปจุดเริ่มต้น

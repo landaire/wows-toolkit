@@ -1447,6 +1447,12 @@ ui-renderer-player_card-close = Zamknij
 ui-renderer-pin-pin = Przypnij fokus
 ui-renderer-pin-unpin = Odepnij fokus
 ui-renderer-player_card-empty = Brak zapisanych zdarzeń dla tego gracza.
+ui-renderer-player_card-shows = Zawartość karty
+ui-renderer-player_card-events = Zdarzenia
+ui-renderer-player_card-build = Konfiguracja
+ui-renderer-player_card-build_missing = Konfiguracja tego gracza nie została zapisana.
+ui-renderer-player_card-build_hidden = Konfiguracje wrogów są widoczne po scaleniu powtórki z ich drużyny.
+ui-renderer-player_card-captain = Kapitan: { $name }
 ui-renderer-aim-target = Celuje w { $ship } ({ $player })
 ui-renderer-aim-no_target = Brak okrętu w pobliżu punktu celowania
 ui-renderer-aim-locked = Namierzony
@@ -1482,6 +1488,7 @@ ui-renderer-context-disable_other_ranges = Wyłącz wszystkie inne zasięgi
 ui-renderer-context-enable_all_ranges = Włącz zasięgi wszystkich okrętów
 ui-renderer-context-realtime_armor = Pokaż pancerz w czasie rzeczywistym
 ui-renderer-context-show_events = Pokaż zdarzenia
+ui-renderer-context-show_build = Pokaż konfigurację
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Skocz na początek

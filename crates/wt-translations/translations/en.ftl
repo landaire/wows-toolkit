@@ -1809,6 +1809,12 @@ ui-renderer-player_card-close = Close
 ui-renderer-pin-pin = Pin focus
 ui-renderer-pin-unpin = Unpin focus
 ui-renderer-player_card-empty = Nothing recorded for this player.
+ui-renderer-player_card-shows = Card contents
+ui-renderer-player_card-events = Events
+ui-renderer-player_card-build = Build
+ui-renderer-player_card-build_missing = This player's build was not recorded.
+ui-renderer-player_card-build_hidden = Enemy builds are shown once a replay from their team is merged in.
+ui-renderer-player_card-captain = Captain: { $name }
 ui-renderer-aim-target = Aiming at { $ship } ({ $player })
 ui-renderer-aim-no_target = No ship near the aim point
 ui-renderer-aim-locked = Locked
@@ -1844,6 +1850,7 @@ ui-renderer-context-disable_other_ranges = Disable All Other Ranges
 ui-renderer-context-enable_all_ranges = Enable All Ships' Ranges
 ui-renderer-context-realtime_armor = Show Realtime Armor
 ui-renderer-context-show_events = Show events
+ui-renderer-context-show_build = Show build
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Jump to start

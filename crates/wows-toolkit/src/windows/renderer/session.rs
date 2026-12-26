@@ -127,8 +127,10 @@ use zgui::reactive::LocalStorage;
 use zgui::reactive::Owner;
 use zgui::reactive::RenderEffect;
 use zgui::reactive::RwSignal;
+use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::on_cleanup_local;
+use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetUntracked;
 use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::Update;
@@ -137,6 +139,7 @@ use zgui::reactive::prelude::With;
 use zgui::reactive::prelude::WithUntracked;
 use zgui::reactive::prelude::WithValue;
 use zgui::reactive::provide_local_context;
+use zgui::reactive::use_local_context;
 use zgui::task::Task;
 use zgui::task::provide_task_set;
 use zgui::task::spawn_local;
@@ -152,6 +155,7 @@ use crate::long_job::long_job;
 use crate::services::Job;
 use crate::services::Progress;
 use crate::services::Services;
+use crate::shell::Shell;
 use crate::ticker::Ticker;
 use crate::windows::renderer::surface::DrawingSurface;
 
@@ -251,13 +255,20 @@ pub struct HoveredSupports {
     pub at: ElementPoint,
 }
 
-/// A player the reader opened a card of events for, from their roster row or their ship's menu.
+/// A player the reader opened a card for, from their roster row or their ship's menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerCard {
     pub entity_id: EntityId,
     pub ship_name: String,
     pub player_name: String,
     pub anchor: CardAnchor,
+}
+
+/// What an open card shows of its player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardPart {
+    Events,
+    Build,
 }
 
 /// What an open card is placed beside.
@@ -296,8 +307,12 @@ pub struct RendererSession {
     pub pinned: RwSignal<Option<EntityId>, LocalStorage>,
     /// Where the frame on screen kept room for the pin controls of the hovered and pinned rows.
     pub roster_pins: RwSignal<Vec<RosterPinAt>, LocalStorage>,
-    /// The roster row opened into a card of its player's events.
+    /// The player whose card is open.
     pub card: RwSignal<Option<PlayerCard>, LocalStorage>,
+    /// What cards show, kept from one player's card to the next.
+    pub card_part: RwSignal<CardPart, LocalStorage>,
+    /// Whether the app's debug mode is on, which shows the other team's builds.
+    pub debug: Signal<bool, LocalStorage>,
     /// The canvas of the frame on screen, `None` until the first one lands.
     pub frame_size: RwSignal<Option<FrameSize>, LocalStorage>,
     /// Whether the primary modifier is held, which puts the shortcut sheet up.
@@ -437,12 +452,15 @@ impl RendererSession {
         let services = Services::current();
         let timers = Timers::current();
         let app_messages = Toasts::current();
+        let shell = use_local_context::<Shell>();
         // A popped-out view can outlive the tab that requested the session.
         let owner = Owner::default();
         let session = owner.with(|| {
             provide_local_context(services);
             provide_task_set();
-            Self::new_in(owner.clone(), services, request, collab, timers, app_messages)
+            let debug =
+                Signal::derive_local(move || shell.and_then(|shell| shell.debug_mode.try_get()).unwrap_or(false));
+            Self::new_in(owner.clone(), services, request, collab, timers, app_messages, debug)
         });
         on_cleanup_local(move || session.close());
 
@@ -456,6 +474,7 @@ impl RendererSession {
         collab: CollabLink,
         timers: Option<Timers>,
         app_messages: Option<Toasts>,
+        debug: Signal<bool, LocalStorage>,
     ) -> Self {
         let title = request.title();
         Self {
@@ -478,6 +497,8 @@ impl RendererSession {
             pinned: RwSignal::new_local(None),
             roster_pins: RwSignal::new_local(Vec::new()),
             card: RwSignal::new_local(None),
+            card_part: RwSignal::new_local(CardPart::Events),
+            debug,
             frame_size: RwSignal::new_local(None),
             ctrl_held: RwSignal::new_local(false),
             popped_out: RwSignal::new_local(false),
@@ -1421,17 +1442,24 @@ impl RendererSession {
         self.draw();
     }
 
-    /// Opens the card of `entity_id`'s events beside its ship on the map, or closes it when it is
-    /// the one open, closing the ship's menu.
-    pub fn toggle_events(self, entity_id: EntityId) {
+    /// Opens the card of `entity_id`'s player on `part` beside its ship on the map, or closes it
+    /// when it is open on that part, closing the ship's menu.
+    pub fn toggle_ship_card(self, entity_id: EntityId, part: CardPart) {
         self.menu.set(None);
-        let open = self.card.with_untracked(|card| card.as_ref().map(|card| card.entity_id));
-        let card = toggled(open, entity_id).and_then(|entity_id| {
-            let commands = self.frame_commands()?;
-            let (ship_name, player_name) = drawn_names(&commands, entity_id)?;
-            let at = ship_point(&commands, entity_id)?;
-            Some(PlayerCard { entity_id, ship_name, player_name, anchor: CardAnchor::Ship(at) })
-        });
+        let open = self.card.with_untracked(|card| card.as_ref().is_some_and(|card| card.entity_id == entity_id));
+        if open && self.card_part.get_untracked() != part {
+            self.card_part.set(part);
+            return;
+        }
+        self.card_part.set(part);
+        let card = (!open)
+            .then(|| {
+                let commands = self.frame_commands()?;
+                let (ship_name, player_name) = drawn_names(&commands, entity_id)?;
+                let at = ship_point(&commands, entity_id)?;
+                Some(PlayerCard { entity_id, ship_name, player_name, anchor: CardAnchor::Ship(at) })
+            })
+            .flatten();
         self.card.set(card);
         self.draw();
     }

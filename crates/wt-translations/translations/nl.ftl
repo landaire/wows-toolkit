@@ -1380,6 +1380,12 @@ ui-renderer-player_card-close = Sluiten
 ui-renderer-pin-pin = Focus vastzetten
 ui-renderer-pin-unpin = Focus losmaken
 ui-renderer-player_card-empty = Niets vastgelegd voor deze speler.
+ui-renderer-player_card-shows = Inhoud van de kaart
+ui-renderer-player_card-events = Gebeurtenissen
+ui-renderer-player_card-build = Build
+ui-renderer-player_card-build_missing = De build van deze speler is niet vastgelegd.
+ui-renderer-player_card-build_hidden = Vijandelijke builds worden getoond zodra een replay van hun team is samengevoegd.
+ui-renderer-player_card-captain = Kapitein: { $name }
 ui-renderer-aim-target = Richt op { $ship } ({ $player })
 ui-renderer-aim-no_target = Geen schip bij het richtpunt
 ui-renderer-aim-locked = Vergrendeld
@@ -1415,6 +1421,7 @@ ui-renderer-context-disable_other_ranges = Alle andere bereiken uitschakelen
 ui-renderer-context-enable_all_ranges = Bereiken van alle schepen inschakelen
 ui-renderer-context-realtime_armor = Realtime pantser tonen
 ui-renderer-context-show_events = Gebeurtenissen tonen
+ui-renderer-context-show_build = Build tonen
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Naar begin springen

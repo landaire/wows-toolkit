@@ -1232,6 +1232,12 @@ ui-renderer-player_card-close = 닫기
 ui-renderer-pin-pin = 포커스 고정
 ui-renderer-pin-unpin = 포커스 고정 해제
 ui-renderer-player_card-empty = 이 플레이어에 대한 기록이 없습니다.
+ui-renderer-player_card-shows = 카드 내용
+ui-renderer-player_card-events = 이벤트
+ui-renderer-player_card-build = 빌드
+ui-renderer-player_card-build_missing = 이 플레이어의 빌드가 기록되지 않았습니다.
+ui-renderer-player_card-build_hidden = 적의 빌드는 적 팀의 리플레이를 병합하면 표시됩니다.
+ui-renderer-player_card-captain = 함장: { $name }
 ui-renderer-aim-target = { $ship } ({ $player }) 조준 중
 ui-renderer-aim-no_target = 조준점 근처에 함선이 없습니다
 ui-renderer-aim-locked = 고정됨
@@ -1267,6 +1273,7 @@ ui-renderer-context-disable_other_ranges = 다른 모든 사거리 비활성화
 ui-renderer-context-enable_all_ranges = 모든 함선 사거리 활성화
 ui-renderer-context-realtime_armor = 실시간 장갑 표시
 ui-renderer-context-show_events = 이벤트 표시
+ui-renderer-context-show_build = 빌드 표시
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = 처음으로 이동

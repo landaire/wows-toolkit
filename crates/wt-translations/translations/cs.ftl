@@ -1387,6 +1387,12 @@ ui-renderer-player_card-close = Zavřít
 ui-renderer-pin-pin = Připnout zaměření
 ui-renderer-pin-unpin = Odepnout zaměření
 ui-renderer-player_card-empty = Pro tohoto hráče nebylo nic zaznamenáno.
+ui-renderer-player_card-shows = Obsah karty
+ui-renderer-player_card-events = Události
+ui-renderer-player_card-build = Výbava
+ui-renderer-player_card-build_missing = Výbava tohoto hráče nebyla zaznamenána.
+ui-renderer-player_card-build_hidden = Výbavy nepřátel se zobrazí po sloučení se záznamem z jejich týmu.
+ui-renderer-player_card-captain = Kapitán: { $name }
 ui-renderer-aim-target = Míří na { $ship } ({ $player })
 ui-renderer-aim-no_target = U bodu míření není žádná loď
 ui-renderer-aim-locked = Zaměřeno
@@ -1422,6 +1428,7 @@ ui-renderer-context-disable_other_ranges = Zakázat všechny ostatní dostoely
 ui-renderer-context-enable_all_ranges = Povolit dostoely všech lodí
 ui-renderer-context-realtime_armor = Zobrazit pancíř v reálném čase
 ui-renderer-context-show_events = Zobrazit události
+ui-renderer-context-show_build = Zobrazit výbavu
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Přeskočit na začátek

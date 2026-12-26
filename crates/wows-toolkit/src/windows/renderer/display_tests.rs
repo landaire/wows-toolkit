@@ -51,12 +51,15 @@ use wows_replays::types::ShotId;
 use wows_toolkit_replay_data::frame::BgraFrame;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::LoadedGameData;
+use wows_toolkit_replay_data::replay_render::builds::BuildAccess;
+use wows_toolkit_replay_data::replay_render::builds::PlayerBuild;
 use wows_toolkit_replay_data::replay_render::motion::FrameMotion;
 use wows_toolkit_replay_data::replay_render::raster::build_canvas;
 use wows_toolkit_replay_data::replay_render::raster::raster_commands;
 use wows_toolkit_replay_data::replay_render::roster_focus::roster_row_of;
 use wows_toolkit_replay_data::replay_render::track::FrameIndex;
 use wows_toolkit_replay_data::replay_render::view::ElementRect;
+use wows_toolkit_replay_data::sample::sample_model;
 use wowsunpack::game_types::BattleResult;
 use wowsunpack::vfs::MemoryFS;
 use wowsunpack::vfs::VfsPath;
@@ -491,6 +494,15 @@ fn open_battle_frames(frames: Vec<Vec<DrawCommand>>) -> (HeadlessWindow, Rendere
 
 /// [`open_battle_frames`] in a window of `size`.
 fn open_battle_frames_in(frames: Vec<Vec<DrawCommand>>, size: WindowSize) -> (HeadlessWindow, RendererSession) {
+    open_battle_with_builds(frames, size, HashMap::new())
+}
+
+/// [`open_battle_frames_in`] with `builds` read for its players.
+fn open_battle_with_builds(
+    frames: Vec<Vec<DrawCommand>>,
+    size: WindowSize,
+    builds: HashMap<EntityId, PlayerBuild>,
+) -> (HeadlessWindow, RendererSession) {
     // Only the replay header identifies the canvas assets. Commands come from the fixture track.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/replays/20260213_143518_PASB110-Vermont_22_tierra_del_fuego.wowsreplay");
@@ -522,6 +534,7 @@ fn open_battle_frames_in(frames: Vec<Vec<DrawCommand>>, size: WindowSize) -> (He
     let data = GameDataCache::holding_for_test(Arc::new(LoadedGameData::for_test_with_version(provider, vfs, version)));
     let canvas = build_canvas(&path, &data, SidePanelLayout::None).expect("the replay canvas builds");
     let mut fixture = track(&[6.0, 6.5], 6.0);
+    fixture.builds = builds;
     for (kept, commands) in fixture.frames.iter_mut().zip(frames) {
         *kept = commands;
     }
@@ -1475,6 +1488,65 @@ fn assert_card_beside(window: &HeadlessWindow, session: RendererSession, at: Min
     let (x, y) = (ship.x.0 / density, ship.y.0 / density);
     assert!(left > x && left - x < 40.0, "the card starts just right of the ship: {left} for a ship at {x}");
     assert!(top - 40.0 < y && y < bottom + 40.0, "the card is level with the ship: {top}..{bottom} for a ship at {y}");
+}
+
+/// A card's Build part shows what the player's ship was fitted with, says so when only the other
+/// team's recording has it, and is what the ship menu's build item opens the card on.
+#[test]
+fn a_card_shows_the_players_build() {
+    let (captain, lost) = (EntityId::from(1u32), EntityId::from(2u32));
+    let build = sample_model().rows.iter().find_map(|row| row.translated_build.clone()).expect("a sample row's build");
+    let with_access = |access| PlayerBuild { build: build.clone(), captain: Some("Frank Friday".to_owned()), access };
+    let builds =
+        HashMap::from([(captain, with_access(BuildAccess::RecordedTeam)), (lost, with_access(BuildAccess::OtherTeam))]);
+    let mut commands = aiming_commands(Vec::new());
+    commands.push(DrawCommand::TeamRoster {
+        side: RosterSide::Friendly,
+        x: 0,
+        y: 0,
+        width: TEAM_ROSTER_WIDTH as i32,
+        height: CANVAS_HEIGHT as i32,
+        rows: vec![roster_row(captain, "Captain", "Submarine"), roster_row(lost, "Lost", "Cruiser")],
+    });
+    let (mut window, session) =
+        open_battle_with_builds(vec![commands], WindowSize { width: 1200.0, height: 800.0 }, builds);
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == ROSTERS).expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let wide = Some(FrameSize { width: MINIMAP_SIZE + 2 * TEAM_ROSTER_WIDTH, height: CANVAS_HEIGHT });
+    wait_for_frame(&mut window, session, "the rosters", || {
+        session.draws_settled_for_test() && session.frame_size.get_untracked() == wide
+    });
+
+    window.click_at(row_middle(session, captain));
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-player-card-build-parts"), "the card opens on the events");
+    click(&mut window, "replay-renderer-player-card-build");
+    assert!(shown(&window, "replay-renderer-player-card-build-parts"));
+    assert!(window.by_attribute("data-name", "Main Battery Mod 1").is_some(), "an upgrade is listed");
+    assert!(window.by_attribute("data-name", "Priority Target").is_some(), "and a captain skill");
+    assert_eq!(window.texts_by_class("wt-renderer-card__captain"), ["Captain: Frank Friday"]);
+
+    // The part shown is kept for the next player's card, whose build is not the reader's to see.
+    window.click_at(row_middle(session, lost));
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-player-card-build-parts"), "the other team's build is withheld");
+    assert_eq!(
+        window.texts_by_class("wt-renderer-timeline__said"),
+        [t!("ui-renderer-player_card-build_hidden").into_owned()]
+    );
+    session.close_card();
+    click_ship_card_item(&mut window, session, "replay-renderer-ship-events");
+    assert!(!shown(&window, "replay-renderer-player-card-build-parts"), "the events item opens the events");
+    click_ship_card_item(&mut window, session, "replay-renderer-ship-build");
+    assert!(shown(&window, "replay-renderer-player-card-build-parts"), "the build item turns the same card over");
+    click_ship_card_item(&mut window, session, "replay-renderer-ship-build");
+    assert!(!shown(&window, "replay-renderer-player-card"), "and closes it once it is on the build");
+}
+
+/// Presses `item` in the menu of ship 1.
+fn click_ship_card_item(window: &mut HeadlessWindow, session: RendererSession, item: &str) {
+    ship_menu_at(window, session, SHIP_POSITION);
+    click(window, item);
 }
 
 /// The ship menu pins its ship, with the rosters hidden or shown: the pinned ship and its target

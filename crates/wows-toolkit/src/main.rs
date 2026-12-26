@@ -81,10 +81,12 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod app_icon;
+mod build_view;
 mod cli;
 mod desktop;
 mod frames;
 mod game_art;
+mod game_icon;
 mod graphics_start;
 mod http;
 mod i18n;

@@ -1,6 +1,7 @@
 //! A battle baked for playback: the draw commands of every kept frame and
 //! when each was drawn.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -10,6 +11,7 @@ use wows_minimap_renderer::config::RenderOptions;
 use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::timing::ExportWindow;
 use wows_minimap_renderer::trail::BakedTrails;
+use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_toolkit_services::memory;
 use wows_toolkit_services::memory::MemoryMode;
@@ -18,6 +20,7 @@ use wowsunpack::data::Version;
 use crate::load::GameDataCache;
 use crate::minimap_preview::PreviewError;
 use crate::minimap_preview::SharedPreviewRenderer;
+use crate::replay_render::builds::PlayerBuild;
 use crate::replay_render::playback::mmss;
 
 /// How many frames of a battle the track keeps.
@@ -87,6 +90,8 @@ pub struct Track {
     pub video_stem: String,
     /// Where every ship went, recorded at each step of the bake rather than at the kept frames.
     pub trails: BakedTrails,
+    /// What each player's ship was fitted with, where a recording carried it.
+    pub builds: HashMap<EntityId, PlayerBuild>,
 }
 
 impl Track {
@@ -219,6 +224,7 @@ pub fn bake(
         space: baked.map_name,
         video_stem: baked.video_stem,
         trails: baked.trails,
+        builds: baked.builds,
     };
 
     Ok((track, baked.renderer))

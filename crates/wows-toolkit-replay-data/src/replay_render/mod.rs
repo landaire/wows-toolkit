@@ -10,6 +10,7 @@
 
 pub mod annotate;
 pub mod armor;
+pub mod builds;
 pub mod collab;
 pub mod export;
 pub mod hover;

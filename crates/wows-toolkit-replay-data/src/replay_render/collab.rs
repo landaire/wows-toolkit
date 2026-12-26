@@ -548,6 +548,7 @@ mod tests {
             space: "spaces/13_OC_new_dawn".to_owned(),
             video_stem: String::new(),
             trails: Default::default(),
+            builds: Default::default(),
             map_origin: DEFAULT_MAP_ORIGIN,
         };
 

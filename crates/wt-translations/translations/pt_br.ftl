@@ -1341,6 +1341,12 @@ ui-renderer-player_card-close = Fechar
 ui-renderer-pin-pin = Fixar foco
 ui-renderer-pin-unpin = Soltar foco
 ui-renderer-player_card-empty = Nada registrado para este jogador.
+ui-renderer-player_card-shows = Conteúdo do cartão
+ui-renderer-player_card-events = Eventos
+ui-renderer-player_card-build = Configuração
+ui-renderer-player_card-build_missing = A configuração deste jogador não foi registrada.
+ui-renderer-player_card-build_hidden = As configurações inimigas são exibidas após mesclar um replay da equipe deles.
+ui-renderer-player_card-captain = Capitão: { $name }
 ui-renderer-aim-target = Mirando em { $ship } ({ $player })
 ui-renderer-aim-no_target = Nenhum navio perto do ponto de mira
 ui-renderer-aim-locked = Travado
@@ -1376,6 +1382,7 @@ ui-renderer-context-disable_other_ranges = Desativar todos os outros alcances
 ui-renderer-context-enable_all_ranges = Ativar alcances de todos os navios
 ui-renderer-context-realtime_armor = Mostrar blindagem em tempo real
 ui-renderer-context-show_events = Mostrar eventos
+ui-renderer-context-show_build = Mostrar configuração
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Ir para o início

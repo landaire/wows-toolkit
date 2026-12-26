@@ -70,6 +70,7 @@ fn Mounted(opened: Rc<Cell<Option<(RendererSession, Services)>>>, pinned: Option
         space: String::new(),
         video_stem: String::new(),
         trails: Default::default(),
+        builds: Default::default(),
         map_origin: DEFAULT_MAP_ORIGIN,
     };
     let session = RendererSession::ready_for_test(track);

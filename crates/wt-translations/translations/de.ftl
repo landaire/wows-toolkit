@@ -1383,6 +1383,12 @@ ui-renderer-player_card-close = Schließen
 ui-renderer-pin-pin = Fokus anheften
 ui-renderer-pin-unpin = Fokus lösen
 ui-renderer-player_card-empty = Für diesen Spieler wurde nichts aufgezeichnet.
+ui-renderer-player_card-shows = Karteninhalt
+ui-renderer-player_card-events = Ereignisse
+ui-renderer-player_card-build = Build
+ui-renderer-player_card-build_missing = Der Build dieses Spielers wurde nicht aufgezeichnet.
+ui-renderer-player_card-build_hidden = Gegnerische Builds werden angezeigt, sobald ein Replay ihres Teams zusammengeführt ist.
+ui-renderer-player_card-captain = Kapitän: { $name }
 ui-renderer-aim-target = Zielt auf { $ship } ({ $player })
 ui-renderer-aim-no_target = Kein Schiff nahe dem Zielpunkt
 ui-renderer-aim-locked = Erfasst
@@ -1418,6 +1424,7 @@ ui-renderer-context-disable_other_ranges = Alle anderen Reichweiten deaktivieren
 ui-renderer-context-enable_all_ranges = Reichweiten aller Schiffe aktivieren
 ui-renderer-context-realtime_armor = Echtzeit-Panzerung anzeigen
 ui-renderer-context-show_events = Ereignisse anzeigen
+ui-renderer-context-show_build = Build anzeigen
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Zum Anfang springen

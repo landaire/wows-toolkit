@@ -1232,6 +1232,12 @@ ui-renderer-player_card-close = 关闭
 ui-renderer-pin-pin = 固定焦点
 ui-renderer-pin-unpin = 取消固定焦点
 ui-renderer-player_card-empty = 该玩家没有记录。
+ui-renderer-player_card-shows = 卡片内容
+ui-renderer-player_card-events = 事件
+ui-renderer-player_card-build = 配置
+ui-renderer-player_card-build_missing = 未记录该玩家的配置。
+ui-renderer-player_card-build_hidden = 合并敌方队伍的回放后才会显示敌方配置。
+ui-renderer-player_card-captain = 舰长：{ $name }
 ui-renderer-aim-target = 正在瞄准 { $ship } ({ $player })
 ui-renderer-aim-no_target = 瞄准点附近没有舰船
 ui-renderer-aim-locked = 已锁定
@@ -1267,6 +1273,7 @@ ui-renderer-context-disable_other_ranges = 禁用所有其他范围
 ui-renderer-context-enable_all_ranges = 启用所有舰船范围
 ui-renderer-context-realtime_armor = 显示实时装甲
 ui-renderer-context-show_events = 显示事件
+ui-renderer-context-show_build = 显示配置
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = 跳至开始

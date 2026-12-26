@@ -64,6 +64,7 @@ fn track() -> Track {
         space: String::new(),
         video_stem: String::new(),
         trails: Default::default(),
+        builds: Default::default(),
     }
 }
 

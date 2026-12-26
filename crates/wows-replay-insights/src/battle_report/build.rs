@@ -2,11 +2,15 @@
 //! achievements, ribbons, and consumables.
 
 use wows_replays::analyzer::battle_controller::Player;
+use wows_replays::analyzer::battle_controller::ShipConfig;
+use wows_replays::analyzer::battle_controller::Skills;
+use wows_replays::analyzer::battle_controller::merged::VehicleFacts;
 use wows_replays::types::EntityId;
 use wows_replays::types::GameParamId;
 use wowsunpack::data::Version;
 use wowsunpack::game_params::provider::GameMetadataProvider;
 use wowsunpack::game_params::types::GameParamProvider;
+use wowsunpack::game_params::types::Param;
 
 /// Reproduce the old "static description, else generated-from-modifiers" rule
 /// against a `ParamDescription`. The generated fallback is built from
@@ -66,13 +70,51 @@ pub struct TranslatedBuild {
 }
 
 impl TranslatedBuild {
+    /// The build of a player in a finished battle report.
     pub fn new(player: &Player, metadata_provider: &GameMetadataProvider, version: &Version) -> Option<Self> {
         let vehicle_entity = player.vehicle_entity()?;
-        let config = vehicle_entity.props().ship_config();
-        let species = *player.vehicle().species()?.known()?;
+        let props = vehicle_entity.props();
+        Self::resolve(
+            player.vehicle(),
+            props.ship_config(),
+            vehicle_entity.captain(),
+            props.crew_modifiers_compact_params().learned_skills(),
+            metadata_provider,
+            version,
+        )
+    }
+
+    /// The build of a ship a walk of the replay gathered `facts` for. `None` when no recording
+    /// carried the ship's configuration, as for an enemy never spotted.
+    pub fn from_facts(
+        facts: &VehicleFacts,
+        metadata_provider: &GameMetadataProvider,
+        version: &Version,
+    ) -> Option<Self> {
+        let param = |id| <GameMetadataProvider as GameParamProvider>::game_param_by_id(metadata_provider, id);
+        let ship = param(facts.ship_config.ship_params_id()?)?;
+        let captain = facts.crew.params_id().and_then(param);
+        Self::resolve(
+            &ship,
+            &facts.ship_config,
+            captain.as_deref(),
+            facts.crew.learned_skills(),
+            metadata_provider,
+            version,
+        )
+    }
+
+    fn resolve(
+        ship: &Param,
+        config: &ShipConfig,
+        captain: Option<&Param>,
+        skills: &Skills,
+        metadata_provider: &GameMetadataProvider,
+        version: &Version,
+    ) -> Option<Self> {
+        let species = *ship.species()?.known()?;
         let result = Self {
             modernization_slots: {
-                let ship = player.vehicle();
                 let slot_count = wowsunpack::game_params::types::modernization_slot_count(
                     <GameMetadataProvider as GameParamProvider>::params(metadata_provider),
                     ship,
@@ -168,9 +210,9 @@ impl TranslatedBuild {
                     Some(TranslatedAbility { name, game_params_name })
                 })
                 .collect(),
-            captain_skills: vehicle_entity.captain().and_then(|c| c.data().crew_ref()).map(|crew| {
-                let learned: std::collections::HashSet<wowsunpack::game_params::types::CrewSkillType> = vehicle_entity
-                    .commander_skills_raw(species)
+            captain_skills: captain.and_then(|c| c.data().crew_ref()).map(|crew| {
+                let learned: std::collections::HashSet<wowsunpack::game_params::types::CrewSkillType> = skills
+                    .for_species(&species)
                     .iter()
                     .map(|s| wowsunpack::game_params::types::CrewSkillType::from(*s))
                     .collect();

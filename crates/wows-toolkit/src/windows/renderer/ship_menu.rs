@@ -1,4 +1,4 @@
-//! The menu a right-click on a ship opens: its focus pin, its events, its trail, its ranges, and
+//! The menu a right-click on a ship opens: its focus pin, its events, its build, its trail, its ranges, and
 //! its armor.
 
 use wows_replays::types::EntityId;
@@ -38,6 +38,7 @@ use crate::icons::AppIconProps;
 use crate::windows::renderer::options::CSS as OPTIONS_CSS;
 use crate::windows::renderer::options::CheckRowProps;
 use crate::windows::renderer::options::SHEET as OPTIONS_SHEET;
+use crate::windows::renderer::session::CardPart;
 use crate::windows::renderer::session::RendererSession;
 
 const SHEET: &str = "wt-renderer-ship-menu";
@@ -117,7 +118,7 @@ fn ShipMenuBody(session: RendererSession) -> impl IntoView {
     }
 }
 
-/// One ship's focus pin, events, trail, armor and ranges.
+/// One ship's focus pin, events, build, trail, armor and ranges.
 #[component]
 fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) -> impl IntoView {
     let trail_player = player.clone();
@@ -192,10 +193,19 @@ fn ShipMenuItems(session: RendererSession, entity_id: EntityId, player: String) 
             variant = ButtonVariant::Outline,
             size = ButtonSize::Sm,
             attr:data-testid = "replay-renderer-ship-events",
-            on:click = move |_| session.toggle_events(entity_id)
+            on:click = move |_| session.toggle_ship_card(entity_id, CardPart::Events)
         ) {
             AppIcon(glyph = Glyph::List)
             text {{t!("ui-renderer-context-show_events").into_owned()}}
+        }
+        Button(
+            variant = ButtonVariant::Outline,
+            size = ButtonSize::Sm,
+            attr:data-testid = "replay-renderer-ship-build",
+            on:click = move |_| session.toggle_ship_card(entity_id, CardPart::Build)
+        ) {
+            AppIcon(glyph = Glyph::ClipboardList)
+            text {{t!("ui-renderer-context-show_build").into_owned()}}
         }
         CheckRow(
             label = t!("ui-renderer-context-show_trail").into_owned(),

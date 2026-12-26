@@ -131,6 +131,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Save or copy the chat from the Replay Inspector's Actions menu
 - *(toolkit)* Turn your own ship's ranges on and off from the replay renderer's settings, whose layers are listed under Ship, Trail, Map and HUD
 - *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
+- *(toolkit)* Show a player's captain skills, upgrades, signals and modules on their card in the replay renderer, from a Build switch beside Events or the ship menu. An enemy's build needs a replay from their team merged in
 
 ### Bug Fixes
 

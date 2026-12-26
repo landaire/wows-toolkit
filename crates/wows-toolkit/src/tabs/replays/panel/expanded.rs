@@ -12,16 +12,12 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use landaire_ui::TooltipContentProps;
-use landaire_ui::TooltipProps;
-use landaire_ui::TooltipTriggerProps;
 use wows_replay_insights::battle_report::AchievementResult;
 use wows_replay_insights::battle_report::ConsumableResult;
 use wows_replay_insights::battle_report::DAMAGE_DESCRIPTIONS;
 use wows_replay_insights::battle_report::DamageInteraction;
 use wows_replay_insights::battle_report::ReceivedSupports;
 use wows_replay_insights::battle_report::RibbonResult;
-use wows_replay_insights::battle_report::TranslatedModule;
 use wows_replay_insights::fire_chance::analysis::PerShipFireChance;
 use wows_replays::types::AccountId;
 use wows_toolkit_replay_data::columns::NDA;
@@ -35,8 +31,6 @@ use wows_toolkit_replay_data::model::PlayerRow;
 use wows_toolkit_replay_data::model::separate_number;
 use wows_toolkit_viewmodel::breakdown::BreakdownRow;
 use wows_toolkit_viewmodel::fire_chance;
-use wowsunpack::game_params::skill_grid_data::SkillGridRow;
-use wowsunpack::game_params::skill_grid_data::SkillGridSkill;
 use wowsunpack::game_types::ChargeCount;
 use wt_translations::t;
 use zgui::component;
@@ -58,10 +52,20 @@ use zgui::view::install_stylesheet;
 use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
-use zgui_ui::SeparatorProps;
 
+use crate::build_view;
+use crate::build_view::BuildSections;
+use crate::build_view::heading;
+use crate::build_view::ruled;
+use crate::build_view::separator;
+use crate::build_view::text;
+use crate::build_view::text_row;
 use crate::game_art::ArtKey;
 use crate::game_art::GameArt;
+use crate::game_icon::Backdrop;
+use crate::game_icon::Icon;
+use crate::game_icon::icon_tip;
+use crate::game_icon::with_tip;
 use crate::icons::AppIconProps;
 use crate::shell::Shell;
 use crate::shell::tabs::ModeHint;
@@ -73,13 +77,11 @@ const SHEET: &str = "wt-replay-expanded";
 /// Sub-ribbons are drawn larger than the build icons.
 const LARGE_ICON_SIZE: f32 = 32.0;
 const RIBBON_ICON_SIZE: f32 = 64.0;
-const MODULE_ICON_SIZE: f32 = 28.0;
 const CONSUMABLE_ICON_SIZE: f32 = 20.0;
 const RIBBON_TILE_GAP: f32 = 6.0;
 /// A tile grid never asks for less than this many tiles a line, so a narrow Name column still
 /// lays them out as a grid.
 const RIBBON_GRID_MIN_TILES: usize = 4;
-const GAME_ICON_TILE_PADDING: f32 = 2.0;
 
 const CSS: &str = css!(
     ".wt-xr-frame {
@@ -120,11 +122,6 @@ const CSS: &str = css!(
         font-size: 12px;
     }
     .wt-xr-col--name { gap: 2px; padding-left: 8px; }
-    .wt-xr-heading {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--wt-color-text-dim);
-    }
     .wt-xr-dim { color: var(--wt-color-text-dim); }
     .wt-xr-faint { color: var(--wt-color-text-faint); }
     .wt-xr-grid {
@@ -158,37 +155,6 @@ const CSS: &str = css!(
         text-align: center;
         font-size: 12px;
     }
-    .wt-xr-cells {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: wrap;
-        gap: 4px;
-        width: 0;
-        min-width: 100%;
-    }
-    .wt-xr-cell { display: flex; flex: none; align-items: center; }
-    .wt-xr-icon { flex: none; object-fit: contain; }
-    .wt-xr-icon--dim { opacity: 0.35; }
-    .wt-xr-icon-tile {
-        display: flex;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        border-radius: 4px;
-        background-color: #2a2d33;
-    }
-    .wt-xr-empty-slot {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        color: var(--wt-color-text-faint);
-    }
-    .wt-xr-skills { display: flex; flex-direction: column; gap: 3px; }
-    .wt-xr-skills__tier { display: flex; flex-direction: row; align-items: center; gap: 4px; }
-    .wt-xr-skills__cost { flex: none; width: 14px; color: var(--wt-color-text-dim); }
-    .wt-xr-skill--unlearned { color: var(--wt-color-text-faint); }
     .wt-xr-table { display: flex; flex-direction: column; gap: 2px; }
     .wt-xr-table__row { display: flex; flex-direction: row; align-items: center; gap: 8px; }
     .wt-xr-table__name { display: flex; flex-direction: row; align-items: center; gap: 4px; flex: none; width: 170px; }
@@ -212,10 +178,7 @@ const CSS: &str = css!(
     .wt-xr-ship__line { display: flex; flex-direction: row; align-items: center; gap: 8px; }
     .wt-xr-ship__name { flex: none; width: 160px; white-space: normal; overflow-wrap: anywhere; }
     .wt-xr-ship__rate { flex: none; min-width: 44px; text-align: right; }
-    .wt-xr-ship__counts { padding-left: 168px; }
-    .wt-xr-tip { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 300px; }
-    .wt-xr-tip__name { font-weight: 600; }
-    .wt-xr-tip__text { text-align: center; white-space: pre-wrap; }"
+    .wt-xr-ship__counts { padding-left: 168px; }"
 );
 
 /// Whether a damage line is damage this row dealt, or damage it received.
@@ -346,6 +309,7 @@ pub fn ColumnDetail(
     perspectives: Perspectives,
     #[prop(optional)] share_rows: Option<ShareRows>,
 ) -> impl IntoView {
+    build_view::install();
     install_stylesheet(SHEET, CSS);
     let shell = use_local_context::<Shell>();
 
@@ -393,120 +357,13 @@ pub fn ColumnDetail(
     }
 }
 
-fn text(text: impl Into<String>) -> AnyView {
-    let text = text.into();
-    AnyView::new(view! { text {{text}} })
-}
-
 fn classed_text(class: &'static str, text: impl Into<String>) -> AnyView {
     let text = text.into();
     AnyView::new(view! { text(class = class) {{text}} })
 }
 
-fn heading(text: String) -> AnyView {
-    classed_text("wt-xr-heading", text)
-}
-
 fn nda_text() -> AnyView {
     text(NDA)
-}
-
-fn separator() -> AnyView {
-    AnyView::new(view! { Separator() })
-}
-
-/// What a game icon is drawn on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Backdrop {
-    /// Icons with their own colours and shape, such as flags and ribbons.
-    Bare,
-    /// White glyph icons, drawn for the game's dark interface, on a dark tile in every theme.
-    DarkTile,
-}
-
-/// A game icon as one place draws it.
-#[derive(Clone, Debug)]
-struct Icon {
-    key: ArtKey,
-    /// The edge of the box the icon is fitted within, in CSS pixels.
-    size: f32,
-    backdrop: Backdrop,
-}
-
-impl Icon {
-    const fn new(key: ArtKey, size: f32, backdrop: Backdrop) -> Self {
-        Self { key, size, backdrop }
-    }
-
-    /// The icon from `art`, or `None` until it is read or where the build has none. Reactive.
-    fn view(&self, art: GameArt, dimmed: bool) -> Option<AnyView> {
-        let src = art.get(&self.key)?.url()?;
-        Some(icon_image(src, self.size, self.backdrop, dimmed))
-    }
-
-    /// The icon as its tooltip draws it: twice its size, but never smaller than 64px.
-    fn preview(&self) -> Self {
-        const MIN_SIZE: f32 = 64.0;
-        Self { size: (self.size * 2.0).max(MIN_SIZE), ..self.clone() }
-    }
-}
-
-fn icon_image(src: String, size: f32, backdrop: Backdrop, dimmed: bool) -> AnyView {
-    let edge = format!("{size}px");
-    let class = if dimmed { "wt-xr-icon wt-xr-icon--dim" } else { "wt-xr-icon" };
-    match backdrop {
-        // As tall as its own proportions at the box's width, so a wide ribbon leaves no gap
-        // above its count.
-        Backdrop::Bare => AnyView::new(view! {
-            image(
-                class = class,
-                src = src,
-                style:width = edge.clone(),
-                style:height = "auto",
-                style:max-height = edge,
-                a11y:hidden = true
-            )
-        }),
-        Backdrop::DarkTile => {
-            let tile = format!("{}px", size + 2.0 * GAME_ICON_TILE_PADDING);
-            AnyView::new(view! {
-                box(class = "wt-xr-icon-tile", style:width = tile.clone(), style:height = tile) {
-                    image(class = class, src = src, style:width = edge.clone(), style:height = edge, a11y:hidden = true)
-                }
-            })
-        }
-    }
-}
-
-/// What a game icon's tooltip says: the icon drawn larger once it is read, its name in bold, and
-/// its description.
-fn icon_tip(name: String, description: Option<&str>, icon: Option<(GameArt, Icon)>) -> impl Fn() -> AnyView + 'static {
-    let description = description.filter(|text| !text.trim().is_empty()).map(str::to_owned);
-    move || {
-        let name = name.clone();
-        let description = description.clone();
-        let preview = icon.clone().map(|(art, icon)| {
-            let preview = icon.preview();
-            AnyView::new(move || preview.view(art, false))
-        });
-        AnyView::new(view! {
-            column(class = "wt-xr-tip") {
-                {preview}
-                text(class = "wt-xr-tip__name") {{name}}
-                {description.map(|text| view! { text(class = "wt-xr-tip__text") {{text}} })}
-            }
-        })
-    }
-}
-
-/// `content` with the view `tip` builds shown on hover.
-fn with_tip(content: AnyView, tip: impl Fn() -> AnyView + 'static) -> AnyView {
-    AnyView::new(view! {
-        Tooltip {
-            TooltipTrigger {{content}}
-            TooltipContent {{tip()}}
-        }
-    })
 }
 
 /// A label-and-value listing: labels in one column and values in another, so the two line up.
@@ -752,43 +609,8 @@ fn build_section(row: &PlayerRow, debug: bool, perspectives: Perspectives, art: 
         if !parts.is_empty() {
             parts.push(separator());
         }
-        if build.modernization_slots.is_empty() {
-            parts.push(text(t!("ui-replay-sections-modules_none").into_owned()));
-        } else {
-            parts.push(heading(t!("ui-replay-sections-modules").into_owned()));
-            parts.push(modernization_slots_view(&build.modernization_slots, art));
-        }
-
-        if !build.signals.is_empty() {
-            parts.push(separator());
-            parts.push(heading(t!("ui-replay-sections-signals").into_owned()));
-            parts.push(signals_view(&build.signals, art));
-        }
-
-        parts.push(separator());
-        if build.loadout.is_empty() {
-            parts.push(text(t!("ui-replay-sections-loadout_none").into_owned()));
-        } else {
-            parts.push(heading(t!("ui-replay-sections-loadout").into_owned()));
-            for module in &build.loadout {
-                if let Some(name) = module.name.as_ref() {
-                    parts.push(text_row(name.clone(), module.description.clone()));
-                }
-            }
-        }
-
-        parts.push(separator());
-        match build.captain_skills.as_ref() {
-            Some(skills) if !skills.is_empty() => {
-                parts.push(heading(t!("ui-replay-sections-captain_skills").into_owned()));
-                parts.push(captain_skill_grid_view(skills, art));
-            }
-            Some(_) => {
-                parts.push(heading(t!("ui-replay-sections-captain_skills").into_owned()));
-                parts.push(text(t!("ui-replay-sections-captain_skills_none").into_owned()));
-            }
-            None => parts.push(text(t!("ui-replay-sections-captain_skills_none").into_owned())),
-        }
+        let BuildSections { upgrades, signals, loadout, skills } = BuildSections::of(build, art);
+        parts.extend(ruled([upgrades, signals, loadout, skills]));
     }
 
     if !row.consumables.is_empty() {
@@ -820,93 +642,6 @@ fn build_section(row: &PlayerRow, debug: bool, perspectives: Perspectives, art: 
     }
 
     Some(AnyView::new(view! { column(class = "wt-xr-col", attr:data-testid = "replay-build") {{parts}} }))
-}
-
-/// A module or signal: its icon once read, else its name.
-fn module_cell(module: &TranslatedModule, testid: &'static str, icon: Icon, art: GameArt) -> AnyView {
-    let name = module.name.clone().unwrap_or_else(|| module.game_params_name.clone());
-    let shown = icon.clone();
-    let label = name.clone();
-    let cell = AnyView::new(view! {
-        box(class = "wt-xr-cell", attr:data-testid = testid, attr:data-name = name.clone()) {
-            {move || shown.view(art, false).unwrap_or_else(|| text(label.clone()))}
-        }
-    });
-    with_tip(cell, icon_tip(name, module.description.as_deref(), Some((art, icon))))
-}
-
-fn modernization_slots_view(slots: &[Option<TranslatedModule>], art: GameArt) -> AnyView {
-    let cells: Vec<AnyView> = slots
-        .iter()
-        .map(|slot| match slot {
-            Some(module) => {
-                let key = ArtKey::Modernization(module.game_params_name.clone());
-                module_cell(module, "replay-modernization", Icon::new(key, MODULE_ICON_SIZE, Backdrop::DarkTile), art)
-            }
-            None => AnyView::new(view! { box(class = "wt-xr-empty-slot") {"-"} }),
-        })
-        .collect();
-    AnyView::new(view! { row(class = "wt-xr-cells") {{cells}} })
-}
-
-fn signals_view(signals: &[TranslatedModule], art: GameArt) -> AnyView {
-    let cells: Vec<AnyView> = signals
-        .iter()
-        .map(|signal| {
-            let key = ArtKey::SignalFlag(signal.game_params_name.clone());
-            module_cell(signal, "replay-signal", Icon::new(key, MODULE_ICON_SIZE, Backdrop::Bare), art)
-        })
-        .collect();
-    AnyView::new(view! { row(class = "wt-xr-cells") {{cells}} })
-}
-
-/// Plain text, with `tip` on hover when there is one.
-fn text_row(label: String, tip: Option<String>) -> AnyView {
-    match tip.filter(|tip| !tip.is_empty()) {
-        Some(tip) => with_tip(text(label), move || text(tip.clone())),
-        None => text(label),
-    }
-}
-
-/// One line per skill-point tier: the point cost, then each skill in that tier, dimmed when not
-/// learned.
-fn captain_skill_grid_view(tiers: &[SkillGridRow], art: GameArt) -> AnyView {
-    let lines: Vec<AnyView> = tiers
-        .iter()
-        .map(|tier| {
-            let cost = tier.point_cost.map(|c| c.get().to_string()).unwrap_or_default();
-            let cells: Vec<AnyView> = tier.skills.iter().map(|skill| skill_cell(skill, art)).collect();
-            AnyView::new(view! {
-                row(class = "wt-xr-skills__tier") {
-                    text(class = "wt-xr-skills__cost") {{cost}}
-                    {cells}
-                }
-            })
-        })
-        .collect();
-    AnyView::new(view! { column(class = "wt-xr-skills") {{lines}} })
-}
-
-/// A skill's icon on its tile, the glyph dimmed when not learned so the grid keeps its shape; its
-/// cost and name until the icon is read.
-fn skill_cell(skill: &SkillGridSkill, art: GameArt) -> AnyView {
-    let name = skill.name.clone().unwrap_or_else(|| skill.internal_name.as_str().to_string());
-    let cost = skill.point_cost.map(|c| format!(" ({} pt)", c.get())).unwrap_or_default();
-    let label = match skill.point_cost {
-        Some(c) => format!("({}) {name}", c.get()),
-        None => name.clone(),
-    };
-    let class = if skill.learned { "wt-xr-cell" } else { "wt-xr-cell wt-xr-skill--unlearned" };
-    let learned = skill.learned.then(String::new);
-    let dimmed = !skill.learned;
-    let icon = Icon::new(ArtKey::CrewSkill(skill.internal_name.clone()), MODULE_ICON_SIZE, Backdrop::DarkTile);
-    let shown = icon.clone();
-    let cell = AnyView::new(view! {
-        box(class = class, attr:data-testid = "replay-skill", attr:data-learned = learned, attr:data-name = name.clone()) {
-            {move || shown.view(art, dimmed).unwrap_or_else(|| text(label.clone()))}
-        }
-    });
-    with_tip(cell, icon_tip(format!("{name}{cost}"), skill.description.as_deref(), Some((art, icon))))
 }
 
 /// Consumable / Remaining / Total. An unlimited consumable shows its activations under Remaining
@@ -1360,7 +1095,7 @@ fn interaction_grid(
                 let share_lines = Rc::clone(&tip_lines);
                 let this = Rc::clone(&this);
                 let mut parts = vec![AnyView::new(view! {
-                    text(class = "wt-xr-tip__text") {{move || {
+                    text(class = "wt-icon-tip__text") {{move || {
                         let line = &share_lines[at];
                         let inverted = alt_held.get();
                         share_text(direction, inverted, line.shown_share(inverted), &this.named(), &line.other.named())

@@ -1,5 +1,5 @@
-//! The card of a player's events, opened from their roster row or their ship's menu: oldest
-//! first, each a click away from playback moving to it.
+//! A player's card, opened from their roster row or their ship's menu: their events, oldest first,
+//! each a click away from playback moving to it, or their ship's build.
 
 use landaire_ui::LoadingLineProps;
 use landaire_ui::TooltipContentProps;
@@ -19,10 +19,12 @@ use zgui::component;
 use zgui::css;
 use zgui::reactive::Memo;
 use zgui::reactive::RenderEffect;
+use zgui::reactive::Signal;
 use zgui::reactive::StoredValue;
 use zgui::reactive::on_cleanup_local;
 use zgui::reactive::prelude::Get;
 use zgui::reactive::prelude::GetValue;
+use zgui::reactive::prelude::Set;
 use zgui::reactive::prelude::With;
 use zgui::view;
 use zgui::view::AnyView;
@@ -32,11 +34,20 @@ use zgui::view::install_stylesheet;
 use zgui_ui::ButtonProps;
 use zgui_ui::ButtonSize;
 use zgui_ui::ButtonVariant;
+use zgui_ui::ToggleGroupItemProps;
+use zgui_ui::ToggleGroupProps;
+use zgui_ui::ToggleSize;
+use zgui_ui::ToggleVariant;
+use zgui_ui_primitives::Binding;
 
+use crate::build_view;
+use crate::build_view::BuildSections;
+use crate::build_view::ruled;
 use crate::game_art::ArtKey;
 use crate::game_art::GameArt;
 use crate::icons::AppIconProps;
 use crate::windows::renderer::session::CardAnchor;
+use crate::windows::renderer::session::CardPart;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::timeline::CSS as TIMELINE_CSS;
 use crate::windows::renderer::timeline::SHEET as TIMELINE_SHEET;
@@ -59,6 +70,8 @@ const CSS: &str = css!(
     .wt-renderer-card__ship { font-size: 13px; font-weight: 700; }
     .wt-renderer-card__player { font-size: 11px; color: var(--wt-color-text-dim); }
     .wt-renderer-card__list { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+    .wt-renderer-card__build { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; font-size: 12px; }
+    .wt-renderer-card__captain { font-size: 12px; color: var(--wt-color-text-dim); }
     .wt-renderer-card__mark { flex: none; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; color: var(--wt-color-text-dim); }
     .wt-renderer-card__mark[data-mark=kill] { color: var(--wt-color-win); }
     .wt-renderer-card__mark[data-mark=death], .wt-renderer-card__mark[data-mark=damage] { color: var(--wt-color-loss); }"
@@ -75,6 +88,10 @@ const CARD_HEIGHT_SHARE: f32 = 0.6;
 
 /// How big a mark is, in logical pixels.
 const MARK_SIZE: f32 = 16.0;
+
+/// What the card's switch calls each part.
+const EVENTS: &str = "events";
+const BUILD: &str = "build";
 
 /// Where a card goes inside the viewport element, and how wide it is.
 struct CardPlace {
@@ -185,6 +202,19 @@ fn CardBody(
             }
         })
     };
+    let part = Signal::derive_local(move || {
+        let shown = match session.card_part.get() {
+            CardPart::Events => EVENTS,
+            CardPart::Build => BUILD,
+        };
+        vec![shown.to_owned()]
+    });
+    // Pressing the part shown asks for none, which a card does not have.
+    let set_part = move |chosen: Vec<String>| match chosen.first().map(String::as_str) {
+        Some(EVENTS) => session.card_part.set(CardPart::Events),
+        Some(BUILD) => session.card_part.set(CardPart::Build),
+        _ => {}
+    };
     let px = |value: f32| format!("{value}px");
     let close = t!("ui-renderer-player_card-close").into_owned();
 
@@ -218,7 +248,63 @@ fn CardBody(
                     AppIcon(glyph = Glyph::X)
                 }
             }
-            CardRows(session = session, entity_id = entity_id, art = art)
+            ToggleGroup(
+                value = Binding::controlled(part, set_part),
+                variant = ToggleVariant::Outline,
+                size = ToggleSize::Sm,
+                label = t!("ui-renderer-player_card-shows").into_owned(),
+                attr:data-testid = "replay-renderer-player-card-part"
+            ) {
+                ToggleGroupItem(value = EVENTS, attr:data-testid = "replay-renderer-player-card-events") {
+                    {t!("ui-renderer-player_card-events").into_owned()}
+                }
+                ToggleGroupItem(value = BUILD, attr:data-testid = "replay-renderer-player-card-build") {
+                    {t!("ui-renderer-player_card-build").into_owned()}
+                }
+            }
+            {move || match session.card_part.get() {
+                CardPart::Events => AnyView::new(view! { CardRows(session = session, entity_id = entity_id, art = art) }),
+                CardPart::Build => AnyView::new(view! { CardBuild(session = session, entity_id = entity_id, art = art) }),
+            }}
+        }
+    }
+}
+
+/// What the player's ship was fitted with, or why it is not shown.
+#[component]
+fn CardBuild(session: RendererSession, entity_id: EntityId, art: GameArt) -> impl IntoView {
+    build_view::install();
+    let shown = move || {
+        let track = session.track()?;
+        let build = track.builds.get(&entity_id)?;
+        Some(build.is_shown(session.debug.get()).then(|| build.clone()))
+    };
+    // The icons the build names, read from the build of the game the battle was played on.
+    let wanting = RenderEffect::new(move |_| {
+        let Some(player) = shown().flatten() else { return };
+        if let Some(loaded) = session.loaded_build() {
+            art.want([&*loaded], build_view::art_keys(&player.build));
+        }
+    });
+    on_cleanup_local(move || drop(wanting));
+    let said = |line: String| AnyView::new(view! { text(class = "wt-renderer-timeline__said") {{line}} });
+
+    move || match shown() {
+        None => said(t!("ui-renderer-player_card-build_missing").into_owned()),
+        Some(None) => said(t!("ui-renderer-player_card-build_hidden").into_owned()),
+        Some(Some(player)) => {
+            let captain = player.captain.map(|name| {
+                let line = t!("ui-renderer-player_card-captain", name = name).into_owned();
+                view! { text(class = "wt-renderer-card__captain") {{line}} }
+            });
+            // The skills first: they differ most between players, and a card has room for little.
+            let BuildSections { upgrades, signals, loadout, skills } = BuildSections::of(&player.build, art);
+            AnyView::new(view! {
+                column(class = "wt-renderer-card__build", attr:data-testid = "replay-renderer-player-card-build-parts") {
+                    {captain}
+                    {ruled([skills, upgrades, signals, loadout])}
+                }
+            })
         }
     }
 }

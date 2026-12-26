@@ -1238,6 +1238,12 @@ ui-renderer-player_card-close = 閉じる
 ui-renderer-pin-pin = フォーカスを固定
 ui-renderer-pin-unpin = フォーカスの固定を解除
 ui-renderer-player_card-empty = このプレイヤーの記録はありません。
+ui-renderer-player_card-shows = カードの内容
+ui-renderer-player_card-events = イベント
+ui-renderer-player_card-build = ビルド
+ui-renderer-player_card-build_missing = このプレイヤーのビルドは記録されていません。
+ui-renderer-player_card-build_hidden = 敵のビルドは、敵チームのリプレイを統合すると表示されます。
+ui-renderer-player_card-captain = 艦長: { $name }
 ui-renderer-aim-target = { $ship } ({ $player }) を狙っています
 ui-renderer-aim-no_target = 照準点の近くに艦艇はいません
 ui-renderer-aim-locked = ロック中
@@ -1273,6 +1279,7 @@ ui-renderer-context-disable_other_ranges = 他の全ての射程を無効化
 ui-renderer-context-enable_all_ranges = 全艦船の射程を有効化
 ui-renderer-context-realtime_armor = リアルタイム装甲を表示
 ui-renderer-context-show_events = イベントを表示
+ui-renderer-context-show_build = ビルドを表示
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = 開始位置へ

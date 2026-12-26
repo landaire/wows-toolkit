@@ -90,6 +90,7 @@ fn track(clocks: Vec<f32>) -> Track {
         space: String::new(),
         video_stem: String::new(),
         trails: Default::default(),
+        builds: Default::default(),
         map_origin: DEFAULT_MAP_ORIGIN,
     }
 }

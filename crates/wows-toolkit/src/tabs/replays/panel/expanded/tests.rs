@@ -570,12 +570,12 @@ fn an_achievement_draws_its_icon_once_read() {
     }];
     let art = Rc::new(std::cell::Cell::new(None));
     let (mut window, _) = open_detail_with(row, vec![ReplayColumn::Name], false, Perspectives::Own, Rc::clone(&art));
-    assert!(window.by_class("wt-xr-icon").is_none(), "the name stands in until the icon is read");
+    assert!(window.by_class("wt-game-icon").is_none(), "the name stands in until the icon is read");
 
     let art: GameArt = art.get().expect("the view was built");
     art.insert_for_test(ArtKey::Achievement("kraken".to_string()), Art::Raster(ImageBytes::new(pixel_png())));
     window.advance(std::time::Duration::from_millis(32));
-    assert!(window.by_class("wt-xr-icon").is_some(), "the icon is drawn");
+    assert!(window.by_class("wt-game-icon").is_some(), "the icon is drawn");
 }
 
 /// A one-pixel PNG.

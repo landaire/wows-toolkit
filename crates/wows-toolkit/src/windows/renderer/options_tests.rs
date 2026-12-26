@@ -73,6 +73,7 @@ fn track(clocks: &[f32], battle_start: f32) -> Track {
         space: String::new(),
         video_stem: String::new(),
         trails: Default::default(),
+        builds: Default::default(),
     }
 }
 

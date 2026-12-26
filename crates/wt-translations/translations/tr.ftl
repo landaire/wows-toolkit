@@ -1184,6 +1184,12 @@ ui-renderer-player_card-close = Kapat
 ui-renderer-pin-pin = Odağı sabitle
 ui-renderer-pin-unpin = Odağı serbest bırak
 ui-renderer-player_card-empty = Bu oyuncu için kayıt yok.
+ui-renderer-player_card-shows = Kart içeriği
+ui-renderer-player_card-events = Olaylar
+ui-renderer-player_card-build = Donanım
+ui-renderer-player_card-build_missing = Bu oyuncunun donanımı kaydedilmedi.
+ui-renderer-player_card-build_hidden = Düşman donanımları, takımlarından bir tekrar birleştirildiğinde gösterilir.
+ui-renderer-player_card-captain = Kaptan: { $name }
 ui-renderer-aim-target = { $ship } ({ $player }) hedefleniyor
 ui-renderer-aim-no_target = Nişan noktasının yakınında gemi yok
 ui-renderer-aim-locked = Kilitli
@@ -1219,6 +1225,7 @@ ui-renderer-context-disable_other_ranges = Tüm Diğer Menzilleri Devre Dışı 
 ui-renderer-context-enable_all_ranges = Tüm Gemilerin Menzillerini Etkinleştir
 ui-renderer-context-realtime_armor = Gerçek Zamanlı Zırhı Göster
 ui-renderer-context-show_events = Olayları göster
+ui-renderer-context-show_build = Donanımı göster
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Başa atla

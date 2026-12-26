@@ -1,7 +1,7 @@
 //! The renderer on a real replay, drawn on the graphics device for review.
 //!
 //! `WT_RENDERER_REPLAY` names the replay; `WT_WOWS_DIR` the install, or the game data dump is read
-//! without one.
+//! without one, from `WT_GAME_DATA_DIR` where that is set.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -21,6 +21,7 @@ use wows_minimap_renderer::draw_command::DrawCommand;
 use wows_minimap_renderer::toggles::TOGGLES;
 use wows_replays::types::EntityId;
 use wows_toolkit_replay_data::frame::BgraFrame;
+use wows_toolkit_replay_data::replay_render::builds::BuildAccess;
 use wows_toolkit_replay_data::replay_render::timeline::BattleEvents;
 use wows_toolkit_services::collab::CollabLink;
 use wows_toolkit_viewmodel::settings::ThemeChoice;
@@ -39,6 +40,7 @@ use crate::services::Services;
 use crate::theme::SemanticTokensProps;
 use crate::theme::palette_choice;
 use crate::windows::WindowSurfaceProps;
+use crate::windows::renderer::session::CardPart;
 use crate::windows::renderer::session::RenderRequest;
 use crate::windows::renderer::session::RendererSession;
 use crate::windows::renderer::session::Status;
@@ -68,7 +70,8 @@ fn Shown(
     let services = Services::provide(Some(runtime));
     services.game_data.adopt(GameDataRequest {
         wows_dir: std::env::var_os("WT_WOWS_DIR").map(PathBuf::from),
-        cache_dir: String::new(),
+        // Empty reads the default directory.
+        cache_dir: std::env::var("WT_GAME_DATA_DIR").unwrap_or_default(),
         locale: None,
         auto_dump: false,
     });
@@ -322,6 +325,45 @@ fn the_ship_menu_on_a_real_replay() {
     }
     assert!(window.by_test_id("replay-renderer-player-card").is_some(), "the card opens");
     println!("{}", save_shot(&mut window, "renderer-ship-events").display());
+}
+
+#[test]
+#[ignore = "draws a real replay on the graphics device; run by hand to review the build card"]
+fn a_players_build_on_a_real_replay() {
+    let Some((mut window, session)) = open(ThemeChoice::Dark, TAB_SIZE, false) else { return };
+    let rosters = TOGGLES.iter().find(|toggle| toggle.id == "renderer-opt-team-rosters").expect("the roster switch");
+    session.toggle_layer(rosters, true);
+    let track = session.track_untracked().expect("the replay is baked");
+    let on_map: Vec<EntityId> = session
+        .frame_commands()
+        .expect("a frame is drawn")
+        .into_iter()
+        .filter_map(|command| match command {
+            DrawCommand::Ship { entity_id, .. } => Some(entity_id),
+            _ => None,
+        })
+        .collect();
+    println!("{} builds read, {} ships on the map", track.builds.len(), on_map.len());
+
+    for (access, name) in
+        [(BuildAccess::RecordedTeam, "renderer-build-own-team"), (BuildAccess::OtherTeam, "renderer-build-other-team")]
+    {
+        let ship = on_map
+            .iter()
+            .copied()
+            .find(|ship| track.builds.get(ship).is_some_and(|build| build.access == access))
+            .expect("a ship of each team is on the map");
+        session.close_card();
+        session.toggle_ship_card(ship, CardPart::Build);
+        for _ in 0..20 {
+            run_in_real_time(&mut window);
+        }
+        assert_eq!(
+            window.by_test_id("replay-renderer-player-card-build-parts").is_some(),
+            access == BuildAccess::RecordedTeam
+        );
+        println!("{}", save_shot(&mut window, name).display());
+    }
 }
 
 fn distance(a: (f32, f32), b: (f32, f32)) -> f32 {

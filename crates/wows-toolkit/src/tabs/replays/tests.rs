@@ -418,6 +418,7 @@ fn seed_armor_playback(session: RendererSession, entity: EntityId) {
         space: String::new(),
         video_stem: String::new(),
         trails: Default::default(),
+        builds: Default::default(),
         map_origin: (0.0, 0.0),
     })));
     let timeline = ShipShotTimeline {

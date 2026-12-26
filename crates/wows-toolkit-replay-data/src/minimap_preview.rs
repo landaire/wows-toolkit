@@ -6,6 +6,7 @@
 //! the video export encodes, rasterised to an image here because the app
 //! shows it as a stream of frames. Every function here blocks.
 
+use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::path::PathBuf;
@@ -40,6 +41,7 @@ use wows_replay_insights::timeline::BattleScan;
 use wows_replay_insights::timeline::TimelineExtractionResult;
 use wows_replays::ReplayFile;
 use wows_replays::game_constants::GameConstants;
+use wows_replays::types::EntityId;
 use wows_replays::types::GameClock;
 use wows_toolkit_services::memory;
 use wows_toolkit_services::memory::MemoryMode;
@@ -55,6 +57,8 @@ use crate::frame::BgraFrame;
 use crate::load::GameDataCache;
 use crate::load::LoadedGameData;
 use crate::load::decode_constants;
+use crate::replay_render::builds::PlayerBuild;
+use crate::replay_render::builds::player_builds;
 
 /// A renderer shared between the previews that draw the same map.
 ///
@@ -492,6 +496,8 @@ pub struct BakedTrack {
     pub video_stem: String,
     /// Where every ship went, at a finer step than the kept frames.
     pub trails: BakedTrails,
+    /// What each player's ship was fitted with, where a recording carried it.
+    pub builds: HashMap<EntityId, PlayerBuild>,
 }
 
 /// The events of `path`'s battle, in the order they happened.
@@ -640,6 +646,7 @@ pub fn bake_track(
         (start, view.battle_end_clock(), renderer.take_trails(view.dead_ships()))
     };
     let replay_end = session.total_duration();
+    let builds = player_builds(&mut session, provider, &version);
     session.finish();
 
     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
@@ -661,6 +668,7 @@ pub fn bake_track(
         map_origin,
         video_stem,
         trails,
+        builds,
     })
 }
 

@@ -1461,6 +1461,12 @@ ui-renderer-player_card-close = Закрити
 ui-renderer-pin-pin = Закріпити фокус
 ui-renderer-pin-unpin = Відкріпити фокус
 ui-renderer-player_card-empty = Для цього гравця нічого не записано.
+ui-renderer-player_card-shows = Вміст картки
+ui-renderer-player_card-events = Події
+ui-renderer-player_card-build = Збірка
+ui-renderer-player_card-build_missing = Збірку цього гравця не записано.
+ui-renderer-player_card-build_hidden = Збірки ворогів показуються після об’єднання з реплеєм їхньої команди.
+ui-renderer-player_card-captain = Командир: { $name }
 ui-renderer-aim-target = Цілиться в { $ship } ({ $player })
 ui-renderer-aim-no_target = Біля точки прицілювання немає кораблів
 ui-renderer-aim-locked = Захоплено
@@ -1496,6 +1502,7 @@ ui-renderer-context-disable_other_ranges = Вимкнути всі інші да
 ui-renderer-context-enable_all_ranges = Увімкнути дальності всіх кораблів
 ui-renderer-context-realtime_armor = Показати броню в реальному часі
 ui-renderer-context-show_events = Показати події
+ui-renderer-context-show_build = Показати збірку
 
 ## ui.renderer.controls
 ui-renderer-controls-jump_to_start = Перейти до початку
