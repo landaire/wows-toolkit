@@ -20,7 +20,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 # 0.18.1: pinned deliberately; newer bevy_ecs releases are unevaluated here.
-bevy_ecs = "0.18.1"
+bevy_ecs = "0.20.1"
 
 [build-dependencies]
 serde = { workspace = true }

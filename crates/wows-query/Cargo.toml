@@ -24,7 +24,7 @@ jaq-std = "3.0"
 memmap2 = "0.9"
 # Scores scattered-letter matches in GameParams name search.
 nucleo-matcher = "0.3"
-reqwest = { version = "0.12", default-features = false, optional = true }
+reqwest = { version = "0.13", default-features = false, optional = true }
 rootcause = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -43,7 +43,7 @@ landlock = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 # Reads the committed memory of jq workers.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",

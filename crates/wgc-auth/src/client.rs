@@ -672,6 +672,12 @@ fn classify_token_error(
 mod tests {
     use super::*;
 
+    /// A client, with the TLS provider a program chooses at startup.
+    fn new_client(realm: AccountRealm, tracking_id: TrackingId) -> AuthClient {
+        let _ = rustls_graviola::default_provider().install_default();
+        AuthClient::new(realm, tracking_id)
+    }
+
     fn two_factor_token() -> TwoFactorToken {
         TwoFactorToken::new("tft-123".to_string())
     }
@@ -679,13 +685,13 @@ mod tests {
     #[test]
     fn new_builds_without_panicking() {
         let tracking_id = TrackingId::parse("test-tracking-id").expect("valid");
-        let _client = AuthClient::new(AccountRealm::Eu, tracking_id);
+        let _client = new_client(AccountRealm::Eu, tracking_id);
     }
 
     #[test]
     fn endpoint_builds_versioned_url() {
         let tracking_id = TrackingId::parse("test-tracking-id").expect("valid");
-        let client = AuthClient::new(AccountRealm::Eu, tracking_id);
+        let client = new_client(AccountRealm::Eu, tracking_id);
         assert_eq!(client.endpoint("account/info/"), "https://eu.wargaming.net/id/api/v2/account/info/");
     }
 
@@ -979,7 +985,7 @@ mod tests {
 
         fn client(server: &ScriptedServer, timing: Token1Timing) -> AuthClient {
             let tracking_id = TrackingId::parse("1700000000000000000").expect("valid");
-            let mut client = AuthClient::new(AccountRealm::Na, tracking_id);
+            let mut client = new_client(AccountRealm::Na, tracking_id);
             client.origin = server.origin.clone();
             client.game_token1 = timing;
             client

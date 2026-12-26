@@ -43,6 +43,7 @@ workspace_binary(
         "//crates/wgc-launch:wgc-launch",
         "//crates/wows-game-settings:wows-game-settings",
         "//third-party/rust:clap",
+        "//third-party/rust:rustls-graviola",
         "//third-party/rust:tokio",
         "//third-party/rust:tracing",
         "//third-party/rust:tracing-subscriber",

@@ -39,7 +39,7 @@ impl LocalRegistry {
     }
 
     pub fn set_downloaded(&mut self, build: u32, version: &str) {
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let timestamp = now.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string();
         self.builds.insert(
             build.to_string(),
@@ -53,7 +53,7 @@ impl LocalRegistry {
     }
 
     pub fn set_registered(&mut self, build: u32, version: &str, path: &Path) {
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let timestamp = now.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string();
         self.builds.insert(
             build.to_string(),

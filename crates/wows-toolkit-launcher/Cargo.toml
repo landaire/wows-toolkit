@@ -21,7 +21,7 @@ wgc-ipc = { workspace = true }
 wgc-launch = { workspace = true }
 wows-game-settings = { workspace = true }
 rand = "0.10"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rootcause = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true

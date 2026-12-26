@@ -7,6 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use jiff::Timestamp;
+use sqlx::AssertSqlSafe;
 use sqlx::QueryBuilder;
 use sqlx::Row;
 use sqlx::Sqlite;
@@ -557,7 +558,7 @@ pub async fn upsert_match_with_mode<'e>(
            timestamp=?2, map=?3, game_mode=?4, {game_mode_id}, game_type=?6, \
            match_group=?7, version_build=?8"
     );
-    sqlx::query(&sql)
+    sqlx::query(AssertSqlSafe(sql.as_str()))
         .bind(m.arena_id.raw())
         .bind(m.timestamp.as_second())
         .bind(&m.map)
@@ -656,7 +657,7 @@ pub async fn upsert_vehicles_with_mode(
     );
     let mut tx = pool.begin().await?;
     for v in rows {
-        sqlx::query(&sql)
+        sqlx::query(AssertSqlSafe(sql.as_str()))
             .bind(v.arena_id.raw())
             .bind(v.account_id.raw())
             .bind(&v.player_name)
@@ -986,7 +987,7 @@ pub async fn upsert_record_with_mode<'e>(
     );
     let credits = r.self_credits;
     let experience = r.self_experience;
-    sqlx::query(&sql)
+    sqlx::query(AssertSqlSafe(sql.as_str()))
         .bind(r.arena_id.raw())
         .bind(r.source_id.0)
         .bind(r.replay_path.to_string_lossy().to_string())
@@ -1392,7 +1393,7 @@ fn row_to_match_hit(row: &sqlx::sqlite::SqliteRow) -> Result<MatchHit, IndexErro
     })
 }
 
-fn push_exists_predicates(qb: &mut QueryBuilder<'_, Sqlite>, filter: &MatchFilter) {
+fn push_exists_predicates(qb: &mut QueryBuilder<Sqlite>, filter: &MatchFilter) {
     if let Some(species) = &filter.species {
         qb.push(" AND EXISTS (SELECT 1 FROM indexed_vehicle v WHERE v.arena_id = m.arena_id AND v.relation = ")
             .push_bind(VehicleRelation::SelfPlayer.as_db_str())
@@ -1589,7 +1590,7 @@ pub async fn twitch_sightings(
 
 /// The [`twitch_sightings`] select. Its flag predicates are those of the
 /// partial index `idx_vehicle_twitch`, which SQLite uses only while they match.
-fn push_twitch_sightings(qb: &mut QueryBuilder<'_, Sqlite>, filter: &MatchFilter) {
+fn push_twitch_sightings(qb: &mut QueryBuilder<Sqlite>, filter: &MatchFilter) {
     qb.push(
         "SELECT DISTINCT v.account_id, v.arena_id, v.sniper_twitch_login FROM indexed_vehicle v \
           WHERE v.is_stream_sniper = 1 AND v.sniper_twitch_login IS NOT NULL AND v.account_id <> 0 \
@@ -1663,7 +1664,7 @@ pub async fn twitch_history(
 
 /// The [`twitch_history`] select. The roster side keeps the predicates of the
 /// partial index `idx_vehicle_twitch`, as [`push_twitch_sightings`] does.
-fn push_twitch_history(qb: &mut QueryBuilder<'_, Sqlite>, accounts: &[AccountId], excluding_battle_at: Timestamp) {
+fn push_twitch_history(qb: &mut QueryBuilder<Sqlite>, accounts: &[AccountId], excluding_battle_at: Timestamp) {
     qb.push(
         "SELECT v.account_id, v.sniper_twitch_login AS login, m.timestamp AS battle_at \
            FROM indexed_vehicle v JOIN indexed_match m ON m.arena_id = v.arena_id \
@@ -1680,7 +1681,7 @@ fn push_twitch_history(qb: &mut QueryBuilder<'_, Sqlite>, accounts: &[AccountId]
 }
 
 /// ` AND <column> IN (<accounts>)`, each account bound.
-fn push_account_list(qb: &mut QueryBuilder<'_, Sqlite>, column: &str, accounts: &[AccountId]) {
+fn push_account_list(qb: &mut QueryBuilder<Sqlite>, column: &str, accounts: &[AccountId]) {
     qb.push(format!(" AND {column} IN ("));
     let mut sep = qb.separated(", ");
     for account in accounts {

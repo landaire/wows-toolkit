@@ -52,6 +52,7 @@ async fn downloads_and_verifies_the_real_hotfix_file() {
         web_seed_base: WEB_SEED_BASE.to_string(),
         is_steam_install: false,
     };
+    let _ = rustls_graviola::default_provider().install_default();
     let client = reqwest::Client::new();
     let control = DownloadControl {
         cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),

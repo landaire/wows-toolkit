@@ -80,4 +80,5 @@ workspace_test(
     # The settings tests read an in-memory database, which only the config
     # crate's test-support build offers.
     deps = SERVICES_TEST_SUPPORT_DEPS + SERVICES_PLATFORM_DEPS,
+    test_deps = ["//third-party/rust:rustls-graviola"],
 )

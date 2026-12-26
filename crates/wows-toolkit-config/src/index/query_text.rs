@@ -937,7 +937,7 @@ fn parse_int(s: &str) -> Option<i64> {
 /// never reinterpreted against the local zone.
 fn parse_date(s: &str) -> Option<Timestamp> {
     if let Ok(date) = s.parse::<jiff::civil::Date>() {
-        return date.to_zoned(current_zone()).ok().map(|z| z.timestamp());
+        return date.to_zoned_datetime(current_zone()).ok().map(|z| z.timestamp());
     }
     s.parse::<Timestamp>().ok()
 }
@@ -949,7 +949,7 @@ fn parse_date(s: &str) -> Option<Timestamp> {
 /// carries: restating the zone rule there would let the day the calendar
 /// highlights drift from the day the box beside it spells.
 pub fn local_date(t: Timestamp) -> jiff::civil::Date {
-    t.to_zoned(current_zone()).date()
+    t.to_zoned_datetime(current_zone()).date()
 }
 
 /// Local midnight starting the day it is now, in the same zone `parse_date`
@@ -961,7 +961,7 @@ pub fn local_date(t: Timestamp) -> jiff::civil::Date {
 /// mean the whole day the user means by "today". Reads the clock through the
 /// same `NowGuard` a parse does, so a test pinning one pins this too.
 pub fn start_of_today() -> Timestamp {
-    let zoned = current_now().to_zoned(current_zone());
+    let zoned = current_now().to_zoned_datetime(current_zone());
     zoned.start_of_day().unwrap_or(zoned).timestamp()
 }
 
@@ -1212,7 +1212,7 @@ pub fn print_value(value: &Value) -> String {
 /// happened at, so anything else prints the full RFC 3339 instant;
 /// `parse_date` reads both.
 fn print_timestamp(t: Timestamp) -> String {
-    let zoned = t.to_zoned(current_zone());
+    let zoned = t.to_zoned_datetime(current_zone());
     if zoned.time() == jiff::civil::Time::midnight() { zoned.date().to_string() } else { t.to_string() }
 }
 
@@ -2289,7 +2289,7 @@ mod tests {
         // would pass even if `parse_date` were still reading UTC midnight.
         let _zone = ZoneGuard::set(jiff::tz::TimeZone::get("America/New_York").unwrap());
         let ts = parse_one_timestamp("date=2026-07-23");
-        let zoned = ts.to_zoned(jiff::tz::TimeZone::get("America/New_York").unwrap());
+        let zoned = ts.to_zoned_datetime(jiff::tz::TimeZone::get("America/New_York").unwrap());
         assert_eq!(zoned.hour(), 0, "not local midnight");
         assert_eq!(zoned.minute(), 0);
         assert_eq!(zoned.day(), 23);
@@ -2305,7 +2305,7 @@ mod tests {
         let _zone = ZoneGuard::set(jiff::tz::TimeZone::get("America/New_York").unwrap());
         let ts = parse_one_timestamp("date>=2026-07-23T14:32:00Z");
         assert_eq!(ts.as_second() % 60, 0);
-        assert_eq!(ts.to_zoned(jiff::tz::TimeZone::UTC).hour(), 14);
+        assert_eq!(ts.to_zoned_datetime(jiff::tz::TimeZone::UTC).hour(), 14);
     }
 
     #[test]

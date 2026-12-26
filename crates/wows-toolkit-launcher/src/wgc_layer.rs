@@ -5,6 +5,7 @@
 //! Steam API and any Steam-mode realm file. It is fetched from WG's CDN per `locale` version,
 //! cached under the app data, and laid over the install as a `wgc_launch` delta.
 
+use std::io::Read;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -518,7 +519,14 @@ fn compose(package: &Path, delta: &Path) -> Result<Composed, WgcLayerError> {
 fn sha256_hex(path: &Path) -> Result<String, WgcLayerError> {
     let mut file = std::fs::File::open(path).map_err(WgcLayerError::io(path))?;
     let mut hasher = Sha256::new();
-    std::io::copy(&mut file, &mut hasher).map_err(WgcLayerError::io(path))?;
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).map_err(WgcLayerError::io(path))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
 
     Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }

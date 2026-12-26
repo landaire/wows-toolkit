@@ -50,6 +50,10 @@ pub fn client_with_read_timeout(
     redirects: reqwest::redirect::Policy,
     read_timeout: Duration,
 ) -> Result<reqwest::Client, HttpError> {
+    // A program chooses its TLS provider at startup; a test has no such point.
+    #[cfg(test)]
+    let _ = rustls_graviola::default_provider().install_default();
+
     let mut builder = reqwest::Client::builder()
         .user_agent(agent.get())
         .connect_timeout(CONNECT_TIMEOUT)

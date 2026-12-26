@@ -37,11 +37,11 @@ impl Default for CompileCtx<'_> {
 
 /// Renders a leaf. The match level captures its `CompileCtx` here so the tree
 /// walker itself stays generic over what a leaf is.
-type PushLeaf<'a, L> = dyn FnMut(&mut QueryBuilder<'_, Sqlite>, &L) + 'a;
+type PushLeaf<'a, L> = dyn FnMut(&mut QueryBuilder<Sqlite>, &L) + 'a;
 
 /// Render a boolean tree, delegating leaves to `leaf`. Shared by the match and
 /// the roster level, the same way `print_expr` is shared by the printer.
-fn push_expr<L>(qb: &mut QueryBuilder<'_, Sqlite>, expr: &Expr<L>, leaf: &mut PushLeaf<'_, L>) {
+fn push_expr<L>(qb: &mut QueryBuilder<Sqlite>, expr: &Expr<L>, leaf: &mut PushLeaf<'_, L>) {
     match expr {
         Expr::All(cs) if cs.is_empty() => {
             qb.push("1=1");
@@ -60,7 +60,7 @@ fn push_expr<L>(qb: &mut QueryBuilder<'_, Sqlite>, expr: &Expr<L>, leaf: &mut Pu
     }
 }
 
-fn push_joined<L>(qb: &mut QueryBuilder<'_, Sqlite>, cs: &[Expr<L>], join: &str, leaf: &mut PushLeaf<'_, L>) {
+fn push_joined<L>(qb: &mut QueryBuilder<Sqlite>, cs: &[Expr<L>], join: &str, leaf: &mut PushLeaf<'_, L>) {
     qb.push("(");
     for (i, c) in cs.iter().enumerate() {
         if i > 0 {
@@ -71,11 +71,11 @@ fn push_joined<L>(qb: &mut QueryBuilder<'_, Sqlite>, cs: &[Expr<L>], join: &str,
     qb.push(")");
 }
 
-pub fn push_match_expr(qb: &mut QueryBuilder<'_, Sqlite>, expr: &MatchExpr, ctx: &CompileCtx<'_>) {
+pub fn push_match_expr(qb: &mut QueryBuilder<Sqlite>, expr: &MatchExpr, ctx: &CompileCtx<'_>) {
     push_expr(qb, expr, &mut |qb, term| push_match_term(qb, term, ctx));
 }
 
-fn push_match_term(qb: &mut QueryBuilder<'_, Sqlite>, term: &MatchTerm, ctx: &CompileCtx<'_>) {
+fn push_match_term(qb: &mut QueryBuilder<Sqlite>, term: &MatchTerm, ctx: &CompileCtx<'_>) {
     match term {
         // A nullary op (IsSet/IsNotSet) on Map must go through the same
         // nullary-first ordering as every other field, not the catalogue path.
@@ -110,7 +110,7 @@ fn match_column(field: MatchField) -> &'static str {
     }
 }
 
-fn push_field(qb: &mut QueryBuilder<'_, Sqlite>, field: MatchField, op: Op, value: &Value) {
+fn push_field(qb: &mut QueryBuilder<Sqlite>, field: MatchField, op: Op, value: &Value) {
     let col = match_column(field);
     if op.is_nullary() {
         let sql = if matches!(op, Op::IsSet) { "IS NOT NULL" } else { "IS NULL" };
@@ -156,8 +156,8 @@ fn push_field(qb: &mut QueryBuilder<'_, Sqlite>, field: MatchField, op: Op, valu
 /// bounds come from the day's own start and its own following day rather
 /// than a fixed 86400 seconds, so a DST-transition day (23 or 25 hours)
 /// still gets its real boundaries.
-fn push_date_day_range(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, t: jiff::Timestamp) {
-    let zoned = t.to_zoned(super::query_text::current_zone());
+fn push_date_day_range(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, t: jiff::Timestamp) {
+    let zoned = t.to_zoned_datetime(super::query_text::current_zone());
     // `start_of_day`/`tomorrow` disambiguate a local midnight that falls in a
     // DST gap or fold, rather than assuming the wall clock reads 00:00:00.
     let start = zoned.start_of_day().unwrap_or(zoned.clone());
@@ -185,7 +185,7 @@ fn push_date_day_range(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, t: 
 /// operator joins the halves with AND rather than OR, because the negation of
 /// "the raw name matches or the display name does" is "neither does": an OR
 /// would be satisfied by the raw name alone and turn the term into its opposite.
-fn push_map(qb: &mut QueryBuilder<'_, Sqlite>, op: Op, needle: &str, ctx: &CompileCtx<'_>) {
+fn push_map(qb: &mut QueryBuilder<Sqlite>, op: Op, needle: &str, ctx: &CompileCtx<'_>) {
     let raws = match op {
         Op::Contains => ctx.maps.raw_names_matching(needle),
         _ => ctx.maps.raw_names_named(needle),
@@ -207,7 +207,7 @@ fn push_map(qb: &mut QueryBuilder<'_, Sqlite>, op: Op, needle: &str, ctx: &Compi
     qb.push("))");
 }
 
-fn push_text(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, s: &str) {
+fn push_text(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, s: &str) {
     match op {
         Op::Contains => {
             qb.push(format!("LOWER({col}) LIKE '%' || LOWER(")).push_bind(s.to_string()).push(") || '%'");
@@ -223,7 +223,7 @@ fn push_text(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, s: &str) {
 
 /// A bare word. `m.map` is on the outer row, so it compares directly; the three
 /// roster columns need their own arena-correlated EXISTS.
-fn push_free_text(qb: &mut QueryBuilder<'_, Sqlite>, needle: &str) {
+fn push_free_text(qb: &mut QueryBuilder<Sqlite>, needle: &str) {
     qb.push("(");
     push_text(qb, "m.map", Op::Contains, needle);
     qb.push(" OR EXISTS (SELECT 1 FROM indexed_vehicle v WHERE v.arena_id = m.arena_id AND (");
@@ -247,11 +247,11 @@ fn num_cmp(op: Op) -> CmpOp {
     }
 }
 
-fn push_num_i64(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, n: i64) {
+fn push_num_i64(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, n: i64) {
     qb.push(format!("{col} {} ", num_cmp(op).as_sql())).push_bind(n);
 }
 
-fn push_eq_str(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, val: &str) {
+fn push_eq_str(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, val: &str) {
     let sql = if matches!(op, Op::IsNot | Op::NotEquals | Op::Ne) { "<>" } else { "=" };
     qb.push(format!("{col} {sql} ")).push_bind(val.to_string());
 }
@@ -261,16 +261,16 @@ fn push_eq_str(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, val: &str) 
 /// table does not cover) fails the comparison under SQL's normal
 /// three-valued logic for both `=` and `<>`, which is exactly "does not
 /// match this filter" and needs no special-casing here.
-fn push_game_mode(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, mode: &GameMode) {
+fn push_game_mode(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, mode: &GameMode) {
     push_num_i64(qb, col, op, i64::from(mode.id()));
 }
 
-fn push_eq_bool(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, b: bool) {
+fn push_eq_bool(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, b: bool) {
     let sql = if matches!(op, Op::IsNot | Op::NotEquals | Op::Ne) { "<>" } else { "=" };
     qb.push(format!("{col} {sql} ")).push_bind(b);
 }
 
-fn push_roster(qb: &mut QueryBuilder<'_, Sqlite>, quant: Quant, pred: &RosterExpr) {
+fn push_roster(qb: &mut QueryBuilder<Sqlite>, quant: Quant, pred: &RosterExpr) {
     match quant {
         Quant::Any => {
             qb.push("EXISTS (SELECT 1 FROM indexed_vehicle v WHERE v.arena_id = m.arena_id AND ");
@@ -290,7 +290,7 @@ fn push_roster(qb: &mut QueryBuilder<'_, Sqlite>, quant: Quant, pred: &RosterExp
     }
 }
 
-pub fn push_roster_expr(qb: &mut QueryBuilder<'_, Sqlite>, expr: &RosterExpr) {
+pub fn push_roster_expr(qb: &mut QueryBuilder<Sqlite>, expr: &RosterExpr) {
     push_expr(qb, expr, &mut push_roster_term);
 }
 
@@ -298,7 +298,7 @@ pub fn push_roster_expr(qb: &mut QueryBuilder<'_, Sqlite>, expr: &RosterExpr) {
 /// `RosterField::Tier` term carrying a `Value::Text` must fall through to the
 /// mismatch arm rather than reach the text comparison for an integer column.
 /// Task 2's `push_field` pairs the same way.
-fn push_roster_term(qb: &mut QueryBuilder<'_, Sqlite>, term: &RosterTerm) {
+fn push_roster_term(qb: &mut QueryBuilder<Sqlite>, term: &RosterTerm) {
     let col = format!("v.{}", term.field.column());
     if term.op.is_nullary() {
         let sql = if matches!(term.op, Op::IsSet) { "IS NOT NULL" } else { "IS NULL" };
@@ -330,7 +330,7 @@ fn push_roster_term(qb: &mut QueryBuilder<'_, Sqlite>, term: &RosterTerm) {
 /// row. When the self row has a NULL `division_id` (the player was solo) the
 /// equality yields NULL for every row and the quantifier is false, which is
 /// correct.
-fn push_division(qb: &mut QueryBuilder<'_, Sqlite>, op: Op, scope: DivisionScope) {
+fn push_division(qb: &mut QueryBuilder<Sqlite>, op: Op, scope: DivisionScope) {
     let negated = matches!(op, Op::IsNot | Op::NotEquals | Op::Ne);
     if negated {
         qb.push("NOT (");
@@ -355,7 +355,7 @@ fn push_division(qb: &mut QueryBuilder<'_, Sqlite>, op: Op, scope: DivisionScope
     }
 }
 
-fn push_num_f64(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, n: f64) {
+fn push_num_f64(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, n: f64) {
     qb.push(format!("{col} {} ", num_cmp(op).as_sql())).push_bind(n);
 }
 
@@ -372,7 +372,7 @@ fn push_num_f64(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, n: f64) {
 /// three-valued logic (including the negated one, where `NOT NULL` is still
 /// NULL), and the open low end says `IS NOT NULL` rather than accepting every
 /// row: a player with no recorded PR is not secretly `Bad`.
-fn push_rating(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, band: PersonalRatingCategory) {
+fn push_rating(qb: &mut QueryBuilder<Sqlite>, col: &str, op: Op, band: PersonalRatingCategory) {
     match op {
         Op::IsNot | Op::NotEquals | Op::Ne => {
             qb.push("NOT (");
@@ -404,7 +404,7 @@ fn push_rating(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, op: Op, band: Perso
     }
 }
 
-fn push_rating_range(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, band: PersonalRatingCategory) {
+fn push_rating_range(qb: &mut QueryBuilder<Sqlite>, col: &str, band: PersonalRatingCategory) {
     match (band.floor(), band.ceiling()) {
         (Some(floor), Some(ceiling)) => {
             qb.push("(");
@@ -419,15 +419,15 @@ fn push_rating_range(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, band: Persona
     }
 }
 
-fn push_at_least(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, bound: f64) {
+fn push_at_least(qb: &mut QueryBuilder<Sqlite>, col: &str, bound: f64) {
     qb.push(format!("{col} >= ")).push_bind(bound);
 }
 
-fn push_below(qb: &mut QueryBuilder<'_, Sqlite>, col: &str, bound: f64) {
+fn push_below(qb: &mut QueryBuilder<Sqlite>, col: &str, bound: f64) {
     qb.push(format!("{col} < ")).push_bind(bound);
 }
 
-fn push_has_rating(qb: &mut QueryBuilder<'_, Sqlite>, col: &str) {
+fn push_has_rating(qb: &mut QueryBuilder<Sqlite>, col: &str) {
     qb.push(format!("{col} IS NOT NULL"));
 }
 
@@ -457,7 +457,7 @@ mod tests {
         let ctx = CompileCtx::default();
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("");
         push_match_expr(&mut qb, expr, &ctx);
-        qb.sql().to_string()
+        qb.sql().as_str().to_owned()
     }
 
     fn leaf(f: MatchField, op: Op, v: Value) -> MatchExpr {
@@ -687,7 +687,7 @@ mod tests {
         let ctx = CompileCtx { maps };
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("");
         push_match_expr(&mut qb, expr, &ctx);
-        qb.sql().to_string()
+        qb.sql().as_str().to_owned()
     }
 
     fn two_oceans() -> MapCatalog {

@@ -442,7 +442,7 @@ fn refuse_chart_rows_naming(stat: ChartableStat, refuse: bool) {
             } else {
                 format!("DROP TRIGGER IF EXISTS {trigger}")
             };
-            sqlx::query(&statement).execute(&pool).await.expect("the trigger is changed");
+            sqlx::query(sqlx::AssertSqlSafe(statement)).execute(&pool).await.expect("the trigger is changed");
         }
     });
 }

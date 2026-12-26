@@ -383,6 +383,12 @@ mod tests {
 
     use super::*;
 
+    /// A client, with the TLS provider a program chooses at startup.
+    fn new_client() -> reqwest::Client {
+        let _ = rustls_graviola::default_provider().install_default();
+        reqwest::Client::new()
+    }
+
     #[test]
     fn build_url_joins_with_single_slashes() {
         assert_eq!(
@@ -466,7 +472,7 @@ mod tests {
             web_seed_base: "http://127.0.0.1:1/unused/".to_string(),
             is_steam_install: false,
         };
-        let client = reqwest::Client::new();
+        let client = new_client();
         let result = download(&client, &req, &no_control(), |_| {}).await;
         assert!(matches!(result, Err(DownloadError::UnsafePath { .. })), "expected UnsafePath, got {result:?}");
 
@@ -489,7 +495,7 @@ mod tests {
             web_seed_base: "http://127.0.0.1:1/unused/".to_string(),
             is_steam_install: false,
         };
-        let client = reqwest::Client::new();
+        let client = new_client();
         let result = download(&client, &req, &no_control(), |_| {}).await;
         assert!(matches!(result, Err(DownloadError::UnsafePath { .. })), "expected UnsafePath, got {result:?}");
 
@@ -515,7 +521,7 @@ mod tests {
         };
         let control =
             DownloadControl { cancel: Arc::new(AtomicBool::new(true)), pause: Arc::new(AtomicBool::new(false)) };
-        let client = reqwest::Client::new();
+        let client = new_client();
 
         let result = download(&client, &req, &control, |_| {}).await;
         assert!(matches!(result, Err(DownloadError::Cancelled)), "expected Cancelled, got {result:?}");
@@ -538,7 +544,7 @@ mod tests {
         };
         let control =
             DownloadControl { cancel: Arc::new(AtomicBool::new(false)), pause: Arc::new(AtomicBool::new(true)) };
-        let client = reqwest::Client::new();
+        let client = new_client();
 
         let result = download(&client, &req, &control, |_| {}).await;
         assert!(matches!(result, Err(DownloadError::Paused)), "expected Paused, got {result:?}");
@@ -629,7 +635,7 @@ mod tests {
 
         let progress: Arc<std::sync::Mutex<Vec<DownloadProgress>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
         let progress_cb = Arc::clone(&progress);
-        let client = reqwest::Client::new();
+        let client = new_client();
         // buffer_unordered(4) runs both files at once; the server answers
         // each by path, so the assertion does not depend on scheduling order.
         download(&client, &req, &no_control(), move |p| progress_cb.lock().expect("progress lock").push(p))
@@ -751,7 +757,7 @@ mod tests {
 
         let progress: Arc<std::sync::Mutex<Vec<DownloadProgress>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
         let progress_cb = Arc::clone(&progress);
-        let http_client = reqwest::Client::new();
+        let http_client = new_client();
         download_all(&http_client, &reqs, &no_control(), 4, move |p| {
             progress_cb.lock().expect("progress lock").push(p)
         })

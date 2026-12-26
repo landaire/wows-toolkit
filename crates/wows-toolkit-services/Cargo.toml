@@ -23,15 +23,15 @@ ciborium = { workspace = true }
 futures = "0.3"
 jiff = { workspace = true }
 # The collab session state the peer task and the app both hold.
-parking_lot = "0.12.5"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"] }
+parking_lot = "0.13.0"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls-no-provider"] }
 # The settings file releases before the SQLite database kept their state in.
 ron = "0.12.2"
 rootcause = { workspace = true }
 serde = { workspace = true }
 # The constants mapping a sweep writes.
 serde_json = { workspace = true }
-sqlx = { version = "0.8.6", default-features = false, features = ["sqlite"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
 # The update is staged beside the running executable.
 tempfile = "3"
 thiserror = { workspace = true }
@@ -41,7 +41,7 @@ tracing = { workspace = true }
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "local-time", "time"] }
 # The chat poll behind the roster's possible-stream-sniper chip.
-twitch_api = { version = "0.7.2", features = ["helix", "client", "reqwest"] }
+twitch_api = { version = "0.8.0", features = ["helix", "client", "reqwest"] }
 wows-data-mgr = { workspace = true, features = ["constants", "download"] }
 wows-toolkit-config = { workspace = true }
 wows-toolkit-hardening = { workspace = true }
@@ -55,22 +55,23 @@ web-time = { workspace = true }
 # The collaborative session mesh.
 wt-collab-client = { workspace = true }
 # The release archive the update is read out of.
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 # File dialogs. Linux asks the desktop portal directly, which reports why a
 # dialog could not open; rfd only answers with a path or nothing.
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser"] }
+ashpd = { version = "0.14", default-features = false, features = ["async-io", "file_chooser"] }
 url = "2"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
-rfd = "0.17"
+rfd = "0.18"
 
 # The memory the machine has and has available.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+windows-sys = { version = "0.101", features = ["Win32_System_SystemInformation"] }
 
 [dev-dependencies]
+rustls-graviola = "0.4"
 # The settings tests drive a real in-memory database, which needs an executor.
 tokio = { version = "1", features = ["rt", "macros"] }
 wows-toolkit-config = { workspace = true, features = ["test-support"] }

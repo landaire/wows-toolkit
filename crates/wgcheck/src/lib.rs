@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use cbc::cipher::BlockDecryptMut;
+use cbc::cipher::BlockModeDecrypt;
 use cbc::cipher::KeyIvInit;
 use cbc::cipher::block_padding::NoPadding;
 use des::Des;
@@ -42,7 +42,7 @@ pub fn decode_gch(file_bytes: &[u8]) -> Result<Vec<u8>> {
     }
     let mut buf = file_bytes[..usable].to_vec();
     DesCbcDec::new(&KEY_IV.into(), &KEY_IV.into())
-        .decrypt_padded_mut::<NoPadding>(&mut buf)
+        .decrypt_padded::<NoPadding>(&mut buf)
         .map_err(|e| report!("DES decrypt failed: {e}"))?;
 
     if buf.len() < 2 || buf[0] != 0x1f || buf[1] != 0x8b {

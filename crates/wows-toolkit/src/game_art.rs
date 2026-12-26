@@ -19,6 +19,7 @@ use landaire_ui::Rgb;
 use resvg::tiny_skia::Pixmap;
 use resvg::tiny_skia::Transform;
 use resvg::usvg::Options;
+use resvg::usvg::Resolvers;
 use resvg::usvg::Tree;
 use resvg::usvg::WriteOptions;
 use wows_toolkit_replay_data::columns::PlayerColorKind;
@@ -104,7 +105,8 @@ pub fn class_icon_svg(vfs: &VfsPath, species: Species) -> Result<String, ClassIc
 
 /// `svg`, which points up, turned a quarter turn clockwise.
 fn turned_svg(svg: &[u8], species: Species) -> Result<String, ClassIconError> {
-    let tree = Tree::from_data(svg, &Options::default()).map_err(|source| ClassIconError::Parse { species, source })?;
+    let tree = Tree::from_data(svg, &Options::default(), &Resolvers::default())
+        .map_err(|source| ClassIconError::Parse { species, source })?;
     let (width, height) = (tree.size().width(), tree.size().height());
     // Written back by the parser, the icon has an explicit size, which the nested `svg` needs.
     let upright = tree.to_string(&WriteOptions::default());
@@ -203,7 +205,8 @@ pub fn class_icon_png(vfs: &VfsPath, key: ClassIconKey) -> Result<Vec<u8>, Class
 
 fn tinted_png(svg: &str, key: ClassIconKey) -> Result<Vec<u8>, ClassIconError> {
     let species = key.species;
-    let tree = Tree::from_str(svg, &Options::default()).map_err(|source| ClassIconError::Parse { species, source })?;
+    let tree = Tree::from_str(svg, &Options::default(), &Resolvers::default())
+        .map_err(|source| ClassIconError::Parse { species, source })?;
     let size = tree.size().to_int_size();
     let mut pixmap = Pixmap::new(size.width(), size.height()).ok_or(ClassIconError::Empty { species })?;
     resvg::render(&tree, Transform::identity(), &mut pixmap.as_mut());
@@ -550,6 +553,7 @@ mod tests {
     use resvg::tiny_skia::Pixmap;
     use resvg::tiny_skia::Transform;
     use resvg::usvg::Options;
+    use resvg::usvg::Resolvers;
     use resvg::usvg::Tree;
     use wows_toolkit_viewmodel::player_tracker::live::PlayerTint;
     use wowsunpack::game_params::types::Species;
@@ -574,7 +578,8 @@ mod tests {
     /// The tinted markup of `species`' icon drawn at its own size, with straight alpha.
     fn drawn_markup(species: Species, tone: Rgb) -> image::RgbaImage {
         let svg = class_icon_svg(&upright_class_icon(species), species).expect("the icon is read");
-        let tree = Tree::from_str(&tinted_svg(&svg, tone), &Options::default()).expect("the markup parses");
+        let tree = Tree::from_str(&tinted_svg(&svg, tone), &Options::default(), &Resolvers::default())
+            .expect("the markup parses");
         let size = tree.size().to_int_size();
         let mut pixmap = Pixmap::new(size.width(), size.height()).expect("the icon has an area");
         resvg::render(&tree, Transform::identity(), &mut pixmap.as_mut());

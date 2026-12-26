@@ -51,7 +51,8 @@ impl Session {
     pub async fn open(token: &Token, channel: &str, client: reqwest::Client) -> Result<Self, PollError> {
         let client: HelixClient<'static, reqwest::Client> = HelixClient::with_client(client);
         let access = AccessToken::new(token.oauth_token().to_string());
-        let token = UserToken::from_existing(&client, access, None, None).await.map_err(validation_error)?;
+        let token =
+            UserToken::from_existing(&client, access, None, None).await.map_err(|err| validation_error(err.error))?;
 
         let channel = if channel.is_empty() {
             token.user_id.clone()

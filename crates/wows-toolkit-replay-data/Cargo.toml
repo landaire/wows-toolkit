@@ -30,7 +30,7 @@ gettext = { workspace = true }
 image = { workspace = true, features = ["png"] }
 jiff = { workspace = true }
 # Watches a replays directory for the game's new recordings.
-notify = "8.2.0"
+notify = "9.0.1"
 # The stored capture-point layouts.
 rkyv = { workspace = true }
 # A preview that cannot be read reports its cause chain.
@@ -38,7 +38,7 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The replay index store.
-sqlx = { version = "0.8.6", default-features = false, features = ["sqlite"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
 # A clipboard export renders to a temporary file that outlives the process.
 tempfile = "3"
 thiserror = { workspace = true }
@@ -77,7 +77,7 @@ wt-collab-client = { workspace = true }
 # Snapshots of what a bake draws from a real replay.
 insta = { workspace = true }
 # A collab session's state, which a test builds a link over.
-parking_lot = "0.12.5"
+parking_lot = "0.13.0"
 wows-toolkit-config = { workspace = true, features = ["test-support"] }
 wows-toolkit-services = { workspace = true, features = ["test-support"] }
 wows-toolkit-viewmodel = { workspace = true, features = ["test-support"] }

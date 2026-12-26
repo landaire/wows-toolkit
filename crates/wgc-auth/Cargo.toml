@@ -12,28 +12,37 @@ thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { workspace = true }
 zeroize = { version = "1", features = ["derive"] }
-sha3 = "0.10"
+sha3 = "0.12"
 url = "2"
 rand = "0.10"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time"] }
-# TLS features mirror crates/wgc-catalog/Cargo.toml's reqwest line: rustls
-# with the OS native root store, never default-tls (OpenSSL) or aws-lc-rs.
+# rustls with the platform's certificate verifier, never default-tls, which builds aws-lc-rs. The
+# program installs the crypto provider.
 # "json": WGNI speaks JSON. "cookies": the challenge sets a session cookie the
 # token POST must carry back to correlate the solved PoW to its challenge.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip", "cookies"] }
-# "crypto-rust" keeps the Linux Secret Service backend pure-Rust and
-# aws-lc-rs/openssl-free; apple-native/windows-native cover macOS Keychain
-# and Windows Credential Manager.
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "form", "json", "gzip", "cookies"] }
+# The entry type of the OS secret stores below, one for each platform.
+keyring-core = "1.1"
 
-# Typed access to the Secret Service errors keyring wraps, to tell a missing provider from a
-# failing one.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))'.dependencies]
+# "crypto-rust" keeps the Secret Service backend free of aws-lc-rs and OpenSSL.
+dbus-secret-service-keyring-store = { version = "1.1", features = ["crypto-rust"] }
+# Typed access to the Secret Service errors the store wraps, to tell a missing provider from a
+# failing one.
 dbus = "0.9"
 dbus-secret-service = "4"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
+# The error type the store wraps, to tell a refused item from a locked keychain.
+security-framework = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = { version = "1.1", default-features = false }
+
 [dev-dependencies]
 insta.workspace = true
+rustls-graviola = "0.4"
 # "net" and "io-util" run the loopback HTTP server in the token1 polling tests.
 tokio = { version = "1", features = ["rt", "macros", "time", "net", "io-util"] }
 tempfile = "3"

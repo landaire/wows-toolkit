@@ -17,7 +17,7 @@ test-support = []
 
 [dependencies]
 # Camera math the armor viewports share, in the vector type both use.
-nalgebra = "0.34"
+nalgebra = "0.35"
 # The annotations a saved tactics board holds, in the shape the session
 # protocol already names them.
 wt-collab-protocol = { workspace = true }
@@ -56,12 +56,12 @@ wows-core = { workspace = true }
 # the glyphs, and fontdb to find a system face that covers the text.
 tiny-skia = "0.12"
 ab_glyph = "0.2"
-fontdb = "0.23"
+fontdb = "0.24"
 
 # The Windows proxy configuration, which `proxy::resolve_proxy` reads when
 # neither a manual setting nor the environment names one.
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6"
+windows-registry = "0.101"
 
 [dev-dependencies]
 insta = { workspace = true }

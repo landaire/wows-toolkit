@@ -47,7 +47,7 @@ impl AppOpened {
     }
 
     pub fn now() -> Self {
-        Self(jiff::Zoned::now().datetime())
+        Self(jiff::ZonedDateTime::now().datetime())
     }
 
     pub fn at(self) -> DateTime {

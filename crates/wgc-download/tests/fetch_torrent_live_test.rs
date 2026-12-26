@@ -14,6 +14,7 @@ const TORRENT_URL: &str = "https://dl-wows-gc.wargaming.net/projects/PT/ru/patch
 #[tokio::test]
 #[ignore = "hits the real WG CDN; run with `cargo test -p wgc-download -- --ignored`"]
 async fn fetches_and_parses_the_real_torrent() {
+    let _ = rustls_graviola::default_provider().install_default();
     let client = reqwest::Client::new();
     let meta = fetch_torrent(&client, TORRENT_URL).await.expect("live torrent fetch should succeed");
 

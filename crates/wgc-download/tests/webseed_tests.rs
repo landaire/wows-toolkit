@@ -122,6 +122,12 @@ fn single_file_torrent(name: &str, path: &str, body: &[u8]) -> TorrentMeta {
     }
 }
 
+/// A client, with the TLS provider a program chooses at startup.
+fn http_client() -> reqwest::Client {
+    let _ = rustls_graviola::default_provider().install_default();
+    reqwest::Client::new()
+}
+
 #[tokio::test]
 async fn downloads_and_verifies_a_file() {
     let body = b"hello webseed world, this is a small fixture body".to_vec();
@@ -131,7 +137,7 @@ async fn downloads_and_verifies_a_file() {
     let server = TestServer::start(routes);
 
     let staging_dir = tempdir();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let req = DownloadRequest {
         staging_dir: staging_dir.clone(),
         torrent,
@@ -167,7 +173,7 @@ async fn wrong_expected_sha1_yields_hash_mismatch() {
     let server = TestServer::start(routes);
 
     let staging_dir = tempdir();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let req = DownloadRequest {
         staging_dir: staging_dir.clone(),
         torrent,
@@ -198,7 +204,7 @@ async fn steam_install_is_refused_before_any_request() {
         web_seed_base: "http://127.0.0.1:1/".to_string(),
         is_steam_install: true,
     };
-    let client = reqwest::Client::new();
+    let client = http_client();
 
     let err = download(&client, &req, &no_control(), |_| {}).await.expect_err("steam install should be refused");
     assert!(matches!(err, DownloadError::SteamInstallRefused));
@@ -215,7 +221,7 @@ async fn rerun_skips_an_already_verified_file() {
     let server = TestServer::start(routes);
 
     let staging_dir = tempdir();
-    let client = reqwest::Client::new();
+    let client = http_client();
     let req = DownloadRequest {
         staging_dir: staging_dir.clone(),
         torrent,

@@ -2,7 +2,7 @@
 
 use jiff::Timestamp;
 use jiff::Unit;
-use jiff::ZonedDifference;
+use jiff::ZonedDateTimeDifference;
 use jiff::tz::TimeZone;
 use language_tags::LanguageTag;
 use thousands::Separable;
@@ -39,11 +39,11 @@ pub fn byte_size(bytes: u64) -> String {
 
 /// How long before `now` a past `timestamp` was, to the minute, in jiff's friendly span format.
 pub fn relative_age_text(timestamp: Timestamp, now: Timestamp) -> String {
-    let timestamp = timestamp.to_zoned(TimeZone::system());
-    let now = now.to_zoned(TimeZone::system());
+    let timestamp = timestamp.to_zoned_datetime(TimeZone::system());
+    let now = now.to_zoned_datetime(TimeZone::system());
     let delta = now
         .since(
-            ZonedDifference::new(&timestamp)
+            ZonedDateTimeDifference::new(&timestamp)
                 .smallest(Unit::Minute)
                 .largest(Unit::Year)
                 .mode(jiff::RoundMode::HalfExpand),

@@ -367,7 +367,7 @@ pub fn dump_renderer_data(
         version: version_str.to_string(),
         build,
         dir: format!("{version_str}_{build}"),
-        dumped_at: jiff::Zoned::now().to_string(),
+        dumped_at: jiff::ZonedDateTime::now().to_string(),
     });
     index.save(&builds_path)?;
 

@@ -10,6 +10,7 @@
 //! at a few hundred thousand accounts is tens of megabytes a write.
 
 use jiff::Timestamp;
+use sqlx::AssertSqlSafe;
 use sqlx::QueryBuilder;
 use sqlx::Row;
 use sqlx::Sqlite;
@@ -167,7 +168,7 @@ pub async fn load_tracker(pool: &SqlitePool) -> Result<TrackerRows, sqlx::Error>
 /// The players the reader wrote a note or a nickname for, without their aliases
 /// or encounters.
 pub async fn load_annotated_players(pool: &SqlitePool) -> Result<Vec<TrackedPlayerRow>, sqlx::Error> {
-    let mut query: QueryBuilder<'_, Sqlite> = QueryBuilder::new(PLAYER_SELECT);
+    let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(PLAYER_SELECT);
     query.push(" WHERE notes <> '' OR nickname IS NOT NULL");
     let rows = query.build().fetch_all(pool).await?;
 
@@ -206,7 +207,7 @@ pub async fn update_tracker(
 }
 
 /// `select` over one tracker table, narrowed to `scope`.
-fn scoped<'a>(select: &str, scope: TrackerScope<'_>) -> QueryBuilder<'a, Sqlite> {
+fn scoped(select: &str, scope: TrackerScope<'_>) -> QueryBuilder<Sqlite> {
     let mut query = QueryBuilder::new(select);
     if let TrackerScope::Accounts(accounts) = scope {
         query.push(" WHERE account_id IN (");
@@ -356,7 +357,7 @@ pub async fn import_tracker_rows(pool: &SqlitePool, write: &TrackerWrite) -> Res
 async fn count_players(tx: &mut sqlx::SqliteConnection, accounts: &[AccountId]) -> Result<u64, sqlx::Error> {
     let mut found = 0u64;
     for chunk in accounts.chunks(BATCH) {
-        let mut qb: QueryBuilder<'_, Sqlite> =
+        let mut qb: QueryBuilder<Sqlite> =
             QueryBuilder::new("SELECT COUNT(*) AS n FROM tracked_player WHERE account_id IN (");
         let mut separated = qb.separated(", ");
         for account in chunk {
@@ -387,7 +388,7 @@ pub enum ImportRowsError {
 async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Result<(), sqlx::Error> {
     if write.replaces_everything {
         for table in TABLES {
-            sqlx::query(&format!("DELETE FROM {table}")).execute(&mut *tx).await?;
+            sqlx::query(AssertSqlSafe(format!("DELETE FROM {table}"))).execute(&mut *tx).await?;
         }
     }
 
@@ -415,7 +416,7 @@ async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Re
         // replaces it.
         if matches!(fields, PlayerFields::All | PlayerFields::IdentityAndNote | PlayerFields::Identity) {
             for chunk in players.chunks(BATCH) {
-                let mut qb: QueryBuilder<'_, Sqlite> =
+                let mut qb: QueryBuilder<Sqlite> =
                     QueryBuilder::new("DELETE FROM tracked_player_name WHERE account_id IN (");
                 let mut separated = qb.separated(", ");
                 for player in chunk {
@@ -431,7 +432,7 @@ async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Re
                     })
                     .collect();
                 for names in names.chunks(BATCH) {
-                    let mut qb: QueryBuilder<'_, Sqlite> =
+                    let mut qb: QueryBuilder<Sqlite> =
                         QueryBuilder::new("INSERT OR IGNORE INTO tracked_player_name (account_id, name) ");
                     qb.push_values(names, |mut row, (account, name)| {
                         row.push_bind(*account).push_bind(*name);
@@ -443,7 +444,7 @@ async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Re
     }
 
     for arenas in write.arenas.chunks(BATCH) {
-        let mut qb: QueryBuilder<'_, Sqlite> =
+        let mut qb: QueryBuilder<Sqlite> =
             QueryBuilder::new("INSERT INTO tracked_player_arena (account_id, arena_id, in_division) ");
         qb.push_values(arenas, |mut row, arena| {
             row.push_bind(arena.account_id.raw()).push_bind(arena.key.raw()).push_bind(arena.in_division);
@@ -453,7 +454,7 @@ async fn write_rows(tx: &mut sqlx::SqliteConnection, write: &TrackerWrite) -> Re
     }
 
     for timestamps in write.timestamps.chunks(BATCH) {
-        let mut qb: QueryBuilder<'_, Sqlite> =
+        let mut qb: QueryBuilder<Sqlite> =
             QueryBuilder::new("INSERT INTO tracked_player_timestamp (account_id, seen_at, in_division) ");
         qb.push_values(timestamps, |mut row, timestamp| {
             row.push_bind(timestamp.account_id.raw())
@@ -481,7 +482,7 @@ async fn upsert_players(
     if players.is_empty() {
         return Ok(());
     }
-    let mut qb: QueryBuilder<'_, Sqlite> =
+    let mut qb: QueryBuilder<Sqlite> =
         QueryBuilder::new("INSERT INTO tracked_player (account_id, last_name, clan_id, clan, notes, nickname) ");
     qb.push_values(players, |mut row, player| {
         row.push_bind(player.row.account_id.raw())
@@ -539,7 +540,7 @@ pub async fn tracker_counts(pool: &SqlitePool) -> Result<TrackerCounts, sqlx::Er
 /// The same, on a connection already inside a transaction.
 async fn count_rows(tx: &mut sqlx::SqliteConnection) -> Result<TrackerCounts, sqlx::Error> {
     async fn count(tx: &mut sqlx::SqliteConnection, table: &str) -> Result<u64, sqlx::Error> {
-        let row = sqlx::query(&format!("SELECT COUNT(*) AS n FROM {table}")).fetch_one(&mut *tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!("SELECT COUNT(*) AS n FROM {table}"))).fetch_one(&mut *tx).await?;
         Ok(row.try_get::<i64, _>("n")? as u64)
     }
 

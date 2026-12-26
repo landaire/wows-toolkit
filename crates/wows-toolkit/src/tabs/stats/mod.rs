@@ -385,7 +385,7 @@ fn sample_games(services: Services, rating: Option<&PersonalRatingData>) -> Arc<
         .map(|data| SampleCatalog::from_build(data.provider()))
         .filter(|catalog| !catalog.is_empty())
         .unwrap_or_else(SampleCatalog::placeholder);
-    let end = jiff::Zoned::now().datetime();
+    let end = jiff::ZonedDateTime::now().datetime();
     Arc::from(sample::sample_games(&catalog, rating, end, SAMPLE_GAMES, SAMPLE_SEED))
 }
 

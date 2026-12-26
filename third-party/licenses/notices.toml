@@ -47,7 +47,7 @@ files = [{ crate = "zstd-sys", path = "zstd/LICENSE" }]
 
 [[component]]
 name = "SQLite"
-version = "3.46.0"
+version = "3.54.1"
 license = "blessing"
 url = "https://sqlite.org"
 contained_in = "libsqlite3-sys"
@@ -421,3 +421,9 @@ name = "simd_helpers"
 version = "0.1.1"
 license = "MIT"
 files = ["third-party/licenses/texts/mit.txt"]
+
+[[crate_license]]
+name = "mutants"
+version = "0.0.3"
+license = "MIT"
+files = ["third-party/licenses/texts/cargo-mutants.txt"]

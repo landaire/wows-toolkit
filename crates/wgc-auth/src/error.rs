@@ -113,7 +113,7 @@ pub enum AuthError {
     #[error("keyring access failed: {source}")]
     Keyring {
         #[source]
-        source: keyring::Error,
+        source: keyring_core::Error,
     },
 
     #[error("no OS secret store is available")]

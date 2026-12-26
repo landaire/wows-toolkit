@@ -606,7 +606,7 @@ pub fn try_replay_timestamp(meta: &ReplayMeta) -> Option<jiff::Timestamp> {
 
     jiff::civil::DateTime::strptime(REPLAY_DATE_FORMAT, &meta.dateTime)
         .ok()?
-        .to_zoned(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .ok()
         .map(Into::into)
 }

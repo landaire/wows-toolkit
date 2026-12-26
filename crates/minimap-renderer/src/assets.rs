@@ -556,10 +556,14 @@ pub fn load_flag_icons(vfs: &VfsPath, version: Option<&Version>) -> HashMap<Stri
 /// Automatically crops transparent padding from the SVG and fills the output
 /// as much as possible.
 pub fn rasterize_svg(svg_data: &[u8], size: u32) -> Option<RgbaImage> {
-    let opt = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_data(svg_data, &opt).ok()?;
+    let tree = parse_svg(svg_data).ok()?;
 
     rasterize_svg_tree(&tree, size).map(|(image, _)| image)
+}
+
+/// The icon `svg` draws. Icons name no other file and hold no text.
+pub(crate) fn parse_svg(svg: &[u8]) -> Result<resvg::usvg::Tree, resvg::usvg::Error> {
+    resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default())
 }
 
 /// The raster and source-to-icon transform share the same padding and crop.

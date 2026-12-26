@@ -86,7 +86,7 @@ pub struct PredefinedSection {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppId {
-    #[serde(rename = "@public")]
+    #[serde(rename = "@public", deserialize_with = "wgc_core::deserialize_xml_bool")]
     pub public: bool,
     #[serde(rename = "$text")]
     pub id: String,

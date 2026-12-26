@@ -665,7 +665,7 @@ mod tests {
             jiff::tz::TimeZone::get("Asia/Tokyo").expect("the bundled tzdb carries Asia/Tokyo"),
         );
         let midnight = jiff::civil::date(2026, 7, 9)
-            .to_zoned(jiff::tz::TimeZone::get("Asia/Tokyo").expect("tzdb"))
+            .to_zoned_datetime(jiff::tz::TimeZone::get("Asia/Tokyo").expect("tzdb"))
             .expect("an ordinary day resolves");
         let term = MatchTerm::Field(MatchField::Date, Op::Ge, Value::Timestamp(midnight.timestamp()));
         assert_eq!(pill_text(&term, &NameCache::default()), "Date >= 2026-07-09");

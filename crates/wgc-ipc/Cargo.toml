@@ -20,6 +20,7 @@ zeroize = { version = "1", features = ["derive"] }
 [dev-dependencies]
 clap = { workspace = true }
 insta = { workspace = true }
+rustls-graviola = "0.4"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 wgc-core = { workspace = true }

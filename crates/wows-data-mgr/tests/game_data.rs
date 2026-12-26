@@ -85,8 +85,7 @@ fn vfs_stable_file_hash() {
     file.read_to_end(&mut data).expect("should read file");
     assert!(!data.is_empty(), "{path} should not be empty");
 
-    let hash = Sha256::digest(&data);
-    let hex = format!("{hash:x}");
+    let hex = data_encoding::HEXLOWER.encode(&Sha256::digest(&data));
     eprintln!("{path}: sha256={hex}, size={} bytes", data.len());
 
     // The JPEG header should be present

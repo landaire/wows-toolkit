@@ -226,6 +226,7 @@ async fn responder(
     match loaded {
         Ok(Ok(Some(Stored { value: session, .. }))) => {
             info!(nickname = session.nickname.as_str(), "session loaded");
+            let _ = rustls_graviola::default_provider().install_default();
             let client = AuthClient::new(session.realm, tracking_id);
             let observer: AccountObserver = Arc::new(|event| info!(?event, "account event"));
             Arc::new(AccountResponder::new(Arc::new(session), client, credentials, language, observer))

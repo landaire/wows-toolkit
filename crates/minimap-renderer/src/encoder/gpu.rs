@@ -4,21 +4,23 @@
 //! (see https://docs.rs/gpu-video — compatibility matrix shows AV1 as planned).
 
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::mpsc;
 
 use gpu_video::BytesEncoderH264;
 use gpu_video::BytesEncoderH265;
+use gpu_video::EncodedOutputChunk;
 use gpu_video::InputFrame;
-use gpu_video::RawFrameData;
-use gpu_video::VulkanDevice;
-use gpu_video::VulkanInstance;
+use gpu_video::RawFrameRef;
+use gpu_video::VideoDevice;
+use gpu_video::VideoInstance;
 use gpu_video::parameters::EncoderParametersH264;
 use gpu_video::parameters::EncoderParametersH265;
 use gpu_video::parameters::RateControl;
 use gpu_video::parameters::Rational;
+use gpu_video::parameters::VideoAdapterDescriptor;
+use gpu_video::parameters::VideoDeviceDescriptor;
+use gpu_video::parameters::VideoInstanceDescriptor;
 use gpu_video::parameters::VideoParameters;
-use gpu_video::parameters::VulkanAdapterDescriptor;
-use gpu_video::parameters::VulkanDeviceDescriptor;
 use rootcause::prelude::*;
 use yuvutils_rs::BufferStoreMut;
 use yuvutils_rs::YuvBiPlanarImageMut;
@@ -40,21 +42,24 @@ enum CodecEncoder {
 
 pub struct GpuEncoder {
     inner: CodecEncoder,
+    /// What the encoder has finished, sent from the thread it calls back on.
+    chunks: mpsc::Receiver<EncodedOutputChunk<Vec<u8>>>,
     nv12_buf: Vec<u8>,
     frame_count: u64,
 }
 
-fn open_device() -> Result<(Arc<VulkanInstance>, Arc<VulkanDevice>, String), VulkanInitError> {
-    let instance = VulkanInstance::new().map_err(|e| VulkanInitError::Instance(format!("{e:?}")))?;
+fn open_device() -> Result<(VideoInstance, VideoDevice, String), VulkanInitError> {
+    let instance = VideoInstance::new(&VideoInstanceDescriptor::default())
+        .map_err(|e| VulkanInitError::Instance(format!("{e:?}")))?;
     let adapter = instance
-        .create_adapter(&VulkanAdapterDescriptor { supports_encoding: true, ..Default::default() })
+        .create_adapter(&VideoAdapterDescriptor { supports_encoding: true, ..Default::default() })
         .map_err(|e| VulkanInitError::Adapter(format!("{e:?}")))?;
     if !adapter.supports_encoding() {
         return Err(VulkanInitError::NoEncodeSupport(adapter.info().name.clone()));
     }
     let name = adapter.info().name.clone();
     let device = adapter
-        .create_device(&VulkanDeviceDescriptor::default())
+        .create_device(&VideoDeviceDescriptor::default())
         .map_err(|e| VulkanInitError::Device(format!("{e:?}")))?;
     Ok((instance, device, name))
 }
@@ -149,6 +154,10 @@ impl GpuEncoder {
             target_framerate: Rational::from(FPS as u32),
         };
 
+        let (sender, chunks) = mpsc::channel();
+        // Fails only once this encoder is gone, and then nothing wants the chunk.
+        let keep = move |chunk| drop(sender.send(chunk));
+
         let inner = match codec {
             VideoCodec::H264 => {
                 let output_parameters = device
@@ -156,7 +165,10 @@ impl GpuEncoder {
                     .context(VideoError::EncoderInit)
                     .attach("resolving H.264 encoder output parameters")?;
                 let encoder = device
-                    .create_bytes_encoder_h264(EncoderParametersH264 { input_parameters, output_parameters })
+                    .create_bytes_encoder_h264(
+                        EncoderParametersH264 { input_parameters, output_parameters, max_in_flight_submissions: None },
+                        keep,
+                    )
                     .context(VideoError::EncoderInit)
                     .attach("creating H.264 encoder")?;
                 CodecEncoder::H264(encoder)
@@ -167,7 +179,10 @@ impl GpuEncoder {
                     .context(VideoError::EncoderInit)
                     .attach("resolving H.265 encoder output parameters")?;
                 let encoder = device
-                    .create_bytes_encoder_h265(EncoderParametersH265 { input_parameters, output_parameters })
+                    .create_bytes_encoder_h265(
+                        EncoderParametersH265 { input_parameters, output_parameters, max_in_flight_submissions: None },
+                        keep,
+                    )
                     .context(VideoError::EncoderInit)
                     .attach("creating H.265 encoder")?;
                 CodecEncoder::H265(encoder)
@@ -182,7 +197,7 @@ impl GpuEncoder {
         };
 
         let nv12_size = (width as usize) * (height as usize) * 3 / 2;
-        Ok(Self { inner, nv12_buf: vec![0u8; nv12_size], frame_count: 0 })
+        Ok(Self { inner, chunks, nv12_buf: vec![0u8; nv12_size], frame_count: 0 })
     }
 
     pub fn encode_frame(&mut self, rgb: &[u8], width: u32, height: u32) -> rootcause::Result<Vec<u8>, VideoError> {
@@ -212,19 +227,29 @@ impl GpuEncoder {
         }
 
         let force_keyframe = self.frame_count == 0;
-        let frame = InputFrame {
-            data: RawFrameData { frame: self.nv12_buf.clone(), width, height },
-            pts: Some(self.frame_count),
-        };
+        let frame =
+            InputFrame { data: RawFrameRef { frame: &self.nv12_buf, width, height }, pts: Some(self.frame_count) };
 
-        let chunk = match &mut self.inner {
-            CodecEncoder::H264(enc) => {
-                enc.encode(&frame, force_keyframe).context(VideoError::EncodeFailed).attach("H.264 encode")?
-            }
-            CodecEncoder::H265(enc) => {
-                enc.encode(&frame, force_keyframe).context(VideoError::EncodeFailed).attach("H.265 encode")?
-            }
-        };
+        // Flushed after every frame: a sample's time is the index of the frame it was returned for.
+        match &mut self.inner {
+            CodecEncoder::H264(enc) => enc
+                .encode(&frame, force_keyframe)
+                .and_then(|()| enc.flush())
+                .context(VideoError::EncodeFailed)
+                .attach("H.264 encode")?,
+            CodecEncoder::H265(enc) => enc
+                .encode(&frame, force_keyframe)
+                .and_then(|()| enc.flush())
+                .context(VideoError::EncodeFailed)
+                .attach("H.265 encode")?,
+        }
+
+        // The encoder reports a chunk it could not read back by never sending it.
+        let chunk = self
+            .chunks
+            .try_recv()
+            .context(VideoError::EncodeFailed)
+            .attach("the GPU returned no data for the frame")?;
 
         self.frame_count += 1;
         Ok(chunk.data)

@@ -136,8 +136,7 @@ mod tests {
         // Written again, an hour later as far as the filesystem is concerned.
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
         std::fs::write(&path, b"second").expect("the file is rewritten");
-        std::fs::set_times(&path, std::fs::FileTimes::new().set_modified(later))
-            .expect("the modification time is set");
+        std::fs::set_times(&path, std::fs::FileTimes::new().set_modified(later)).expect("the modification time is set");
         assert!(!ledger.contains(&path), "a replaced file is tried again");
     }
 

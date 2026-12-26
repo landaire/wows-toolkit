@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
 
+use data_encoding::HEXLOWER;
 use rootcause::prelude::*;
 use sha2::Digest;
 use sha2::Sha256;
@@ -33,9 +34,7 @@ pub fn cas_root(output_base: &Path) -> PathBuf {
 /// Compute a truncated SHA-256 hash of the given data.
 /// Returns a lowercase hex string of `HASH_LEN` characters.
 pub fn hash_bytes(data: &[u8]) -> String {
-    let digest = Sha256::digest(data);
-    let full_hex = format!("{digest:x}");
-    full_hex[..HASH_LEN].to_string()
+    truncated_hex(&Sha256::digest(data))
 }
 
 /// Compute the truncated SHA-256 hash of a file's contents.
@@ -56,8 +55,14 @@ pub fn hash_file(path: &Path) -> std::io::Result<String> {
         }
         hasher.update(&buffer[..read]);
     }
-    let full_hex = format!("{:x}", hasher.finalize());
-    Ok(full_hex[..HASH_LEN].to_string())
+    Ok(truncated_hex(&hasher.finalize()))
+}
+
+fn truncated_hex(digest: &[u8]) -> String {
+    let mut hex = HEXLOWER.encode(digest);
+    hex.truncate(HASH_LEN);
+
+    hex
 }
 
 /// Returns the path within the CAS root for a given hash.

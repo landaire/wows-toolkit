@@ -41,6 +41,7 @@ async fn live_game_token1_mints_for_the_stored_session() {
     // WGNI requires a numeric tid; WGC uses a nanosecond unix timestamp.
     let tid = std::env::var("WGC_TEST_TID").unwrap_or_else(|_| "1700000000000000000".to_string());
     let tracking_id = TrackingId::parse(&tid).expect("tracking id is non-empty");
+    let _ = rustls_graviola::default_provider().install_default();
     let client = AuthClient::new(realm, tracking_id);
     let title = GameTitle::wows(realm);
 

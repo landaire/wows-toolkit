@@ -16,6 +16,7 @@ async fn assert_fresh_install_enumerates(game_id: &str) {
     let game_info = game.to_fresh_game_info().expect("known descriptor's URL should parse");
     assert!(game_info.installed_parts.is_empty());
 
+    let _ = rustls_graviola::default_provider().install_default();
     let client = CatalogClient::new().expect("client should build");
     let build = client
         .check_updates(&game_info)

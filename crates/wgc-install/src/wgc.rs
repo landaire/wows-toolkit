@@ -33,7 +33,7 @@ struct Games {
 #[derive(Debug, Deserialize)]
 struct Game {
     working_dir: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "wgc_core::deserialize_xml_bool")]
     auto_update: bool,
 }
 

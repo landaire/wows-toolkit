@@ -31,6 +31,7 @@ workspace_test(
     package = "wgc-download",
     version = "0.1.0",
     deps = WGC_DOWNLOAD_DEPS,
+    test_deps = ["//third-party/rust:rustls-graviola"],
 )
 
 workspace_integration_tests(
@@ -38,4 +39,5 @@ workspace_integration_tests(
     version = "0.1.0",
     library = ":wgc-download",
     deps = WGC_DOWNLOAD_DEPS,
+    test_deps = ["//third-party/rust:rustls-graviola"],
 )

@@ -228,6 +228,12 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
+    /// A client that uses no proxy, with the TLS provider a program chooses at startup.
+    fn direct_client() -> reqwest::Client {
+        let _ = rustls_graviola::default_provider().install_default();
+        reqwest::Client::builder().no_proxy().build().expect("test HTTP client")
+    }
+
     fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, bytes) in entries {
@@ -275,7 +281,7 @@ mod tests {
     #[test]
     fn checking_an_older_build_finds_the_published_archive() {
         let (url, server) = response("200 OK", RELEASE.as_bytes().to_vec());
-        let client = reqwest::Client::builder().no_proxy().build().expect("test HTTP client");
+        let client = direct_client();
         let release =
             runtime().block_on(check_release(&client, &url, "1.0.0")).expect("release check").expect("newer release");
         server.join().expect("HTTP server");
@@ -289,7 +295,7 @@ mod tests {
     #[test]
     fn an_http_failure_is_not_reported_as_a_release() {
         let (url, server) = response("403 Forbidden", RELEASE.as_bytes().to_vec());
-        let client = reqwest::Client::builder().no_proxy().build().expect("test HTTP client");
+        let client = direct_client();
         assert!(runtime().block_on(check_release(&client, &url, "1.0.0")).is_err());
         server.join().expect("HTTP server");
     }
@@ -303,7 +309,7 @@ mod tests {
         ]);
         let size = bytes.len() as u64;
         let (url, server) = response("200 OK", bytes);
-        let client = reqwest::Client::builder().no_proxy().build().expect("test HTTP client");
+        let client = direct_client();
         let (progress, mut received) = futures::channel::mpsc::unbounded();
         let downloaded = runtime().block_on(download_archive(&client, &url, &progress)).expect("downloaded archive");
         server.join().expect("HTTP server");
@@ -321,7 +327,7 @@ mod tests {
     #[test]
     fn an_http_failure_cannot_be_installed_even_if_its_body_is_a_zip() {
         let (url, server) = response("503 Service Unavailable", archive(&[("wows_toolkit.exe", b"MZapplication")]));
-        let client = reqwest::Client::builder().no_proxy().build().expect("test HTTP client");
+        let client = direct_client();
         let (progress, _) = futures::channel::mpsc::unbounded();
         assert!(runtime().block_on(download_archive(&client, &url, &progress)).is_err());
         server.join().expect("HTTP server");

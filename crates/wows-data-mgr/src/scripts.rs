@@ -21,6 +21,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::SystemTime;
 
+use data_encoding::HEXLOWER;
 use serde::Deserialize;
 use sha2::Digest;
 use sha2::Sha256;
@@ -51,7 +52,7 @@ impl Sha256Digest {
     }
 
     fn from_hasher(hasher: Sha256) -> Self {
-        Self(format!("{:x}", hasher.finalize()))
+        Self(HEXLOWER.encode(&hasher.finalize()))
     }
 }
 

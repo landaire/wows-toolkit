@@ -1,0 +1,2 @@
+# The build script only detects FreeBSD inotify.
+buildscript.run = false

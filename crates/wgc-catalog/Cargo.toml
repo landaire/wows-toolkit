@@ -6,14 +6,16 @@ publish = false
 description = "Typed models and parsers for the WGC update-service (WGUS) XML protocol"
 
 [dependencies]
-quick-xml = { version = "0.36", features = ["serialize"] }
+wgc-core = { workspace = true }
+quick-xml = { version = "0.43", features = ["serialize"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 url = "2"
-# TLS features mirror wows-toolkit-services' reqwest line: rustls
-# with the OS native root store, never default-tls (OpenSSL) or aws-lc-rs.
+# rustls with the platform's certificate verifier, never default-tls, which builds aws-lc-rs. The
+# program installs the crypto provider.
 # No "json" feature: this crate speaks XML only.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "gzip"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "query", "gzip"] }
 
 [dev-dependencies]
+rustls-graviola = "0.4"
 tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread"] }

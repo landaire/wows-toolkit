@@ -911,7 +911,7 @@ pub fn draw_command_to_shapes(
         DrawCommand::Plane { pos, icon_key, player_name, ship_name, .. } => {
             let center = transform.minimap_to_screen(pos);
             if let Some(tex) = textures.plane_icons.get(icon_key.as_str()) {
-                let size = tex.size();
+                let size = tex.resolution();
                 let w = transform.scale_distance(size[0] as f32);
                 let h = transform.scale_distance(size[1] as f32);
                 shapes.push(make_icon_mesh(tex.id(), center, w, h));
@@ -2067,7 +2067,7 @@ pub fn draw_command_to_shapes(
 
             // Draw silhouette with three-region HP overlay if texture is available
             if let Some(sil_tex) = textures.silhouette_texture {
-                let tex_size = sil_tex.size_vec2();
+                let tex_size = sil_tex.resolution_vec2();
                 let aspect = tex_size.x / tex_size.y;
                 // Fit silhouette into available area preserving aspect ratio
                 let fit_w = inner_w.min(sil_area_h * aspect);
@@ -2300,7 +2300,7 @@ pub fn draw_command_to_shapes(
                 // Icon drawn at fixed height with aspect-preserved width (ribbon
                 // icons are wide); fall back to a truncated name when no icon.
                 let lead_w = if let Some(tex) = icon {
-                    let sz = tex.size();
+                    let sz = tex.resolution();
                     let aspect = if sz[1] > 0 { sz[0] as f32 / sz[1] as f32 } else { 1.0 };
                     let w = icon_h * aspect;
                     let rect = Rect::from_min_size(Pos2::new(cur_x, cur_y), Vec2::new(w, icon_h));

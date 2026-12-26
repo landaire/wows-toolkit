@@ -6,17 +6,16 @@ publish = false
 
 [dependencies]
 dhat = "0.3"
-mimalloc = "0.1"
 # wgc-download's unpack tests build a 7z fixture in-process, which needs the
 # dev-only "compress" feature.
-sevenz-rust2 = { version = "0.21", default-features = false, features = ["compress"] }
-tar = "0.4"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress"] }
 # Dev-dependencies of workspace crates. Reindeer generates rules only for
 # normal dependencies, so the Buck test targets reach these through here.
-egui_kittest = { version = "0.37.0", features = ["snapshot", "wgpu"] }
 insta = { workspace = true }
 rust-crypto = "0.2.36"
 rustls-graviola = "0.4"
+# The wows-local-api tests connect to its server.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake"] }
 # landaire-ui's test-support dependencies, which only its dependents'
 # dev-dependencies enable.
 accesskit_consumer = { workspace = true }

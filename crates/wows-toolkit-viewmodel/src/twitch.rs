@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use jiff::Timestamp;
-use jiff::Unit;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::Serialize;
@@ -206,12 +205,7 @@ pub fn sniper_candidates<'a>(
         .into_iter()
         .map(|(login, seen)| SniperCandidate {
             login,
-            // A sighting this app cannot measure in minutes is reported as
-            // the battle start rather than dropped: it was still a sighting.
-            minutes: seen
-                .into_iter()
-                .map(|at| (at - match_timestamp).total(Unit::Minute).unwrap_or(0.0) as i64)
-                .collect(),
+            minutes: seen.into_iter().map(|at| (at - match_timestamp).as_mins()).collect(),
         })
         .collect();
     candidates.sort_by(|a, b| a.login.cmp(&b.login));
@@ -225,11 +219,7 @@ pub fn sniper_candidates<'a>(
 /// truncated, so one recorded a fraction inside the window lands exactly on
 /// the boundary, and excluding the boundary would drop it.
 pub fn in_window(seen_at: Timestamp, match_timestamp: Timestamp) -> bool {
-    // A span this app cannot measure in minutes is not an observation it can
-    // place against the battle, so it does not count.
-    let Ok(minutes) = (seen_at - match_timestamp).total(Unit::Minute) else {
-        return false;
-    };
+    let minutes = (seen_at - match_timestamp).as_secs_f64() / 60.0;
     (WINDOW_BEFORE_MINUTES..=WINDOW_AFTER_MINUTES).contains(&minutes)
 }
 
@@ -239,7 +229,7 @@ pub fn in_window(seen_at: Timestamp, match_timestamp: Timestamp) -> bool {
 /// name them.
 pub fn history_hover_text(history: &TwitchHistory) -> String {
     let logins: Vec<&str> = history.logins.iter().map(|login| login.0.as_str()).collect();
-    let last = history.last_seen.to_zoned(TimeZone::system()).strftime("%Y-%m-%d").to_string();
+    let last = history.last_seen.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d").to_string();
     let seen = t!("ui-twitch-history", logins = logins.join(", "), count = history.battles, last = last);
 
     format!("{seen}\n{}\n\n{}", t!("ui-twitch-history_not_now"), t!("ui-twitch-click_to_copy"))

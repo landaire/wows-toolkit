@@ -146,7 +146,7 @@ fn strip_seconds(time: &str) -> &str {
 pub fn listed_date_time(at: Timestamp) -> String {
     const HEADER_DATE_FORMAT: &str = "%d.%m.%Y %H:%M:%S";
 
-    let header = at.to_zoned(TimeZone::system()).strftime(HEADER_DATE_FORMAT).to_string();
+    let header = at.to_zoned_datetime(TimeZone::system()).strftime(HEADER_DATE_FORMAT).to_string();
 
     strip_seconds(&header).to_owned()
 }
@@ -897,7 +897,7 @@ mod tests {
     fn a_listed_date_reads_as_the_rows_timestamp() {
         let started = jiff::civil::date(2026, 7, 28)
             .at(14, 23, 5, 0)
-            .to_zoned(TimeZone::system())
+            .to_zoned_datetime(TimeZone::system())
             .expect("the time exists in the local zone")
             .timestamp();
 

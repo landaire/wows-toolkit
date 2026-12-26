@@ -19,10 +19,10 @@ test-support = []
 bytemuck = { workspace = true }
 # Camouflage tiles arrive as PNG.
 image = { workspace = true, features = ["png"] }
-nalgebra = "0.34"
+nalgebra = "0.35"
 # The headless test device's adapter and device requests. Not optional:
 # reindeer emits no Buck rule for an optional dependency no feature enables.
-pollster = "0.4"
+pollster = "1"
 rootcause = { workspace = true }
 # The lighting settings a host persists.
 serde = { workspace = true }

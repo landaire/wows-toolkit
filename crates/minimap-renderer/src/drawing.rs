@@ -2427,7 +2427,7 @@ struct ShipIconSource {
 
 impl ShipIcon {
     pub fn from_svg(data: &[u8]) -> Option<Self> {
-        let tree = resvg::usvg::Tree::from_data(data, &resvg::usvg::Options::default()).ok()?;
+        let tree = crate::assets::parse_svg(data).ok()?;
         let (raster, normalized) = crate::assets::rasterize_svg_tree(&tree, crate::ICON_SIZE)?;
 
         Some(Self { source: Arc::new(ShipIconSource { tree, normalized, raster }) })
@@ -4440,7 +4440,7 @@ mod tests {
             <path fill="none" stroke="#444" stroke-width=".23" d="M4 12L13 7"/>
         </svg>"##;
         let icon = ShipIcon::from_svg(svg).expect("a ship SVG");
-        let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).expect("the SVG reference");
+        let tree = crate::assets::parse_svg(svg).expect("the SVG reference");
         let mut rasterizer = ShipIconRasterizer::default();
 
         for (zoom, physical) in [(4.0, 1.5), (6.0, 2.0), (10.0, 3.0)] {

@@ -12,15 +12,19 @@ WGC_AUTH_DEPS = [
     "//third-party/rust:rand",
     "//third-party/rust:tokio",
     "//third-party/rust:reqwest",
-    "//third-party/rust:keyring",
+    "//third-party/rust:keyring-core",
 ] + os_select(
-    # The cfg(any(target_os = "linux", ...)) dependency section of Cargo.toml.
-    macos = [],
+    # The cfg(target_os) dependency sections of Cargo.toml: the credential stores.
+    macos = [
+        "//third-party/rust:apple-native-keyring-store",
+        "//third-party/rust:security-framework",
+    ],
     linux = [
         "//third-party/rust:dbus",
         "//third-party/rust:dbus-secret-service",
+        "//third-party/rust:dbus-secret-service-keyring-store",
     ],
-    windows = [],
+    windows = ["//third-party/rust:windows-native-keyring-store"],
 )
 
 workspace_library(
@@ -40,6 +44,7 @@ workspace_test(
     deps = WGC_AUTH_DEPS,
     test_deps = [
         "//third-party/rust:insta",
+        "//third-party/rust:rustls-graviola",
         "//third-party/rust:tempfile",
     ],
 )
@@ -49,4 +54,5 @@ workspace_integration_tests(
     version = "0.1.0",
     library = ":wgc-auth",
     deps = WGC_AUTH_DEPS,
+    test_deps = ["//third-party/rust:rustls-graviola"],
 )

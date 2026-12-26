@@ -228,7 +228,7 @@ pub fn DateFilter(editor: FilterEditor) -> impl IntoView {
         },
     );
     let open = Signal::derive_local(move || filters.with(|filters| filters.dates.is_open()));
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let today = Date::clamped(i32::from(today.year()), today.month().unsigned_abs(), today.day().unsigned_abs());
 
     view! {

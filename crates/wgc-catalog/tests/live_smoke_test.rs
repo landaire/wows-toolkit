@@ -17,6 +17,7 @@ async fn check_updates_against_the_real_wgus_pt_server() {
     assert_eq!(game_info.update_base_url.as_str(), "https://wgus-wowspt.worldofwarships.eu/");
     assert_eq!(game_info.game_id, "WOWS.PT.PRODUCTION");
 
+    let _ = rustls_graviola::default_provider().install_default();
     let client = CatalogClient::new().expect("client should build");
     let build = client.check_updates(&game_info).await.expect("check_updates should succeed against the live server");
 

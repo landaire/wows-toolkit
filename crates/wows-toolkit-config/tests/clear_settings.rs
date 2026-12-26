@@ -1,8 +1,10 @@
 use wows_toolkit_config::queries;
 
 async fn count(pool: &sqlx::SqlitePool, table: &str) -> i64 {
-    let (rows,): (i64,) =
-        sqlx::query_as(&format!("SELECT COUNT(*) FROM {table}")).fetch_one(pool).await.expect("the table is read");
+    let (rows,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+        .fetch_one(pool)
+        .await
+        .expect("the table is read");
     rows
 }
 

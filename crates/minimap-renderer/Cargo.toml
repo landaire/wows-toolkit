@@ -68,7 +68,7 @@ serde_json = { workspace = true, optional = true }
 convert_case = { workspace = true, optional = true }
 gettext = { workspace = true, optional = true }
 roxmltree = { workspace = true, optional = true }
-resvg = { version = "0.47", optional = true }
+resvg = { version = "0.51", optional = true }
 tiny-skia = { version = "0.12", optional = true }
 indicatif = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
@@ -83,12 +83,12 @@ yuvutils-rs = { version = "0.8", optional = true }
 
 openh264 = { version = "0.9", features = ["source"], optional = true }
 rav1e = { version = "0.8.1", default-features = false, features = ["threading"], optional = true }
-muxide = { version = "0.2.5", optional = true }
+muxide = { version = "0.5.0", optional = true }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # The encoder uploads CPU frames, so gpu-video's wgpu interop stays off and its
 # wgpu version does not constrain the workspace's.
-gpu-video = { version = "0.4.0", default-features = false, optional = true }
+gpu-video = { version = "0.5.0", default-features = false, optional = true }
 
 # VideoToolbox encoder (macOS only)
 [target.'cfg(target_os = "macos")'.dependencies]

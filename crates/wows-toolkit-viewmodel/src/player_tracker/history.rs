@@ -12,7 +12,7 @@ use crate::formatting::relative_age_text;
 /// Absolute local-time rendering of a timestamp, for the hover behind a
 /// relative age.
 pub fn exact_timestamp_text(timestamp: Timestamp) -> String {
-    timestamp.to_zoned(TimeZone::system()).strftime("%Y-%m-%d %H:%M:%S").to_string()
+    timestamp.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %H:%M:%S").to_string()
 }
 
 /// Human-readable "how long ago" for an encounter timestamp. Empty when there

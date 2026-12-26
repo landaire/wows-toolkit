@@ -20,6 +20,7 @@ pub struct PatchesChainResponse {
     #[serde(default)]
     pub web_seeds: WebSeeds,
     pub version_name: String,
+    #[serde(deserialize_with = "wgc_core::deserialize_xml_bool")]
     pub meta_need_update: bool,
 }
 

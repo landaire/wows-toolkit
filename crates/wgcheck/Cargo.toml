@@ -9,8 +9,8 @@ description = "Parser for WGCheck (.gch) report archives: DES + GZip + .NET Bina
 rootcause = { workspace = true }
 clap = { version = "4", features = ["derive"] }
 flate2 = "1"
-des = "0.8"
-cbc = "0.1"
+des = "0.9"
+cbc = "0.2"
 
 [[bin]]
 name = "wgcheck"

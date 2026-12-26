@@ -10,7 +10,7 @@ use sqlx::SqlitePool;
 use sqlx::Type;
 use sqlx::encode::IsNull;
 use sqlx::error::BoxDynError;
-use sqlx::sqlite::SqliteArgumentValue;
+use sqlx::sqlite::SqliteArgumentsBuffer;
 use sqlx::sqlite::SqliteTypeInfo;
 use sqlx::sqlite::SqliteValueRef;
 
@@ -487,7 +487,7 @@ impl Type<Sqlite> for SavedLighting {
 }
 
 impl<'q> Encode<'q, Sqlite> for SavedLighting {
-    fn encode_by_ref(&self, args: &mut Vec<SqliteArgumentValue<'q>>) -> Result<IsNull, BoxDynError> {
+    fn encode_by_ref(&self, args: &mut SqliteArgumentsBuffer) -> Result<IsNull, BoxDynError> {
         <String as Encode<'q, Sqlite>>::encode(serde_json::to_string(self)?, args)
     }
 }

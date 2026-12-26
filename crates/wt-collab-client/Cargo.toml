@@ -15,7 +15,7 @@ wows_minimap_renderer = { workspace = true }
 wows_replays = { workspace = true }
 iroh = { workspace = true, default-features = false, features = ["fast-apple-datapath", "portmapper"] }
 tokio = { version = "1.53", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
-parking_lot = { version = "0.12.5" }
+parking_lot = { version = "0.13.0" }
 web-time = { workspace = true }
 tracing = { workspace = true }
 data-encoding = { workspace = true }

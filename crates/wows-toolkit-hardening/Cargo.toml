@@ -18,7 +18,7 @@ thiserror = { workspace = true }
 # The policies themselves, the module inventory a crash report carries, and the
 # text-service probe that decides whether code integrity guard may be applied.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Environment",

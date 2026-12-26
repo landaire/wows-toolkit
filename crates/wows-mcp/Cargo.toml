@@ -14,7 +14,7 @@ wows-local-api = { workspace = true }
 clap = { workspace = true }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 # rustls without a crypto provider; rustls-graviola is installed at startup.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rmcp = { version = "3.9", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
 rootcause = { workspace = true }
 rustls-graviola = "0.4"
