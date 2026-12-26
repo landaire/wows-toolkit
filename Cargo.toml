@@ -99,7 +99,7 @@ egui = "0.38"
 egui-phosphor = "0.15"
 egui_dock = "0.23"
 # Runs a build's client scripts to generate its constants.json.
-wowsdeob = { git = "https://github.com/landaire/wowsdeob", rev = "8f8dabf1ea85f4c7b814d29f91eebafb85ab756e", default-features = false, features = ["constants"] }
+wowsdeob = { git = "https://github.com/landaire/wowsdeob", rev = "cf5e647f85b50643bf938058cc3688ed4709eb2a", default-features = false, features = ["constants"] }
 eframe = { version = "0.38", default-features = false }
 # Pin to match eframe's wgpu version so backend features unify correctly.
 # This dependency with `default-features = true` is also needed to ensure

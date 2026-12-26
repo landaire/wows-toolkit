@@ -12784,7 +12784,7 @@ dependencies = [
 [[package]]
 name = "wowsdeob"
 version = "0.1.0"
-source = "git+https://github.com/landaire/wowsdeob?rev=8f8dabf1ea85f4c7b814d29f91eebafb85ab756e#8f8dabf1ea85f4c7b814d29f91eebafb85ab756e"
+source = "git+https://github.com/landaire/wowsdeob?rev=cf5e647f85b50643bf938058cc3688ed4709eb2a#cf5e647f85b50643bf938058cc3688ed4709eb2a"
 dependencies = [
  "base64 0.13.1",
  "flate2",

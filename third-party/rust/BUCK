@@ -11,9 +11,9 @@ git_fetch(
 )
 
 git_fetch(
-    name = "wowsdeob-2a551321f74d41cf.git",
+    name = "wowsdeob-d0ee885a60129544.git",
     repo = "https://github.com/landaire/wowsdeob",
-    rev = "8f8dabf1ea85f4c7b814d29f91eebafb85ab756e",
+    rev = "cf5e647f85b50643bf938058cc3688ed4709eb2a",
     visibility = [],
 )
 
@@ -44596,13 +44596,13 @@ alias(
 
 cargo.rust_library(
     name = "wowsdeob-0.1",
-    srcs = [":wowsdeob-2a551321f74d41cf.git"],
+    srcs = [":wowsdeob-d0ee885a60129544.git"],
     crate = "wowsdeob",
-    crate_root = "wowsdeob-2a551321f74d41cf/src/lib.rs",
+    crate_root = "wowsdeob-d0ee885a60129544/src/lib.rs",
     edition = "2024",
     env = {
         "CARGO_CRATE_NAME": "wowsdeob",
-        "CARGO_MANIFEST_DIR": "wowsdeob-2a551321f74d41cf",
+        "CARGO_MANIFEST_DIR": "wowsdeob-d0ee885a60129544",
         "CARGO_PKG_AUTHORS": "Lander Brandt <lander@conficker.io>",
         "CARGO_PKG_DESCRIPTION": "",
         "CARGO_PKG_NAME": "wowsdeob",
