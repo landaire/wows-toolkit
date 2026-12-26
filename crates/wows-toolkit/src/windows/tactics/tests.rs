@@ -70,6 +70,8 @@ use wt_collab_client::types::Annotation;
 use wt_collab_client::types::AnnotationShipConfig;
 use wt_translations::t;
 use zgui::component;
+use zgui::geom::DevicePx;
+use zgui::geom::Point;
 use zgui::reactive::Owner;
 use zgui::reactive::Signal;
 use zgui::reactive::prelude::WithUntracked;
@@ -78,6 +80,7 @@ use zgui::view;
 use zgui::view::IntoView;
 use zgui::vocab::Modifiers;
 use zgui::vocab::NamedKey;
+use zgui::vocab::Role;
 
 use crate::services::Services;
 use crate::shell::Appearance as WindowAppearance;
@@ -766,16 +769,36 @@ fn the_wheel_zooms_as_the_renderer_does() {
     assert!(zoom < 1.5, "and turned away it zooms back out: {zoom}");
 }
 
-/// A middle click drops a ping, drawn as a ring where the pointer is until its ripple runs out.
+/// A click that only closes the map's menu does not ping the map under it.
 #[test]
-fn a_middle_click_pings_the_map() {
+fn a_click_that_closes_the_maps_menu_does_not_ping() {
     let mut board = BoardWindow::open();
     board.set_map();
     board.model.update(|board| board.drawn(Some((768.0, 768.0))));
     board.settle();
     let map = board.window.by_test_id("tactics-map").expect("the map is drawn");
 
-    board.window.middle_click(map).expect("the map takes a middle click");
+    board.window.right_click(map).expect("the map takes a secondary click");
+    board.settle();
+    assert!(!board.window.by_role(Role::MenuItem).is_empty(), "the menu opens");
+    let bounds = board.window.bounds(map).expect("the map has a box");
+    let corner = Point::new(DevicePx(bounds.origin.x.0 + 20.0), DevicePx(bounds.origin.y.0 + 20.0));
+    board.window.click_at(corner);
+    board.settle();
+    assert!(board.window.by_role(Role::MenuItem).is_empty(), "the click closes it");
+    assert!(board.model.with_untracked(|board| board.pings().is_empty()));
+}
+
+/// A click drops a ping, drawn as a ring where the pointer is until its ripple runs out.
+#[test]
+fn a_click_pings_the_map() {
+    let mut board = BoardWindow::open();
+    board.set_map();
+    board.model.update(|board| board.drawn(Some((768.0, 768.0))));
+    board.settle();
+    let map = board.window.by_test_id("tactics-map").expect("the map is drawn");
+
+    board.window.click(map).expect("the map takes a click");
     board.window.advance(Duration::from_millis(50));
     let ring = board.window.by_test_id("tactics-ping-alone").expect("the ping is drawn");
     let middle = |element| {

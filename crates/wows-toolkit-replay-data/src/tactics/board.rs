@@ -61,6 +61,7 @@ use crate::replay_render::collab::CursorReport;
 use crate::replay_render::collab::PING_SECONDS;
 use crate::replay_render::collab::PingRing;
 use crate::replay_render::collab::ping_ring;
+use crate::replay_render::ping_press::PingPress;
 use crate::replay_render::view::ZOOM_PER_PIXEL;
 use crate::ship_list::ShipChoice;
 use crate::ship_list::ShipList;
@@ -370,6 +371,8 @@ pub struct Board {
     view: MapViewport,
     /// The pan in progress, and where the pointer was when it last moved.
     panning: Option<ElementPos>,
+    /// The press on bare map that put nothing down.
+    ping_press: PingPress,
     /// What the board held before each change, so a change can be taken back. The map and the
     /// mode are not in it: those are what the board is set on rather than what is on it.
     history: Vec<BoardState>,
@@ -448,6 +451,7 @@ impl Board {
             no_art: false,
             view: MapViewport::default(),
             panning: None,
+            ping_press: PingPress::default(),
             history: Vec::new(),
             undone: Vec::new(),
             picked: Selection::default(),
@@ -2029,6 +2033,7 @@ impl Board {
 
     /// A primary press on the map.
     pub fn pointer_down(&mut self, at: ElementPos, held: Modifiers) {
+        self.ping_press.forget();
         self.finish_reshape();
         // A press anywhere on the map ends the typing, as a click outside a field does, and does
         // nothing else: the reader is putting the words down, not starting on the next thing.
@@ -2098,11 +2103,19 @@ impl Board {
             }
             // A drag past every zone moves the map; the click alone puts the selection down.
             None => {
-                self.selected = None;
+                let put_down = self.selected.take().is_some();
                 self.panning = Some(at);
+                if !put_down {
+                    self.ping_press.press([at.x, at.y]);
+                }
             }
         }
         self.changed();
+    }
+
+    /// The press now held is for something other than the map, so letting it go does not ping.
+    pub fn forget_ping(&mut self) {
+        self.ping_press.forget();
     }
 
     /// The ids the shapes at `indexes` are known by.
@@ -2156,6 +2169,7 @@ impl Board {
         if !pressed {
             self.release();
         }
+        self.ping_press.moved([at.x, at.y]);
         let point = self.map_point(at);
         let moved_over = point.map(|(x, y)| [x, y]);
         if self.pointer_at != moved_over {
@@ -2237,6 +2251,7 @@ impl Board {
     /// Lets go of whatever the pointer had hold of.
     pub fn release(&mut self) {
         self.panning = None;
+        self.ping_press.forget();
         self.finish_reshape();
         self.pressed_past_text = false;
         let held = self.finish_cap_drag();
@@ -2296,6 +2311,9 @@ impl Board {
         }
         if self.finish_cap_drag() {
             self.changed();
+        }
+        if self.ping_press.let_go([at.x, at.y]) {
+            self.ping(at);
         }
     }
 

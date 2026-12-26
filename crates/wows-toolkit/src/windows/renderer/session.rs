@@ -1393,7 +1393,8 @@ impl RendererSession {
             }
             return;
         }
-        if self.card.with_untracked(Option::is_some) {
+        let closed_card = self.card.with_untracked(Option::is_some);
+        if closed_card {
             self.card.set(None);
         }
         // With no tool in hand, a double click on a ship pins it rather than resetting the view.
@@ -1405,8 +1406,10 @@ impl RendererSession {
         let count = if pinning.is_some() { 1 } else { count };
         match (self.drawing().click(position, add, count), pinning) {
             (Click::ResetView, _) => self.set_view(MapViewport::default()),
-            (Click::Ignored, Some(ship)) => self.toggle_pin(ship),
-            (Click::Stroked | Click::Picked | Click::Ignored, _) => self.draw(),
+            (Click::Ignored | Click::Empty, Some(ship)) => self.toggle_pin(ship),
+            // A click that put the card away was for that alone.
+            (Click::Empty, None) if !closed_card => self.ping(position),
+            (Click::Stroked | Click::Picked | Click::Ignored | Click::Empty, _) => self.draw(),
         }
     }
 

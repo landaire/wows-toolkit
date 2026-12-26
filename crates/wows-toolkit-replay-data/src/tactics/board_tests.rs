@@ -769,6 +769,28 @@ fn a_ping_alone_runs_out() {
     assert!(!board.needs_tick(), "and nothing is left to follow");
 }
 
+/// A click on bare map pings it. A drag does not, nor does a click that puts down what was picked.
+#[test]
+fn a_click_on_bare_map_pings_and_a_drag_does_not() {
+    let mut board = board_at_minimap_size();
+    let bare = ElementPos { x: 300.0, y: 200.0 };
+    let held = Modifiers::default();
+    board.pointer_down(bare, held);
+    board.pointer_move(ElementPos { x: 340.0, y: 200.0 }, true, held);
+    board.pointer_up(ElementPos { x: 340.0, y: 200.0 });
+    assert!(board.pings().is_empty(), "a drag moves the map");
+
+    let (from, to) = (ElementPos { x: 500.0, y: 500.0 }, ElementPos { x: 600.0, y: 600.0 });
+    draw(&mut board, Tool::Rectangle { filled: false }, from, to);
+    click(&mut board, from);
+    assert!(board.rotation_handle().is_some() && board.pings().is_empty(), "the rectangle is picked out, not pinged");
+    click(&mut board, bare);
+    assert!(board.rotation_handle().is_none() && board.pings().is_empty(), "the next click puts it down");
+
+    click(&mut board, bare);
+    assert_eq!(board.pings().iter().map(|ping| ping.at).collect::<Vec<_>>(), [bare]);
+}
+
 /// A ping in a session is told to it, after the pointer that says which window it is on, and is
 /// drawn on the board it was dropped on alone.
 #[test]

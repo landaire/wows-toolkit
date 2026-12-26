@@ -122,7 +122,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Open the replays and tactics boards a collab host shares by themselves, at most two replays at a time, unless "Disable auto-opening session windows" is on. Open for everyone works either way. The session is left when its host opens five replays within ten seconds
 - *(toolkit)* List the tactics boards of a collab session under Shared Windows, with Open and Open for everyone. Open is not offered for a replay or board already open
 - *(toolkit)* Open up to four tactics boards at once, each with its own map and drawings
-- *(toolkit)* Ping the tactics board with a middle click, and show the pings of the other participants
+- *(toolkit)* Ping the tactics board, and show the pings of the other participants
 - *(toolkit)* Change a capture point's letter on the tactics board, turn a ship being placed with the mouse wheel, pick any color for a drawing, fill a shape by pressing its button again, and hold Shift for a straight arrow
 - *(toolkit)* Select search pills with the mouse, with Ctrl and Shift for several, and group, negate or delete them from a row of buttons. Click an and or an or to change it, and a bracket to change or dissolve its group
 - *(toolkit)* Pick a search pill's date from a calendar and its ship, player, map or replay group by name, and change its field, relation, operator or class from its menus
@@ -132,6 +132,7 @@ All notable changes to this project will be documented in this file.
 - *(toolkit)* Turn your own ship's ranges on and off from the replay renderer's settings, whose layers are listed under Ship, Trail, Map and HUD
 - *(toolkit)* Write player notes over several lines. Ctrl+Enter saves the note from its dialog
 - *(toolkit)* Show a player's captain skills, upgrades, signals and modules on their card in the replay renderer, from a Build switch beside Events or the ship menu. An enemy's build needs a replay from their team merged in
+- *(toolkit)* Ping the map in the replay renderer, a watched replay or a tactics board with a click on an empty part of it, as well as with the middle button
 
 ### Bug Fixes
 

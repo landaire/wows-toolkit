@@ -51,6 +51,7 @@ use zgui_ui::MenuSubContentProps;
 use zgui_ui::MenuSubProps;
 use zgui_ui::MenuSubTriggerProps;
 use zgui_ui_primitives::Binding;
+use zgui_ui_primitives::LayerStack;
 
 use crate::frames::FrameViewProps;
 use crate::services::Services;
@@ -218,6 +219,7 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
     // A memo, so a peer's pointer moving does not build the open menu again under the reader.
     let menu = Memo::new(move |_| model.with(MenuState::of));
     let sink = model.sink();
+    let layers = LayerStack::current();
 
     let on_down = move |ev: &mut EventCx<'_, events::PointerDown>| {
         let Some(at) = local(ev.position) else { return };
@@ -226,7 +228,14 @@ fn MapSurface(model: BoardModel) -> impl IntoView {
                 ev.capture_pointer();
                 pressed.set_value(true);
                 let held = Modifiers { secondary: ev.modifiers.primary(), shift: ev.modifiers.shift() };
-                model.update(|board| board.pointer_down(at, held));
+                // A layer this press closes is still open here.
+                let closes_layer = layers.answering_escape().is_some();
+                model.update(|board| {
+                    board.pointer_down(at, held);
+                    if closes_layer {
+                        board.forget_ping();
+                    }
+                });
             }
             Some(PointerButton::Middle) => model.update(|board| board.ping(at)),
             Some(PointerButton::Secondary) => model.update(|board| board.context_down(at)),

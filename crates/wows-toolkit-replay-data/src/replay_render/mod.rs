@@ -16,6 +16,7 @@ pub mod export;
 pub mod hover;
 pub mod motion;
 pub mod options;
+pub mod ping_press;
 pub mod playback;
 pub mod raster;
 pub mod roster_focus;

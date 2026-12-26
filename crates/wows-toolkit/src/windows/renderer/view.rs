@@ -55,6 +55,7 @@ use zgui_ui::SelectTriggerProps;
 use zgui_ui::SelectValueProps;
 use zgui_ui::SliderProps;
 use zgui_ui::SpinnerProps;
+use zgui_ui_primitives::LayerStack;
 
 use crate::frames::FrameViewProps;
 use crate::icons::AppIconProps;
@@ -279,6 +280,7 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
     session.draw();
     let zoomed = move || session.map.with(|map| !map.view().is_whole_map()).then(|| "true".to_owned());
     let drawing = session.drawing();
+    let layers = LayerStack::current();
 
     view! {
         box(
@@ -297,6 +299,10 @@ fn MapArea(session: RendererSession, map: NodeRef, root: NodeRef) -> impl IntoVi
                         pressed.set_value(true);
                         root.focus();
                         session.pointer_down(position);
+                        // A layer this press closes is still open here.
+                        if layers.answering_escape().is_some() {
+                            drawing.forget_ping();
+                        }
                     }
                     Some(PointerButton::Middle) => session.ping(position),
                     Some(PointerButton::Secondary) => session.secondary_press(position),

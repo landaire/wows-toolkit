@@ -1543,6 +1543,23 @@ fn a_card_shows_the_players_build() {
     assert!(!shown(&window, "replay-renderer-player-card"), "and closes it once it is on the build");
 }
 
+/// A click that only closes the ship's menu does not ping the map under it; the next one does.
+#[test]
+fn a_click_that_closes_a_menu_does_not_ping() {
+    let (mut window, session) = open_battle(aiming_commands(Vec::new()));
+    let pinged = || session.collab.with_untracked(|link| link.has_pings());
+
+    ship_menu_at(&mut window, session, SHIP_POSITION);
+    window.click_at(map_point(session, (600.0, 200.0)));
+    settle(&mut window);
+    assert!(!shown(&window, "replay-renderer-ship-menu"), "the click closes the menu");
+    assert!(!pinged());
+
+    window.click_at(map_point(session, (600.0, 300.0)));
+    window.advance(Duration::from_millis(20));
+    assert!(pinged(), "a click on bare map pings it");
+}
+
 /// Presses `item` in the menu of ship 1.
 fn click_ship_card_item(window: &mut HeadlessWindow, session: RendererSession, item: &str) {
     ship_menu_at(window, session, SHIP_POSITION);

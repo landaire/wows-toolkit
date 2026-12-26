@@ -108,6 +108,7 @@ use zgui_ui::PopoverContentProps;
 use zgui_ui::PopoverProps;
 use zgui_ui::PopoverTriggerProps;
 use zgui_ui_primitives::Align;
+use zgui_ui_primitives::LayerStack;
 use zgui_ui_primitives::Placement;
 use zgui_ui_primitives::Side;
 
@@ -718,6 +719,7 @@ impl WatchSession {
     pub fn click(self, position: WindowPoint, add: bool, count: usize) {
         match self.drawing().click(position, add, count) {
             Click::ResetView => self.reset_view(),
+            Click::Empty => self.ping(position),
             Click::Stroked | Click::Picked | Click::Ignored => self.redraw(),
         }
     }
@@ -944,6 +946,7 @@ pub(super) fn WatchedView(watch: WatchSession) -> impl IntoView {
     let zoomed = move || watch.map.with(|map| !map.view().is_whole_map()).then(|| "true".to_owned());
     let pressed = StoredValue::new_local(false);
     let drawing = watch.drawing();
+    let layers = LayerStack::current();
     let pinned = tools_pinned();
     let chooser = ChooserState::new(drawing);
     // There is nothing to draw on until the host has sent a frame.
@@ -987,6 +990,10 @@ pub(super) fn WatchedView(watch: WatchSession) -> impl IntoView {
                                 pressed.set_value(true);
                                 root.focus();
                                 watch.pointer_down(position);
+                                // A layer this press closes is still open here.
+                                if layers.answering_escape().is_some() {
+                                    drawing.forget_ping();
+                                }
                             }
                             // The renderer's ping button, so a watcher points things out the same way.
                             Some(PointerButton::Middle) => watch.ping(position),

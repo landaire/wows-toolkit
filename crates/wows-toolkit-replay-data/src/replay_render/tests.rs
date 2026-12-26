@@ -2921,10 +2921,50 @@ fn a_locked_drawing_refuses_every_change() {
     assert_eq!(press(&mut annotator, &link, &mut view, on), PointerDown::Unclaimed, "the press pans the map");
     view.end_pan();
     assert_eq!(annotator.pointer_up(&link, &view, DEFAULT_MAP_ORIGIN, to), PointerUp::Nothing);
-    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Ignored);
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Empty);
 
     assert!(sent.try_iter().next().is_none(), "the session was told nothing");
     assert_eq!(link.annotation_count(), 1, "and the filled rectangle is all there is");
+}
+
+/// A click on bare map asks for a ping there. A drag that ends in a click does not, nor does the
+/// second click of a double click, a press meant for something else, or a click that only puts down
+/// what was picked.
+#[test]
+fn a_click_on_bare_map_is_told_from_the_presses_that_only_look_like_one() {
+    let state = Arc::new(Default::default());
+    let (link, _sent) = CollabLink::for_test(Arc::clone(&state));
+    let view = painted();
+    let mut annotator = Annotator::new();
+    // Each place is used once, apart from the double click: two clicks in one place are one.
+    let place = |x: f32| window_point(&view, (x, 500.0)).expect("a point the viewport is showing");
+    let dragged = |annotator: &mut Annotator, from: WindowPoint, to: WindowPoint| {
+        press(annotator, &link, &mut painted(), from);
+        annotator.pointer_move(&link, &view, DEFAULT_MAP_ORIGIN, to, true, false);
+        annotator.pointer_up(&link, &view, DEFAULT_MAP_ORIGIN, to);
+        annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, to, false, 1)
+    };
+
+    let first = place(300.0);
+    assert_eq!(dragged(&mut annotator, first, WindowPoint { x: first.x + 1.0, y: first.y }), Click::Empty);
+    assert_eq!(dragged(&mut annotator, first, first), Click::Ignored, "the second of a double click");
+    assert_eq!(dragged(&mut annotator, place(340.0), place(400.0)), Click::Ignored, "a drag");
+
+    press(&mut annotator, &link, &mut painted(), place(440.0));
+    annotator.forget_ping();
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, place(440.0), false, 1), Click::Ignored);
+
+    state.lock().permissions.annotations_locked = true;
+    assert_eq!(dragged(&mut annotator, place(480.0), place(480.0)), Click::Empty, "a lock on drawing allows a ping");
+    state.lock().permissions.annotations_locked = false;
+
+    let circle = Annotation::Circle { center: [200.0, 200.0], radius: 20.0, color: [255; 4], width: 2.0, filled: true };
+    state.lock().current_annotation_sync =
+        Some(AnnotationSyncState { annotations: vec![circle], ids: vec![9], owners: vec![1] });
+    let on = window_point(&view, (200.0, 200.0)).expect("a point the viewport is showing");
+    assert_eq!(annotator.click(&link, &view, DEFAULT_MAP_ORIGIN, on, false, 1), Click::Picked);
+    assert_eq!(dragged(&mut annotator, place(520.0), place(520.0)), Click::Ignored, "the click puts the circle down");
+    assert_eq!(dragged(&mut annotator, place(560.0), place(560.0)), Click::Empty);
 }
 
 /// Drawing with a tool sends what it drew to the session, and the pointer

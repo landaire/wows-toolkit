@@ -349,7 +349,7 @@ fn peers_are_drawn_over_the_watched_battle_and_the_watcher_is_heard() {
 
     let viewport = window.by_test_id("watched-playback-viewport").expect("the map is drawn");
     window.hover(viewport).expect("the map has a box");
-    window.middle_click(viewport).expect("the map has a box");
+    window.click(viewport).expect("the map has a box");
     take_in(&mut window);
     let said: Vec<LocalEvent> = sent.try_iter().collect();
     assert!(

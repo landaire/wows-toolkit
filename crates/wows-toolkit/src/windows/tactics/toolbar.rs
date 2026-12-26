@@ -1787,7 +1787,7 @@ fn shortcut_actions() -> Vec<AnyView> {
         shortcut_line(format!("{modifier}+Click"), t!("ui-renderer-annotations-action_multi_select").into_owned()),
         shortcut_line("Shift+Drag".to_owned(), t!("ui-tactics-action_straight_arrow").into_owned()),
         shortcut_line("Wheel".to_owned(), t!("ui-tactics-action_turn_ship").into_owned()),
-        shortcut_line("Middle Click".to_owned(), t!("ui-tactics-action_ping").into_owned()),
+        shortcut_line("Click".to_owned(), t!("ui-tactics-action_ping").into_owned()),
         shortcut_line("[ / ]".to_owned(), t!("ui-renderer-annotations-action_stroke_width").into_owned()),
         shortcut_line("Del".to_owned(), t!("ui-renderer-annotations-action_delete").into_owned()),
         shortcut_line("Esc".to_owned(), t!("ui-renderer-annotations-action_cancel").into_owned()),

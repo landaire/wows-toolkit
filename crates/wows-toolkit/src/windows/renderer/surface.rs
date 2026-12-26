@@ -185,6 +185,14 @@ impl DrawingSurface {
         down
     }
 
+    /// The press now held is for something other than the map, so its click does not ping.
+    pub fn forget_ping(self) {
+        self.annotator.try_maybe_update(|annotator| {
+            annotator.forget_ping();
+            (false, ())
+        });
+    }
+
     /// Offers a pointer move to the tool in hand and to what is held. `held` is whether the primary
     /// button is down, `straight` whether a straight line is asked for. The map pans on one left
     /// [`PointerMove::Unclaimed`].

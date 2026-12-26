@@ -44,6 +44,7 @@ use crate::drawing_style::DEFAULT_NIB;
 use crate::drawing_style::MAX_NIB;
 use crate::drawing_style::MIN_NIB;
 use crate::load::GameDataCache;
+use crate::replay_render::ping_press::PingPress;
 use crate::replay_render::track::Track;
 use crate::replay_render::view::ElementPoint;
 use crate::replay_render::view::MapView;
@@ -68,6 +69,7 @@ pub const SPECIES: &[(&str, &str)] =
 /// One line in the cheat sheet's actions: the chord, and the translation key
 /// of what it does.
 pub const ANNOTATION_ACTIONS: &[(&str, &str)] = &[
+    ("Click", "ui-tactics-action_ping"),
     ("Ctrl+Z", "ui-renderer-annotations-action_undo"),
     ("Ctrl+Click", "ui-renderer-annotations-action_multi_select"),
     ("[ / ]", "ui-renderer-annotations-action_stroke_width"),
@@ -322,6 +324,8 @@ pub enum Click {
     Picked,
     /// A double-click with nothing to pick, which puts the whole map back.
     ResetView,
+    /// A single click on bare map that let go of nothing, which pings the place.
+    Empty,
     Ignored,
 }
 
@@ -354,6 +358,7 @@ pub struct Annotator {
     /// Whether the last press placed the text being typed, so the click that ends it is not
     /// taken as a click of the text tool as well.
     press_placed_text: bool,
+    ping_press: PingPress,
     /// What the session held before each change this end made, newest last.
     /// Bounded: a session left open all evening must not grow a history of
     /// every stroke in it.
@@ -393,6 +398,7 @@ impl Annotator {
             turning: None,
             writing: None,
             press_placed_text: false,
+            ping_press: PingPress::default(),
             history: Vec::new(),
         }
     }
@@ -825,6 +831,11 @@ impl Annotator {
         (away < HANDLE_RADIUS + REACH_MARGIN).then_some(Turn { index: handle.index, before: handle.annotation })
     }
 
+    /// The press now held is for something other than the map, so its click does not ping.
+    pub fn forget_ping(&mut self) {
+        self.ping_press.forget();
+    }
+
     /// A press on the map at `position`.
     ///
     /// A press while text is being typed places it and does nothing else. A tool in hand takes the
@@ -838,6 +849,7 @@ impl Annotator {
         map_origin: (f32, f32),
         position: WindowPoint,
     ) -> PointerDown {
+        self.ping_press.press([position.x, position.y]);
         self.press_placed_text = self.writing.is_some();
         if self.press_placed_text {
             self.place_text(link);
@@ -887,6 +899,7 @@ impl Annotator {
         straight: bool,
     ) -> PointerMove {
         self.pointer_at = view.map_point(position, map_origin).map(|(x, y)| [x, y]);
+        self.ping_press.moved([position.x, position.y]);
         if link.annotations_locked() {
             return PointerMove::Unclaimed;
         }
@@ -994,12 +1007,14 @@ impl Annotator {
         add: bool,
         click_count: usize,
     ) -> Click {
+        let pings = self.ping_press.let_go([position.x, position.y]);
         if std::mem::take(&mut self.press_placed_text) {
             return Click::Ignored;
         }
         let at = view.map_point(position, map_origin);
+        let on_bare_map = if pings && at.is_some() { Click::Empty } else { Click::Ignored };
         if link.annotations_locked() {
-            return if click_count < 2 { Click::Ignored } else { Click::ResetView };
+            return if click_count < 2 { on_bare_map } else { Click::ResetView };
         }
         if self.has_tool() {
             let Some(at) = at else { return Click::Ignored };
@@ -1007,6 +1022,7 @@ impl Annotator {
             return Click::Stroked;
         }
 
+        let had_picked = !self.picked.is_empty();
         if let Some((x, y)) = at
             && link.annotation_count() > 0
         {
@@ -1017,7 +1033,7 @@ impl Annotator {
         }
 
         if click_count < 2 {
-            return Click::Ignored;
+            return if had_picked { Click::Ignored } else { on_bare_map };
         }
 
         Click::ResetView
