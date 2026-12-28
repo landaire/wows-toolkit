@@ -4,6 +4,14 @@ Player-facing highlights for each release. New entries are generated from `Relea
 commit trailers via `cliff-release.toml`; see that file for the convention. The full,
 per-commit history lives in `CHANGELOG.md`.
 
+## 1.1.7-beta1
+
+This is a test version for Windows users who get an empty white window. If 1.1.6 works for you, you do not need it.
+
+- Fixed the empty white window on Windows computers where the app draws with the software renderer.
+
+An update tries your graphics card again, so the window can still be white. If it is, close the app and start it with `wows_toolkit.exe --cpu-renderer`. This uses the software renderer, which is slower. Please send us the `wows_toolkit.log` files next to `wows_toolkit.exe`. They show which graphics card you have and what went wrong with it.
+
 ## 1.1.6
 
 ### Replay renderer and tactics board
