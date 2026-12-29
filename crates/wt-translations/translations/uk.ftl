@@ -338,6 +338,8 @@ ui-settings-twitch-paste_token_unvalidated = Перевірка токена
 ui-settings-twitch-paste_token_invalid = Вставити токен (токен недійсний / закінчився)
 ui-settings-twitch-paste_token_unavailable = Вставити токен (не вдалося перевірити)
 ui-settings-twitch-monitored_channel = Відстежуваний канал (за замовчуванням — свій)
+ui-settings-twitch-channel_not_found = На Twitch немає каналу з назвою { $channel }. Замість нього відстежується ваш власний канал.
+ui-settings-twitch-not_moderator = Обліковий запис, під яким виконано вхід, не є модератором цього каналу, тому прочитати його чат неможливо.
 ui-settings-twitch-signed_in_as = Вхід виконано як { $who }
 
 ## ui.replay

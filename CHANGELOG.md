@@ -142,6 +142,9 @@ All notable changes to this project will be documented in this file.
 
 ### Bug Fixes
 
+- *(toolkit)* Match a player to their Twitch login whatever the capitals in their name and however short it is. Logins that only resemble the name are matched far less often, while underscores and words such as `_tv` no longer count as a difference
+- *(toolkit)* Read everyone in the monitored Twitch chat rather than the first 100
+- *(toolkit)* Say in Settings when the monitored Twitch channel does not exist or its chat cannot be read
 - *(toolkit)* Fix the white window on Windows computers that draw with the software renderer
 - *(toolkit)* Open the window on machines that fall back to OpenGL instead of crashing at startup, and log why each graphics adapter passed over was refused
 - *(toolkit)* Read an opened replay again when the game finishes writing it after the replay tab first read it, so a battle that landed while another tab was shown has its results without opening it again

@@ -346,6 +346,8 @@ ui-settings-twitch-paste_token_unvalidated = Vérification du jeton
 ui-settings-twitch-paste_token_invalid = Coller le jeton (Jeton invalide / Expiré)
 ui-settings-twitch-paste_token_unavailable = Coller le jeton (Vérification impossible)
 ui-settings-twitch-monitored_channel = Chaîne surveillée (Par défaut : soi-même)
+ui-settings-twitch-channel_not_found = Twitch n'a aucune chaîne nommée { $channel }. Votre propre chaîne est surveillée à la place.
+ui-settings-twitch-not_moderator = Le compte connecté n'est pas modérateur de cette chaîne, son chat ne peut donc pas être lu.
 ui-settings-twitch-signed_in_as = Connecté en tant que { $who }
 
 # -- Inspecteur de replays --

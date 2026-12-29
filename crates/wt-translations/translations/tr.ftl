@@ -298,6 +298,8 @@ ui-settings-twitch-paste_token_unvalidated = Jeton kontrol ediliyor
 ui-settings-twitch-paste_token_invalid = Jeton Yapıştır (Jeton Geçersiz / Süresi Dolmuş)
 ui-settings-twitch-paste_token_unavailable = Jeton Yapıştır (Kontrol Edilemedi)
 ui-settings-twitch-monitored_channel = İzlenen Kanal (Varsayılan Kendi)
+ui-settings-twitch-channel_not_found = Twitch'te { $channel } adlı bir kanal yok. Bunun yerine kendi kanalınız izleniyor.
+ui-settings-twitch-not_moderator = Oturum açılan hesap bu kanalın moderatörü değil, bu yüzden sohbeti okunamıyor.
 ui-settings-twitch-signed_in_as = { $who } olarak oturum açıldı
 
 ## ui.replay

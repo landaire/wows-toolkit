@@ -44,6 +44,7 @@ use crate::shell::settings::SettingsSection;
 use crate::shell::settings::category_test_id;
 use crate::shell::settings::row_test_id;
 use crate::shell::settings::section_test_id;
+use crate::shell::twitch::ChatFault;
 
 /// The size the shell is reviewed at.
 const REVIEW_SIZE: WindowSize = WindowSize { width: 1280.0, height: 800.0 };
@@ -899,6 +900,32 @@ fn a_refused_twitch_credential_marks_its_row() {
     assert!(window.attribute(row, "data-error").is_some(), "a paste that held no credential marks the row");
     let note = t!("ui-collab-clipboard_empty").into_owned();
     assert!(window.texts_by_class("wt-settings__note").contains(&note), "and its note says why");
+}
+
+/// A channel Twitch does not have, and a chat the account may not read, each mark the channel's
+/// row, until the poll starts over.
+#[test]
+fn a_twitch_channel_that_cannot_be_read_marks_its_row() {
+    let mut window = open_unsaved();
+    open_drawer(&mut window);
+    let row = find(&window, &row_test_id(Setting::TwitchChannel));
+    assert_eq!(window.attribute(row, "data-error"), None, "nothing is marked before a poll");
+
+    shell().twitch.set_chat_fault(Some(ChatFault::NotModerator));
+    settle(&mut window);
+    assert!(window.attribute(row, "data-error").is_some(), "an unreadable chat marks the row");
+    let note = t!("ui-settings-twitch-not_moderator").into_owned();
+    assert!(window.texts_by_class("wt-settings__note").contains(&note), "and its note says why");
+
+    shell().twitch.set_chat_fault(None);
+    shell().twitch.set_unknown_channel(Some("nobody".to_owned()));
+    settle(&mut window);
+    let note = t!("ui-settings-twitch-channel_not_found", channel = "nobody").into_owned();
+    assert!(window.texts_by_class("wt-settings__note").contains(&note), "a channel not found is named");
+
+    shell().restart_twitch_poll();
+    settle(&mut window);
+    assert_eq!(window.attribute(row, "data-error"), None, "a new poll starts without the old faults");
 }
 
 /// A game directory read at startup that holds no install marks the gear once it has been looked

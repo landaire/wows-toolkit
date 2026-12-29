@@ -49,6 +49,16 @@ pub enum TwitchStatus {
     },
 }
 
+/// Why the last poll recorded nobody from the watched channel's chat.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChatFault {
+    /// The credential's account does not moderate the channel.
+    NotModerator,
+    Failed {
+        reason: String,
+    },
+}
+
 /// What the last paste of a credential made of the clipboard.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TwitchPaste {
@@ -63,6 +73,9 @@ pub enum TwitchPaste {
 pub struct TwitchLink {
     status: RwSignal<TwitchStatus, LocalStorage>,
     paste: RwSignal<Option<TwitchPaste>, LocalStorage>,
+    chat_fault: RwSignal<Option<ChatFault>, LocalStorage>,
+    /// The channel asked for, when Twitch has none by that name.
+    unknown_channel: RwSignal<Option<String>, LocalStorage>,
     /// Stops the running poll, so one started for an older credential or channel records nothing
     /// more.
     poll: StoredValue<Option<AbortHandle>>,
@@ -73,6 +86,8 @@ impl TwitchLink {
         Self {
             status: RwSignal::new_local(TwitchStatus::Unset),
             paste: RwSignal::new_local(None),
+            chat_fault: RwSignal::new_local(None),
+            unknown_channel: RwSignal::new_local(None),
             poll: StoredValue::new(None),
         }
     }
@@ -83,6 +98,24 @@ impl TwitchLink {
 
     pub fn paste(self) -> Option<TwitchPaste> {
         self.paste.get()
+    }
+
+    pub fn chat_fault(self) -> Option<ChatFault> {
+        self.chat_fault.get()
+    }
+
+    pub fn unknown_channel(self) -> Option<String> {
+        self.unknown_channel.get()
+    }
+
+    /// Records what the last poll made of the watched channel's chat. The poll can outlive the
+    /// window, and the signal with it.
+    pub(crate) fn set_chat_fault(self, fault: Option<ChatFault>) {
+        let _ = self.chat_fault.try_set(fault);
+    }
+
+    pub(crate) fn set_unknown_channel(self, channel: Option<String>) {
+        let _ = self.unknown_channel.try_set(channel);
     }
 
     /// Stops the running poll, dropping the request it has in flight.
@@ -117,6 +150,8 @@ impl Shell {
     pub fn restart_twitch_poll(self) {
         let twitch = self.twitch;
         twitch.stop();
+        twitch.set_chat_fault(None);
+        twitch.set_unknown_channel(None);
 
         let services = self.services();
         let Some(request) = services.settings.read_untracked(|settings| PollRequest {
@@ -174,6 +209,7 @@ impl Shell {
                 }
             };
             let _ = twitch.status.try_set(TwitchStatus::Accepted { who });
+            twitch.set_unknown_channel(session.unknown_channel().map(str::to_owned));
             if let Some(toasts) = self.try_toasts() {
                 toasts.withdraw(&ToastKey::new(STUCK_TWITCH_TOKEN));
             }
@@ -185,7 +221,10 @@ impl Shell {
                     on_tokio(runtime.clone(), async move { polling.poll_once(&pool, jiff::Timestamp::now()).await })
                         .await;
                 match polled {
-                    Ok(Ok(seen)) => tracing::debug!("twitch: recorded {seen} chat observation(s)"),
+                    Ok(Ok(seen)) => {
+                        tracing::debug!("twitch: recorded {seen} chat observation(s)");
+                        twitch.set_chat_fault(None);
+                    }
                     Ok(Err(err @ PollError::Credential(_))) => {
                         tracing::warn!("twitch: the stored credential is no longer usable: {err}");
                         self.twitch_refused();
@@ -193,7 +232,13 @@ impl Shell {
                     }
                     // A poll that fails says nothing about the next one: the channel may simply
                     // have gone offline.
-                    Ok(Err(err)) => tracing::warn!("twitch: a chat poll failed: {err}"),
+                    Ok(Err(err)) => {
+                        tracing::warn!("twitch: a chat poll failed: {err}");
+                        twitch.set_chat_fault(Some(match err {
+                            PollError::NotModerator => ChatFault::NotModerator,
+                            err => ChatFault::Failed { reason: err.to_string() },
+                        }));
+                    }
                     Err(err) => tracing::warn!("twitch: a chat poll did not complete: {err}"),
                 }
 
@@ -267,6 +312,9 @@ impl Shell {
     /// credential goes stale on its own schedule, and nothing else on screen would show it.
     pub(crate) fn twitch_refused(self) {
         let _ = self.twitch.status.try_set(TwitchStatus::Refused);
+        // No channel is watched any more, and the refused credential is the fault to act on.
+        self.twitch.set_chat_fault(None);
+        self.twitch.set_unknown_channel(None);
         let Some(toasts) = self.try_toasts() else { return };
         let open = self.settings_drawer;
         toasts.show(

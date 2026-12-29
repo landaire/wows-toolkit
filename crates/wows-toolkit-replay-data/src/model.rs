@@ -53,6 +53,7 @@ use wows_toolkit_viewmodel::breakdown;
 use wows_toolkit_viewmodel::breakdown::BreakdownRow;
 use wows_toolkit_viewmodel::rating_breakdown::MatchContributionWithheld;
 use wows_toolkit_viewmodel::twitch;
+use wows_toolkit_viewmodel::twitch::BattleChat;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wowsunpack::data::ResourceLoader;
 use wowsunpack::data::TranslationKey;
@@ -660,10 +661,11 @@ impl ReplayReportModel {
     /// database holds; the window and the name match are
     /// `wows_toolkit_viewmodel::twitch`.
     pub fn populate_twitch_candidates(&mut self, observations: &[(String, jiff::Timestamp)]) {
+        let seen = observations.iter().map(|(login, at)| (login.as_str(), *at));
+        let chat = BattleChat::new(seen, self.timestamp);
+
         for row in &mut self.rows {
-            let seen = observations.iter().map(|(login, at)| (login.as_str(), *at));
-            row.twitch_candidates =
-                wows_toolkit_viewmodel::twitch::sniper_candidates(seen, &row.display_name, self.timestamp);
+            row.twitch_candidates = chat.candidates(&row.display_name);
         }
     }
 

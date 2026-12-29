@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = กำลังตรวจสอ�
 ui-settings-twitch-paste_token_invalid = วางโทเค็น (โทเค็นไม่ถูกต้อง / หมดอายุ)
 ui-settings-twitch-paste_token_unavailable = วางโทเค็น (ตรวจสอบไม่ได้)
 ui-settings-twitch-monitored_channel = ช่องที่ติดตาม (ค่าเริ่มต้นเป็นตัวเอง)
+ui-settings-twitch-channel_not_found = Twitch ไม่มีช่องชื่อ { $channel } จึงติดตามช่องของคุณเองแทน
+ui-settings-twitch-not_moderator = บัญชีที่ลงชื่อเข้าใช้ไม่ได้เป็นผู้ดูแลของช่องนี้ จึงอ่านแชทไม่ได้
 ui-settings-twitch-signed_in_as = ลงชื่อเข้าใช้เป็น { $who }
 
 # -- ตัวตรวจสอบรีเพลย์ --

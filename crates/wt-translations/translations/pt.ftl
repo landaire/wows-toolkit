@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = A verificar token
 ui-settings-twitch-paste_token_invalid = Colar token (token inválido / expirado)
 ui-settings-twitch-paste_token_unavailable = Colar token (não foi possível verificar)
 ui-settings-twitch-monitored_channel = Canal monitorizado (predefinição: próprio)
+ui-settings-twitch-channel_not_found = O Twitch não tem nenhum canal chamado { $channel }. Em vez disso, é monitorizado o seu próprio canal.
+ui-settings-twitch-not_moderator = A conta com sessão iniciada não é moderadora deste canal, pelo que não é possível ler o chat.
 ui-settings-twitch-signed_in_as = Sessão iniciada como { $who }
 
 ## ui.replay

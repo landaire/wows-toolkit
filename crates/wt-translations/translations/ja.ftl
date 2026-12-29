@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = トークンを確認中
 ui-settings-twitch-paste_token_invalid = トークンを貼り付け（トークン無効 / 期限切れ）
 ui-settings-twitch-paste_token_unavailable = トークンを貼り付け（確認できません）
 ui-settings-twitch-monitored_channel = 監視チャンネル（デフォルト: 自分）
+ui-settings-twitch-channel_not_found = Twitch に { $channel } という名前のチャンネルはありません。代わりに自分のチャンネルを監視しています。
+ui-settings-twitch-not_moderator = サインイン中のアカウントはこのチャンネルのモデレーターではないため、チャットを読み取れません。
 ui-settings-twitch-signed_in_as = { $who } としてサインイン中
 
 # -- リプレイインスペクター --

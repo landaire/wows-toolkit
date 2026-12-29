@@ -516,6 +516,8 @@ ui-settings-twitch-paste_token_unvalidated = Checking token
 ui-settings-twitch-paste_token_invalid = Paste Token (Token Invalid / Expired)
 ui-settings-twitch-paste_token_unavailable = Paste Token (Unable to Check)
 ui-settings-twitch-monitored_channel = Monitored Channel (Default to Self)
+ui-settings-twitch-channel_not_found = Twitch has no channel named { $channel }. Your own channel is monitored instead.
+ui-settings-twitch-not_moderator = The signed-in account is not a moderator of this channel, so its chat cannot be read.
 ui-settings-twitch-signed_in_as = Signed in as { $who }
 
 # -- Replay Inspector --

@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = 토큰 확인 중
 ui-settings-twitch-paste_token_invalid = 토큰 붙여넣기 (토큰 무효 / 만료)
 ui-settings-twitch-paste_token_unavailable = 토큰 붙여넣기 (확인할 수 없음)
 ui-settings-twitch-monitored_channel = 모니터링 채널 (기본값: 본인)
+ui-settings-twitch-channel_not_found = Twitch에 { $channel } 채널이 없습니다. 대신 본인의 채널을 모니터링합니다.
+ui-settings-twitch-not_moderator = 로그인한 계정이 이 채널의 운영자가 아니어서 채팅을 읽을 수 없습니다.
 ui-settings-twitch-signed_in_as = { $who }(으)로 로그인됨
 
 # -- 리플레이 검사기 --

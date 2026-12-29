@@ -5,6 +5,7 @@
 //! [`NormalizedPlayer`] itself, so a row here and a cell on screen come from
 //! one place.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use jiff::Timestamp;
@@ -36,7 +37,7 @@ use wows_toolkit_config::index::rows::SourceId;
 use wows_toolkit_config::index::rows::VehicleRelation;
 use wowsunpack::rating_scope::RatingScope;
 
-use crate::twitch::login_matches_ign;
+use crate::twitch::ComparedName;
 
 /// Whether the constants file matches the build the replay was recorded on.
 ///
@@ -335,13 +336,18 @@ pub fn apply_sniper_flags(vehicles: &mut [IndexedVehicleRow], observations: &[(S
         return;
     }
 
+    // Every poll observes everyone in chat again.
+    let distinct: BTreeSet<&str> = observations.iter().map(|(login, _)| login.as_str()).collect();
+    let logins: Vec<ComparedName<'_>> = distinct.into_iter().map(ComparedName::new).collect();
+
     for vehicle in vehicles.iter_mut() {
         if vehicle.account_id.raw() == 0 {
             continue;
         }
-        let matched = observations.iter().find(|(login, _)| login_matches_ign(login, &vehicle.player_name));
+        let player = ComparedName::new(&vehicle.player_name);
+        let matched = logins.iter().find(|login| login.matches(&player)).map(|login| login.name().to_owned());
         vehicle.is_stream_sniper = Some(matched.is_some());
-        vehicle.sniper_twitch_login = matched.map(|(login, _)| login.clone());
+        vehicle.sniper_twitch_login = matched;
     }
 }
 

@@ -6,7 +6,7 @@
 //! count, is decided here; where the observations come from is the caller's
 //! concern.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use jiff::Timestamp;
@@ -128,51 +128,80 @@ pub mod keys {
 /// How often the chat is polled for its current viewers.
 pub const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// Whether a Twitch chat `login` plausibly refers to the same person as
-/// in-game name `ign`.
+/// A Twitch login or an in-game name, prepared for comparing with many others.
 ///
-/// Matches if `ign` is longer than 5 bytes and within Levenshtein distance 3
-/// of `login`, or if a 5-character chunk of `ign` is a substring of `login`.
-///
-/// The chunk arm compares `chunk.len() > 5`, a byte count against a chunk of
-/// at most 5 characters: a chunk clears it only if one of those characters is
-/// multi-byte, so an all-ASCII name never matches on a chunk while a name
-/// carrying one accent or one Cyrillic letter can. That asymmetry is
-/// intended; changing it would change which players it chips.
-///
-/// Carries no time-window filtering; callers apply that separately.
-pub fn login_matches_ign(login: &str, ign: &str) -> bool {
-    let name_chunks =
-        ign.chars().collect::<Vec<char>>().chunks(5).map(|c| c.iter().collect::<String>()).collect::<Vec<String>>();
-
-    (ign.len() > 5 && levenshtein::levenshtein(login, ign) <= 3)
-        || name_chunks.iter().any(|chunk| if chunk.len() > 5 { login.contains(chunk) } else { false })
+/// Twitch logins are always lower case, so letter case is never evidence
+/// against a match. Beyond the same name, two names match when they differ only
+/// in underscores, in a streaming word such as `_tv`, or, for long names, in
+/// one character. Every looser rule is held to a minimum length, because short
+/// names resemble each other by chance.
+pub struct ComparedName<'a> {
+    name: &'a str,
+    compact: String,
 }
 
-/// The logins that plausibly name `ign`, each with the observations close
-/// enough in time to this battle to count.
-///
-/// `observations` is every login seen in chat and when, which is what both
-/// the live poll and the persisted index carry. `None` when nothing matched,
-/// which is what leaves a roster row without a chip.
-pub fn potential_stream_snipers<'a>(
-    observations: impl Iterator<Item = (&'a str, Timestamp)>,
-    ign: &str,
-    match_timestamp: Timestamp,
-) -> Option<HashMap<String, Vec<Timestamp>>> {
-    let mut results: HashMap<String, Vec<Timestamp>> = HashMap::new();
-
-    for (login, seen_at) in observations {
-        if !login_matches_ign(login, ign) {
-            continue;
-        }
-        if !in_window(seen_at, match_timestamp) {
-            continue;
-        }
-        results.entry(login.to_string()).or_default().push(seen_at);
+impl<'a> ComparedName<'a> {
+    pub fn new(name: &'a str) -> Self {
+        Self { name, compact: compact(name) }
     }
 
-    if results.is_empty() { None } else { Some(results) }
+    pub fn name(&self) -> &'a str {
+        self.name
+    }
+
+    /// Whether the two plausibly name the same person.
+    pub fn matches(&self, other: &ComparedName<'_>) -> bool {
+        /// The shortest name compared without its underscores.
+        const MIN_COMPACT_LEN: usize = 4;
+
+        if self.name.eq_ignore_ascii_case(other.name) {
+            return true;
+        }
+        if self.compact == other.compact {
+            return self.compact.len() >= MIN_COMPACT_LEN;
+        }
+
+        adds_streaming_word(&self.compact, &other.compact)
+            || adds_streaming_word(&other.compact, &self.compact)
+            || is_misspelling(&self.compact, &other.compact)
+    }
+}
+
+/// `name` in lower case and without underscores.
+fn compact(name: &str) -> String {
+    name.chars().filter(|&c| c != '_').map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// Whether `longer` is `name` with a word streamers add to theirs. Both are
+/// compact.
+fn adds_streaming_word(longer: &str, name: &str) -> bool {
+    const SUFFIXES: [&str; 7] = ["ttv", "tv", "twitch", "live", "gaming", "plays", "yt"];
+    const PREFIXES: [&str; 2] = ["ttv", "twitch"];
+    const MIN_NAME_LEN: usize = 5;
+
+    name.len() >= MIN_NAME_LEN
+        && (SUFFIXES.iter().any(|word| longer.strip_suffix(word) == Some(name))
+            || PREFIXES.iter().any(|word| longer.strip_prefix(word) == Some(name)))
+}
+
+/// Whether two compact names are long and differ in one character. Names that
+/// both carry digits must carry the same ones: `player12` and `player13` are
+/// two people.
+fn is_misspelling(a: &str, b: &str) -> bool {
+    const MIN_LEN: usize = 8;
+
+    // The lengths first: they rule out most pairs without the edit distance.
+    a.len().min(b.len()) >= MIN_LEN
+        && a.len().abs_diff(b.len()) <= 1
+        && digits_agree(a, b)
+        && levenshtein::levenshtein(a, b) <= 1
+}
+
+fn digits_agree(a: &str, b: &str) -> bool {
+    let digits_a = a.bytes().filter(u8::is_ascii_digit);
+    let digits_b = b.bytes().filter(u8::is_ascii_digit);
+
+    digits_a.clone().next().is_none() || digits_b.clone().next().is_none() || digits_a.eq(digits_b)
 }
 
 /// One chat login that plausibly names a player, and when it was seen.
@@ -186,30 +215,54 @@ pub struct SniperCandidate {
     pub minutes: Vec<i64>,
 }
 
-/// The chip's candidates for `ign`, alphabetical by login.
+/// The logins seen in chat close enough in time to one battle to count.
 ///
-/// Alphabetical because the underlying match is a map with no stable order,
-/// and the chip names one login: without an order it would name a different
-/// one between frames. Empty when nothing matched, which is a row with no
-/// chip.
-pub fn sniper_candidates<'a>(
-    observations: impl Iterator<Item = (&'a str, Timestamp)>,
-    ign: &str,
-    match_timestamp: Timestamp,
-) -> Vec<SniperCandidate> {
-    let Some(found) = potential_stream_snipers(observations, ign, match_timestamp) else {
-        return Vec::new();
-    };
+/// Every poll observes everyone in chat again, so the observations are gathered
+/// by login once per battle rather than compared one by one with each player.
+pub struct BattleChat<'a> {
+    battle_start: Timestamp,
+    /// Alphabetical, so a chip that names one login always names the same one.
+    logins: Vec<SeenLogin<'a>>,
+}
 
-    let mut candidates: Vec<SniperCandidate> = found
-        .into_iter()
-        .map(|(login, seen)| SniperCandidate {
-            login,
-            minutes: seen.into_iter().map(|at| (at - match_timestamp).as_mins()).collect(),
-        })
-        .collect();
-    candidates.sort_by(|a, b| a.login.cmp(&b.login));
-    candidates
+struct SeenLogin<'a> {
+    login: ComparedName<'a>,
+    seen_at: Vec<Timestamp>,
+}
+
+impl<'a> BattleChat<'a> {
+    /// `observations` is every login seen in chat and when, which is what both
+    /// the live poll and the persisted index carry.
+    pub fn new(observations: impl Iterator<Item = (&'a str, Timestamp)>, battle_start: Timestamp) -> Self {
+        let mut by_login: BTreeMap<&'a str, Vec<Timestamp>> = BTreeMap::new();
+        for (login, seen_at) in observations {
+            if in_window(seen_at, battle_start) {
+                by_login.entry(login).or_default().push(seen_at);
+            }
+        }
+
+        let logins = by_login
+            .into_iter()
+            .map(|(login, seen_at)| SeenLogin { login: ComparedName::new(login), seen_at })
+            .collect();
+
+        Self { battle_start, logins }
+    }
+
+    /// The logins that plausibly name `ign`, alphabetical. Empty when nothing
+    /// matched, which is a row with no chip.
+    pub fn candidates(&self, ign: &str) -> Vec<SniperCandidate> {
+        let ign = ComparedName::new(ign);
+
+        self.logins
+            .iter()
+            .filter(|seen| seen.login.matches(&ign))
+            .map(|seen| SniperCandidate {
+                login: seen.login.name().to_owned(),
+                minutes: seen.seen_at.iter().map(|&at| (at - self.battle_start).as_mins()).collect(),
+            })
+            .collect()
+    }
 }
 
 /// Whether an observation at `seen_at` is close enough to a battle that
@@ -290,34 +343,63 @@ mod tests {
         Timestamp::from_second(1_700_000_000 + minutes * 60).expect("a valid timestamp")
     }
 
-    #[test]
-    fn a_login_within_three_edits_of_a_long_name_matches() {
-        assert!(login_matches_ign("harvey635", "harvey635"));
-        assert!(login_matches_ign("harvey_635", "harvey635"));
-        assert!(!login_matches_ign("someoneelse", "harvey635"));
+    fn matches(login: &str, ign: &str) -> bool {
+        ComparedName::new(login).matches(&ComparedName::new(ign))
     }
 
-    /// A short ASCII name clears neither arm: too short for the edit
-    /// distance, and its chunks are never over five bytes.
-    #[test]
-    fn a_short_name_matches_nothing() {
-        assert!(!login_matches_ign("abc", "abc"));
-        assert!(!login_matches_ign("abcde", "abcde"));
+    fn candidates(observations: &[(&str, Timestamp)], ign: &str, battle_start: Timestamp) -> Vec<SniperCandidate> {
+        BattleChat::new(observations.iter().copied(), battle_start).candidates(ign)
     }
 
-    /// The chunk arm needs a chunk over five *bytes*: an all-ASCII chunk is
-    /// exactly five and never clears it, while a single multi-byte character
-    /// inside one does.
+    /// Twitch reports logins in lower case whatever the in-game name's case,
+    /// and short names are matched too when they are the same.
     #[test]
-    fn the_chunk_rule_reaches_only_multi_byte_names() {
-        assert!(!login_matches_ign("xx_longplayername_yy", "longplayername"), "ASCII chunks are five bytes");
-        // A Cyrillic name, written as escapes to keep the source ASCII.
-        let name = "\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\u{438}\u{43a}";
-        assert!(login_matches_ign(&format!("xx_{name}_yy"), name));
+    fn the_same_name_matches_in_any_case_and_length() {
+        for (login, ign) in
+            [("harvey635", "harvey635"), ("hms_hood_fan", "HMS_Hood_Fan"), ("warspite", "WARSPITE"), ("abc", "ABC")]
+        {
+            assert!(matches(login, ign), "{login} names {ign}");
+        }
+    }
 
-        // One accented character in an otherwise ASCII name is enough.
-        let mixed = "J\u{fc}rgen_Klopp";
-        assert!(login_matches_ign(&format!("xx_{mixed}_yy"), mixed), "one multi-byte character clears the arm");
+    #[test]
+    fn a_login_that_varies_a_name_matches() {
+        for (login, ign) in [
+            ("harvey_635", "Harvey635"),
+            ("hmshoodfan", "HMS_Hood_Fan"),
+            ("harvey635_live", "Harvey635"),
+            ("harvey", "Harvey_TTV"),
+            ("ttv_harvey", "Harvey"),
+            // The name ends in a letter the streaming word starts with.
+            ("scott_tv", "Scott"),
+            ("whitecrest1", "Whitecrest"),
+            ("whitecrost", "Whitecrest_"),
+        ] {
+            assert!(matches(login, ign), "{login} names {ign}");
+        }
+    }
+
+    #[test]
+    fn a_login_that_only_resembles_a_name_does_not_match() {
+        for (login, ign) in [
+            ("someoneelse", "Harvey635"),
+            ("harvey636", "Harvey635"),
+            ("harvey63", "Harvey635"),
+            // Too short for a differing character.
+            ("harley", "Harvey"),
+            ("dave02", "Dave"),
+            // Too short for a streaming word.
+            ("mike_tv", "Mike"),
+            // Two characters apart.
+            ("whitecrets", "Whitecrest"),
+            ("dragonplays", "Dragon_Gaming"),
+            ("warspite_enjoyer", "Warspite"),
+            // Too short once the underscores are gone.
+            ("a_bc", "abc"),
+            ("____", "___"),
+        ] {
+            assert!(!matches(login, ign), "{login} does not name {ign}");
+        }
     }
 
     #[test]
@@ -338,11 +420,10 @@ mod tests {
         let start = at(0);
         let observations = [("harvey635", at(5)), ("harvey635", at(90)), ("stranger", at(5))];
 
-        let found = potential_stream_snipers(observations.iter().map(|(l, t)| (*l, *t)), "harvey635", start)
-            .expect("the login matches");
+        let found = candidates(&observations, "harvey635", start);
 
-        assert_eq!(found.len(), 1, "only the matching login is reported");
-        assert_eq!(found["harvey635"], vec![at(5)], "only the observation inside the window counts");
+        let expected = SniperCandidate { login: "harvey635".to_owned(), minutes: vec![5] };
+        assert_eq!(found, [expected], "only the matching login, and only its observation inside the window");
     }
 
     #[test]
@@ -357,7 +438,7 @@ mod tests {
             ("harvey635", at(90)),
         ];
 
-        let candidates = sniper_candidates(observations.iter().map(|(l, t)| (*l, *t)), "harvey635", start);
+        let candidates = candidates(&observations, "harvey635", start);
 
         let logins: Vec<&str> = candidates.iter().map(|c| c.login.as_str()).collect();
         assert_eq!(logins, vec!["harvey635", "harvey_635"], "alphabetical, and the stranger is left out");
@@ -369,13 +450,7 @@ mod tests {
 
     #[test]
     fn a_player_nobody_matched_gets_no_candidates() {
-        assert!(sniper_candidates([("stranger", at(1))].iter().map(|(l, t)| (*l, *t)), "harvey635", at(0)).is_empty());
-    }
-
-    #[test]
-    fn a_player_nobody_matched_gets_no_chip() {
-        let observations = [("stranger", at(1))];
-        assert!(potential_stream_snipers(observations.iter().map(|(l, t)| (*l, *t)), "harvey635", at(0)).is_none());
+        assert!(candidates(&[("stranger", at(1))], "harvey635", at(0)).is_empty());
     }
 
     /// The hover says where the mark comes from: the logins, how many earlier

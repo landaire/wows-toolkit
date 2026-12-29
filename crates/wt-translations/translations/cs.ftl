@@ -330,6 +330,8 @@ ui-settings-twitch-paste_token_unvalidated = Ověřování tokenu
 ui-settings-twitch-paste_token_invalid = Vložit token (token neplatný / vypršel)
 ui-settings-twitch-paste_token_unavailable = Vložit token (nelze ověřit)
 ui-settings-twitch-monitored_channel = Sledovaný kanál (výchozí vlastní)
+ui-settings-twitch-channel_not_found = Twitch nemá kanál s názvem { $channel }. Místo něj se sleduje váš vlastní kanál.
+ui-settings-twitch-not_moderator = Přihlášený účet není moderátorem tohoto kanálu, takže jeho chat nelze číst.
 ui-settings-twitch-signed_in_as = Přihlášen jako { $who }
 
 ## ui.replay

@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = 正在检查令牌
 ui-settings-twitch-paste_token_invalid = 粘贴令牌（令牌无效 / 已过期）
 ui-settings-twitch-paste_token_unavailable = 粘贴令牌（无法检查）
 ui-settings-twitch-monitored_channel = 监控频道（默认为自己）
+ui-settings-twitch-channel_not_found = Twitch 上没有名为 { $channel } 的频道，已改为监控您自己的频道。
+ui-settings-twitch-not_moderator = 登录的账号不是此频道的管理员，因此无法读取其聊天。
 ui-settings-twitch-signed_in_as = 已登录为 { $who }
 
 # -- 回放检查器 --

@@ -43,6 +43,7 @@ use wows_toolkit_viewmodel::player_tracker::live::StatsState;
 use wows_toolkit_viewmodel::player_tracker::live::TrackedIndex;
 use wows_toolkit_viewmodel::player_tracker::live::resolve_roster;
 use wows_toolkit_viewmodel::twitch;
+use wows_toolkit_viewmodel::twitch::BattleChat;
 use wows_toolkit_viewmodel::twitch::SniperCandidate;
 use wt_translations::t;
 use zgui::reactive::LocalStorage;
@@ -722,21 +723,23 @@ impl MatchModel {
         self.tasks.update_value(|tasks| tasks.chat = Some(task));
     }
 
-    /// Rebuilds the chip candidates for everyone on the roster. Matching is a Levenshtein pass over
-    /// every observation for every row, too much to redo per frame.
+    /// Rebuilds the chip candidates for everyone on the roster. Matching compares every login with
+    /// every row, too much to redo per frame.
     fn recompute_twitch(self) {
         let Some(roster) = self.roster_untracked() else {
             self.twitch.set(HashMap::new());
             return;
         };
         let candidates = self.chat.with_value(|chat| {
+            let observations = chat.iter().map(|(login, seen_at)| (login.as_str(), *seen_at));
+            let chat = BattleChat::new(observations, roster.started_at);
+
             roster
                 .friendly
                 .iter()
                 .chain(roster.enemy.iter())
                 .filter_map(|row| {
-                    let observations = chat.iter().map(|(login, seen_at)| (login.as_str(), *seen_at));
-                    let found = twitch::sniper_candidates(observations, &row.name, roster.started_at);
+                    let found = chat.candidates(&row.name);
                     (!found.is_empty()).then(|| (row.name.clone(), found))
                 })
                 .collect()

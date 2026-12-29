@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = 正在檢查權杖
 ui-settings-twitch-paste_token_invalid = 貼上權杖（權杖無效 / 已過期）
 ui-settings-twitch-paste_token_unavailable = 貼上權杖（無法檢查）
 ui-settings-twitch-monitored_channel = 監控的頻道（預設為自己）
+ui-settings-twitch-channel_not_found = Twitch 上沒有名為 { $channel } 的頻道，已改為監控您自己的頻道。
+ui-settings-twitch-not_moderator = 登入的帳號不是此頻道的管理員，因此無法讀取其聊天。
 ui-settings-twitch-signed_in_as = 已登入為 { $who }
 
 # -- 回放檢視器 --

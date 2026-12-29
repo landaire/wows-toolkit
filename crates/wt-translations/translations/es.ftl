@@ -322,6 +322,8 @@ ui-settings-twitch-paste_token_unvalidated = Comprobando token
 ui-settings-twitch-paste_token_invalid = Pegar token (token inválido / expirado)
 ui-settings-twitch-paste_token_unavailable = Pegar token (no se pudo comprobar)
 ui-settings-twitch-monitored_channel = Canal monitoreado (por defecto el propio)
+ui-settings-twitch-channel_not_found = Twitch no tiene ningún canal llamado { $channel }. En su lugar se monitorea su propio canal.
+ui-settings-twitch-not_moderator = La cuenta con la que ha iniciado sesión no es moderadora de este canal, por lo que no se puede leer su chat.
 ui-settings-twitch-signed_in_as = Sesión iniciada como { $who }
 
 ## ui.replay

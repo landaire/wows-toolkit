@@ -20,6 +20,7 @@ use crate::shell::Shell;
 use crate::shell::settings::Setting;
 use crate::shell::settings::SettingsSection;
 use crate::shell::settings::present;
+use crate::shell::twitch::ChatFault;
 use crate::shell::twitch::TwitchPaste;
 use crate::shell::twitch::TwitchStatus;
 
@@ -34,6 +35,12 @@ pub enum SettingFault {
     TwitchTokenRefused,
     /// The HTTP client for Twitch polling could not be built.
     TwitchPollUnavailable { reason: String },
+    /// Twitch has no channel by the name to watch.
+    TwitchChannelUnknown { channel: String },
+    /// The credential's account may not read the watched channel's chat.
+    TwitchNotModerator,
+    /// The last poll recorded nobody from the watched channel's chat.
+    TwitchChatUnread { reason: String },
     /// Exporting is on and its directory is not there.
     AutoExportMissing,
     /// Cached builds a validation found out of date or damaged.
@@ -61,8 +68,13 @@ impl SettingFault {
             Self::WowsDirInvalid => t!("ui-messages-wows_dir_invalid").into_owned(),
             Self::TwitchPasteRefused { reason }
             | Self::TwitchPollUnavailable { reason }
+            | Self::TwitchChatUnread { reason }
             | Self::CacheDownloadFailed { reason } => reason.clone(),
             Self::TwitchTokenRefused => t!("ui-messages-twitch_token_invalid").into_owned(),
+            Self::TwitchChannelUnknown { channel } => {
+                t!("ui-settings-twitch-channel_not_found", channel = channel).into_owned()
+            }
+            Self::TwitchNotModerator => t!("ui-settings-twitch-not_moderator").into_owned(),
             Self::AutoExportMissing => t!("ui-settings-replay-export_path_missing").into_owned(),
             Self::CacheRepairNeeded { builds } => {
                 t!("ui-settings-wows-cache-repair_needed", count = builds).into_owned()
@@ -104,6 +116,16 @@ pub fn setting_faults(shell: Shell, setting: Setting) -> Vec<SettingFault> {
                 TwitchStatus::Refused => faults.push(SettingFault::TwitchTokenRefused),
                 TwitchStatus::Unavailable { reason } => faults.push(SettingFault::TwitchPollUnavailable { reason }),
                 TwitchStatus::Unset | TwitchStatus::Checking | TwitchStatus::Accepted { .. } => {}
+            }
+        }
+        Setting::TwitchChannel => {
+            if let Some(channel) = shell.twitch.unknown_channel() {
+                faults.push(SettingFault::TwitchChannelUnknown { channel });
+            }
+            match shell.twitch.chat_fault() {
+                Some(ChatFault::NotModerator) => faults.push(SettingFault::TwitchNotModerator),
+                Some(ChatFault::Failed { reason }) => faults.push(SettingFault::TwitchChatUnread { reason }),
+                None => {}
             }
         }
         Setting::AutoExport => {
