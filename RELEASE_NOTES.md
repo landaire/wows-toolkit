@@ -4,6 +4,23 @@ Player-facing highlights for each release. New entries are generated from `Relea
 commit trailers via `cliff-release.toml`; see that file for the convention. The full,
 per-commit history lives in `CHANGELOG.md`.
 
+## 1.1.7
+
+### Twitch chat
+
+- Players are matched to their Twitch login whatever the capitals in their name. Before, a name with four or more capitals was never matched, even when the login was the same.
+- Names of five characters or fewer are matched when the login is the same.
+- A login also matches when it only adds underscores or a word such as `_tv`, `_ttv` or `_live`.
+- Players whose name only resembles a login are marked far less often.
+- Everyone in chat is read. Before, only the first 100 viewers were.
+- Settings says when the monitored channel does not exist, or when your account is not a moderator there and cannot read its chat.
+
+### Windows
+
+- Fixed the empty white window on Windows computers where the app draws with the software renderer.
+
+An update tries your graphics card again. If the window is white, close the app and start it with `wows_toolkit.exe --cpu-renderer`. This uses the software renderer, which is slower. Please send us the `wows_toolkit.log` files next to `wows_toolkit.exe`. They show which graphics card you have and what went wrong with it.
+
 ## 1.1.7-beta1
 
 This is a test version for Windows users who get an empty white window. If 1.1.6 works for you, you do not need it.
