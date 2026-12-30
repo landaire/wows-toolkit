@@ -872,6 +872,9 @@ fn the_dots_on_a_selected_row_keep_the_whole_selection() {
     window.advance(Duration::from_millis(300));
     let copy_row = t!("ui-replay-context-copy_row").into_owned();
     assert!(window.by_role_and_label(Role::MenuItem, &copy_row).is_some(), "the dots open the row menu");
+    // Read once the menu is shut: an open menu keeps a screen reader inside it.
+    window.press_key(zgui::vocab::NamedKey::Escape, zgui::vocab::Modifiers::NONE);
+    window.advance(Duration::from_millis(300));
     assert_eq!(selected(&mut window), 2, "the dots leave the selection as it was");
 }
 

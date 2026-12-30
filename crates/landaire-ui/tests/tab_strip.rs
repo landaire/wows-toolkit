@@ -287,6 +287,8 @@ fn the_context_menu_closes_the_other_tabs_or_those_after_skipping_fixed_ones() {
 fn the_context_menu_disables_what_it_cannot_close() {
     let (mut window, closing) = open_closing();
     let alpha = window.by_role_and_label(Role::Tab, "Alpha").expect("the tab is announced");
+    // Found before a menu opens: an open menu keeps the reader inside it.
+    let delta = window.by_role_and_label(Role::Tab, "Delta").expect("the tab is announced");
     window.right_click(alpha).expect("the tab has a box");
     window.advance(SETTLE);
 
@@ -295,7 +297,9 @@ fn the_context_menu_disables_what_it_cannot_close() {
     window.click(close).expect("the item has a box");
     assert!(closing.closed.get_untracked().is_empty());
 
-    let delta = window.by_role_and_label(Role::Tab, "Delta").expect("the tab is announced");
+    // A disabled item leaves the menu open.
+    window.press_key(NamedKey::Escape, Modifiers::NONE);
+    window.advance(SETTLE);
     window.right_click(delta).expect("the tab has a box");
     window.advance(SETTLE);
     let after = window.by_role_and_label(Role::MenuItem, "Close to the right").expect("the item is announced");

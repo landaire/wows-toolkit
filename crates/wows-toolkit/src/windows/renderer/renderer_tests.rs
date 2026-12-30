@@ -895,10 +895,11 @@ fn an_unreadable_battle_says_it_has_no_events() {
     crate::interaction_tests::settle_in_real_time(&mut window);
     assert!(session.events.with_untracked(BattleEvents::is_read), "the scan finished");
 
+    // Read before the timeline opens: an open popover keeps a screen reader inside it.
+    assert!(is_disabled(&mut window, "replay-renderer-next-event"));
     click(&mut window, "replay-renderer-timeline-toggle");
     let said = window.texts_by_class("wt-renderer-timeline__said").concat();
     assert_eq!(said, wt_translations::t!("ui-replay-timeline_no_events"), "the timeline says so");
-    assert!(is_disabled(&mut window, "replay-renderer-next-event"));
 }
 
 /// The rosters' wider canvas is built off the UI thread: the switch is on as soon as it is

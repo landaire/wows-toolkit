@@ -403,18 +403,19 @@ fn a_row_menu_handle_opens_a_row_menu_from_code_and_tells_it_is_open() {
     .expect("opens");
     let (handle, anchor) = handles.get().expect("the grid was built");
     assert_eq!(handle.open_row(), None);
+    // Found before the menu opens: an open menu keeps the reader inside it.
+    let row = window.by_role(Role::Row)[3];
 
     handle.open(2, anchor);
     window.advance(Duration::from_millis(300));
 
     window.by_role_and_label(Role::MenuItem, "Open 2").expect("the row menu is open");
     assert_eq!(handle.open_row(), Some(2));
-    let row = window.by_role(Role::Row)[3];
-    assert_eq!(window.a11y(row).and_then(|state| state.selected), Some(true), "the row is selected");
 
     window.press_key(NamedKey::Escape, Modifiers::NONE);
     window.advance(Duration::from_millis(300));
     assert_eq!(handle.open_row(), None, "a closed menu leaves no row open");
+    assert_eq!(window.a11y(row).and_then(|state| state.selected), Some(true), "the row it opened on is selected");
 }
 
 #[test]

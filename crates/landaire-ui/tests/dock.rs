@@ -702,13 +702,13 @@ fn a_group_zoomed_from_its_menu_fills_the_dock_until_zoomed_out() {
     let laid_out = width_of(&window, "content-chart").expect("the chart is laid out");
     assert!((laid_out - 500.0).abs() < 1.0, "the chart is {laid_out} wide");
     let extents = state.dump().extents;
+    let main_tab = window.by_role_and_label(Role::Tab, "main").expect("the main tab is announced");
 
     choose(&mut window, "Zoom In");
     let zoomed = width_of(&window, "content-chart").expect("the chart is laid out");
     assert!((zoomed - SIZE.width).abs() < 1.0, "the zoomed chart takes the whole dock, {zoomed} wide");
     assert_eq!(state.dump().extents, extents, "the layout is unchanged");
 
-    let main_tab = window.by_role_and_label(Role::Tab, "main").expect("the main tab is announced");
     assert!(window.bounds(main_tab).is_none(), "the covered group's tab leaves the screen and the focus order");
     assert!(width_of(&window, "content-main").is_none(), "and so does its content");
 

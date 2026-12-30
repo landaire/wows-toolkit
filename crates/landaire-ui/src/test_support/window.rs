@@ -301,7 +301,7 @@ impl HeadlessWindow {
 
     /// The first element, in reading order, whose accessible name is `label`.
     pub fn by_label(&mut self, label: &str) -> Option<Element> {
-        self.find_a11y(|node| node.label().as_deref() == Some(label)).into_iter().next()
+        self.find_a11y(|node| name(node).as_deref() == Some(label)).into_iter().next()
     }
 
     /// Every element with `role`, in reading order.
@@ -311,12 +311,18 @@ impl HeadlessWindow {
 
     /// The first element with `role` whose accessible name is `label`.
     pub fn by_role_and_label(&mut self, role: Role, label: &str) -> Option<Element> {
-        self.find_a11y(|node| node.role() == role && node.label().as_deref() == Some(label)).into_iter().next()
+        self.find_a11y(|node| node.role() == role && name(node).as_deref() == Some(label)).into_iter().next()
     }
 
     /// The value of `element`'s attribute `name`, or `None` when it does not carry one.
     pub fn attribute(&self, element: Element, name: &str) -> Option<String> {
         self.window().dom().attribute(element.0, AttrName::new(name))
+    }
+
+    /// The text of `element` and everything under it. Reads the document, so it also finds what
+    /// an open menu or dialog hides from a screen reader.
+    pub fn text_of(&self, element: Element) -> String {
+        self.window().dom().text_content(element.0)
     }
 
     /// Where `element` is, in device pixels from the window's top-left corner. `None` when it
@@ -342,7 +348,7 @@ impl HeadlessWindow {
                 let data = node.data();
                 return Some(A11yState {
                     role: node.role(),
-                    label: node.label(),
+                    label: name(&node),
                     value: node.value(),
                     selected: node.is_selected(),
                     checked: node.toggled(),
@@ -921,6 +927,12 @@ impl HeadlessWindow {
         let surfaces = platform.offscreens().iter().map(|surface| Surface::id(surface.as_ref())).collect();
         platform.waker().wake(WakeReason::ReactiveWork { surfaces });
     }
+}
+
+/// The accessible name of `node`. Static text carries its text as its value, which a reader reads
+/// as its name.
+fn name(node: &Node) -> Option<String> {
+    if node.label_comes_from_value() { node.value() } else { node.label() }
 }
 
 /// A change handler that records nothing: what is read is the tree the updates leave behind.

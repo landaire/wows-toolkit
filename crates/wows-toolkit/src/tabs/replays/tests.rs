@@ -1000,8 +1000,11 @@ fn inspector_column_visibility_keeps_the_header_menu_open_and_preserves_layout()
     workspace.open(PathBuf::from("column-visibility.wowsreplay"), OpenTarget::ShowingTab);
     settle_in_real_time(&mut window);
 
+    // Read from the document: the open header menu keeps a screen reader, and so the
+    // accessibility tree, inside it.
     let header = |window: &mut HeadlessWindow, column: ReplayColumn| {
-        window.by_role_and_label(Role::ColumnHeader, &column.label())
+        let label = column.label();
+        window.all_by_class("lui-grid__head").into_iter().find(|head| window.text_of(*head).trim() == label)
     };
     let inspect_layout = |window: &mut HeadlessWindow| {
         let kills = header(window, ReplayColumn::Kills).expect("the Kills column is visible");
@@ -1072,7 +1075,7 @@ fn inspector_column_visibility_keeps_the_header_menu_open_and_preserves_layout()
         click_menu(&mut window, &option_id(*column));
         assert!(header(&mut window, *column).is_none(), "{column:?} is hidden");
     }
-    assert!(window.by_role(Role::ColumnHeader).is_empty());
+    assert!(window.all_by_class("lui-grid__head").is_empty());
     assert!(window.by_test_id(&option_id(ReplayColumn::ShipName)).is_some(), "the menu stays open with no headers");
     settle_in_real_time(&mut window);
     assert!(default_columns(&saved_replay()).is_empty(), "no columns survives a database read");

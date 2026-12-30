@@ -2197,7 +2197,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -3231,7 +3231,7 @@ dependencies = [
 [[package]]
 name = "fontique"
 version = "0.11.1"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "hashbrown 0.17.2",
  "linebender_resource_handle",
@@ -13393,8 +13393,9 @@ dependencies = [
 [[package]]
 name = "zgui"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
+ "web-time",
  "zgui-atlas",
  "zgui-bits",
  "zgui-canvas",
@@ -13404,6 +13405,7 @@ dependencies = [
  "zgui-layout",
  "zgui-platform",
  "zgui-platform-wayland",
+ "zgui-platform-web",
  "zgui-platform-winit",
  "zgui-reactive",
  "zgui-render",
@@ -13423,7 +13425,7 @@ dependencies = [
 [[package]]
 name = "zgui-a11y"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
  "zgui-bits",
@@ -13439,7 +13441,7 @@ dependencies = [
 [[package]]
 name = "zgui-anim"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui-bits",
  "zgui-dom",
@@ -13452,12 +13454,12 @@ dependencies = [
 [[package]]
 name = "zgui-arena"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 
 [[package]]
 name = "zgui-atlas"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "etagere",
  "rustc-hash 2.1.5",
@@ -13469,7 +13471,7 @@ dependencies = [
 [[package]]
 name = "zgui-bits"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "bitflags 2.13.2",
  "zgui-geom",
@@ -13478,7 +13480,7 @@ dependencies = [
 [[package]]
 name = "zgui-canvas"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "kurbo",
  "peniko",
@@ -13491,12 +13493,12 @@ dependencies = [
 [[package]]
 name = "zgui-color"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 
 [[package]]
 name = "zgui-css"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "app_units",
  "cssparser",
@@ -13513,7 +13515,7 @@ dependencies = [
 [[package]]
 name = "zgui-custom"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "zgui-elements",
@@ -13528,7 +13530,7 @@ dependencies = [
 [[package]]
 name = "zgui-dom"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
@@ -13544,6 +13546,7 @@ dependencies = [
  "web_atoms",
  "zgui-arena",
  "zgui-bits",
+ "zgui-css",
  "zgui-geom",
  "zgui-interned",
  "zgui-profile",
@@ -13553,7 +13556,7 @@ dependencies = [
 [[package]]
 name = "zgui-edit"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui-dom",
  "zgui-geom",
@@ -13564,7 +13567,7 @@ dependencies = [
 [[package]]
 name = "zgui-elements"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "kurbo",
  "zgui-canvas",
@@ -13578,7 +13581,7 @@ dependencies = [
 [[package]]
 name = "zgui-geom"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "bytemuck",
 ]
@@ -13586,7 +13589,7 @@ dependencies = [
 [[package]]
 name = "zgui-image"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "image",
  "thiserror 2.0.24",
@@ -13596,7 +13599,7 @@ dependencies = [
 [[package]]
 name = "zgui-input"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "smallvec",
@@ -13613,7 +13616,7 @@ dependencies = [
 [[package]]
 name = "zgui-interned"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
 ]
@@ -13621,13 +13624,14 @@ dependencies = [
 [[package]]
 name = "zgui-layout"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "cephal",
  "rayon",
  "rustc-hash 2.1.5",
  "smallvec",
  "tracing",
+ "web-time",
  "zgui-arena",
  "zgui-bits",
  "zgui-css",
@@ -13643,12 +13647,13 @@ dependencies = [
 [[package]]
 name = "zgui-paint"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "smallvec",
  "thiserror 2.0.24",
  "tracing",
+ "web-time",
  "zeno",
  "zgui-arena",
  "zgui-atlas",
@@ -13670,11 +13675,12 @@ dependencies = [
 [[package]]
 name = "zgui-platform"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
  "raw-window-handle",
  "thiserror 2.0.24",
+ "web-time",
  "zgui-geom",
  "zgui-vocab",
 ]
@@ -13682,9 +13688,10 @@ dependencies = [
 [[package]]
 name = "zgui-platform-headless"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
+ "web-time",
  "zgui-geom",
  "zgui-platform",
  "zgui-vocab",
@@ -13693,12 +13700,13 @@ dependencies = [
 [[package]]
 name = "zgui-platform-wayland"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_unix",
  "calloop 0.14.5",
  "calloop-wayland-source 0.4.2",
+ "futures",
  "raw-window-handle",
  "rustix 1.1.7",
  "smithay-client-toolkit 0.20.0",
@@ -13706,6 +13714,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
+ "wayland-scanner",
  "zbus 5.19.0",
  "zgui-geom",
  "zgui-platform",
@@ -13714,9 +13723,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "zgui-platform-web"
+version = "0.1.0"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
+dependencies = [
+ "accesskit 0.24.1",
+ "js-sys",
+ "log",
+ "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "zgui-geom",
+ "zgui-platform",
+ "zgui-vocab",
+]
+
+[[package]]
 name = "zgui-platform-winit"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_winit",
@@ -13725,8 +13752,10 @@ dependencies = [
  "muda",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
+ "objc2-ui-kit 0.3.2",
  "raw-window-handle",
  "smithay-clipboard",
  "tracing",
@@ -13741,15 +13770,16 @@ dependencies = [
 [[package]]
 name = "zgui-profile"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "tracing",
+ "web-time",
 ]
 
 [[package]]
 name = "zgui-reactive"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "any_spawner",
  "futures",
@@ -13759,14 +13789,16 @@ dependencies = [
  "smallvec",
  "thiserror 2.0.24",
  "tracing",
+ "web-time",
 ]
 
 [[package]]
 name = "zgui-render"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "thiserror 2.0.24",
+ "web-time",
  "zgui-atlas",
  "zgui-bits",
  "zgui-geom",
@@ -13776,11 +13808,12 @@ dependencies = [
 [[package]]
 name = "zgui-render-vector-coverage"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "bytemuck",
  "kurbo",
  "peniko",
+ "rustc-hash 2.1.5",
  "tracing",
  "wgpu",
  "zgui-color",
@@ -13794,7 +13827,7 @@ dependencies = [
 [[package]]
 name = "zgui-render-vector-vello"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "kurbo",
  "peniko",
@@ -13814,8 +13847,9 @@ dependencies = [
 [[package]]
 name = "zgui-render-wgpu"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
+ "ash",
  "bincode",
  "bytemuck",
  "futures",
@@ -13823,7 +13857,9 @@ dependencies = [
  "rustc-hash 2.1.5",
  "thiserror 2.0.24",
  "tracing",
+ "web-time",
  "wgpu",
+ "windows",
  "zgui-atlas",
  "zgui-bits",
  "zgui-color",
@@ -13837,11 +13873,12 @@ dependencies = [
 [[package]]
 name = "zgui-runtime"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "thiserror 2.0.24",
  "tracing",
+ "web-time",
  "zgui-a11y",
  "zgui-anim",
  "zgui-atlas",
@@ -13873,13 +13910,14 @@ dependencies = [
 [[package]]
 name = "zgui-scene"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "bytemuck",
  "kurbo",
  "peniko",
  "rustc-hash 2.1.5",
  "smallvec",
+ "web-time",
  "zgui-arena",
  "zgui-atlas",
  "zgui-bits",
@@ -13891,11 +13929,12 @@ dependencies = [
 [[package]]
 name = "zgui-scroll"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "smallvec",
  "zgui-bits",
+ "zgui-css",
  "zgui-dom",
  "zgui-geom",
  "zgui-layout",
@@ -13905,7 +13944,7 @@ dependencies = [
 [[package]]
 name = "zgui-shader"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui-geom",
  "zgui-paint",
@@ -13919,7 +13958,7 @@ dependencies = [
 [[package]]
 name = "zgui-shader-macro"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "bincode",
  "naga",
@@ -13932,7 +13971,7 @@ dependencies = [
 [[package]]
 name = "zgui-style"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
@@ -13946,6 +13985,7 @@ dependencies = [
  "stylo",
  "stylo_dom",
  "tracing",
+ "web-time",
  "zgui-bits",
  "zgui-css",
  "zgui-dom",
@@ -13960,7 +14000,7 @@ dependencies = [
 [[package]]
 name = "zgui-svg"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "kurbo",
  "peniko",
@@ -13973,9 +14013,10 @@ dependencies = [
 [[package]]
 name = "zgui-testkit-scene"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "smallvec",
+ "web-time",
  "zgui-atlas",
  "zgui-bits",
  "zgui-color",
@@ -13991,7 +14032,7 @@ dependencies = [
 [[package]]
 name = "zgui-text"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
  "kurbo",
@@ -14008,7 +14049,7 @@ dependencies = [
 [[package]]
 name = "zgui-text-parley"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "fontique",
  "kurbo",
@@ -14029,7 +14070,7 @@ dependencies = [
 [[package]]
 name = "zgui-text-style"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "smallvec",
@@ -14043,7 +14084,7 @@ dependencies = [
 [[package]]
 name = "zgui-ui"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui",
  "zgui-ui-icons",
@@ -14054,7 +14095,7 @@ dependencies = [
 [[package]]
 name = "zgui-ui-icons"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui",
 ]
@@ -14062,7 +14103,7 @@ dependencies = [
 [[package]]
 name = "zgui-ui-primitives"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui",
 ]
@@ -14070,7 +14111,7 @@ dependencies = [
 [[package]]
 name = "zgui-ui-tokens"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui",
 ]
@@ -14078,7 +14119,7 @@ dependencies = [
 [[package]]
 name = "zgui-view"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui-geom",
  "zgui-interned",
@@ -14089,7 +14130,7 @@ dependencies = [
 [[package]]
 name = "zgui-view-dom"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "tracing",
@@ -14102,7 +14143,7 @@ dependencies = [
 [[package]]
 name = "zgui-view-macro"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -14112,7 +14153,7 @@ dependencies = [
 [[package]]
 name = "zgui-vocab"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "accesskit 0.24.1",
  "zgui-geom",
@@ -14122,7 +14163,7 @@ dependencies = [
 [[package]]
 name = "zgui-wgpu"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "rustc-hash 2.1.5",
  "tracing",
@@ -14143,7 +14184,7 @@ dependencies = [
 [[package]]
 name = "zgui-wgsl"
 version = "0.1.0"
-source = "git+https://github.com/landaire-contrib/zgui?rev=80f1f24fd47f174c25708f30c3aaeb408289099a#80f1f24fd47f174c25708f30c3aaeb408289099a"
+source = "git+https://github.com/landaire-contrib/zgui?branch=main#d6e55a116955c2066b5508e8c6dc4b8e56f23edd"
 dependencies = [
  "zgui-scene",
 ]
