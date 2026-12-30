@@ -278,10 +278,9 @@ pub fn TooltipTrigger(
         }
     };
     let departed = intent.clone();
-    let on_leave = move |ev: &mut EventCx<'_, events::PointerLeave>| {
-        if !hovers(ev) {
-            return;
-        }
+    // Any pointer's leave counts: a finger and the mouse share one hover, so a finger can be what
+    // takes the pointer off a trigger the mouse opened.
+    let on_leave = move |_: &mut EventCx<'_, events::PointerLeave>| {
         place.pointer.set_value(None);
         place.dismissed.set_value(false);
         departed.leave();
