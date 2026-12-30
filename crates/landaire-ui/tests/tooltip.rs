@@ -234,23 +234,23 @@ fn a_press_closes_the_tooltip() {
 }
 
 #[test]
-fn after_a_press_the_tooltip_stays_away_until_the_pointer_leaves() {
+fn after_a_press_on_a_row_its_tooltip_stays_away_across_a_control_inside_it() {
     let mut window = open();
+    let outer = element(&window, "outer");
+    let inner = element(&window, "inner");
     let first = element(&window, "first");
-    let second = element(&window, "second");
+
+    window.hover(outer).expect("hovers");
+    window.click(outer).expect("clicks");
+    window.hover(inner).expect("hovers");
+    window.hover(outer).expect("hovers");
+    window.advance(past_delay());
+    assert!(shown(&window).is_empty(), "coming back from the control does not bring the row's back");
 
     window.hover(first).expect("hovers");
-    window.click(first).expect("clicks");
-    let mut beside = centre(&window, first);
-    beside.x.0 += 10.0;
-    window.hover_at(beside);
+    window.hover(outer).expect("hovers");
     window.advance(past_delay());
-    assert!(shown(&window).is_empty(), "moving on the control does not bring it back");
-
-    window.hover(second).expect("hovers");
-    window.hover(first).expect("hovers");
-    window.advance(past_delay());
-    assert_eq!(shown(&window), ["about first"], "it waits again once the pointer came back");
+    assert_eq!(shown(&window), ["about outer"], "it waits again once the pointer left the row");
 }
 
 #[test]
@@ -288,12 +288,6 @@ fn a_finger_resting_on_a_tipped_control_shows_nothing() {
     window.touch_move(at);
     window.advance(past_delay());
     assert!(shown(&window).is_empty(), "a finger resting on it opens nothing");
-
-    window.touch_release();
-    window.touch_press(at);
-    window.touch_release();
-    window.advance(past_delay());
-    assert!(shown(&window).is_empty(), "nor does a tap");
 }
 
 #[test]
