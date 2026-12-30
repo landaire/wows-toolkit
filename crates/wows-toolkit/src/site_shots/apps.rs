@@ -9,6 +9,7 @@ use landaire_ui::test_support::HeadlessWindow;
 use landaire_ui::test_support::WindowSize;
 use wows_replays::ReplayFile;
 use wows_replays::types::AccountId;
+#[cfg(target_os = "linux")]
 use wows_toolkit_launcher::test_support;
 use wows_toolkit_replay_data::load::GameDataCache;
 use wows_toolkit_replay_data::load::load_current_build;
@@ -30,9 +31,13 @@ use super::save;
 use super::show_appearance;
 use super::use_site_storage;
 use crate::interaction_tests::settle_in_real_time;
+#[cfg(target_os = "linux")]
 use crate::launcher::tests::LauncherWindow;
+#[cfg(target_os = "linux")]
 use crate::launcher::tests::eu;
+#[cfg(target_os = "linux")]
 use crate::launcher::tests::na;
+#[cfg(target_os = "linux")]
 use crate::launcher::tests::up_to_date;
 use crate::services::GameDataRequest;
 use crate::tabs::player_tracker::built_model;
@@ -244,6 +249,7 @@ fn site_shots_unpacker() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "site screenshot; reads the install named in site_shots/mod.rs"]
 fn site_shots_launcher() {
