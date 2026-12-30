@@ -45,6 +45,7 @@ use zgui::view::install_stylesheet;
 use zgui::vocab::FocusCause;
 use zgui::vocab::Key;
 use zgui::vocab::NamedKey;
+use zgui::vocab::PointerEvent;
 use zgui::vocab::Role;
 use zgui_ui::overlay::ElevatedProps;
 use zgui_ui::overlay::Handoff;
@@ -111,13 +112,21 @@ struct TooltipPlace {
     area: NodeRef,
     /// Where the pointer is while it is over the trigger, in window CSS pixels.
     pointer: StoredValue<Option<Point<CssPx, Css>>, LocalStorage>,
+    /// Whether a press on the trigger took the tooltip away. It stays away until the pointer
+    /// leaves the trigger, as a native tooltip does.
+    dismissed: StoredValue<bool, LocalStorage>,
     /// Where the showing tooltip is placed against.
     spot: RwSignal<Option<Spot>, LocalStorage>,
 }
 
 impl TooltipPlace {
     fn new() -> Self {
-        Self { area: NodeRef::new(), pointer: StoredValue::new_local(None), spot: RwSignal::new_local(None) }
+        Self {
+            area: NodeRef::new(),
+            pointer: StoredValue::new_local(None),
+            dismissed: StoredValue::new_local(false),
+            spot: RwSignal::new_local(None),
+        }
     }
 
     /// Takes the spot from the pointer, or from below the trigger when the keyboard opened it.
@@ -165,9 +174,10 @@ impl TooltipLink {
 
     /// The pointer came back from a trigger inside this one's, and waits for this one again. An
     /// outer tooltip already disposed, as when the pointer leaves a trigger that was removed, waits
-    /// for nothing.
+    /// for nothing, and one a press took away waits for the pointer to leave.
     fn resume(&self) {
-        if self.place.pointer.try_get_value().flatten().is_some() {
+        let over = self.place.pointer.try_get_value().flatten().is_some();
+        if over && self.place.dismissed.try_get_value() == Some(false) {
             self.intent.enter();
         }
     }
@@ -176,9 +186,11 @@ impl TooltipLink {
 /// A label shown beside the pointer after it rests on a control.
 ///
 /// Opens after [`TOOLTIP_DELAY`] and closes as soon as the pointer leaves, a button is pressed or
-/// the wheel turns. One shows at a time in a window. The label stands one pixel right of and below
-/// the pointer, and on the other side of it on an axis where the window's edge leaves no room. A
-/// tooltip whose trigger is inside another's takes over from it while the pointer is on it.
+/// the wheel turns. After a press it does not open again until the pointer leaves the trigger. A
+/// finger, which cannot rest on a control, never opens it. One shows at a time in a window. The
+/// label stands one pixel right of and below the pointer, and on the other side of it on an axis
+/// where the window's edge leaves no room. A tooltip whose trigger is inside another's takes over
+/// from it while the pointer is on it.
 #[component]
 pub fn Tooltip(
     /// Whether it is showing, when the caller holds it.
@@ -214,6 +226,12 @@ pub fn Tooltip(
     view! { {children.into_view_once()} }
 }
 
+/// Whether `event` comes from a pointer that can rest on a control. A finger also arrives on and
+/// leaves the controls it touches, but it does not rest on them.
+fn hovers(event: &PointerEvent) -> bool {
+    event.kind.can_hover()
+}
+
 /// What a [`Tooltip`] is about. A wrapper around the control it names.
 #[component]
 pub fn TooltipTrigger(
@@ -242,29 +260,44 @@ pub fn TooltipTrigger(
     let entered = intent.clone();
     let entering = outer.clone();
     let on_enter = move |ev: &mut EventCx<'_, events::PointerEnter>| {
+        if !hovers(ev) {
+            return;
+        }
         place.pointer.set_value(Some(ev.position));
         if let Some(outer) = &entering {
             outer.yield_to_inner();
         }
-        entered.enter();
+        if !place.dismissed.get_value() {
+            entered.enter();
+        }
     };
     // Followed until it opens: the label stands where the pointer was when it appeared.
     let on_move = move |ev: &mut EventCx<'_, events::PointerMove>| {
-        if !state.is_open_untracked() {
+        if hovers(ev) && !state.is_open_untracked() {
             place.pointer.set_value(Some(ev.position));
         }
     };
     let departed = intent.clone();
-    let on_leave = move |_: &mut EventCx<'_, events::PointerLeave>| {
+    let on_leave = move |ev: &mut EventCx<'_, events::PointerLeave>| {
+        if !hovers(ev) {
+            return;
+        }
         place.pointer.set_value(None);
+        place.dismissed.set_value(false);
         departed.leave();
         if let Some(outer) = &outer {
             outer.resume();
         }
     };
-    // On the way down, so a control that keeps the press to itself still takes the label away.
+    // On the way down, so a control that keeps the press to itself still takes the label away. A
+    // finger's press closes it too, but holds nothing back: no hover of that finger ends it.
     let pressed = intent.clone();
-    let on_press = move |_: &mut EventCx<'_, events::PointerDown>| pressed.close_now();
+    let on_press = move |ev: &mut EventCx<'_, events::PointerDown>| {
+        if hovers(ev) {
+            place.dismissed.set_value(true);
+        }
+        pressed.close_now();
+    };
     let scrolled = intent.clone();
     let on_wheel = move |_: &mut EventCx<'_, events::Wheel>| scrolled.close_now();
     // A keyboard user reached the control on purpose, so the label shows at once.

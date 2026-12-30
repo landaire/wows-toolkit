@@ -234,6 +234,69 @@ fn a_press_closes_the_tooltip() {
 }
 
 #[test]
+fn after_a_press_the_tooltip_stays_away_until_the_pointer_leaves() {
+    let mut window = open();
+    let first = element(&window, "first");
+    let second = element(&window, "second");
+
+    window.hover(first).expect("hovers");
+    window.click(first).expect("clicks");
+    let mut beside = centre(&window, first);
+    beside.x.0 += 10.0;
+    window.hover_at(beside);
+    window.advance(past_delay());
+    assert!(shown(&window).is_empty(), "moving on the control does not bring it back");
+
+    window.hover(second).expect("hovers");
+    window.hover(first).expect("hovers");
+    window.advance(past_delay());
+    assert_eq!(shown(&window), ["about first"], "it waits again once the pointer came back");
+}
+
+#[test]
+fn a_press_on_a_control_inside_a_row_keeps_the_rows_tooltip_away() {
+    let mut window = open();
+    let outer = element(&window, "outer");
+    let inner = element(&window, "inner");
+
+    window.hover(inner).expect("hovers");
+    window.click(inner).expect("clicks");
+    window.hover(outer).expect("hovers");
+    window.advance(past_delay());
+    assert!(shown(&window).is_empty(), "the pointer is still on the row the press was on");
+}
+
+#[test]
+fn a_finger_resting_on_a_tipped_control_shows_nothing() {
+    let view = || {
+        view! {
+            ThemeRoot {
+                Tipped(tip = "Refresh") {
+                    text(attr:data-testid = "symbol") {"R"}
+                }
+            }
+        }
+    };
+    let mut window = HeadlessWindow::open(HeadlessOptions::new(SIZE), view).expect("the window opens");
+    let symbol = element(&window, "symbol");
+    let at = centre(&window, symbol);
+    let mut below = at;
+    below.y.0 += 100.0;
+
+    // A finger that slides on arrives without pressing the control, as a resting mouse does.
+    window.touch_press(below);
+    window.touch_move(at);
+    window.advance(past_delay());
+    assert!(shown(&window).is_empty(), "a finger resting on it opens nothing");
+
+    window.touch_release();
+    window.touch_press(at);
+    window.touch_release();
+    window.advance(past_delay());
+    assert!(shown(&window).is_empty(), "nor does a tap");
+}
+
+#[test]
 fn the_wheel_closes_the_tooltip() {
     let mut window = open();
     let second = element(&window, "second");
